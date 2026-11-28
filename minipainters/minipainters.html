@@ -536,18 +536,25 @@ function inLayer(i, fn) {
   const L = layerFor(i), c = L.ctx; c.save(); c.setTransform(APP.res, 0, 0, APP.res, -L.x0 * APP.res, -L.y0 * APP.res); c.clip(M.parts[i].path); fn(c); c.restore();
 }
 function strokeColor() { const c = color(); return c === 'rainbow' ? `hsl(${(stroke.hue + stroke.len * 1.2) % 360},90%,58%)` : c; }
+// Brush, spray and eraser go on every part the finger passes over, each part keeping its own paint layer.
 function paintSeg(ax, ay, bx, by) {
-  const i = stroke.i, tool = S.tool, sz = (tool === 'spray' ? APP.spray : APP.sizes)[S.size] * (tool === 'eraser' ? 1.4 : 1);
+  const tool = S.tool, sz = (tool === 'spray' ? APP.spray : APP.sizes)[S.size] * (tool === 'eraser' ? 1.4 : 1);
   const d = Math.hypot(bx - ax, by - ay); stroke.len += d;
-  inLayer(i, c => {
-    if (tool === 'spray') {
-      c.fillStyle = strokeColor(); const n = 8 + (d * 1.5 | 0);
-      for (let k = 0; k < n; k++) { const t = Math.random(), r = Math.sqrt(Math.random()) * sz, a = Math.random() * TAU; c.globalAlpha = .35 + Math.random() * .4; c.beginPath(); c.arc(ax + (bx - ax) * t + Math.cos(a) * r, ay + (by - ay) * t + Math.sin(a) * r, .5 + Math.random() * 1.1, 0, TAU); c.fill(); }
-    } else {
-      if (tool === 'eraser') c.globalCompositeOperation = 'destination-out';
-      c.strokeStyle = tool === 'eraser' ? '#000' : strokeColor(); c.lineWidth = sz; c.lineCap = c.lineJoin = 'round';
-      c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx + .01, by); c.stroke();
-    }
+  const col = tool === 'eraser' ? '#000' : strokeColor(), dots = [];
+  if (tool === 'spray') for (let k = 0, n = 8 + (d * 1.5 | 0); k < n; k++) { const t = Math.random(), r = Math.sqrt(Math.random()) * sz, a = Math.random() * TAU; dots.push([ax + (bx - ax) * t + Math.cos(a) * r, ay + (by - ay) * t + Math.sin(a) * r, .5 + Math.random() * 1.1, .35 + Math.random() * .4]); }
+  const x0 = Math.min(ax, bx) - sz, x1 = Math.max(ax, bx) + sz, y0 = Math.min(ay, by) - sz, y1 = Math.max(ay, by) + sz;
+  M.parts.forEach((p, i) => {
+    const b = p.bb; if (b.x1 < x0 || b.x0 > x1 || b.y1 < y0 || b.y0 > y1) return;
+    if (tool === 'eraser' && !STT.layers[i]) return;
+    if (!stroke.touched.has(i)) { const L = STT.layers[i]; stroke.touched.set(i, L ? L.ctx.getImageData(0, 0, L.cv.width, L.cv.height) : null); }
+    inLayer(i, c => {
+      if (tool === 'spray') { c.fillStyle = col; for (const [x, y, r, al] of dots) { c.globalAlpha = al; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); } }
+      else {
+        if (tool === 'eraser') c.globalCompositeOperation = 'destination-out';
+        c.strokeStyle = col; c.lineWidth = sz; c.lineCap = c.lineJoin = 'round';
+        c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx + .01, by); c.stroke();
+      }
+    });
   });
   dirty = true;
 }
@@ -557,7 +564,7 @@ function undo() {
   if (!STT || ANIM) return; const u = STT.undo.pop(); if (!u) return; sfx.undo();
   if (u.t === 'fill') { STT.fills[u.i] = u.prev; delete STT.anims[u.i]; }
   else if (u.t === 'pat') STT.pats[u.i] = u.prev;
-  else if (u.t === 'layer') { if (!u.prev) delete STT.layers[u.i]; else STT.layers[u.i].ctx.putImageData(u.prev, 0, 0); }
+  else if (u.t === 'layer') for (const [i, prev] of u.prev) { if (!prev) delete STT.layers[i]; else STT.layers[i].ctx.putImageData(prev, 0, 0); }
   else if (u.t === 'stk') STT.stickers.pop();
   else if (u.t === 'wipe') Object.assign(STT, u.prev);
   dirty = true; syncUndo();
@@ -588,10 +595,8 @@ cv.addEventListener('pointerdown', e => {
     pushUndo({ t: 'stk' });
     STT.stickers.push({ e: APP.stickers[S.stk % APP.stickers.length], x, y, s: APP.stickerSize, r: (Math.random() - .5) * .5, p: i, pop: .001 }); sfx.sticker();
   } else {
-    if (i < 0) { sfx.miss(); return; }
-    const L = STT.layers[i];
-    pushUndo({ t: 'layer', i, prev: L ? L.ctx.getImageData(0, 0, L.cv.width, L.cv.height) : null });
-    stroke = { id: e.pointerId, i, x, y, len: 0, hue: Math.random() * 360 }; loopStart(S.tool === 'spray' ? 'spray' : 'brush');
+    stroke = { id: e.pointerId, x, y, len: 0, hue: Math.random() * 360, touched: new Map() };
+    pushUndo({ t: 'layer', prev: stroke.touched }); loopStart(S.tool === 'spray' ? 'spray' : 'brush');
     paintSeg(x, y, x, y);
   }
   dirty = true;
@@ -601,7 +606,12 @@ cv.addEventListener('pointermove', e => {
   const r = cv.getBoundingClientRect(), evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
   for (const ev of (evs.length ? evs : [e])) { const [x, y] = toModel(ev.clientX - r.left, ev.clientY - r.top); const d = Math.hypot(x - stroke.x, y - stroke.y); paintSeg(stroke.x, stroke.y, x, y); loopLevel(d * .02); stroke.x = x; stroke.y = y; }
 });
-function endStroke(e) { if (stroke && e.pointerId === stroke.id) { stroke = null; loopStop(); } }
+function endStroke(e) {
+  if (!stroke || e.pointerId !== stroke.id) return;
+  // a stroke that never touched the model leaves nothing to undo
+  if (!stroke.touched.size && STT.undo[STT.undo.length - 1] && STT.undo[STT.undo.length - 1].prev === stroke.touched) { STT.undo.pop(); syncUndo(); }
+  stroke = null; loopStop();
+}
 cv.addEventListener('pointerup', endStroke); cv.addEventListener('pointercancel', endStroke);
 
 // ---- celebration: minis spin and hop; vehicles drive, fly, sail or launch away and come back
