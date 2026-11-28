@@ -59,6 +59,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Salvage Run | `salvagerun/salvagerun.html` | `http://127.0.0.1:8000/salvagerun/salvagerun.html` |
 | Critter Puzzles | `critterpuzzles/critterpuzzles.html` | `http://127.0.0.1:8000/critterpuzzles/critterpuzzles.html` |
 | Nail It! | `nailit/nailit.html` | `http://127.0.0.1:8000/nailit/nailit.html` |
+| Dice Bag | `dicebag/dicebag.html` | `http://127.0.0.1:8000/dicebag/dicebag.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 

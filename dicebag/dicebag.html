@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dice Bag</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Dice Bag: a dice roller for tabletop games. Every kind of die, any number of them, modifiers, advantage, drop lowest, saved rolls and history.">
+<style>
+  :root { --bg:#191622; --panel:#231f2f; --card:#2e2940; --line:#3d3752; --ink:#f3eefc; --soft:#a79fc0; --gold:#ffcf4a; --red:#ff6b6b; --accent:#7c5cff; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:600 15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-tap-highlight-color:transparent; overscroll-behavior:none; }
+  button,input { font:inherit; color:inherit; }
+  button { cursor:pointer; border:0; background:none; touch-action:manipulation; }
+  #app { position:fixed; inset:0; display:flex; flex-direction:column; }
+  #tray { position:relative; flex:0 0 44%; min-height:220px; border-bottom:4px solid #4a2f1f; overflow:hidden;
+    background:radial-gradient(ellipse at 50% 40%,#2f7a55 0,#1e5b3e 70%,#174a32 100%); box-shadow:inset 0 0 0 6px #6b4329,inset 0 0 0 9px #4a2f1f,inset 0 0 50px rgba(0,0,0,.45); }
+  #cv { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:pointer; }
+  #result { position:absolute; left:0; right:0; top:max(14px,env(safe-area-inset-top)); text-align:center; pointer-events:none; padding:0 64px; }
+  #total { font-size:clamp(44px,9vw,78px); font-weight:800; line-height:1; text-shadow:0 3px 0 rgba(0,0,0,.35); letter-spacing:-.02em; }
+  #total.crit { color:var(--gold); } #total.fail { color:#ff9a9a; }
+  #crit { font-size:16px; color:var(--gold); text-shadow:0 2px 0 rgba(0,0,0,.4); min-height:1.2em; }
+  #crit.fail { color:#ffb0b0; }
+  #detail { margin:4px auto 0; font-size:13px; color:#d8f0e2; max-width:640px; text-shadow:0 1px 0 rgba(0,0,0,.5); }
+  #hint { position:absolute; left:0; right:0; bottom:14px; text-align:center; font-size:13px; color:rgba(220,255,235,.65); pointer-events:none; }
+  .corner { position:absolute; top:max(10px,env(safe-area-inset-top)); width:42px; height:42px; border-radius:50%; background:rgba(0,0,0,.28); font-size:19px;
+    display:flex; align-items:center; justify-content:center; text-decoration:none; color:#fff; }
+  #bHome { left:12px; } #bSound { right:12px; }
+
+  #panel { flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; background:var(--panel); padding:12px 14px 0; }
+  .sec { margin:0 0 14px; }
+  .lab { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--soft); margin:0 0 7px; display:flex; align-items:center; gap:8px; }
+  .lab .grow { flex:1; }
+  .link { color:var(--soft); font-size:12px; text-transform:none; letter-spacing:0; padding:4px 6px; border-radius:8px; }
+  .link:active { background:var(--card); }
+  #poolRow { display:flex; align-items:center; gap:10px; background:var(--card); border-radius:14px; padding:10px 12px; min-height:50px; }
+  #poolText { flex:1; font-size:18px; font-weight:800; word-break:break-word; }
+  #poolText.empty { color:var(--soft); font-weight:600; font-size:15px; }
+  #dice { display:grid; grid-template-columns:repeat(auto-fill,minmax(64px,1fr)); gap:8px; }
+  .die { position:relative; height:74px; border-radius:14px; background:var(--card); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; user-select:none; -webkit-user-select:none; }
+  .die:active { transform:scale(.95); }
+  .die .shape { width:34px; height:34px; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; color:rgba(0,0,0,.6); }
+  .die .nm { font-size:14px; font-weight:800; }
+  .die .cnt { position:absolute; top:-6px; right:-6px; min-width:24px; height:24px; padding:0 6px; border-radius:12px; background:var(--accent); color:#fff; font-size:13px;
+    display:flex; align-items:center; justify-content:center; box-shadow:0 2px 0 rgba(0,0,0,.3); }
+  .die .minus { position:absolute; top:-6px; left:-6px; width:26px; height:26px; border-radius:50%; background:#4b4463; color:#fff; font-size:17px; line-height:1;
+    display:flex; align-items:center; justify-content:center; box-shadow:0 2px 0 rgba(0,0,0,.3); }
+  .die.on { box-shadow:inset 0 0 0 2px var(--accent); }
+  .die.custom input { width:44px; text-align:center; background:#1d1929; border:1px solid var(--line); border-radius:8px; padding:2px; font-size:14px; font-weight:800; }
+  .row2 { display:flex; gap:10px; flex-wrap:wrap; }
+  .stepper { display:flex; align-items:center; background:var(--card); border-radius:14px; overflow:hidden; }
+  .stepper button { width:46px; height:46px; font-size:22px; }
+  .stepper button:active { background:#3a3450; }
+  #modVal { min-width:52px; text-align:center; font-size:18px; font-weight:800; }
+  .seg { display:flex; background:var(--card); border-radius:14px; padding:4px; flex:1; min-width:250px; }
+  .seg button { flex:1; padding:8px 4px; border-radius:10px; font-size:13px; line-height:1.15; color:var(--soft); }
+  .seg button.on { background:var(--accent); color:#fff; }
+  #rollWrap { position:sticky; bottom:0; padding:10px 0 max(12px,env(safe-area-inset-bottom)); background:linear-gradient(transparent,var(--panel) 30%); margin-top:-6px; z-index:2; }
+  #bRoll { width:100%; height:58px; border-radius:16px; background:linear-gradient(#9a80ff,#6c4cf0); color:#fff; font-size:21px; font-weight:800; box-shadow:0 5px 0 #4a2fc4,0 10px 20px rgba(0,0,0,.35); }
+  #bRoll:active { transform:translateY(3px); box-shadow:0 2px 0 #4a2fc4; }
+  #favs { display:flex; flex-wrap:wrap; gap:8px; }
+  .fav { display:inline-flex; align-items:center; background:var(--card); border-radius:999px; overflow:hidden; }
+  .fav .go { padding:9px 4px 9px 14px; font-weight:700; }
+  .fav .x { padding:9px 12px 9px 8px; color:var(--soft); font-size:13px; }
+  .fav.add { padding:9px 14px; color:var(--soft); border:1px dashed var(--line); background:none; }
+  #hist { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+  #hist li { display:flex; gap:12px; align-items:center; background:var(--card); border-radius:12px; padding:8px 12px; }
+  #hist .t { font-size:22px; font-weight:800; min-width:52px; text-align:center; }
+  #hist .t.crit { color:var(--gold); } #hist .t.fail { color:#ff9a9a; }
+  #hist .d { font-size:12px; color:var(--soft); word-break:break-word; }
+  #hist .d b { color:var(--ink); font-size:14px; }
+  #hist .empty { color:var(--soft); background:none; padding:4px 0; }
+  #toast { position:fixed; left:50%; bottom:110px; transform:translateX(-50%); background:rgba(0,0,0,.85); color:#fff; padding:10px 16px; border-radius:999px; z-index:10; pointer-events:none; white-space:nowrap; }
+  @media (min-width:700px) and (min-aspect-ratio:1/1) {
+    #app { flex-direction:row; }
+    #tray { flex:1; border-bottom:0; border-right:4px solid #4a2f1f; }
+    #panel { flex:0 0 min(420px,46vw); padding-top:max(14px,env(safe-area-inset-top)); }
+  }
+  body.shot #panel, body.shot #hint, body.shot .corner, body.shot #result { display:none !important; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="tray">
+    <canvas id="cv" aria-label="Dice tray. Tap to roll, or tap one die to roll it again."></canvas>
+    <div id="result"><div id="total">🎲</div><div id="crit"></div><div id="detail">Pick dice below, then roll</div></div>
+    <div id="hint">Tap the tray to roll · tap one die to roll just that one</div>
+    <a class="corner" id="bHome" href="../index.html" data-arcade-home aria-label="Back to The Arcade Shelf">⌂</a>
+    <button class="corner" id="bSound" aria-label="Sound on or off">🔊</button>
+  </div>
+  <div id="panel">
+    <div class="sec">
+      <div class="lab">Roll<span class="grow"></span><button class="link" id="bClear">Clear dice</button></div>
+      <div id="poolRow"><div id="poolText"></div></div>
+    </div>
+    <div class="sec">
+      <div class="lab">Dice · tap to add</div>
+      <div id="dice"></div>
+    </div>
+    <div class="sec row2">
+      <div><div class="lab">Modifier</div>
+        <div class="stepper"><button id="modDn" aria-label="Lower the modifier">−</button><div id="modVal">+0</div><button id="modUp" aria-label="Raise the modifier">+</button></div></div>
+      <div style="flex:1"><div class="lab">Mode</div>
+        <div class="seg" id="modeSeg">
+          <button data-m="normal">Normal</button><button data-m="adv">Advantage<br><small>d20 ×2 high</small></button><button data-m="dis">Disadvantage<br><small>d20 ×2 low</small></button><button data-m="drop">Drop<br><small>lowest die</small></button>
+        </div></div>
+    </div>
+    <div class="sec">
+      <div class="lab">Saved rolls · tap to roll</div>
+      <div id="favs"></div>
+    </div>
+    <div class="sec">
+      <div class="lab">History<span class="grow"></span><button class="link" id="bHistClear">Clear history</button></div>
+      <ul id="hist"></ul>
+    </div>
+    <div id="rollWrap"><button id="bRoll">🎲 Roll</button></div>
+  </div>
+</div>
+<div id="toast" hidden></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ---------------------------------------------------------------- the dice
+// sides: number of faces; F is a Fudge/Fate die (−, blank, +); C is the custom die whose sides the user sets
+const TYPES = [
+  { id: 'd2', sides: 2, name: 'd2', col: '#f4c542', shape: 'coin' },
+  { id: 'd3', sides: 3, name: 'd3', col: '#7bd389', shape: 'pill' },
+  { id: 'd4', sides: 4, name: 'd4', col: '#ef5b5b', shape: 'd4' },
+  { id: 'd6', sides: 6, name: 'd6', col: '#f5f1e8', shape: 'd6' },
+  { id: 'd8', sides: 8, name: 'd8', col: '#4a90e2', shape: 'd8' },
+  { id: 'd10', sides: 10, name: 'd10', col: '#9b6dde', shape: 'd10' },
+  { id: 'd12', sides: 12, name: 'd12', col: '#f28c38', shape: 'd12' },
+  { id: 'd20', sides: 20, name: 'd20', col: '#2ab7a9', shape: 'd20' },
+  { id: 'd100', sides: 100, name: 'd100', col: '#e056a0', shape: 'd10' },
+  { id: 'dF', sides: 'F', name: 'Fudge', col: '#8d99ae', shape: 'd6' },
+  { id: 'dC', sides: 'C', name: 'Custom', col: '#c9b8ff', shape: 'oct' },
+];
+const TYPE = Object.fromEntries(TYPES.map(t => [t.id, t]));
+const sidesOf = (t) => t.sides === 'C' ? S.custom : t.sides;
+const labelOf = (t) => t.sides === 'C' ? 'd' + S.custom : t.sides === 'F' ? 'dF' : t.name;
+
+const SKEY = 'dicebag.v1';
+const DEF_FAVS = [
+  { name: 'd20', pool: { d20: 1 }, mod: 0, mode: 'normal' },
+  { name: 'd20 advantage', pool: { d20: 1 }, mod: 0, mode: 'adv' },
+  { name: '2d6', pool: { d6: 2 }, mod: 0, mode: 'normal' },
+  { name: '4d6 drop lowest', pool: { d6: 4 }, mod: 0, mode: 'drop' },
+  { name: 'd100', pool: { d100: 1 }, mod: 0, mode: 'normal' },
+];
+const S = { pool: { d20: 1 }, mod: 0, mode: 'normal', custom: 7, sound: true, favs: DEF_FAVS, hist: [] };
+try { Object.assign(S, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) {}
+S.custom = clamp(S.custom | 0 || 7, 2, 1000);
+function save() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) {} }
+
+// fair random numbers from the browser's crypto source, with no modulo bias
+const U32 = new Uint32Array(1);
+function rnd(n) {
+  if (!window.crypto || !crypto.getRandomValues) return 1 + Math.floor(Math.random() * n);
+  const lim = Math.floor(4294967296 / n) * n; let x;
+  do { crypto.getRandomValues(U32); x = U32[0]; } while (x >= lim);
+  return x % n + 1;
+}
+function rollOne(tid) { const t = TYPE[tid]; return t.sides === 'F' ? rnd(3) - 2 : rnd(sidesOf(t)); }
+
+// ---------------------------------------------------------------- sound: rattles, clacks and a chime
+let AC = null, NOISE = null;
+function audio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); const n = AC.sampleRate * .25 | 0; NOISE = AC.createBuffer(1, n, AC.sampleRate); const d = NOISE.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; } catch (e) { AC = null; } }
+  if (AC && AC.state === 'suspended') AC.resume();
+}
+function tone(f, d, type = 'sine', v = .12, delay = 0, to = 0) {
+  if (!S.sound || !AC) return;
+  const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + d + .03);
+}
+let lastClack = 0;
+function clack(v = .25, f = 2400) {
+  if (!S.sound || !AC) return;
+  const now = AC.currentTime; if (now - lastClack < .025) return; lastClack = now;
+  const s = AC.createBufferSource(), bp = AC.createBiquadFilter(), g = AC.createGain();
+  s.buffer = NOISE; bp.type = 'bandpass'; bp.frequency.value = f * (.8 + Math.random() * .5); bp.Q.value = 3;
+  g.gain.setValueAtTime(clamp(v, .02, .5), now); g.gain.exponentialRampToValueAtTime(.0001, now + .045);
+  s.connect(bp); bp.connect(g); g.connect(AC.destination); s.start(now, Math.random() * .15); s.stop(now + .06);
+}
+const sfx = {
+  tap: () => tone(700, .05, 'sine', .06, 0, 900),
+  crit: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, .3, 'triangle', .1, i * .08)),
+  fail: () => { tone(392, .25, 'triangle', .1); tone(370, .25, 'triangle', .09, .22); tone(330, .5, 'triangle', .09, .44, 300); },
+};
+
+// ---------------------------------------------------------------- the tray: dice tumble, bounce and settle
+const cv = $('cv'), C = cv.getContext('2d');
+let W = 1, H = 1, DPR = 1, bodies = [], rolling = false, rollT = 0, last = null;
+function resize() {
+  const r = $('tray').getBoundingClientRect(); DPR = Math.min(2, devicePixelRatio || 1);
+  W = r.width; H = r.height; cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  const s = dieSize(bodies.length); for (const b of bodies) { b.s = s; b.x = clamp(b.x, s + 8, W - s - 8); b.y = clamp(b.y, topY() + s, H - s - 8); }
+}
+addEventListener('resize', resize);
+// dice stay below the total and breakdown text
+const topY = () => { const r = $('result'); return Math.min(H * .5, r.offsetTop + r.offsetHeight + 8); };
+function dieSize(n) { const area = (W - 24) * (H - topY() - 12); return clamp(Math.sqrt(area / Math.max(1, n)) * .3, 13, Math.min(46, H * .14)); }
+function spawn(result) {
+  const list = []; for (const g of result.groups) for (const d of g.dice) list.push({ g, d });
+  const s = dieSize(list.length), old = bodies;
+  bodies = list.map(({ g, d }, i) => {
+    const side = Math.random() < .5 ? -1 : 1, prev = old[i];
+    const x = prev ? prev.x : W / 2 + side * W * .45, y = prev ? prev.y : topY() + Math.random() * (H - topY());
+    const ang = Math.atan2(topY() + (H - topY()) * (.3 + Math.random() * .5) - y, W * (.25 + Math.random() * .5) - x), sp = 600 + Math.random() * 500;
+    return { x: clamp(x, s, W - s), y: clamp(y, topY(), H - s), vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, rot: Math.random() * 6, vr: (Math.random() - .5) * 26,
+      s, t: TYPE[g.tid], label: g.label, d, show: d.v, flick: 0, settled: false };
+  });
+}
+function step(dt) {
+  if (!rolling && !bodies.some(b => !b.settled)) return;
+  rollT += dt;
+  const top = topY() - 6, k = Math.exp(-2.6 * dt);
+  for (const b of bodies) {
+    if (b.settled) continue;
+    b.x += b.vx * dt; b.y += b.vy * dt; b.rot += b.vr * dt;
+    b.vx *= k; b.vy *= k; b.vr *= Math.exp(-3 * dt);
+    const sp = Math.hypot(b.vx, b.vy);
+    if (b.x < b.s + 8) { b.x = b.s + 8; b.vx = Math.abs(b.vx) * .7; clack(sp / 2400); }
+    if (b.x > W - b.s - 8) { b.x = W - b.s - 8; b.vx = -Math.abs(b.vx) * .7; clack(sp / 2400); }
+    if (b.y < top + b.s) { b.y = top + b.s; b.vy = Math.abs(b.vy) * .7; clack(sp / 2400); }
+    if (b.y > H - b.s - 8) { b.y = H - b.s - 8; b.vy = -Math.abs(b.vy) * .7; clack(sp / 2400); }
+    b.flick -= dt; if (b.flick <= 0) { b.flick = .06 + (1 - sp / 900) * .05; b.show = b.t.sides === 'F' ? rnd(3) - 2 : rnd(b.d.sides); }
+    if ((sp < 26 && rollT > .5) || rollT > 1.5) { b.settled = true; b.show = b.d.v; b.vx = b.vy = 0; b.vr = 0; }
+  }
+  // dice push each other apart and trade some speed
+  for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) {
+    const a = bodies[i], c = bodies[j], dx = c.x - a.x, dy = c.y - a.y, dist = Math.hypot(dx, dy) || .01, min = (a.s + c.s) * .92;
+    if (dist < min) {
+      const nx = dx / dist, ny = dy / dist, push = (min - dist) / 2;
+      a.x -= nx * push; a.y -= ny * push; c.x += nx * push; c.y += ny * push;
+      const rv = (c.vx - a.vx) * nx + (c.vy - a.vy) * ny;
+      if (rv < 0 && !(a.settled && c.settled)) {
+        const imp = -rv * .85; if (!a.settled) { a.vx -= nx * imp / 2; a.vy -= ny * imp / 2; } if (!c.settled) { c.vx += nx * imp / 2; c.vy += ny * imp / 2; }
+        clack(-rv / 2000, 3200);
+      }
+    }
+  }
+  if (rolling && bodies.every(b => b.settled)) { rolling = false; showResult(true); }
+}
+// ---- shapes, drawn around 0,0 at radius s
+const P = (n, r, a0 = -Math.PI / 2) => Array.from({ length: n }, (_, i) => [Math.cos(a0 + i * 2 * Math.PI / n) * r, Math.sin(a0 + i * 2 * Math.PI / n) * r]);
+function pathPts(pts) { C.beginPath(); pts.forEach(([x, y], i) => i ? C.lineTo(x, y) : C.moveTo(x, y)); C.closePath(); }
+function rrPath(x, y, w, h, r) { C.beginPath(); C.moveTo(x + r, y); C.arcTo(x + w, y, x + w, y + h, r); C.arcTo(x + w, y + h, x, y + h, r); C.arcTo(x, y + h, x, y, r); C.arcTo(x, y, x + w, y, r); C.closePath(); }
+function shade(h, a) { const n = parseInt(h.slice(1), 16), r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255, f = a < 0 ? 0 : 255, t = Math.abs(a); return `rgb(${r + (f - r) * t | 0},${g + (f - g) * t | 0},${b + (f - b) * t | 0})`; }
+function body(shape, s) {
+  // returns [outline, facet lines] for the shape
+  switch (shape) {
+    case 'coin': return [() => { C.beginPath(); C.arc(0, 0, s, 0, 7); }, () => { C.beginPath(); C.arc(0, 0, s * .78, 0, 7); }];
+    case 'pill': return [() => rrPath(-s, -s * .8, s * 2, s * 1.6, s * .55), () => { C.beginPath(); C.moveTo(-s * .55, -s * .8); C.lineTo(-s * .55, s * .8); C.moveTo(s * .55, -s * .8); C.lineTo(s * .55, s * .8); }];
+    case 'd4': { const p = P(3, s * 1.2, -Math.PI / 2).map(([x, y]) => [x, y + s * .2]); return [() => pathPts(p), () => { C.beginPath(); p.forEach(([x, y]) => { C.moveTo(0, s * .2); C.lineTo(x, y); }); }]; }
+    case 'd6': return [() => rrPath(-s * .9, -s * .9, s * 1.8, s * 1.8, s * .28), () => { rrPath(-s * .7, -s * .7, s * 1.4, s * 1.4, s * .2); }];
+    case 'd8': { const o = [[0, -s * 1.1], [s, 0], [0, s * 1.1], [-s, 0]]; const f = [[0, -s * 1.1], [s * .75, s * .45], [-s * .75, s * .45]]; return [() => pathPts(o), () => { pathPts(f); }]; }
+    case 'd10': { const o = [[0, -s * 1.1], [s * .98, -s * .1], [s * .7, s * .6], [0, s * 1.0], [-s * .7, s * .6], [-s * .98, -s * .1]];
+      const f = [[0, -s * 1.1], [s * .6, s * .2], [0, s * .55], [-s * .6, s * .2]]; return [() => pathPts(o), () => { pathPts(f); C.moveTo(0, s * .55); C.lineTo(0, s * 1.0); C.moveTo(s * .6, s * .2); C.lineTo(s * .7, s * .6); C.moveTo(-s * .6, s * .2); C.lineTo(-s * .7, s * .6); }]; }
+    case 'd12': { const o = P(10, s * 1.05), f = P(5, s * .62); return [() => pathPts(o), () => { pathPts(f); f.forEach(([x, y], i) => { const q = o[i * 2]; C.moveTo(x, y); C.lineTo(q[0], q[1]); }); }]; }
+    case 'd20': { const o = P(6, s * 1.08), f = P(3, s * .7); return [() => pathPts(o), () => { pathPts(f); f.forEach(([x, y], i) => { const q = o[i * 2], r = o[(i * 2 + 1) % 6], u = o[(i * 2 + 5) % 6]; C.moveTo(x, y); C.lineTo(q[0], q[1]); C.moveTo(x, y); C.lineTo(r[0], r[1]); C.moveTo(x, y); C.lineTo(u[0], u[1]); }); }]; }
+    default: { const o = P(8, s * 1.02, -Math.PI / 8); return [() => pathPts(o), () => { pathPts(P(8, s * .74, -Math.PI / 8)); }]; }
+  }
+}
+function faceText(t, v) { return t.sides === 'F' ? (v > 0 ? '+' : v < 0 ? '−' : ' ') : String(v); }
+function drawDie(b) {
+  const { t, s, d } = b, light = t.id === 'd6' || t.id === 'd2' || t.id === 'd3' || t.id === 'dC';
+  const done = b.settled && !rolling || b.settled;
+  C.save(); C.translate(b.x, b.y);
+  if (done && !d.kept) C.globalAlpha = .32;
+  // shadow
+  C.save(); C.translate(s * .12, s * .2); C.rotate(b.rot); const [o0] = body(t.shape, s); o0(); C.fillStyle = 'rgba(0,0,0,.35)'; C.fill(); C.restore();
+  C.save(); C.rotate(b.rot);
+  const [outline, facets] = body(t.shape, s);
+  const glow = done && d.kept && d.max;
+  if (glow) { C.shadowColor = '#ffd84a'; C.shadowBlur = s * .9; }
+  outline(); const g = C.createRadialGradient(-s * .4, -s * .5, s * .1, 0, 0, s * 1.3); g.addColorStop(0, shade(t.col, .35)); g.addColorStop(1, shade(t.col, -.12));
+  C.fillStyle = g; C.fill(); C.shadowBlur = 0;
+  C.lineWidth = Math.max(1.5, s * .07); C.strokeStyle = shade(t.col, -.4); C.stroke();
+  facets(); C.lineWidth = Math.max(1, s * .045); C.strokeStyle = shade(t.col, -.25); C.stroke();
+  C.restore();
+  // number stays upright so it is easy to read
+  const txt = faceText(t, b.show), big = t.sides === 'F' ? 1.5 : txt.length >= 3 ? .72 : txt.length === 2 ? .9 : 1.05;
+  C.font = `800 ${s * big}px system-ui,-apple-system,"Segoe UI",sans-serif`; C.textAlign = 'center'; C.textBaseline = 'middle';
+  const ty = t.shape === 'd4' ? s * .32 : t.shape === 'd8' ? s * .12 : t.shape === 'd10' ? s * .05 : s * .04;
+  C.fillStyle = done && d.min ? '#c0392b' : light ? '#2a2333' : '#fff';
+  if (!light) { C.strokeStyle = 'rgba(0,0,0,.35)'; C.lineWidth = s * .1; C.strokeText(txt, 0, ty); }
+  C.fillText(txt, 0, ty);
+  if ((t.id === 'd100' || t.id === 'dC') && s > 18) { C.font = `700 ${s * .32}px system-ui,sans-serif`; C.fillStyle = light ? 'rgba(40,30,50,.6)' : 'rgba(255,255,255,.75)'; C.fillText(t.id === 'd100' ? '%' : 'd' + d.sides, 0, ty + s * .62); }
+  if (done && !d.kept) { C.strokeStyle = '#fff'; C.lineWidth = Math.max(2, s * .08); C.beginPath(); C.moveTo(-s * .8, s * .8); C.lineTo(s * .8, -s * .8); C.stroke(); }
+  C.restore();
+}
+function draw() {
+  C.setTransform(DPR, 0, 0, DPR, 0, 0); C.clearRect(0, 0, W, H);
+  const order = bodies.slice().sort((a, b) => (a.d.kept - b.d.kept) || (a.y - b.y));
+  for (const b of order) drawDie(b);
+}
+function frame(now) {
+  const dt = last == null ? 0 : Math.min(.04, (now - last) / 1000); last = now;
+  step(dt); draw(); requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------------------------- rolling
+function poolList(pool = S.pool) { return TYPES.filter(t => (pool[t.id] | 0) > 0).map(t => ({ t, n: pool[t.id] | 0 })); }
+function exprOf(pool = S.pool, mod = S.mod, mode = S.mode) {
+  const parts = poolList(pool).map(({ t, n }) => n + labelOf(t).replace(/^d/, 'd'));
+  if (!parts.length) return '';
+  let s = parts.join(' + ');
+  if (mod) s += (mod > 0 ? ' + ' : ' − ') + Math.abs(mod);
+  if (mode === 'adv' && pool.d20) s += ' (advantage)'; else if (mode === 'dis' && pool.d20) s += ' (disadvantage)'; else if (mode === 'drop') s += ' (drop lowest)';
+  return s;
+}
+let CUR = null;
+function doRoll(pool = S.pool, mod = S.mod, mode = S.mode) {
+  audio();
+  const list = poolList(pool);
+  if (!list.length) { toast('Tap some dice below to add them'); return; }
+  const total = list.reduce((s, x) => s + x.n, 0);
+  if (total > 200) { toast('That is a lot of dice! Up to 200 at once'); return; }
+  const groups = list.map(({ t, n }) => {
+    const sides = t.sides === 'F' ? 3 : sidesOf(t), dice = [];
+    for (let i = 0; i < n; i++) {
+      if (t.id === 'd20' && (mode === 'adv' || mode === 'dis')) {
+        const a = { v: rollOne('d20'), sides, kept: true }, b = { v: rollOne('d20'), sides, kept: true };
+        const keepA = mode === 'adv' ? a.v >= b.v : a.v <= b.v; (keepA ? b : a).kept = false; dice.push(a, b);
+      } else dice.push({ v: rollOne(t.id), sides, kept: true });
+    }
+    return { tid: t.id, label: labelOf(t), sides, dice };
+  });
+  if (mode === 'drop') {
+    let low = null; for (const g of groups) for (const d of g.dice) if (d.kept && (!low || d.v < low.v)) low = d;
+    if (low && groups.reduce((s, g) => s + g.dice.length, 0) > 1) low.kept = false;
+  }
+  CUR = { expr: exprOf(pool, mod, mode), groups, mod, mode, time: Date.now() };
+  score(CUR);
+  spawn(CUR); rolling = true; rollT = 0;
+  for (let i = 0; i < Math.min(6, total + 2); i++) setTimeout(() => clack(.3, 1800 + Math.random() * 1500), i * 35);
+  $('hint').hidden = true; $('total').textContent = '…'; $('total').className = ''; $('crit').textContent = ''; $('detail').textContent = CUR.expr;
+  if (TEST) { for (const b of bodies) { b.settled = true; b.show = b.d.v; } rolling = false; showResult(true); }
+}
+function score(r) {
+  let sum = 0;
+  for (const g of r.groups) {
+    const sides = g.sides;
+    for (const d of g.dice) { d.max = g.tid !== 'dF' && d.v === sides && sides > 2; d.min = g.tid !== 'dF' && d.v === 1 && sides > 2; if (d.kept) sum += d.v; }
+  }
+  r.total = sum + r.mod;
+  const d20s = r.groups.filter(g => g.tid === 'd20').flatMap(g => g.dice.filter(d => d.kept));
+  r.crit = d20s.length === 1 && d20s[0].v === 20 ? 'crit' : d20s.length === 1 && d20s[0].v === 1 ? 'fail' : '';
+}
+function breakdown(r) {
+  const parts = r.groups.map(g => {
+    const vals = g.dice.map(d => { const v = g.tid === 'dF' ? (d.v > 0 ? '+' : d.v < 0 ? '−' : '0') : d.v; return d.kept ? v : `<s>${v}</s>`; });
+    return `${g.label}: ${vals.join(' ')}`;
+  });
+  if (r.mod) parts.push((r.mod > 0 ? '+' : '−') + Math.abs(r.mod));
+  return parts.join(' · ');
+}
+function showResult(fresh) {
+  const r = CUR; if (!r) return;
+  $('total').textContent = r.total; $('total').className = r.crit;
+  $('crit').textContent = r.crit === 'crit' ? '✨ Natural 20! ✨' : r.crit === 'fail' ? 'Natural 1…' : ''; $('crit').className = r.crit === 'fail' ? 'fail' : '';
+  $('detail').innerHTML = breakdown(r);
+  if (fresh) {
+    if (r.crit === 'crit') sfx.crit(); else if (r.crit === 'fail') sfx.fail();
+    S.hist.unshift({ expr: r.expr, total: r.total, detail: breakdown(r), crit: r.crit, time: r.time }); S.hist = S.hist.slice(0, 40); save(); renderHist();
+  }
+}
+// tap one die to roll just that die again
+function rerollDie(b) {
+  if (rolling || !CUR) return;
+  const d = b.d; d.v = b.t.sides === 'F' ? rnd(3) - 2 : rnd(d.sides);
+  if (CUR.mode !== 'normal') {
+    // keep the advantage / drop-lowest rule true after a single reroll
+    for (const g of CUR.groups) for (const x of g.dice) x.kept = true;
+    if (CUR.mode === 'adv' || CUR.mode === 'dis') for (const g of CUR.groups) if (g.tid === 'd20') for (let i = 0; i + 1 < g.dice.length; i += 2) { const a = g.dice[i], c = g.dice[i + 1]; const keepA = CUR.mode === 'adv' ? a.v >= c.v : a.v <= c.v; (keepA ? c : a).kept = false; }
+    if (CUR.mode === 'drop') { let low = null; for (const g of CUR.groups) for (const x of g.dice) if (!low || x.v < low.v) low = x; if (low && CUR.groups.reduce((s, g) => s + g.dice.length, 0) > 1) low.kept = false; }
+  }
+  score(CUR);
+  b.settled = false; b.vx = (Math.random() - .5) * 500; b.vy = -300 - Math.random() * 200; b.vr = (Math.random() - .5) * 24; rolling = true; rollT = .2; clack(.3);
+  if (S.hist[0] && S.hist[0].time === CUR.time) S.hist.shift();
+}
+
+// ---------------------------------------------------------------- controls
+function dieIcon(t) {
+  const clip = { coin: 'circle(50%)', pill: 'inset(12% 0 round 40%)', d4: 'polygon(50% 4%,98% 92%,2% 92%)', d6: 'inset(6% round 18%)', d8: 'polygon(50% 0,100% 50%,50% 100%,0 50%)',
+    d10: 'polygon(50% 0,100% 45%,82% 78%,50% 100%,18% 78%,0 45%)', d12: 'polygon(50% 0,80% 10%,98% 35%,98% 65%,80% 90%,50% 100%,20% 90%,2% 65%,2% 35%,20% 10%)',
+    d20: 'polygon(50% 0,95% 25%,95% 75%,50% 100%,5% 75%,5% 25%)', oct: 'polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)' }[t.shape];
+  return `<div class="shape" style="background:${t.col};clip-path:${clip};-webkit-clip-path:${clip}"></div>`;
+}
+function renderDice() {
+  $('dice').innerHTML = TYPES.map(t => {
+    const n = S.pool[t.id] | 0;
+    const nm = t.sides === 'C' ? `d<input id="custSides" type="number" inputmode="numeric" min="2" max="1000" value="${S.custom}" aria-label="Sides on the custom die">` : t.sides === 'F' ? 'dF' : t.name;
+    return `<div class="die${n ? ' on' : ''}${t.sides === 'C' ? ' custom' : ''}" data-id="${t.id}" role="button" tabindex="0" aria-label="Add a ${labelOf(t)}">${dieIcon(t)}<div class="nm">${nm}</div>${n ? `<span class="cnt">${n}</span><button class="minus" data-minus="${t.id}" aria-label="Remove a ${labelOf(t)}">−</button>` : ''}</div>`;
+  }).join('');
+  const inp = $('custSides');
+  inp.addEventListener('click', e => e.stopPropagation());
+  inp.addEventListener('pointerdown', e => e.stopPropagation());
+  inp.addEventListener('change', () => { S.custom = clamp(parseInt(inp.value, 10) || 7, 2, 1000); inp.value = S.custom; save(); renderPool(); });
+}
+$('dice').addEventListener('click', e => {
+  const m = e.target.closest('[data-minus]');
+  if (m) { e.stopPropagation(); const id = m.dataset.minus; S.pool[id] = Math.max(0, (S.pool[id] | 0) - 1); if (!S.pool[id]) delete S.pool[id]; sfx.tap(); changed(); return; }
+  const d = e.target.closest('.die'); if (!d || e.target.tagName === 'INPUT') return;
+  audio(); const id = d.dataset.id; S.pool[id] = Math.min(99, (S.pool[id] | 0) + 1); tone(500 + (S.pool[id] % 8) * 60, .05, 'sine', .06); changed();
+});
+function renderPool() {
+  const e = exprOf(); $('poolText').textContent = e || 'No dice yet: tap the dice below'; $('poolText').className = e ? '' : 'empty';
+  $('modVal').textContent = (S.mod >= 0 ? '+' : '−') + Math.abs(S.mod);
+  for (const b of $('modeSeg').children) b.classList.toggle('on', b.dataset.m === S.mode);
+  $('bSound').textContent = S.sound ? '🔊' : '🔇';
+}
+function changed() { save(); renderDice(); renderPool(); }
+function renderFavs() {
+  $('favs').innerHTML = S.favs.map((f, i) => `<span class="fav"><button class="go" data-fav="${i}">${esc(f.name)}</button><button class="x" data-del="${i}" aria-label="Remove ${esc(f.name)}">✕</button></span>`).join('')
+    + '<button class="fav add" id="bSave">＋ Save this roll</button>';
+}
+$('favs').addEventListener('click', e => {
+  const g = e.target.closest('[data-fav]'), x = e.target.closest('[data-del]');
+  if (g) { const f = S.favs[+g.dataset.fav]; S.pool = Object.assign({}, f.pool); S.mod = f.mod | 0; S.mode = f.mode || 'normal'; if (f.custom) S.custom = f.custom; changed(); doRoll(); }
+  else if (x) { const f = S.favs.splice(+x.dataset.del, 1)[0]; save(); renderFavs(); sfx.tap(); toast(`Removed ${f.name}`); }
+  else if (e.target.id === 'bSave') {
+    const name = exprOf(); if (!name) { toast('Add some dice first'); return; }
+    if (S.favs.some(f => f.name === name)) { toast('Already saved'); return; }
+    S.favs.push({ name, pool: Object.assign({}, S.pool), mod: S.mod, mode: S.mode, custom: S.pool.dC ? S.custom : undefined }); save(); renderFavs(); sfx.tap(); toast('Saved ⭐');
+  }
+});
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function renderHist() {
+  $('hist').innerHTML = S.hist.length ? S.hist.map(h => `<li><span class="t ${h.crit || ''}">${h.total}</span><span class="d"><b>${esc(h.expr)}</b><br>${h.detail}</span></li>`).join('')
+    : '<li class="empty">Your rolls will show up here.</li>';
+}
+let toastT = 0;
+function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 1800); }
+
+let mHold = 0;
+function bump(d) { S.mod = clamp(S.mod + d, -99, 99); renderPool(); save(); sfx.tap(); }
+for (const [id, d] of [['modDn', -1], ['modUp', 1]]) {
+  const b = $(id);
+  b.addEventListener('pointerdown', () => { audio(); bump(d); clearInterval(mHold); let n = 0; mHold = setInterval(() => { if (++n > 4) bump(d); }, 90); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearInterval(mHold));
+}
+$('modeSeg').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; audio(); S.mode = b.dataset.m; sfx.tap(); changed(); });
+$('bClear').onclick = () => { audio(); S.pool = {}; S.mod = 0; S.mode = 'normal'; sfx.tap(); changed(); };
+$('bHistClear').onclick = () => { S.hist = []; save(); renderHist(); };
+$('bRoll').onclick = () => doRoll();
+$('bSound').onclick = () => { audio(); S.sound = !S.sound; save(); renderPool(); sfx.tap(); };
+cv.addEventListener('pointerdown', e => {
+  audio();
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  let hit = null; for (const b of bodies) if (Math.hypot(b.x - x, b.y - y) < b.s * 1.1 && (!hit || b.d.kept)) hit = b;
+  if (hit && !rolling) rerollDie(hit); else doRoll();
+});
+addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && e.target === document.body) { e.preventDefault(); doRoll(); } });
+
+const TEST = /[?&]test\b/.test(location.search);
+renderDice(); renderPool(); renderFavs(); renderHist(); resize(); requestAnimationFrame(frame);
+window.DB = { S, doRoll, get CUR() { return CUR; }, get bodies() { return bodies; }, rnd, rerollDie, resize };
+</script>
+</body>
+</html>
