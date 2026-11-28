@@ -11,7 +11,7 @@ joining or leaving. Rooms hold two players, except games listed in `SEATS_BY_GAM
 `{"k":"full"}`.
 Only pages served from thearcadeshelf.com, its pages.dev copies and localhost may connect.
 
-Blindfire uses it for free-for-all rooms of up to six. Empire Rush uses it for its "Play a friend" mode: the first player in a room hosts the real game and the
+Blindfire uses it for free-for-all rooms of up to six. Game Night uses two-player rooms (`game=gamenight`): the player who made the room hosts and keeps the list of moves, each move is sent as-is, and a screen that falls out of step asks the host for the whole list. Empire Rush uses it for its "Play a friend" mode: the first player in a room hosts the real game and the
 second sends orders and receives snapshots.
 
 ## Daily leaderboards
