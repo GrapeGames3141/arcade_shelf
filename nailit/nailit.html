@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nail It!</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="description" content="Nail It!: tap to hammer nails into boards, or build anything by nailing boards of different sizes together.">
+<style>
+  :root { --ink:#4a3222; --soft:#8a6a52; --pink:#ff7eb0; --sun:#ffc94a; --mint:#4fd1a5; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#ffe9c7; color:var(--ink);
+    font:700 16px/1.3 "Trebuchet MS","Avenir Next Rounded","Arial Rounded MT Bold","Nunito",system-ui,sans-serif;
+    user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; }
+  button,a.big { font:inherit; color:inherit; cursor:pointer; border:0; }
+  .screen { position:fixed; inset:0; }
+  #sTitle { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:20px; text-align:center;
+    background:radial-gradient(circle at 50% 30%,#fff6dc 0,transparent 55%),linear-gradient(#ffe9c7 0,#ffdcae 62%,#c98b55 62%,#b5734a); }
+  .logo { font-size:clamp(70px,16vw,130px); line-height:1; animation:bonk 1.2s infinite; transform-origin:80% 80%; }
+  @keyframes bonk { 0%,55%,100% { transform:rotate(0) } 25% { transform:rotate(-28deg) } 50% { transform:rotate(6deg) } }
+  #sTitle h1 { margin:0; font-size:clamp(46px,11vw,92px); line-height:1; color:#fff; letter-spacing:.01em;
+    text-shadow:0 4px 0 #ff9a3c,0 8px 0 #c2622a,0 14px 24px rgba(74,50,34,.3); }
+  #sTitle p { margin:0; font-size:clamp(16px,3.4vw,21px); }
+  .row { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; }
+  .big { min-width:200px; padding:14px 28px; border-radius:999px; font-size:23px; color:#fff; background:linear-gradient(#ff9cc5,#ff6aa3);
+    box-shadow:0 6px 0 #d94c86,0 10px 18px rgba(74,50,34,.25); text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:8px; }
+  .big:active { transform:translateY(4px); box-shadow:0 2px 0 #d94c86; }
+  .big.alt { background:linear-gradient(#8fe7c7,#3fc796); box-shadow:0 6px 0 #2a9a72,0 10px 18px rgba(74,50,34,.25); }
+  .big.plain { background:linear-gradient(#fff,#fff1dc); color:var(--ink); box-shadow:0 6px 0 #e3c49c,0 10px 18px rgba(74,50,34,.18); }
+  #tStats { color:#fff; text-shadow:0 2px 0 rgba(74,50,34,.4); min-height:1.3em; }
+
+  #sGame { background:#ffe9c7; }
+  #cv { position:absolute; inset:0; width:100%; height:100%; touch-action:none; display:block; }
+  #cv.hammerCursor { cursor:none; }
+  #bar { position:absolute; left:0; right:0; top:0; z-index:2; display:flex; align-items:center; gap:8px; padding:8px 10px;
+    padding-top:max(8px,env(safe-area-inset-top)); pointer-events:none; }
+  #bar > * { pointer-events:auto; }
+  .grow { flex:1; }
+  .rb { width:48px; height:48px; border-radius:50%; background:#fff; box-shadow:0 4px 0 rgba(74,50,34,.18); font-size:22px;
+    display:inline-flex; align-items:center; justify-content:center; flex:none; }
+  .rb:active { transform:translateY(3px); box-shadow:0 1px 0 rgba(74,50,34,.18); }
+  #hud { background:rgba(255,255,255,.9); border-radius:999px; padding:9px 16px; font-size:17px; box-shadow:0 4px 0 rgba(74,50,34,.14);
+    white-space:nowrap; pointer-events:none !important; }
+  #toast { position:absolute; left:50%; top:76px; transform:translateX(-50%); z-index:3; background:rgba(74,50,34,.85); color:#fff;
+    padding:10px 18px; border-radius:999px; font-size:17px; white-space:nowrap; pointer-events:none; }
+  #win { position:absolute; inset:0; z-index:4; display:flex; align-items:flex-end; justify-content:center; padding:20px; padding-bottom:max(24px,env(safe-area-inset-bottom)); pointer-events:none; }
+  #win .panel { pointer-events:auto; background:#fff; border-radius:26px; padding:18px 22px 22px; text-align:center; box-shadow:0 8px 0 rgba(74,50,34,.18),0 18px 40px rgba(74,50,34,.3);
+    animation:pop .35s cubic-bezier(.3,1.6,.6,1); max-width:94vw; }
+  #win h2 { margin:0 0 4px; font-size:clamp(26px,6vw,36px); color:#ff6a3c; }
+  #win p { margin:0 0 14px; font-size:18px; }
+  #win .big { min-width:160px; font-size:20px; padding:12px 22px; }
+  @keyframes pop { from { transform:scale(.6); opacity:0 } to { transform:scale(1); opacity:1 } }
+  body.shot #bar, body.shot #toast { display:none !important; }
+</style>
+</head>
+<body>
+<div id="sTitle" class="screen">
+  <div class="logo" aria-hidden="true">🔨</div>
+  <h1>Nail It!</h1>
+  <p>Tap to hammer the nails. Nail boards together to build!</p>
+  <div class="row">
+    <button class="big" id="bHammer">🔨 Hammer Nails</button>
+    <button class="big alt" id="bBuild">🪵 Build</button>
+  </div>
+  <div class="row"><a class="big plain" href="../index.html" data-arcade-home>🏠 Arcade Shelf</a></div>
+  <p id="tStats"></p>
+</div>
+
+<div id="sGame" class="screen" hidden>
+  <canvas id="cv"></canvas>
+  <div id="bar">
+    <button class="rb" id="bBack" aria-label="Back to the menu">⬅️</button>
+    <div id="hud"></div>
+    <span class="grow"></span>
+    <button class="rb" id="bRot" aria-label="Turn the picked board">🔄</button>
+    <button class="rb" id="bClear" aria-label="Clear the bench">🧹</button>
+    <button class="rb" id="bSound" aria-label="Sound on or off">🔊</button>
+  </div>
+  <div id="toast" hidden></div>
+  <div id="win" hidden><div class="panel">
+    <h2 id="winH">Great hammering!</h2>
+    <p id="winP"></p>
+    <div class="row"><button class="big" id="bNext">Next board ▶</button><button class="big plain" id="bMenu">🏠 Menu</button></div>
+  </div></div>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const SKEY = 'nailit.v1';
+const S = { level: 1, done: 0, sound: true, build: null };
+try { Object.assign(S, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) {}
+function save() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) {} }
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+// ---------------------------------------------------------------- sound: cute bonks and dings, all made on the fly
+let AC = null, MASTER = null, NOISE = null;
+function audio() {
+  if (!AC) {
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      MASTER = AC.createGain(); MASTER.gain.value = .9; MASTER.connect(AC.destination);
+      const n = AC.sampleRate * .3 | 0; NOISE = AC.createBuffer(1, n, AC.sampleRate);
+      const d = NOISE.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    } catch (e) { AC = null; }
+  }
+  if (AC && AC.state === 'suspended') AC.resume();
+}
+function tone(f, d, type = 'sine', v = .15, delay = 0, to = 0) {
+  if (!S.sound || !AC) return;
+  const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(g); g.connect(MASTER); o.start(t); o.stop(t + d + .03);
+}
+function knock(f = 900, v = .35, d = .07, delay = 0) {
+  if (!S.sound || !AC) return;
+  const t = AC.currentTime + delay, s = AC.createBufferSource(), bp = AC.createBiquadFilter(), g = AC.createGain();
+  s.buffer = NOISE; bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 1.4;
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  s.connect(bp); bp.connect(g); g.connect(MASTER); s.start(t, Math.random() * .2); s.stop(t + d + .03);
+}
+const sfx = {
+  tap: () => tone(880, .06, 'sine', .08, 0, 1320),
+  // each hit rings a little higher as the nail goes down
+  hit: frac => { knock(1200, .45, .06); tone(170, .09, 'sine', .3, 0, 70); const f = 640 + frac * 560; tone(f, .13, 'triangle', .12); tone(f * 2.76, .07, 'sine', .035); },
+  wood: () => { knock(650, .35, .08); tone(140, .1, 'sine', .22, 0, 60); },
+  mat: () => { knock(300, .3, .08); tone(110, .1, 'sine', .18, 0, 55); },
+  ding: () => { tone(1320, .16, 'sine', .12); tone(1760, .32, 'sine', .1, .07); },
+  gold: () => [1047, 1319, 1568, 2093, 2637].forEach((f, i) => tone(f, .2, 'sine', .08, .05 + i * .06)),
+  join: () => { tone(660, .12, 'triangle', .12); tone(990, .14, 'triangle', .11, .08); tone(1320, .3, 'sine', .1, .16); },
+  place: () => { knock(2400, .2, .04); tone(1500, .05, 'square', .025); },
+  pick: () => tone(500, .08, 'sine', .09, 0, 760),
+  drop: () => { knock(520, .3, .09); tone(120, .12, 'sine', .2, 0, 55); },
+  away: () => tone(760, .2, 'sine', .1, 0, 260),
+  turn: () => tone(520, .1, 'triangle', .09, 0, 800),
+  paint: () => { tone(700, .07, 'sine', .08, 0, 1000); tone(1000, .09, 'sine', .07, .06, 1400); },
+  win: () => {
+    [523, 659, 784, 1047].forEach((f, i) => tone(f, .25, 'triangle', .14, i * .11));
+    tone(1047, .6, 'triangle', .11, .48); tone(1319, .6, 'sine', .08, .48); tone(1568, .7, 'sine', .06, .48);
+    for (let i = 0; i < 6; i++) tone(2093 + i * 240, .12, 'sine', .045, .72 + i * .07);
+  },
+};
+
+// ---------------------------------------------------------------- canvas and drawing helpers
+const cv = $('cv'), C = cv.getContext('2d');
+let W = 1, H = 1, DPR = 1, MODE = null;
+function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function shade(h, a) { const [r, g, b] = hexRgb(h), f = a < 0 ? 0 : 255, t = Math.abs(a); return `rgb(${r + (f - r) * t | 0},${g + (f - g) * t | 0},${b + (f - b) * t | 0})`; }
+function rrect(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2); C.beginPath(); C.moveTo(x + r, y); C.arcTo(x + w, y, x + w, y + h, r); C.arcTo(x + w, y + h, x, y + h, r);
+  C.arcTo(x, y + h, x, y, r); C.arcTo(x, y, x + w, y, r); C.closePath();
+}
+function ell(x, y, rx, ry, col) { C.fillStyle = col; C.beginPath(); C.ellipse(x, y, Math.max(.1, rx), Math.max(.1, ry), 0, 0, Math.PI * 2); C.fill(); }
+// a board with wood grain running along its length
+function wood(x, y, w, h, col, seed, rad) {
+  const R = rng(seed);
+  rrect(x, y, w, h, rad); C.fillStyle = col; C.fill();
+  C.save(); rrect(x, y, w, h, rad); C.clip();
+  const g = C.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, 'rgba(255,255,255,.25)'); g.addColorStop(.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.12)');
+  C.fillStyle = g; C.fillRect(x, y, w, h);
+  C.strokeStyle = shade(col, -.3); C.globalAlpha = .32; C.lineWidth = 1.4;
+  const n = Math.max(2, Math.round(h / 10));
+  for (let i = 0; i < n; i++) {
+    const yy = y + h * (i + .5 + (R() - .5) * .5) / n, a = (R() - .5) * Math.min(h * .25, 14);
+    C.beginPath(); C.moveTo(x - 5, yy); C.bezierCurveTo(x + w * .3, yy + a, x + w * .6, yy - a, x + w + 5, yy + a * .5); C.stroke();
+  }
+  if (w * h > 1800 && R() < .8) {
+    const kx = x + w * (.2 + R() * .6), ky = y + h * (.3 + R() * .4);
+    C.globalAlpha = .45; C.beginPath(); C.ellipse(kx, ky, Math.min(12, h * .2) + 2, Math.min(6, h * .1) + 1, 0, 0, 7); C.stroke();
+    ell(kx, ky, 3, 1.6, shade(col, -.35));
+  }
+  C.restore();
+  rrect(x, y, w, h, rad); C.strokeStyle = shade(col, -.38); C.lineWidth = 2; C.stroke();
+}
+// a nail standing up out of the wood, seen a little from the front; rem 1 = all the way up, 0 = hammered flat
+function drawNail(x, y, rem, L, th, gold) {
+  const m = gold ? ['#ffe27a', '#d99a00', '#fff7c8'] : ['#d7dde4', '#86929f', '#ffffff'];
+  const hy = y - rem * L, hr = th * 2.3;
+  if (rem > .001) {
+    C.strokeStyle = 'rgba(70,35,10,.22)'; C.lineWidth = th * 1.2; C.lineCap = 'round';
+    C.beginPath(); C.moveTo(x, y); C.lineTo(x + rem * L * .55, y + rem * L * .1); C.stroke();
+    ell(x + rem * L * .6, y + rem * L * .1, hr, hr * .45, 'rgba(70,35,10,.18)');
+    const g = C.createLinearGradient(x - th / 2, 0, x + th / 2, 0); g.addColorStop(0, m[1]); g.addColorStop(.4, m[2]); g.addColorStop(1, m[1]);
+    C.fillStyle = g; C.fillRect(x - th / 2, hy, th, y - hy);
+    ell(x, y, th * .95, th * .4, 'rgba(70,35,10,.45)');
+  } else {
+    ell(x, y + th * .3, hr * 1.25, hr * .6, 'rgba(70,35,10,.25)');
+  }
+  ell(x, hy + th * .35, hr, hr * .42, m[1]);
+  ell(x, hy, hr, hr * .42, m[0]);
+  ell(x - hr * .35, hy - hr * .1, hr * .35, hr * .13, 'rgba(255,255,255,.75)');
+}
+// the hammer: origin is where its face strikes; a = how far it is lifted
+function drawHammer(x, y, a, s, al) {
+  C.save(); C.globalAlpha = al;
+  C.translate(x + 140 * s, y - 26 * s); C.rotate(a); C.scale(s, s); C.translate(-140, 26);
+  C.fillStyle = '#d0843f'; rrect(-4, -33, 152, 15, 7); C.fill();
+  C.fillStyle = 'rgba(255,255,255,.3)'; rrect(4, -31, 90, 4, 2); C.fill();
+  C.fillStyle = '#ff6b6b'; rrect(94, -36, 60, 21, 10); C.fill();
+  C.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < 4; i++) { rrect(102 + i * 12, -34, 4, 17, 2); C.fill(); }
+  C.fillStyle = '#76838f';
+  C.beginPath(); C.moveTo(-12, -46); C.quadraticCurveTo(-13, -72, -36, -86); C.quadraticCurveTo(-4, -80, 9, -46); C.closePath(); C.fill();
+  const g = C.createLinearGradient(-16, 0, 16, 0); g.addColorStop(0, '#6c7884'); g.addColorStop(.45, '#e6ecf2'); g.addColorStop(1, '#7a8692');
+  C.fillStyle = g; rrect(-13, -50, 26, 30, 5); C.fill(); rrect(-16, -24, 32, 24, 5); C.fill();
+  C.fillStyle = '#56616c'; rrect(-16, -5, 32, 5, 2); C.fill();
+  C.restore();
+}
+function star(x, y, r, rot, col) {
+  C.save(); C.translate(x, y); C.rotate(rot); C.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; C.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+  C.closePath(); C.fillStyle = col; C.fill(); C.restore();
+}
+
+// ---------------------------------------------------------------- shared effects
+let parts = [], swings = [], shake = 0, HOV = null;
+function burst(x, y, kind, n, col, sp = 1) {
+  for (let i = 0; i < n; i++) {
+    const a = kind === 'conf' ? -Math.PI / 2 + (Math.random() - .5) * 2.2 : kind === 'chip' ? -Math.PI / 2 + (Math.random() - .5) * 2.6 : Math.random() * Math.PI * 2;
+    const v = (kind === 'conf' ? 380 + Math.random() * 420 : kind === 'chip' ? 120 + Math.random() * 200 : 60 + Math.random() * 160) * sp;
+    const life = kind === 'conf' ? 2.2 : kind === 'star' ? .8 : .55;
+    parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life, max: life, kind, col: Array.isArray(col) ? col[i % col.length] : col,
+      size: kind === 'conf' ? 5 + Math.random() * 5 : kind === 'star' ? 6 + Math.random() * 7 : 2 + Math.random() * 3, rot: Math.random() * 6, vr: (Math.random() - .5) * 12 });
+  }
+}
+function ring(x, y, col, r = 40) { parts.push({ x, y, vx: 0, vy: 0, life: .45, max: .45, kind: 'ring', col, size: r }); }
+function swing(x, y, s) { swings.push({ x, y, s, t: .02 }); if (swings.length > 4) swings.shift(); }
+const CONF = ['#ff6b6b', '#ffd43b', '#69db7c', '#4dabf7', '#b197fc', '#f783ac', '#ffa94d'];
+function updateFx(dt) {
+  for (const p of parts) {
+    p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+    if (p.kind === 'chip' || p.kind === 'conf') p.vy += (p.kind === 'conf' ? 700 : 900) * dt;
+    if (p.kind === 'conf') { p.vx *= .985; p.vy = Math.min(p.vy, 260); }
+    if (p.kind === 'star') { p.vx *= .92; p.vy *= .92; }
+  }
+  parts = parts.filter(p => p.life > 0);
+  for (const s of swings) s.t += dt;
+  swings = swings.filter(s => s.t < .47);
+  shake = Math.max(0, shake - dt * 40);
+}
+function drawFx() {
+  for (const p of parts) {
+    const k = clamp(p.life / p.max, 0, 1);
+    C.globalAlpha = p.kind === 'conf' ? Math.min(1, k * 3) : k;
+    if (p.kind === 'chip' || p.kind === 'conf') { C.save(); C.translate(p.x, p.y); C.rotate(p.rot); C.fillStyle = p.col; C.fillRect(-p.size, -p.size * .5, p.size * 2, p.size); C.restore(); }
+    else if (p.kind === 'star') star(p.x, p.y, p.size * (.6 + .4 * k), p.rot, p.col);
+    else if (p.kind === 'spark') { C.strokeStyle = p.col; C.lineWidth = 2.5; C.lineCap = 'round'; C.beginPath(); C.moveTo(p.x, p.y); C.lineTo(p.x - p.vx * .05, p.y - p.vy * .05); C.stroke(); }
+    else if (p.kind === 'ring') { C.strokeStyle = p.col; C.lineWidth = 4 * k; C.beginPath(); C.arc(p.x, p.y, p.size * (1.4 - k), 0, 7); C.stroke(); }
+  }
+  C.globalAlpha = 1;
+  const A = .75;
+  for (const s of swings) {
+    const t = s.t, a = t < .05 ? A * (1 - t / .05) : t < .1 ? 0 : A * Math.min(1, (t - .1) / .22);
+    drawHammer(s.x, s.y, a, s.s, t < .32 ? 1 : Math.max(0, 1 - (t - .32) / .15));
+  }
+  if (HOV && !swings.length && MODE === 'hammer') drawHammer(HOV.x, HOV.y, A, hammerScale(), 1);
+}
+function hammerScale() { return MODE === 'build' ? clamp(B.u / 52, .5, .85) : clamp(Math.min(W, H) / 620, .62, 1.15); }
+let toastT = 0;
+function toast(msg, sec = 1.8) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, sec * 1000); }
+
+// ================================================================ HAMMER MODE
+// Each board is a picture: the nails sit along a shape, and a rainbow string joins them when they are all in.
+function poly(name, pts, closed, extra = {}) { return Object.assign({ name, pts, closed, corners: true }, extra); }
+function smooth(name, f, closed, extra = {}) {
+  const N = 160, pts = []; for (let k = 0; k < N; k++) pts.push(f(closed ? k / N : k / (N - 1)));
+  return Object.assign({ name, pts, closed, corners: false }, extra);
+}
+const TAU = Math.PI * 2;
+const PATS = [
+  poly('Straight Line', [[-1, 0], [1, 0]], false, { stretch: true }),
+  poly('Square', [[-1, -1], [1, -1], [1, 1], [-1, 1]], true),
+  poly('Triangle', [[0, -1], [1, .85], [-1, .85]], true),
+  poly('Mountains', [[-1, .7], [-.5, -.7], [0, .7], [.5, -.7], [1, .7]], false, { stretch: true }),
+  smooth('Circle', t => [Math.cos(t * TAU), Math.sin(t * TAU)], true),
+  poly('House', [[-.8, 1], [-.8, 0], [0, -1], [.8, 0], [.8, 1]], true),
+  smooth('Heart', t => { const a = t * TAU; return [16 * Math.sin(a) ** 3, -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))]; }, true),
+  poly('Diamond', [[0, -1], [.75, 0], [0, 1], [-.75, 0]], true),
+  smooth('Smile', t => { const a = Math.PI * (.12 + .76 * t); return [Math.cos(a), Math.sin(a)]; }, false),
+  poly('Star', Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? .45 : 1; return [Math.cos(a) * r, Math.sin(a) * r]; }), true),
+  smooth('Flower', t => { const a = t * TAU, r = .62 + .38 * Math.cos(5 * a); return [Math.cos(a) * r, Math.sin(a) * r]; }, true),
+  poly('Lightning Bolt', [[.3, -1], [-.5, .1], [.1, .1], [-.3, 1], [.6, -.2], [0, -.2]], true),
+  smooth('Snail Shell', t => { const a = t * 4 * Math.PI, r = .12 + .88 * t; return [Math.cos(a) * r, Math.sin(a) * r]; }, false),
+  poly('Zigzag', [[-1, -.5], [-.6, .5], [-.2, -.5], [.2, .5], [.6, -.5], [1, .5]], false, { stretch: true }),
+  poly('Arrow', [[-1, -.3], [.2, -.3], [.2, -.8], [1, 0], [.2, .8], [.2, .3], [-1, .3]], true),
+];
+// fit each shape into a -1..1 box
+for (const p of PATS) {
+  const xs = p.pts.map(q => q[0]), ys = p.pts.map(q => q[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const s = 2 / Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 1e-6);
+  p.pts = p.pts.map(([x, y]) => [(x - cx) * s, (y - cy) * s]);
+  if (p.stretch) { const sy = Math.max(...p.pts.map(q => Math.abs(q[1]))); p.pts = p.pts.map(([x, y]) => [x / Math.max(...p.pts.map(q => Math.abs(q[0]))), y]); p.sy = sy; }
+}
+function sample(pat, n) {
+  const pts = pat.pts, m = pts.length, segs = [];
+  for (let i = 0; i < (pat.closed ? m : m - 1); i++) { const a = pts[i], b = pts[(i + 1) % m]; segs.push({ a, b, len: Math.hypot(b[0] - a[0], b[1] - a[1]) }); }
+  const total = segs.reduce((s, e) => s + e.len, 0), lerp = (s, t) => [s.a[0] + (s.b[0] - s.a[0]) * t, s.a[1] + (s.b[1] - s.a[1]) * t];
+  if (!pat.corners) {
+    const out = [], cnt = pat.closed ? n : n - 1;
+    for (let k = 0; k < n; k++) {
+      let d = total * k / cnt, i = 0; while (i < segs.length - 1 && d > segs[i].len) { d -= segs[i].len; i++; }
+      out.push(lerp(segs[i], segs[i].len ? Math.min(1, d / segs[i].len) : 0));
+    }
+    return out;
+  }
+  const extra = Math.max(0, n - m), alloc = segs.map(s => extra * s.len / total), fl = alloc.map(Math.floor);
+  const order = alloc.map((a, i) => [a - fl[i], i]).sort((x, y) => y[0] - x[0]);
+  for (let j = 0; j < extra - fl.reduce((a, b) => a + b, 0); j++) fl[order[j][1]]++;
+  const out = [];
+  segs.forEach((s, i) => { out.push(s.a); for (let j = 1; j <= fl[i]; j++) out.push(lerp(s, j / (fl[i] + 1))); });
+  if (!pat.closed) out.push(pts[m - 1]);
+  return out;
+}
+const WOODS = ['#e6b07a', '#d39a62', '#f0c890', '#c88654', '#e9bd86', '#dca46c'];
+let HM = null;
+function startHammer(level) {
+  MODE = 'hammer'; level = Math.max(1, level | 0);
+  const pat = PATS[(level - 1) % PATS.length], R = rng(level * 977 + 13);
+  const n = Math.max(Math.min(22, 3 + level), pat.corners ? pat.pts.length : 0);
+  const nails = sample(pat, n).map(([u, v]) => {
+    const big = level >= 4 && R() < .2, gold = !big && level >= 2 && R() < .12;
+    return { u, v, x: 0, y: 0, hits: 0, need: big ? 4 : gold ? 3 : level <= 2 ? 2 : 2 + (R() < .5 ? 1 : 0), big, gold, pop: 0, wob: 0 };
+  });
+  HM = { level, pat, nails, col: WOODS[(level - 1) % WOODS.length], seed: level * 31 + 7, dents: [], yarn: -1, won: false, winShown: false };
+  parts = []; swings = []; $('win').hidden = true;
+  layoutHammer(); syncBar(); showGame();
+}
+function layoutHammer() {
+  if (!HM) return;
+  const top = 72, bottom = 26;
+  let bh = Math.min(H - top - bottom - 24, Math.min(W * .92, 980) * (H > W * 1.2 ? 1.15 : .66)), bw = Math.min(W * .92, 980, bh * 1.9);
+  bh = Math.max(110, bh);
+  Object.assign(HM, { bw, bh, bx: (W - bw) / 2, by: top + Math.max(10, (H - top - bottom - bh) / 2) });
+  HM.L = clamp(bh * .14, 22, 66);
+  const ux0 = HM.bx + bw * .1, ux1 = HM.bx + bw * .9, uy0 = HM.by + HM.L + bh * .08, uy1 = HM.by + bh * .9;
+  const s = Math.min(ux1 - ux0, uy1 - uy0) / 2, cx = (ux0 + ux1) / 2, cy = (uy0 + uy1) / 2;
+  HM.map = { cx, cy, sx: HM.pat.stretch ? (ux1 - ux0) / 2 : s, sy: s };
+  for (const n of HM.nails) { n.x = cx + n.u * HM.map.sx; n.y = cy + n.v * s; }
+}
+const nailLen = n => HM.L * (n.big ? 1.3 : 1);
+const nailTh = n => clamp(HM.L * .13, 3.2, 8.5) * (n.big ? 1.3 : 1);
+const nailRem = n => 1 - n.hits / n.need;
+function distSeg(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, t = l ? clamp(((px - ax) * dx + (py - ay) * dy) / l, 0, 1) : 0;
+  return Math.hypot(px - ax - dx * t, py - ay - dy * t);
+}
+function hammerTap(x, y) {
+  if (!HM || HM.won) return;
+  let best = null, bd = 1e9;
+  const reach = Math.max(34, HM.L * .75);
+  for (const n of HM.nails) {
+    if (n.hits >= n.need) continue;
+    const hy = n.y - nailRem(n) * nailLen(n), d = distSeg(x, y, n.x, n.y, n.x, hy);
+    if (d < reach && d < bd) { bd = d; best = n; }
+  }
+  if (best) { hitNail(best); return; }
+  swing(x, y, hammerScale());
+  if (x > HM.bx && x < HM.bx + HM.bw && y > HM.by && y < HM.by + HM.bh) {
+    sfx.wood(); HM.dents.push({ u: (x - HM.bx) / HM.bw, v: (y - HM.by) / HM.bh }); if (HM.dents.length > 50) HM.dents.shift();
+    burst(x, y, 'chip', 4, shade(HM.col, -.15), .7); shake = Math.max(shake, 2);
+  } else { sfx.mat(); shake = Math.max(shake, 1.5); }
+}
+function hitNail(n) {
+  n.hits++; n.wob = 1;
+  const rem = nailRem(n), hy = n.y - rem * nailLen(n);
+  swing(n.x, hy, hammerScale());
+  sfx.hit(n.hits / n.need); shake = Math.min(9, shake + (n.big ? 5 : 3.5));
+  burst(n.x, n.y, 'chip', 5, [shade(HM.col, -.1), shade(HM.col, .2)]);
+  burst(n.x, hy, 'spark', 3, '#fff3a0');
+  if (n.hits >= n.need) {
+    n.pop = 1; sfx.ding(); if (n.gold) { sfx.gold(); burst(n.x, n.y, 'star', 10, ['#ffd43b', '#fff3a0', '#ff9a3c'], 1.4); }
+    burst(n.x, n.y, 'star', 5, ['#ffd43b', '#fff', '#ffe27a']); ring(n.x, n.y, 'rgba(255,255,255,.9)', nailTh(n) * 5);
+    if (HM.nails.every(q => q.hits >= q.need)) {
+      HM.won = true; HM.yarn = 0;
+      S.level = HM.level + 1; S.done = (S.done | 0) + 1; save();
+      setTimeout(() => { if (HM && HM.won) { sfx.win(); burst(W / 2, H * .9, 'conf', 90, CONF, 1.1); } }, 250);
+    }
+  }
+  syncBar();
+}
+function showWin() {
+  HM.winShown = true;
+  $('winH').textContent = ['Great hammering!', 'Bang bang, all done!', 'You nailed it!', 'Super builder!'][HM.level % 4];
+  const nm = HM.pat.name, an = /^[AEIOU]/.test(nm) ? 'an' : 'a';
+  $('winP').textContent = `You made ${an} ${nm}! 🏆 ${S.done} board${S.done === 1 ? '' : 's'} done`;
+  $('win').hidden = false;
+}
+function updateHammer(dt) {
+  for (const n of HM.nails) { n.pop = Math.max(0, n.pop - dt * 3); n.wob = Math.max(0, n.wob - dt * 6); }
+  if (HM.yarn >= 0 && HM.yarn < 1.6) { HM.yarn += dt / 1.5; if (HM.yarn >= 1.4 && !HM.winShown) showWin(); }
+}
+function drawHammerScene() {
+  // workshop wall and bench
+  const wallH = H * .34;
+  C.fillStyle = '#ffe3bb'; C.fillRect(0, 0, W, wallH);
+  C.fillStyle = 'rgba(160,110,60,.18)';
+  for (let y = 22; y < wallH - 10; y += 28) for (let x = 14 + (y / 28 % 2) * 14; x < W; x += 28) { C.beginPath(); C.arc(x, y, 3, 0, 7); C.fill(); }
+  const g = C.createLinearGradient(0, wallH, 0, H); g.addColorStop(0, '#b97a4a'); g.addColorStop(1, '#94603a');
+  C.fillStyle = g; C.fillRect(0, wallH, W, H - wallH);
+  C.fillStyle = 'rgba(0,0,0,.1)'; for (let y = wallH + 40; y < H; y += 60) C.fillRect(0, y, W, 3);
+  C.fillStyle = 'rgba(0,0,0,.18)'; C.fillRect(0, wallH, W, 6);
+  const { bx, by, bw, bh, col } = HM, side = Math.max(10, bh * .07);
+  // board: shadow, front edge, top
+  C.fillStyle = 'rgba(40,20,5,.28)'; rrect(bx + 8, by + 14, bw, bh + side, 14); C.fill();
+  C.fillStyle = shade(col, -.32); rrect(bx, by + side, bw, bh, 12); C.fill();
+  wood(bx, by, bw, bh, col, HM.seed, 12);
+  for (const d of HM.dents) { const x = bx + d.u * bw, y = by + d.v * bh; ell(x, y + 1, 7, 3.2, 'rgba(255,255,255,.18)'); ell(x, y, 6, 2.6, 'rgba(90,45,15,.3)'); }
+  // a faint pencil drawing shows the picture the nails make
+  const m = HM.map; C.save(); C.strokeStyle = 'rgba(90,55,30,.22)'; C.lineWidth = 2.5; C.setLineDash([6, 7]); C.lineJoin = 'round'; C.beginPath();
+  HM.pat.pts.forEach(([u, v], i) => { const x = m.cx + u * m.sx, y = m.cy + v * m.sy; i ? C.lineTo(x, y) : C.moveTo(x, y); }); if (HM.pat.closed) C.closePath(); C.stroke(); C.restore();
+  const order = HM.nails.slice().sort((a, b) => a.y - b.y);
+  // rainbow string when finished
+  if (HM.yarn >= 0) drawYarn(Math.min(1, HM.yarn));
+  for (const n of order) {
+    const rem = nailRem(n), L = nailLen(n), wob = Math.sin(n.wob * 18) * n.wob * 2.5;
+    C.save(); C.translate(n.x, n.y); C.rotate(wob * .03); C.translate(-n.x, -n.y);
+    drawNail(n.x, n.y, rem, L, nailTh(n), n.gold);
+    C.restore();
+    if (n.pop > 0) { C.globalAlpha = n.pop; star(n.x, n.y - 10 - (1 - n.pop) * 26, 8 + 6 * (1 - n.pop), 0, '#ffd43b'); C.globalAlpha = 1; }
+  }
+}
+function drawYarn(p) {
+  const pts = HM.nails.map(n => [n.x, n.y - nailTh(n) * .2]); if (HM.pat.closed) pts.push(pts[0]);
+  const lens = []; let total = 0; for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); lens.push(l); total += l; }
+  let left = total * p; const lw = Math.max(4, HM.L * .14);
+  C.lineCap = 'round';
+  for (let i = 1; i < pts.length && left > 0; i++) {
+    const t = Math.min(1, left / lens[i - 1]); left -= lens[i - 1];
+    const a = pts[i - 1], b = [a[0] + (pts[i][0] - a[0]) * t, a[1] + (pts[i][1] - a[1]) * t];
+    C.strokeStyle = 'rgba(60,30,10,.25)'; C.lineWidth = lw; C.beginPath(); C.moveTo(a[0] + 2, a[1] + 3); C.lineTo(b[0] + 2, b[1] + 3); C.stroke();
+    C.strokeStyle = `hsl(${(i * 360 / pts.length) | 0},90%,60%)`; C.beginPath(); C.moveTo(a[0], a[1]); C.lineTo(b[0], b[1]); C.stroke();
+  }
+}
+
+// ================================================================ BUILD MODE
+// Boards live in "units" so the whole build scales with the screen. Nails sit on one board (their owner)
+// until they are hammered all the way in; then they join every board under them, and joined boards move as one.
+const BT = { block: { w: 2, h: 2 }, short: { w: 4, h: 1 }, mid: { w: 6, h: 1 }, long: { w: 9, h: 1 }, plank: { w: 6, h: 2 }, wheel: { r: 1.25 } };
+const TRAY = ['block', 'short', 'mid', 'long', 'plank', 'wheel'];
+const PAINT = ['#e6b07a', '#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#4dabf7', '#b197fc', '#f783ac'];
+const B = { boards: [], nails: [], nextId: 1, paint: 0, sel: 0, u: 32, trayH: 96, drags: new Map(), clearArm: 0 };
+function loadBuild() {
+  const d = S.build;
+  if (d && Array.isArray(d.boards)) {
+    B.boards = d.boards.filter(b => BT[b.k]).map(b => ({ id: b.id, k: b.k, x: +b.x || 0, y: +b.y || 0, rot: +b.rot || 0, c: b.c || PAINT[0] }));
+    const ids = new Set(B.boards.map(b => b.id));
+    B.nails = (d.nails || []).filter(n => ids.has(n.b)).map(n => ({ b: n.b, lx: n.lx, ly: n.ly, hits: n.hits, need: n.need || 3, boards: (n.boards || []).filter(i => ids.has(i)), pop: 0 }));
+    B.nextId = Math.max(d.nextId || 1, ...B.boards.map(b => b.id + 1), 1); B.paint = d.paint | 0;
+  }
+}
+function saveBuild() {
+  S.build = { boards: B.boards.map(({ id, k, x, y, rot, c }) => ({ id, k, x: +x.toFixed(3), y: +y.toFixed(3), rot: +rot.toFixed(4), c })),
+    nails: B.nails.map(({ b, lx, ly, hits, need, boards }) => ({ b, lx: +lx.toFixed(3), ly: +ly.toFixed(3), hits, need, boards })), nextId: B.nextId, paint: B.paint };
+  save();
+}
+function startBuild() {
+  MODE = 'build'; parts = []; swings = []; $('win').hidden = true;
+  if (!B.loaded) { loadBuild(); B.loaded = true; }
+  layoutBuild(); syncBar(); showGame();
+  if (!B.boards.length) toast('Drag a board up onto the bench!', 2.6);
+}
+function layoutBuild() {
+  B.u = clamp(Math.min(W, H) / 12, 24, 46);
+  B.trayH = Math.max(84, B.u * 2.9) + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sab')) || 0);
+  for (const g of groups()) keepInView(g);
+}
+const byId = id => B.boards.find(b => b.id === id);
+const board = b => BT[b.k];
+function toLocal(b, x, y) { const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = x - b.x, dy = y - b.y; return [dx * c + dy * s, -dx * s + dy * c]; }
+function toWorldPt(b, lx, ly) { const c = Math.cos(b.rot), s = Math.sin(b.rot); return [b.x + lx * c - ly * s, b.y + lx * s + ly * c]; }
+function contains(b, x, y, pad = 0) {
+  const [lx, ly] = toLocal(b, x, y), t = board(b);
+  return t.r ? Math.hypot(lx, ly) <= t.r + pad : Math.abs(lx) <= t.w / 2 + pad && Math.abs(ly) <= t.h / 2 + pad;
+}
+function boardsAt(x, y, pad = 0) { const out = []; for (let i = B.boards.length - 1; i >= 0; i--) if (contains(B.boards[i], x, y, pad)) out.push(B.boards[i]); return out; }
+const scr = (x, y) => [x * B.u, y * B.u];
+const wld = (sx, sy) => [sx / B.u, sy / B.u];
+function nailWorld(n) { return toWorldPt(byId(n.b), n.lx, n.ly); }
+function groupOf(b) {
+  const seen = new Set([b.id]), q = [b.id];
+  while (q.length) {
+    const id = q.pop();
+    for (const n of B.nails) if (n.boards.length > 1 && n.boards.includes(id)) for (const o of n.boards) if (!seen.has(o)) { seen.add(o); q.push(o); }
+  }
+  return B.boards.filter(x => seen.has(x.id));
+}
+function groups() { const done = new Set(), out = []; for (const b of B.boards) if (!done.has(b.id)) { const g = groupOf(b); g.forEach(x => done.add(x.id)); out.push(g); } return out; }
+function toTop(g) { const ids = new Set(g.map(b => b.id)); B.boards = B.boards.filter(b => !ids.has(b.id)).concat(B.boards.filter(b => ids.has(b.id))); }
+function benchBox() { return { x0: .6, x1: W / B.u - .6, y0: 70 / B.u, y1: (H - B.trayH) / B.u - .4 }; }
+function keepInView(g) {
+  if (!g.length) return;
+  const bx = benchBox(), cx = g.reduce((s, b) => s + b.x, 0) / g.length, cy = g.reduce((s, b) => s + b.y, 0) / g.length;
+  const dx = clamp(cx, bx.x0, Math.max(bx.x0, bx.x1)) - cx, dy = clamp(cy, bx.y0, Math.max(bx.y0, bx.y1)) - cy;
+  for (const b of g) { b.x += dx; b.y += dy; }
+}
+function newBoard(k, x, y) {
+  const b = { id: B.nextId++, k, x, y, rot: 0, c: PAINT[B.paint % PAINT.length] };
+  B.boards.push(b); return b;
+}
+function removeGroup(g) {
+  const ids = new Set(g.map(b => b.id));
+  B.boards = B.boards.filter(b => !ids.has(b.id));
+  B.nails = B.nails.filter(n => !ids.has(n.b)); for (const n of B.nails) n.boards = n.boards.filter(i => !ids.has(i));
+  if (ids.has(B.sel)) B.sel = 0;
+}
+function rotateSel() {
+  const b = byId(B.sel) || B.boards[B.boards.length - 1];
+  if (!b) { toast('Put a board on the bench first'); return; }
+  const g = groupOf(b), cx = g.reduce((s, q) => s + q.x, 0) / g.length, cy = g.reduce((s, q) => s + q.y, 0) / g.length, a = Math.PI / 4, c = Math.cos(a), s = Math.sin(a);
+  for (const q of g) { const dx = q.x - cx, dy = q.y - cy; q.x = cx + dx * c - dy * s; q.y = cy + dx * s + dy * c; q.rot += a; }
+  B.sel = b.id; keepInView(g); sfx.turn(); saveBuild();
+  const [sx, sy] = scr(cx, cy); ring(sx, sy, 'rgba(255,255,255,.8)', B.u * 1.5);
+}
+function buildTap(sx, sy) {
+  const [x, y] = wld(sx, sy), hs = hammerScale(), reach = Math.max(26, B.u * .7), L = B.u * .55;
+  let best = null, bd = 1e9;
+  for (const n of B.nails) {
+    if (n.hits >= n.need) continue;
+    const [wx, wy] = nailWorld(n), [nx, ny] = scr(wx, wy), d = distSeg(sx, sy, nx, ny, nx, ny - (1 - n.hits / n.need) * L);
+    if (d < reach && d < bd) { bd = d; best = n; }
+  }
+  if (best) {
+    best.hits++;
+    const [wx, wy] = nailWorld(best), [nx, ny] = scr(wx, wy), b = byId(best.b);
+    swing(nx, ny - (1 - best.hits / best.need) * L, hs); sfx.hit(best.hits / best.need); shake = Math.min(6, shake + 2.5);
+    burst(nx, ny, 'chip', 4, [shade(b.c, -.1), shade(b.c, .2)], .8); B.sel = b.id;
+    if (best.hits >= best.need) {
+      best.pop = 1;
+      best.boards = boardsAt(wx, wy).map(q => q.id); if (!best.boards.includes(best.b)) best.boards.push(best.b);
+      if (best.boards.length > 1) { sfx.join(); burst(nx, ny, 'star', 9, ['#ffd43b', '#fff', '#69db7c', '#4dabf7'], 1.2); ring(nx, ny, '#fff', B.u * 1.1); toast('Stuck together! 🎉', 1.2); }
+      else { sfx.ding(); burst(nx, ny, 'star', 4, ['#ffd43b', '#fff']); }
+    }
+    saveBuild(); return;
+  }
+  const under = boardsAt(x, y);
+  swing(sx, sy, hs);
+  if (under.length) {
+    const b = under[0], [lx, ly] = toLocal(b, x, y);
+    B.nails.push({ b: b.id, lx, ly, hits: 0, need: 3, boards: [], pop: 0, drop: 1 });
+    B.sel = b.id; sfx.place(); saveBuild();
+  } else { sfx.mat(); shake = Math.max(shake, 1.5); }
+}
+function drawBoard(b, glow) {
+  const t = board(b), u = B.u, [sx, sy] = scr(b.x, b.y), seed = b.id * 7919;
+  for (const pass of [0, 1]) {
+    C.save(); C.translate(sx + (pass ? 0 : 4), sy + (pass ? 0 : 7)); C.rotate(b.rot);
+    if (t.r) {
+      const r = t.r * u;
+      if (!pass) { ell(0, 0, r, r, 'rgba(20,40,30,.28)'); C.restore(); continue; }
+      ell(0, 0, r, r, '#3e3a48'); C.strokeStyle = '#5c5868'; C.lineWidth = 2; C.beginPath(); C.arc(0, 0, r * .86, 0, 7); C.stroke();
+      ell(0, 0, r * .62, r * .62, b.c); ell(-r * .15, -r * .2, r * .35, r * .25, 'rgba(255,255,255,.25)');
+      C.strokeStyle = shade(b.c, -.35); C.lineWidth = Math.max(2, r * .09); C.lineCap = 'round';
+      for (let i = 0; i < 5; i++) { const a = i * TAU / 5; C.beginPath(); C.moveTo(Math.cos(a) * r * .18, Math.sin(a) * r * .18); C.lineTo(Math.cos(a) * r * .55, Math.sin(a) * r * .55); C.stroke(); }
+      ell(0, 0, r * .2, r * .2, shade(b.c, -.25));
+      if (glow) { C.strokeStyle = 'rgba(255,255,255,.95)'; C.lineWidth = 3; C.setLineDash([7, 6]); C.beginPath(); C.arc(0, 0, r + 4, 0, 7); C.stroke(); C.setLineDash([]); }
+    } else {
+      const w = t.w * u, h = t.h * u;
+      if (!pass) { C.fillStyle = 'rgba(20,40,30,.28)'; rrect(-w / 2, -h / 2, w, h, 6); C.fill(); C.restore(); continue; }
+      wood(-w / 2, -h / 2, w, h, b.c, seed, 6);
+      if (glow) { C.strokeStyle = 'rgba(255,255,255,.95)'; C.lineWidth = 3; C.setLineDash([7, 6]); rrect(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8, 9); C.stroke(); C.setLineDash([]); }
+    }
+    C.restore();
+  }
+}
+function drawBuildScene() {
+  const u = B.u, trayY = H - B.trayH;
+  C.fillStyle = '#4c9f88'; C.fillRect(0, 0, W, trayY);
+  C.strokeStyle = 'rgba(255,255,255,.12)'; C.lineWidth = 1;
+  C.beginPath(); for (let x = 0; x < W; x += u) { C.moveTo(x + .5, 0); C.lineTo(x + .5, trayY); } for (let y = 0; y < trayY; y += u) { C.moveTo(0, y + .5); C.lineTo(W, y + .5); } C.stroke();
+  C.strokeStyle = 'rgba(255,255,255,.22)'; C.lineWidth = 2;
+  C.beginPath(); for (let x = 0; x < W; x += u * 5) { C.moveTo(x, 0); C.lineTo(x, trayY); } for (let y = 0; y < trayY; y += u * 5) { C.moveTo(0, y); C.lineTo(W, y); } C.stroke();
+  if (!B.boards.length) {
+    C.fillStyle = 'rgba(255,255,255,.85)'; C.textAlign = 'center'; C.font = `700 ${clamp(W / 22, 16, 26)}px "Trebuchet MS",system-ui,sans-serif`;
+    C.fillText('Drag boards up here ⬆', W / 2, trayY / 2 - 8); C.fillText('Tap a board to hammer a nail 🔨', W / 2, trayY / 2 + 26);
+  }
+  const selG = new Set(); const sb = byId(B.sel); if (sb) groupOf(sb).forEach(b => selG.add(b.id));
+  for (const d of B.drags.values()) if (d.group) d.group.forEach(b => selG.add(b.id));
+  for (const b of B.boards) drawBoard(b, selG.has(b.id));
+  const L = u * .55, th = clamp(u * .1, 2.5, 4.5);
+  for (const n of B.nails) {
+    const [wx, wy] = nailWorld(n), [nx, ny] = scr(wx, wy), rem = 1 - n.hits / n.need;
+    const dropY = n.drop ? -n.drop * n.drop * 40 : 0;
+    drawNail(nx, ny + dropY, rem, L, th, false);
+    if (n.pop > 0) { C.globalAlpha = n.pop; star(nx, ny - 8 - (1 - n.pop) * 20, 6 + 5 * (1 - n.pop), 0, '#ffd43b'); C.globalAlpha = 1; }
+  }
+  // the tray of boards
+  const dragging = [...B.drags.values()].some(d => d.group && d.traveled > 10);
+  const overTray = [...B.drags.values()].some(d => d.group && d.traveled > 10 && d.y > trayY);
+  C.fillStyle = 'rgba(0,0,0,.18)'; C.fillRect(0, trayY - 6, W, 6);
+  C.fillStyle = overTray ? '#ffd9d0' : '#fff1dc'; C.fillRect(0, trayY, W, B.trayH);
+  const slots = TRAY.length + 1, sw = W / slots, ch = B.trayH - 18;
+  if (dragging) {
+    C.fillStyle = overTray ? '#e0503a' : 'rgba(74,50,34,.45)'; C.textAlign = 'center'; C.font = `700 ${clamp(W / 26, 15, 22)}px "Trebuchet MS",system-ui,sans-serif`;
+    C.fillText(overTray ? 'Let go to put it away ↩' : 'Drop here to put it away', W / 2, trayY + B.trayH / 2 + 7);
+  } else {
+    TRAY.forEach((k, i) => {
+      const t = BT[k], cx = sw * (i + .5), cy = trayY + B.trayH / 2 - 2;
+      const ww = t.r ? t.r * 2 * u : t.w * u, hh = t.r ? t.r * 2 * u : t.h * u, sc = Math.min(1, (sw - 12) / ww, ch / hh);
+      C.save(); C.translate(cx, cy); C.scale(sc, sc);
+      drawBoard({ id: 900 + i, k, x: 0, y: 0, rot: 0, c: PAINT[B.paint % PAINT.length] }, false);
+      C.restore();
+    });
+    const cx = sw * (slots - .5), cy = trayY + B.trayH / 2 - 2, r = Math.min(sw * .32, ch * .4);
+    ell(cx, cy + 3, r, r, 'rgba(0,0,0,.15)'); ell(cx, cy, r, r, PAINT[B.paint % PAINT.length]); C.strokeStyle = '#fff'; C.lineWidth = 3; C.beginPath(); C.arc(cx, cy, r, 0, 7); C.stroke();
+    C.textAlign = 'center'; C.font = `${r * 1.1}px system-ui,sans-serif`; C.fillText('🎨', cx, cy + r * .38);
+  }
+}
+function buildDown(e) {
+  const trayY = H - B.trayH, p = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, traveled: 0, board: null, group: null, fromTray: false };
+  if (e.clientY > trayY) {
+    const slots = TRAY.length + 1, i = Math.floor(e.clientX / (W / slots));
+    if (i >= TRAY.length) { B.paint = (B.paint + 1) % PAINT.length; sfx.paint(); saveBuild(); return; }
+    const [x, y] = wld(e.clientX, Math.min(e.clientY, trayY - B.u));
+    const b = newBoard(TRAY[clamp(i, 0, TRAY.length - 1)], x, y);
+    p.board = b; p.group = [b]; p.fromTray = true; B.sel = b.id; sfx.pick();
+  } else {
+    const [x, y] = wld(e.clientX, e.clientY), under = boardsAt(x, y, .25);
+    p.board = under[0] || null;
+  }
+  B.drags.set(e.pointerId, p);
+}
+function buildMove(e) {
+  const p = B.drags.get(e.pointerId); if (!p) return;
+  p.traveled = Math.max(p.traveled, Math.hypot(e.clientX - p.x0, e.clientY - p.y0));
+  if (!p.group && p.board && p.traveled > 10) {
+    const g = groupOf(p.board), busy = [...B.drags.values()].some(d => d !== p && d.group && d.group.some(b => g.includes(b)));
+    if (!busy) { p.group = g; toTop(g); B.sel = p.board.id; sfx.pick(); }
+  }
+  if (p.group) { const dx = (e.clientX - p.lx) / B.u, dy = (e.clientY - p.ly) / B.u; for (const b of p.group) { b.x += dx; b.y += dy; } }
+  p.lx = e.clientX; p.ly = e.clientY; p.x = e.clientX; p.y = e.clientY;
+}
+function buildUp(e, cancel) {
+  const p = B.drags.get(e.pointerId); if (!p) return; B.drags.delete(e.pointerId);
+  const overTray = e.clientY > H - B.trayH;
+  if (p.fromTray && p.traveled < 10) {
+    const bx = benchBox(), b = p.board; b.x = (bx.x0 + bx.x1) / 2 + (Math.random() - .5) * 3; b.y = (bx.y0 + bx.y1) / 2 + (Math.random() - .5) * 2;
+    sfx.drop(); const [sx, sy] = scr(b.x, b.y); burst(sx, sy, 'star', 4, ['#fff', '#ffd43b']); saveBuild(); return;
+  }
+  if (p.group) {
+    if (overTray) { removeGroup(p.group); sfx.away(); burst(e.clientX, H - B.trayH, 'star', 5, ['#fff', '#ffd43b']); }
+    else { keepInView(p.group); sfx.drop(); const [sx, sy] = scr(p.board.x, p.board.y); burst(sx, sy, 'chip', 3, 'rgba(255,255,255,.6)', .5); }
+    saveBuild(); return;
+  }
+  if (!cancel && p.traveled < 14) buildTap(e.clientX, e.clientY);
+}
+function clearBench() {
+  if (!B.boards.length) return;
+  if (performance.now() - B.clearArm > 2200) { B.clearArm = performance.now(); toast('Tap 🧹 again to clear the bench'); return; }
+  B.boards = []; B.nails = []; B.sel = 0; B.clearArm = 0; sfx.away(); saveBuild(); toast('All clean! ✨', 1.2);
+}
+
+// ================================================================ screens, input and loop
+function showGame() { $('sTitle').hidden = true; $('sGame').hidden = false; resize(); }
+function showTitle() {
+  MODE = null; HM = null; $('sGame').hidden = true; $('sTitle').hidden = false;
+  $('tStats').textContent = S.done ? `🏆 ${S.done} board${S.done === 1 ? '' : 's'} hammered` : '';
+}
+function syncBar() {
+  $('bRot').hidden = $('bClear').hidden = MODE !== 'build';
+  $('bSound').textContent = S.sound ? '🔊' : '🔇';
+  cv.classList.toggle('hammerCursor', MODE === 'hammer');
+  if (MODE === 'hammer' && HM) { const left = HM.nails.filter(n => n.hits < n.need).length; $('hud').textContent = `Board ${HM.level} · 🔩 ${left}`; }
+  else if (MODE === 'build') $('hud').textContent = '🪵 Build';
+}
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  if (MODE === 'hammer') layoutHammer(); else if (MODE === 'build') layoutBuild();
+}
+addEventListener('resize', resize);
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); audio();
+  try { cv.setPointerCapture(e.pointerId); } catch (er) {}
+  if (MODE === 'hammer') hammerTap(e.clientX, e.clientY);
+  else if (MODE === 'build') buildDown(e);
+});
+cv.addEventListener('pointermove', e => {
+  HOV = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
+  if (MODE === 'build') buildMove(e);
+});
+cv.addEventListener('pointerleave', () => { HOV = null; });
+cv.addEventListener('pointerup', e => { if (MODE === 'build') buildUp(e, false); });
+cv.addEventListener('pointercancel', e => { if (MODE === 'build') buildUp(e, true); });
+$('bHammer').onclick = () => { audio(); sfx.tap(); startHammer(S.level); };
+$('bBuild').onclick = () => { audio(); sfx.tap(); startBuild(); };
+$('bBack').onclick = () => { audio(); sfx.tap(); if (MODE === 'build') saveBuild(); showTitle(); };
+$('bSound').onclick = () => { audio(); S.sound = !S.sound; save(); syncBar(); sfx.tap(); };
+$('bRot').onclick = () => { audio(); rotateSel(); };
+$('bClear').onclick = () => { audio(); clearBench(); };
+$('bNext').onclick = () => { audio(); sfx.tap(); startHammer(S.level); };
+$('bMenu').onclick = () => { audio(); sfx.tap(); showTitle(); };
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (MODE) {
+    updateFx(dt);
+    if (MODE === 'hammer' && HM) updateHammer(dt);
+    if (MODE === 'build') for (const n of B.nails) { n.pop = Math.max(0, (n.pop || 0) - dt * 3); n.drop = Math.max(0, (n.drop || 0) - dt * 7); }
+    C.setTransform(DPR, 0, 0, DPR, 0, 0);
+    C.fillStyle = MODE === 'build' ? '#4c9f88' : '#b97a4a'; C.fillRect(0, 0, W, H);
+    const sx = (Math.random() - .5) * shake, sy = (Math.random() - .5) * shake;
+    C.translate(sx, sy);
+    if (MODE === 'hammer' && HM) drawHammerScene(); else if (MODE === 'build') drawBuildScene();
+    drawFx();
+  }
+  requestAnimationFrame(frame);
+}
+showTitle(); requestAnimationFrame(frame);
+// test hook
+window.NI = { S, B, PATS, get HM() { return HM; }, startHammer, startBuild, hammerTap, hitNail, buildTap, newBoard, rotateSel, groupOf, showTitle, swing, saveBuild };
+</script>
+</body>
+</html>
