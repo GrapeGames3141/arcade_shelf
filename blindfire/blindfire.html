@@ -1564,7 +1564,9 @@ function mpLeave() { MP.want = false; clearTimeout(MP.retryT); if (MP.ws) { MP.w
 // whoever made the room stays its host, even after dropping out and coming back (switching apps to send the link);
 // only while they're away does the lowest seat stand in
 const roomPids = () => [...MP.present].map(seatPid);
-const isHost = () => MP.seat >= 0 && (MP.owner && roomPids().includes(MP.owner) ? MP.owner === MP.pid : MP.seat === Math.min(...MP.present));
+// seats we have heard from; a dropped connection the relay has not noticed yet never stands in as host
+const knownSeats = () => [...MP.present].filter(s => s === MP.seat || MP.pidOf.has(s));
+const isHost = () => MP.seat >= 0 && (MP.owner && roomPids().includes(MP.owner) ? MP.owner === MP.pid : MP.seat === Math.min(...knownSeats()));
 const lobbyOrder = () => [...MP.present].sort((a, b) => (seatPid(b) === MP.owner) - (seatPid(a) === MP.owner) || a - b);
 const seatPid = s => s === MP.seat ? MP.pid : (MP.pidOf.get(s) || 's' + s);
 function mpConnect(code) {
@@ -1624,7 +1626,16 @@ function renderHold() {
   $('bHoldGo').classList.toggle('hidden', !isHost());
 }
 $('bHoldGo').onclick = () => { if (!G || !G.hold) return; for (const pid of Object.keys(G.hold)) { mpSend({ k: 'drop', pid }); endHold(pid, true); } };
-// ---------- the host brings a returning player up to date
+// ---------- a player still in the match brings a returning player up to date
+// Any of them can: the host may be the one who dropped out. They take turns by seat, a moment apart, and stop as
+// soon as someone else has sent it.
+MP.syncWait = {};
+function offerSync(pid, seat) {
+  const helpers = [...MP.present].filter(s => s !== seat && G.roster.includes(seatPid(s))).sort((a, b) => a - b), rank = helpers.indexOf(MP.seat);
+  if (rank < 0) return;
+  clearTimeout(MP.syncWait[pid]);
+  MP.syncWait[pid] = setTimeout(() => { delete MP.syncWait[pid]; if (G && G.mode === 'online' && !G.over) sendSync(pid); }, rank * 600);
+}
 function sendSync(pid) {
   if (!G || G.over || !G.roster) return;
   mpSend({ k: 'sync', to: pid, seed: SEED, roster: G.roster, t: +G.t.toFixed(2), out: G.out, log: G.log.slice(-400),
@@ -1654,9 +1665,10 @@ function renderLobby() {
   $('bStart').classList.toggle('hidden', !host); $('bStart').disabled = seats.length < 2;
   $('bStart').textContent = seats.length < 2 ? 'Waiting for players…' : `▶ Start · ${seats.length} players`;
   $('roomCode').textContent = MP.code; $('bShare').classList.toggle('hidden', !navigator.share);
-  mpStatus(host ? 'Send friends the link or code, then start when everyone is in.' : 'Waiting for the host to start…');
+  const back = !G && loadRec() && loadRec().room === MP.code;
+  mpStatus(back ? `Getting you back into the match in <b>${MP.code}</b>…` : host ? 'Send friends the link or code, then start when everyone is in.' : 'Waiting for the host to start…');
 }
-const isHostSeat = s => MP.owner && roomPids().includes(MP.owner) ? seatPid(s) === MP.owner : s === Math.min(...MP.present);
+const isHostSeat = s => MP.owner && roomPids().includes(MP.owner) ? seatPid(s) === MP.owner : s === Math.min(...knownSeats());
 function hostStart() {
   if (!isHost()) return;
   const roster = lobbyOrder().slice(0, MAX_PLAYERS).map(seatPid), seed = (Math.random() * 1e9) | 0;
@@ -1683,7 +1695,7 @@ function mpMsg(m) {
     if (isNew || !m.re) mpSend({ k: 'here', seat: MP.seat, pid: MP.pid, re: 1, own: MP.owner, nm: SET.name });   // always answer a newcomer so everyone knows everyone's id
     renderLobby(); if (G && G.over) updateAgain();
     // a player from the running match is back
-    if (m.pid && !m.re && G && G.mode === 'online' && !G.over && G.roster && G.roster.includes(m.pid) && m.pid !== MP.pid && isHost()) sendSync(m.pid);
+    if (m.pid && !m.re && G && G.mode === 'online' && !G.over && G.roster && G.roster.includes(m.pid) && m.pid !== MP.pid) offerSync(m.pid, m.seat);
     return;
   }
   if (m.k === 'peer') {
@@ -1691,7 +1703,8 @@ function mpMsg(m) {
     renderLobby(); if (G && G.over) updateAgain(); renderHold();
     return;
   }
-  if (m.k === 'sync') { if (m.to === MP.pid && (!G || G.mode !== 'online' || G.lost || G.over || !G.roster || G.roster.join() !== m.roster.join())) { clearTimeout(MP.syncT); applySync(m); } else if (m.to === MP.pid && G) { G.lost = null; renderHold(); } return; }
+  if (m.k === 'sync') { if (MP.syncWait[m.to]) { clearTimeout(MP.syncWait[m.to]); delete MP.syncWait[m.to]; }
+    if (m.to === MP.pid && (!G || G.mode !== 'online' || G.lost || G.over || !G.roster || G.roster.join() !== m.roster.join())) { clearTimeout(MP.syncT); applySync(m); } else if (m.to === MP.pid && G) { G.lost = null; renderHold(); } return; }
   if (m.k === 'resume') { endHold(m.pid, false); return; }
   if (m.k === 'drop') { endHold(m.pid, true); return; }
   if (m.k === 'start') { if (G && G.mode === 'online' && !G.over && G.roster && G.roster.includes(MP.pid)) return; beginOnline(m.seed, m.roster || []); return; }
