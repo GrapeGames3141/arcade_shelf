@@ -63,6 +63,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Mini Painters | `minipainters/minipainters.html` | `http://127.0.0.1:8000/minipainters/minipainters.html` |
 | Paint Garage | `paintgarage/paintgarage.html` | `http://127.0.0.1:8000/paintgarage/paintgarage.html` |
 | Game Night | `gamenight/gamenight.html` | `http://127.0.0.1:8000/gamenight/gamenight.html` |
+| Pizza Shop | `pizzashop/pizzashop.html` | `http://127.0.0.1:8000/pizzashop/pizzashop.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 
