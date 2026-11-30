@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pour Puzzle</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="description" content="Pour Puzzle: measure exact amounts with odd-sized jugs. Fill, empty and pour to get a gallon and a half, split a barrel evenly, or put the right weight on the scale.">
+<style>
+  :root { --ink:#1f3347; --soft:#5f7487; --bg1:#e8f4ff; --bg2:#fff6e6; --blue:#2f8cff; --blueDk:#1a63c4; --green:#2fb36b; --greenDk:#1f8550; --gold:#ffc23d; --card:#fff; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html,body { margin:0; height:100%; overflow:hidden; background:var(--bg1); color:var(--ink);
+    font:700 16px/1.3 "Trebuchet MS","Avenir Next","Nunito",system-ui,sans-serif; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; }
+  button,a.btn { font:inherit; color:inherit; cursor:pointer; border:0; background:none; touch-action:manipulation; text-decoration:none; }
+  .screen { position:fixed; inset:0; display:flex; flex-direction:column; background:linear-gradient(var(--bg1),var(--bg2)); }
+  .bar { display:flex; align-items:center; gap:8px; padding:8px 10px; padding-top:max(8px,env(safe-area-inset-top)); flex:none; z-index:2; }
+  .rb { width:44px; height:44px; border-radius:50%; background:#fff; box-shadow:0 4px 0 rgba(31,51,71,.14); font-size:20px; display:inline-flex; align-items:center; justify-content:center; flex:none; }
+  .rb:active { transform:translateY(3px); box-shadow:0 1px 0 rgba(31,51,71,.14); }
+  .rb:disabled { opacity:.35; }
+  .grow { flex:1; min-width:0; }
+  .ttl { font-size:18px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ttl small { display:block; font-size:12px; color:var(--soft); }
+  #moves { background:#fff; border-radius:999px; padding:8px 14px; box-shadow:0 4px 0 rgba(31,51,71,.12); white-space:nowrap; font-size:15px; }
+
+  /* title + level map */
+  #home .head { text-align:center; padding:4px 16px 0; }
+  #home h1 { margin:0; font-size:clamp(40px,9vw,66px); line-height:1; color:#fff; text-shadow:0 4px 0 var(--blue),0 8px 0 var(--blueDk),0 14px 24px rgba(0,0,0,.2); }
+  #home .head p { margin:10px auto 0; color:var(--soft); max-width:560px; }
+  #chapters { flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:14px; display:flex; flex-direction:column; gap:14px; max-width:820px; width:100%; margin:0 auto; }
+  .chap { background:#fff; border-radius:20px; padding:14px; box-shadow:0 5px 0 rgba(31,51,71,.08); }
+  .chap h2 { margin:0 0 2px; font-size:20px; } .chap p { margin:0 0 10px; color:var(--soft); font-size:14px; }
+  .lvls { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:8px; }
+  .lv { background:var(--bg1); border-radius:14px; padding:10px 8px; text-align:left; display:flex; flex-direction:column; gap:2px; }
+  .lv:active { transform:translateY(2px); }
+  .lv b { font-size:13px; color:var(--soft); } .lv span { font-size:15px; line-height:1.15; } .lv i { font-style:normal; font-size:14px; letter-spacing:1px; }
+  .lv.done { background:#e4f7ec; }
+
+  /* play */
+  #goal { margin:0 10px; background:#fff; border-radius:16px; padding:10px 14px; box-shadow:0 4px 0 rgba(31,51,71,.08); display:flex; gap:10px; align-items:center; flex:none; z-index:2; }
+  #goal .ic { font-size:30px; } #goal .tx { flex:1; min-width:0; } #goal .tx b { display:block; font-size:17px; } #goal .tx small { color:var(--soft); font-size:13px; }
+  #stage { flex:1; min-height:0; position:relative; }
+  #cv { position:absolute; inset:0; width:100%; height:100%; touch-action:none; display:block; }
+  #acts { position:absolute; top:30px; left:50%; display:flex; gap:8px; transform:translateX(-50%); z-index:3; }
+  .act { padding:10px 16px; border-radius:999px; color:#fff; font-size:17px; background:linear-gradient(#5aa8ff,var(--blue)); box-shadow:0 4px 0 var(--blueDk); white-space:nowrap; }
+  .act.dk { background:linear-gradient(#7d8b99,#5b6876); box-shadow:0 4px 0 #3e4954; }
+  .act:active { transform:translateY(3px); box-shadow:0 1px 0 var(--blueDk); }
+  #tip { position:absolute; left:50%; bottom:max(14px,env(safe-area-inset-bottom)); transform:translateX(-50%); background:rgba(31,51,71,.85); color:#fff; padding:9px 16px; border-radius:999px; font-size:15px; white-space:nowrap; pointer-events:none; max-width:94vw; overflow:hidden; text-overflow:ellipsis; }
+  .pop { position:fixed; inset:0; z-index:10; background:rgba(15,25,40,.5); display:flex; align-items:center; justify-content:center; padding:20px; }
+  .card { background:#fff; border-radius:24px; padding:20px; width:min(420px,100%); text-align:center; display:flex; flex-direction:column; gap:12px; box-shadow:0 20px 50px rgba(0,0,0,.3); animation:pop .3s cubic-bezier(.3,1.6,.6,1); max-height:100%; overflow-y:auto; }
+  @keyframes pop { from { transform:scale(.7); opacity:0 } to { transform:none; opacity:1 } }
+  .card h2 { margin:0; font-size:28px; } .card p { margin:0; color:var(--soft); }
+  .stars { font-size:44px; letter-spacing:6px; }
+  .big { padding:14px; border-radius:16px; font-size:20px; color:#fff; background:linear-gradient(#4fd48a,var(--green)); box-shadow:0 5px 0 var(--greenDk); }
+  .big:active { transform:translateY(3px); box-shadow:0 2px 0 var(--greenDk); }
+  .big.plain { background:#eef4fa; color:var(--ink); box-shadow:0 5px 0 rgba(31,51,71,.15); }
+  table.conv { margin:0 auto; border-collapse:collapse; font-size:16px; } table.conv td { padding:5px 10px; border-bottom:1px solid #e6edf4; text-align:left; }
+  .wfact { background:#fff6e0; border-radius:12px; padding:10px; color:var(--ink) !important; }
+  #toast { position:fixed; left:50%; top:30%; transform:translateX(-50%); z-index:20; background:rgba(31,51,71,.9); color:#fff; padding:12px 18px; border-radius:16px; font-size:17px; text-align:center; pointer-events:none; max-width:88vw; }
+  #fx { position:fixed; inset:0; pointer-events:none; z-index:15; }
+  @media (max-width:520px) { .ttl { visibility:hidden; } }
+  @media (orientation:landscape) and (max-height:520px) {
+    .bar { padding-top:max(4px,env(safe-area-inset-top)); padding-bottom:4px; } .rb { width:38px; height:38px; font-size:17px; }
+    #goal { padding:5px 12px; } #goal .ic { font-size:22px; } #goal .tx b { font-size:14px; display:inline; } #goal .tx small { margin-left:8px; }
+    #tip { display:none; }
+  }
+  body.shot .bar, body.shot #goal, body.shot #tip, body.shot #acts { visibility:hidden; }
+</style>
+</head>
+<body>
+<div id="home" class="screen">
+  <div class="bar"><a class="rb" href="../index.html" data-arcade-home aria-label="Back to The Arcade Shelf">🏠</a><span class="grow"></span><button class="rb" id="bSoundH" aria-label="Sound on or off">🔊</button></div>
+  <div class="head"><h1>Pour Puzzle</h1><p>You only have odd-sized jugs. Fill them, empty them and pour between them to get exactly the right amount.</p></div>
+  <div id="chapters"></div>
+</div>
+
+<div id="play" class="screen" hidden>
+  <div class="bar">
+    <button class="rb" id="bBack" aria-label="Back to the levels">⬅️</button>
+    <div class="ttl grow" id="pTitle"></div>
+    <div id="moves">0 moves</div>
+    <button class="rb" id="bUndo" aria-label="Undo">↩️</button>
+    <button class="rb" id="bReset" aria-label="Start the level over">🔄</button>
+    <button class="rb" id="bHint" aria-label="Hint">💡</button>
+    <button class="rb" id="bConv" aria-label="Measurements">📏</button>
+  </div>
+  <div id="goal"><div class="ic" id="gIc"></div><div class="tx"><b id="gTx"></b><small id="gSub"></small></div></div>
+  <div id="stage"><canvas id="cv"></canvas><div id="acts" hidden></div><div id="tip"></div></div>
+</div>
+
+<div id="win" class="pop" hidden><div class="card"><div class="stars" id="wStars"></div><h2 id="wTitle">Solved!</h2><p id="wSub"></p><button class="big" id="bNext">Next puzzle ▶</button><button class="big plain" id="bAgain">Try for fewer moves</button><button class="big plain" id="bLevels">All puzzles</button></div></div>
+<div id="conv" class="pop" hidden><div class="card"><h2>📏 Measurements</h2>
+  <table class="conv"><tr><td>1 gallon</td><td>= 4 quarts</td></tr><tr><td>1 quart</td><td>= 2 pints</td></tr><tr><td>1 pint</td><td>= 2 cups</td></tr><tr><td>1 gallon</td><td>= 16 cups</td></tr><tr><td>½ gallon</td><td>= 2 quarts = 8 cups</td></tr><tr><td>1 pound</td><td>= 16 ounces</td></tr><tr><td>1 liter of water</td><td>≈ 1 kilogram</td></tr></table>
+  <p id="cWeight" class="wfact" hidden></p><p id="cHint"></p><button class="big plain" id="bConvClose">Got it</button></div></div>
+<div id="toast" hidden></div>
+<canvas id="fx"></canvas>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const TAU = Math.PI * 2;
+// unit: the level's counting unit. c: containers (pot = the bowl/bucket you fill; barrel = a full supply you can't refill)
+const J = (name, cap, o = {}) => Object.assign({ name, cap }, o);
+const LEVELS = [
+  // ---- chapter 1: measure it (a tap to fill, a drain to empty)
+  { ch: 1, title: 'Four Gallons', unit: 'gal', c: [J('3-gallon jug', 3), J('5-gallon jug', 5)], tap: 1, drain: 1, goal: { type: 'any', amt: 4 }, say: 'Get exactly 4 gallons in one jug.' },
+  { ch: 1, title: 'Just One', unit: 'qt', c: [J('2-quart pitcher', 2), J('7-quart pot', 7)], tap: 1, drain: 1, goal: { type: 'any', amt: 1 }, say: 'Get exactly 1 quart.' },
+  { ch: 1, title: 'Two Cups', unit: 'cup', c: [J('4-cup jar', 4), J('7-cup jug', 7)], tap: 1, drain: 1, goal: { type: 'any', amt: 2 }, say: 'Get exactly 2 cups.' },
+  { ch: 1, title: 'Four Liters', unit: 'L', c: [J('6-liter jug', 6), J('11-liter tub', 11)], tap: 1, drain: 1, goal: { type: 'any', amt: 4 }, say: 'Get exactly 4 liters.' },
+  { ch: 1, title: 'Three in a Pinch', unit: 'L', c: [J('7-liter jug', 7), J('8-liter jug', 8)], tap: 1, drain: 1, goal: { type: 'any', amt: 3 }, say: 'Get exactly 3 liters.' },
+  { ch: 1, title: 'Big and Small', unit: 'gal', c: [J('3-gallon pail', 3), J('11-gallon drum', 11)], tap: 1, drain: 1, goal: { type: 'any', amt: 4 }, say: 'Get exactly 4 gallons.' },
+  // ---- chapter 2: mixed sizes (every jug is a different kind of measure; the pot is where it has to end up)
+  { ch: 2, title: 'A Gallon and a Half', unit: 'qt', c: [J('1-gallon jug', 4, { show: '1 gal' }), J('5-quart bucket', 5), J('Big pot', 10, { pot: 1 })], tap: 1, drain: 1, goal: { type: 'pot', amt: 6 }, say: 'Put a gallon and a half in the pot.', hint: '1 gallon = 4 quarts, so a gallon and a half is 6 quarts.' },
+  { ch: 2, title: 'Half a Gallon', unit: 'pt', c: [J('3-pint jar', 3), J('5-pint jug', 5), J('Pot', 8, { pot: 1 })], tap: 1, drain: 1, goal: { type: 'pot', amt: 4 }, say: 'Put half a gallon in the pot.', hint: '1 gallon = 8 pints, so half a gallon is 4 pints.' },
+  { ch: 2, title: 'Quarts and Cups', unit: 'cup', c: [J('3-cup measuring cup', 3), J('Half-gallon jug', 8, { show: '½ gal' }), J('Bowl', 16, { pot: 1 })], tap: 1, drain: 1, goal: { type: 'pot', amt: 10 }, say: 'Put 2½ quarts in the bowl.', hint: '1 quart = 4 cups, so 2½ quarts is 10 cups.' },
+  { ch: 2, title: 'Gallon and a Pint', unit: 'pt', c: [J('3-pint jar', 3), J('1-gallon jug', 8, { show: '1 gal' }), J('Tub', 12, { pot: 1 })], tap: 1, drain: 1, goal: { type: 'pot', amt: 7 }, say: 'Put 3½ quarts in the tub.', hint: '1 quart = 2 pints, so 3½ quarts is 7 pints.' },
+  { ch: 2, title: 'Odd Jugs', unit: 'cup', c: [J('5-cup jug', 5), J('7-cup jug', 7), J('Pot', 16, { pot: 1 })], tap: 1, drain: 1, goal: { type: 'pot', amt: 11 }, say: 'Put 2¾ quarts in the pot.', hint: '1 quart = 4 cups, so 2¾ quarts is 11 cups.' },
+  { ch: 2, title: 'The Big Batch', unit: 'qt', c: [J('3-quart pot', 3), J('11-quart cooler', 11), J('Kettle', 16, { pot: 1 })], tap: 1, drain: 1, goal: { type: 'pot', amt: 4 }, say: 'Put exactly 1 gallon in the kettle.', hint: '1 gallon = 4 quarts.' },
+  // ---- chapter 3: share it (one full barrel, no tap, no drain)
+  { ch: 3, title: 'Fair Share', unit: 'gal', c: [J('Barrel', 8, { start: 8 }), J('5-gallon jug', 5), J('3-gallon jug', 3)], goal: { type: 'split', amt: 4 }, say: 'Split the 8 gallons of lemonade into two 4s. No tap, no spilling!' },
+  { ch: 3, title: 'Cider Split', unit: 'qt', c: [J('Barrel', 10, { start: 10 }), J('9-quart jug', 9), J('2-quart jug', 2)], goal: { type: 'split', amt: 5 }, say: 'Split the 10 quarts of cider into two 5s.' },
+  { ch: 3, title: 'Twelve for Two', unit: 'L', c: [J('Barrel', 12, { start: 12 }), J('9-liter jug', 9), J('5-liter jug', 5)], goal: { type: 'split', amt: 6 }, say: 'Split the 12 liters into two 6s.' },
+  { ch: 3, title: 'Milk Money', unit: 'L', c: [J('Can', 12, { start: 12 }), J('9-liter jug', 9), J('4-liter jug', 4)], goal: { type: 'split', amt: 6 }, say: 'Split the 12 liters of milk into two 6s.' },
+  { ch: 3, title: 'The Long Pour', unit: 'qt', c: [J('Barrel', 14, { start: 14 }), J('11-quart jug', 11), J('3-quart jug', 3)], goal: { type: 'split', amt: 7 }, say: 'Split the 14 quarts into two 7s.' },
+  // ---- chapter 4: weigh it (the bucket sits on a scale)
+  { ch: 4, title: 'Water Weight', unit: 'gal', c: [J('2-gallon jug', 2), J('5-gallon jug', 5), J('Bucket', 10, { pot: 1, scale: 1 })], tap: 1, drain: 1, w: { per: 1, amt: 8, u: 'lb', what: 'water' }, goal: { type: 'pot', amt: 3 }, say: 'Put exactly 24 pounds of water on the scale.', hint: '1 gallon of water weighs about 8 pounds. 24 ÷ 8 = 3 gallons.' },
+  { ch: 4, title: 'Honey Pot', unit: 'cup', c: [J('3-cup jar', 3), J('5-cup jar', 5), J('Bowl', 10, { pot: 1, scale: 1 })], tap: 1, drain: 1, w: { per: 1, amt: 12, u: 'oz', what: 'honey' }, goal: { type: 'pot', amt: 4 }, say: 'Put exactly 3 pounds of honey on the scale.', hint: '1 cup of honey weighs 12 ounces and a pound is 16 ounces. 3 pounds = 48 ounces = 4 cups.', tapName: 'Honey tap' },
+  { ch: 4, title: 'Milk by the Kilo', unit: 'L', c: [J('3-liter jug', 3), J('5-liter jug', 5), J('Pail', 10, { pot: 1, scale: 1 })], tap: 1, drain: 1, w: { per: 1, amt: 1, u: 'kg', what: 'milk' }, goal: { type: 'pot', amt: 7 }, say: 'Put exactly 7 kilograms of milk on the scale.', hint: '1 liter of milk weighs about 1 kilogram.', tapName: 'Milk tap' },
+  { ch: 4, title: 'Syrup Shortage', unit: 'qt', c: [J('Syrup barrel', 10, { start: 10 }), J('3-quart jug', 3), J('7-quart jug', 7), J('Bucket', 10, { pot: 1, scale: 1 })], w: { per: 1, amt: 3, u: 'lb', what: 'syrup' }, goal: { type: 'pot', amt: 5 }, say: 'You only have 10 quarts of syrup and no tap. Put exactly 15 pounds on the scale.', hint: '1 quart of syrup weighs 3 pounds. 15 ÷ 3 = 5 quarts.' },
+  { ch: 4, title: 'Paint by the Pound', unit: 'pt', c: [J('Paint can', 12, { start: 12 }), J('5-pint jug', 5), J('7-pint jug', 7), J('Tray', 12, { pot: 1, scale: 1 })], w: { per: 1, amt: 2, u: 'lb', what: 'paint' }, goal: { type: 'pot', amt: 4 }, say: 'Only 12 pints of paint. Put exactly 8 pounds on the scale.', hint: '1 pint of paint weighs 2 pounds, so 8 pounds is 4 pints.' },
+  { ch: 4, title: 'Heavy Juice', unit: 'cup', c: [J('4-cup jar', 4), J('9-cup jug', 9), J('Bowl', 16, { pot: 1, scale: 1 })], tap: 1, drain: 1, w: { per: 2, amt: 1, u: 'lb', what: 'juice' }, goal: { type: 'pot', amt: 6 }, say: 'Put exactly 3 pounds of juice on the scale.', hint: '2 cups of juice weigh 1 pound, so 3 pounds is 6 cups.', tapName: 'Juice tap' },
+  { ch: 4, title: 'Grand Finale', unit: 'qt', c: [J('Cider barrel', 16, { start: 16 }), J('5-quart jug', 5), J('11-quart jug', 11), J('Bucket', 16, { pot: 1, scale: 1 })], w: { per: 1, amt: 2, u: 'lb', what: 'cider' }, goal: { type: 'pot', amt: 3 }, say: 'Only 16 quarts of cider. Put exactly 6 pounds on the scale.', hint: '1 quart of cider weighs about 2 pounds, so 6 pounds is 3 quarts.' },
+];
+
+const CHAPTERS = [
+  ['💧 Measure it', 'A tap to fill and a drain to empty. Get the exact amount in one jug.'],
+  ['🥛 Mixed sizes', 'Every container is a different measure. Get the right amount into the pot.'],
+  ['🍋 Share it', 'One full barrel, no tap and no drain. Split it evenly without spilling a drop.'],
+  ['⚖️ Weigh it', 'The bucket sits on a scale. Work out how much liquid makes the weight you need.'],
+];
+const UNIT = { gal: ['gallon', 'gallons'], qt: ['quart', 'quarts'], pt: ['pint', 'pints'], cup: ['cup', 'cups'], L: ['liter', 'liters'] };
+const unitWord = (u, n) => UNIT[u][n === 1 ? 0 : 1];
+const LIQ = { water: '#4aa8ff', honey: '#f2a516', milk: '#f4f1ea', syrup: '#8a4b1c', paint: '#9b5de5', juice: '#ff8c2a', cider: '#d98b2b', lemonade: '#ffe066' };
+function liquidOf(L) { if (L.w) return L.w.what; const t = (L.say || '').toLowerCase(); for (const k in LIQ) if (t.includes(k)) return k; return 'water'; }
+
+// ================================================================ saved progress
+const SKEY = 'pourpuzzle.v1';
+const S = { sound: true, best: {} };
+try { Object.assign(S, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) {}
+function save() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) {} }
+
+// ================================================================ the solver: shortest list of moves from any position
+function goalOf(L) {
+  const g = L.goal, pot = L.c.findIndex(c => c.pot);
+  return g.type === 'any' ? s => s.some((v, k) => k !== pot && v === g.amt) : g.type === 'pot' ? s => s[pot] === g.amt : s => s.filter(v => v === g.amt).length === 2;
+}
+function movesFrom(L, s) {
+  const out = [], n = L.c.length;
+  for (let i = 0; i < n; i++) {
+    if (L.tap && !L.c[i].pot && s[i] < L.c[i].cap) out.push({ t: 'fill', i });
+    if (L.drain && s[i] > 0) out.push({ t: 'empty', i });
+    for (let j = 0; j < n; j++) if (i !== j && s[i] > 0 && s[j] < L.c[j].cap) out.push({ t: 'pour', i, j });
+  }
+  return out;
+}
+function apply(L, s, m) {
+  const t = s.slice();
+  if (m.t === 'fill') t[m.i] = L.c[m.i].cap; else if (m.t === 'empty') t[m.i] = 0;
+  else { const a = Math.min(s[m.i], L.c[m.j].cap - s[m.j]); t[m.i] -= a; t[m.j] += a; }
+  return t;
+}
+function solve(L, start) {
+  const goal = goalOf(L), key = s => s.join(','), prev = new Map([[key(start), null]]); let q = [start];
+  while (q.length) {
+    const nq = [];
+    for (const s of q) {
+      if (goal(s)) { const path = []; let k = key(s); while (prev.get(k)) { const [p, m] = prev.get(k); path.unshift(m); k = p; } return path; }
+      for (const m of movesFrom(L, s)) { const t = apply(L, s, m), k = key(t); if (!prev.has(k)) { prev.set(k, [key(s), m]); nq.push(t); } }
+    }
+    q = nq;
+  }
+  return null;
+}
+for (const L of LEVELS) L.par = solve(L, L.c.map(c => c.start || 0)).length;
+
+// ================================================================ sound
+let AC = null, NOISE = null;
+function audio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); const n = AC.sampleRate | 0; NOISE = AC.createBuffer(1, n, AC.sampleRate); const d = NOISE.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; } catch (e) { AC = null; } }
+  if (AC && AC.state === 'suspended') AC.resume();
+}
+function tone(f, d, type = 'sine', v = .12, delay = 0, to = 0) {
+  if (!S.sound || !AC) return; const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + d + .03);
+}
+// running water: filtered noise that rises in pitch as the container fills
+function water(d, f0, f1, v = .16) {
+  if (!S.sound || !AC) return; const t = AC.currentTime, s = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain();
+  s.buffer = NOISE; s.loop = true; fl.type = 'bandpass'; fl.Q.value = 3; fl.frequency.setValueAtTime(f0, t); fl.frequency.linearRampToValueAtTime(f1, t + d);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .08); g.gain.setValueAtTime(v, t + d - .1); g.gain.exponentialRampToValueAtTime(.0001, t + d + .05);
+  s.connect(fl); fl.connect(g); g.connect(AC.destination); s.start(t); s.stop(t + d + .1);
+  for (let k = 0; k < 6; k++) tone(500 + Math.random() * 900, .05, 'sine', .03, Math.random() * d);
+}
+const sfx = {
+  tap: () => tone(760, .05, 'sine', .07, 0, 1000),
+  lift: () => tone(520, .08, 'triangle', .08, 0, 780),
+  nope: () => tone(260, .14, 'sine', .08, 0, 200),
+  undo: () => tone(620, .12, 'sine', .08, 0, 330),
+  win: () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, .25, 'triangle', .13, i * .1)); tone(1047, .6, 'triangle', .1, .45); tone(1319, .6, 'sine', .07, .45); },
+};
+
+// ================================================================ play state
+const cv = $('cv'), C = cv.getContext('2d');
+let W = 1, H = 1, DPR = 1, P = null, dirty = true, POS = [];
+function startLevel(i) {
+  const L = LEVELS[i];
+  P = { i, L, s: L.c.map(c => c.start || 0), hist: [], moves: 0, sel: -1, anim: null, shown: L.c.map(c => c.start || 0), won: false, goal: goalOf(L), liq: LIQ[liquidOf(L)] };
+  $('pTitle').innerHTML = `${L.title}<small>Puzzle ${i + 1} · ${CHAPTERS[L.ch - 1][0]}</small>`;
+  const g = L.goal, u = L.unit;
+  $('gIc').textContent = ['💧', '🥛', '🍋', '⚖️'][L.ch - 1];
+  $('gTx').textContent = L.say;
+  $('gSub').textContent = g.type === 'split' ? `Goal: ${g.amt} ${unitWord(u, g.amt)} in two containers` : L.w ? `Goal: ${weightOf(g.amt)} on the scale` : g.type === 'pot' ? `Goal: ${g.amt} ${unitWord(u, g.amt)} in the ${L.c.find(c => c.pot).name.toLowerCase()}` : `Goal: ${g.amt} ${unitWord(u, g.amt)} in any jug`;
+  show('play'); resize(); sync(); tip();
+  if (L.ch === 2 && i === LEVELS.findIndex(l => l.ch === 2)) setTimeout(() => openConv(), 400);
+}
+function weightOf(v) { const L = P.L, w = v / L.w.per * L.w.amt; const n = Math.round(w * 100) / 100; return `${n} ${L.w.u === 'lb' ? (n === 1 ? 'pound' : 'pounds') : L.w.u === 'oz' ? (n === 1 ? 'ounce' : 'ounces') : n === 1 ? 'kilogram' : 'kilograms'}`; }
+function sync() {
+  $('moves').textContent = `${P.moves} move${P.moves === 1 ? '' : 's'}`;
+  $('bUndo').disabled = !P.hist.length || !!P.anim;
+  dirty = true; placeActs();
+}
+function tip() {
+  const L = P.L; let t;
+  if (P.sel < 0) t = 'Tap a container to pick it up';
+  else t = `Tap another container to pour into it${L.tap && !L.c[P.sel].pot ? ', or fill it' : ''}${L.drain ? ', or empty it' : ''}`;
+  $('tip').textContent = t;
+}
+// ---- layout: containers stand in a row, sized so their volume looks right
+function resize() {
+  const r = $('stage').getBoundingClientRect(); DPR = Math.min(2.5, devicePixelRatio || 1); W = r.width; H = r.height;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); if (P) layout(); dirty = true;
+}
+addEventListener('resize', () => { if (P) { resize(); sync(); } });
+function layout() {
+  const L = P.L, n = L.c.length, maxCap = Math.max(...L.c.map(c => c.cap));
+  const top = (L.tap ? 44 : 16) + H * .06, floor = H - clamp(H * .18, 56, 120), maxH = floor - top - 30, slot = W / n;
+  POS = L.c.map((c, k) => {
+    const h = maxH * Math.sqrt(c.cap / maxCap) * (c.pot ? .8 : 1), area = slot * maxH * .5 * c.cap / maxCap;
+    const w = clamp(area / h * (c.pot ? 1.5 : 1), slot * .3, slot * .74);
+    return { x: slot * (k + .5), y: floor, w, h, c };
+  });
+  L.floor = floor;
+}
+// ================================================================ drawing
+function shapeOf(c) { const n = c.name.toLowerCase(); if (/barrel|drum|can$|cooler/.test(n)) return 'barrel'; if (/bucket|pail/.test(n)) return 'bucket'; if (/pot|kettle|tub|bowl|tray/.test(n)) return 'pot'; return 'jug'; }
+function bodyPath(c, w, h, sh) {
+  C.beginPath();
+  if (sh === 'bucket') { C.moveTo(-w / 2, -h); C.lineTo(w / 2, -h); C.lineTo(w * .4, 0); C.lineTo(-w * .4, 0); C.closePath(); }
+  else if (sh === 'pot') { const r = w * .12; C.moveTo(-w / 2, -h); C.lineTo(w / 2, -h); C.lineTo(w / 2, -r); C.quadraticCurveTo(w / 2, 0, w / 2 - r, 0); C.lineTo(-w / 2 + r, 0); C.quadraticCurveTo(-w / 2, 0, -w / 2, -r); C.closePath(); }
+  else if (sh === 'barrel') { C.moveTo(-w * .42, -h); C.quadraticCurveTo(-w * .56, -h / 2, -w * .42, 0); C.lineTo(w * .42, 0); C.quadraticCurveTo(w * .56, -h / 2, w * .42, -h); C.closePath(); }
+  else { const r = w * .16; C.moveTo(-w * .32, -h); C.lineTo(-w * .32, -h * .92); C.quadraticCurveTo(-w / 2, -h * .86, -w / 2, -h * .74); C.lineTo(-w / 2, -r); C.quadraticCurveTo(-w / 2, 0, -w / 2 + r, 0); C.lineTo(w / 2 - r, 0); C.quadraticCurveTo(w / 2, 0, w / 2, -r); C.lineTo(w / 2, -h * .74); C.quadraticCurveTo(w / 2, -h * .86, w * .32, -h * .92); C.lineTo(w * .32, -h); C.closePath(); }
+}
+// When a container tips, the water surface stays level. Find the height of that level (in upright screen terms,
+// relative to the container's base) that leaves the right share of the container below it.
+function tiltLevel(w, ih, rot, f) {
+  const c = Math.cos(rot), s = Math.sin(rot), ys = [];
+  for (let i = 0; i < 14; i++) for (let j = 0; j < 28; j++) { const x = (i + .5) / 14 * w - w / 2, y = -(j + .5) / 28 * ih; ys.push(x * s + y * c); }
+  ys.sort((a, b) => b - a);   // largest y = lowest on screen
+  const k = clamp(Math.round(f * ys.length), 0, ys.length - 1);
+  return f <= 0 ? 1e6 : f >= 1 ? -1e6 : ys[k];
+}
+// inner fill height for an amount (the jug's neck is ignored: marks are evenly spaced)
+const innerH = (h, sh) => h * (sh === 'jug' ? .86 : .92);
+function drawContainer(k, amt, x, y, rot, lift) {
+  const p = POS[k], c = p.c, w = p.w, h = p.h, sh = shapeOf(c), L = P.L, ih = innerH(h, sh);
+  C.save(); C.translate(x, y - lift); C.rotate(rot);
+  // shadow
+  if (!rot) { C.fillStyle = 'rgba(31,51,71,.12)'; C.beginPath(); C.ellipse(0, lift + 4, w * .55, 8, 0, 0, TAU); C.fill(); }
+  // liquid (clipped to the body; when tilted the surface stays level)
+  C.save(); bodyPath(c, w, h, sh); C.clip();
+  const glass = sh === 'jug' || sh === 'pot' && c.pot;
+  C.fillStyle = sh === 'barrel' ? '#b9824f' : sh === 'bucket' ? '#c8d3dd' : 'rgba(220,240,255,.55)'; C.fillRect(-w, -h - 2, w * 2, h + 4);
+  if (amt > 0) {
+    const lvl = ih * amt / c.cap;
+    C.save(); C.rotate(-rot); C.fillStyle = P.liq; const big = w + h;
+    if (!rot) C.fillRect(-w, -lvl, w * 2, lvl + 2);
+    else C.fillRect(-big, tiltLevel(w, ih, rot, amt / c.cap), big * 2, big * 2);
+    C.restore();
+    C.fillStyle = 'rgba(255,255,255,.35)'; if (!rot) C.fillRect(-w, -lvl, w * 2, Math.max(2, h * .015));
+  }
+  if (sh === 'barrel') { C.strokeStyle = 'rgba(90,55,25,.6)'; C.lineWidth = 4; C.beginPath(); for (const f of [.2, .8]) { C.moveTo(-w, -h * f); C.lineTo(w, -h * f); } C.stroke(); }
+  C.restore();
+  // outline and marks
+  bodyPath(c, w, h, sh); C.lineWidth = 3; C.strokeStyle = sh === 'barrel' ? '#6e4423' : '#5f7487'; C.stroke();
+  if (glass || sh === 'bucket') {
+    C.fillStyle = 'rgba(255,255,255,.4)'; C.fillRect(-w * .38, -h * .82, w * .08, h * .7);
+    C.strokeStyle = 'rgba(31,51,71,.45)'; C.lineWidth = 1.5; C.font = `800 ${clamp(ih / c.cap * .7, 9, 14)}px system-ui,sans-serif`; C.fillStyle = 'rgba(31,51,71,.6)'; C.textAlign = 'left'; C.textBaseline = 'middle';
+    const every = c.cap > 12 ? 2 : 1;
+    for (let v = 1; v <= c.cap; v++) { const yy = -ih * v / c.cap, long = v % every === 0; C.beginPath(); C.moveTo(w * .5 - (long ? 12 : 7), yy); C.lineTo(w * .5 - 2, yy); C.stroke(); if (long && ih / c.cap > 9) C.fillText(v, w * .5 - 26 - (v > 9 ? 6 : 0), yy); }
+  }
+  if (sh === 'jug') { C.strokeStyle = '#5f7487'; C.lineWidth = Math.max(4, w * .07); C.beginPath(); C.moveTo(-w * .5, -h * .7); C.bezierCurveTo(-w * .85, -h * .7, -w * .85, -h * .3, -w * .5, -h * .3); C.stroke(); }
+  if (sh === 'pot' && !c.pot) { C.strokeStyle = '#5f7487'; C.lineWidth = 5; C.beginPath(); C.moveTo(-w / 2, -h * .8); C.lineTo(-w / 2 - 12, -h * .8); C.moveTo(w / 2, -h * .8); C.lineTo(w / 2 + 12, -h * .8); C.stroke(); }
+  // the goal line in the pot
+  if (c.pot && L.goal.type === 'pot' && !rot) { const gy = -ih * L.goal.amt / c.cap; C.setLineDash([8, 6]); C.strokeStyle = '#ff5a5f'; C.lineWidth = 2.5; C.beginPath(); C.moveTo(-w / 2 - 6, gy); C.lineTo(w / 2 + 6, gy); C.stroke(); C.setLineDash([]); C.fillStyle = '#ff5a5f'; C.font = '800 12px system-ui,sans-serif'; C.textAlign = 'right'; C.fillText('goal', -w / 2 - 8, gy); }
+  C.restore();
+}
+function label(k, amt) {
+  const p = POS[k], c = p.c, L = P.L, u = L.unit;
+  const amtTxt = `${fmt(amt)} / ${c.cap} ${u}`, ok = (L.goal.type === 'any' && !c.pot || L.goal.type === 'split') && Math.abs(amt - L.goal.amt) < .01;
+  C.textAlign = 'center'; C.textBaseline = 'top';
+  C.font = `800 ${clamp(W / 40, 13, 18)}px "Trebuchet MS",system-ui,sans-serif`; C.fillStyle = ok ? '#1f8550' : '#1f3347'; C.fillText(amtTxt + (ok ? ' ✓' : ''), p.x, p.y + 12);
+  C.font = `700 ${clamp(W / 52, 11, 14)}px "Trebuchet MS",system-ui,sans-serif`; C.fillStyle = '#5f7487'; C.fillText(c.name + (c.show ? ` (${c.cap} ${u})` : ''), p.x, p.y + 12 + clamp(W / 40, 13, 18) + 4);
+}
+const fmt = v => Math.abs(v - Math.round(v)) < .05 ? String(Math.round(v)) : v.toFixed(1);
+function drawScale(k, amt) {
+  const p = POS[k], L = P.L, w = p.w * 1.25;
+  C.fillStyle = '#8a98a6'; C.fillRect(p.x - w / 2, p.y, w, 10);
+  C.fillStyle = '#5f7487'; C.fillRect(p.x - 6, p.y + 10, 12, 8);
+  // a digital read-out on a little post above the bucket
+  const wv = amt / L.w.per * L.w.amt, goal = L.goal.amt / L.w.per * L.w.amt, ok = Math.abs(wv - goal) < .01;
+  const txt = `${fmt(wv)} ${L.w.u}`, dw = Math.max(70, txt.length * 11 + 18), dy = p.y - p.h - 40;
+  C.fillStyle = '#3e4954'; C.fillRect(p.x - dw / 2 - 4, dy - 4, dw + 8, 34); C.fillStyle = ok ? '#103d22' : '#16262f'; C.fillRect(p.x - dw / 2, dy, dw, 26);
+  C.fillStyle = ok ? '#5dff9b' : '#7fe3ff'; C.font = '900 17px ui-monospace,Menlo,Consolas,monospace'; C.textAlign = 'center'; C.textBaseline = 'middle'; C.fillText(txt, p.x, dy + 14);
+  C.fillStyle = '#5f7487'; C.font = '800 11px system-ui,sans-serif'; C.textBaseline = 'bottom'; C.fillText(`goal ${fmt(goal)} ${L.w.u}`, p.x, dy - 6);
+}
+function drawTapAndDrain() {
+  const L = P.L;
+  if (L.tap) {
+    // the tap runs along the top of the scene
+    C.fillStyle = '#9aa8b6'; C.fillRect(0, 10, W, 12);
+    C.font = `${clamp(W / 26, 20, 30)}px system-ui,"Apple Color Emoji","Segoe UI Emoji",sans-serif`; C.textAlign = 'left'; C.textBaseline = 'top';
+    C.fillText('🚰', 8, 26); C.fillStyle = '#5f7487'; C.font = '700 13px system-ui,sans-serif'; C.fillText(L.tapName || 'Tap', 44, 32);
+  }
+  if (L.drain) { C.fillStyle = '#6b7a88'; C.beginPath(); C.ellipse(W - 34, 38, 22, 7, 0, 0, TAU); C.fill(); C.fillStyle = '#3e4954'; C.beginPath(); C.ellipse(W - 34, 38, 12, 4, 0, 0, TAU); C.fill(); C.fillStyle = '#5f7487'; C.font = '700 12px system-ui,sans-serif'; C.textAlign = 'right'; C.textBaseline = 'middle'; C.fillText('drain', W - 62, 38); }
+}
+function frame(now) {
+  if (P) {
+    const a = P.anim;
+    if (a) { a.t = Math.min(1, (now - a.t0) / a.dur); dirty = true; if (a.t >= 1) finishAnim(); }
+    if (dirty) { dirty = false; draw(now); }
+  }
+  stepConfetti();
+  requestAnimationFrame(frame);
+}
+function draw(now) {
+  C.setTransform(DPR, 0, 0, DPR, 0, 0); C.clearRect(0, 0, W, H);
+  const L = P.L;
+  // shelf
+  C.fillStyle = '#d9b58a'; C.fillRect(0, L.floor, W, 10); C.fillStyle = 'rgba(0,0,0,.08)'; C.fillRect(0, L.floor + 10, W, 6);
+  drawTapAndDrain();
+  const a = P.anim, ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  POS.forEach((p, k) => {
+    if (p.c.scale) drawScale(k, P.shown[k]);
+    if (a && a.m.i === k) return;
+    const lift = P.sel === k ? 18 : 0;
+    drawContainer(k, P.shown[k], p.x, p.y, 0, lift); label(k, P.shown[k]);
+  });
+  if (a) {
+    // the moving container: lift over, tip, pour, set back down
+    const k = a.m.i, p = POS[k], t = a.t, phase = t < .25 ? ease(t / .25) : t > .8 ? 1 - ease((t - .8) / .2) : 1;
+    let tx = p.x, ty = p.y - 18, rot = 0;
+    if (a.m.t === 'pour') { const q = POS[a.m.j], side = q.x > p.x ? -1 : 1; tx = p.x + (q.x + side * (q.w / 2 + p.w * .3) - p.x) * phase; ty = p.y - 18 + ((q.y - q.h - 20) - (p.y - 18) + p.h * .3) * phase; rot = -side * 1.15 * phase; }
+    else if (a.m.t === 'empty') { tx = p.x + (W - 40 - p.w * .5 - p.x) * phase * .0; rot = (p.x < W / 2 ? 1 : -1) * 1.2 * phase; }
+    drawContainer(k, P.shown[k], tx, ty, rot, 0);
+    label(k, P.shown[k]);
+    // the stream
+    const flowing = t > .25 && t < .8;
+    if (flowing) {
+      C.strokeStyle = P.liq; C.lineCap = 'round'; C.lineWidth = Math.max(5, p.w * .1);
+      C.beginPath();
+      if (a.m.t === 'fill') { C.moveTo(p.x, 22); C.lineTo(p.x, p.y - innerH(p.h, shapeOf(p.c)) * P.shown[k] / p.c.cap); }
+      else if (a.m.t === 'pour') { const q = POS[a.m.j], side = q.x > p.x ? -1 : 1, lipX = tx - side * Math.cos(1.15) * p.w * .2 + (-side) * p.h * Math.sin(1.15) * .55, lipY = ty - p.h * Math.cos(1.15) * .7; C.moveTo(lipX, lipY); C.quadraticCurveTo(lipX + (q.x - lipX) * .5, lipY, q.x, q.y - innerH(q.h, shapeOf(q.c)) * P.shown[a.m.j] / q.c.cap); }
+      else { const dir = p.x < W / 2 ? 1 : -1, lx = tx + dir * p.h * .7, ly = ty - p.h * .35; C.moveTo(lx, ly); C.quadraticCurveTo(lx + dir * 30, ly, lx + dir * 40, L.floor); }
+      C.stroke(); C.lineCap = 'butt';
+    }
+  }
+}
+// ---- moves
+function doMove(m) {
+  const L = P.L, before = P.s, after = apply(L, before, m);
+  if (after.join() === before.join()) { sfx.nope(); return; }
+  P.hist.push(before); P.s = after; P.moves++; P.sel = -1;
+  const amt = m.t === 'pour' ? before[m.i] - after[m.i] : Math.abs(after[m.i] - before[m.i]);
+  const dur = 700 + Math.min(1400, amt / Math.max(...L.c.map(c => c.cap)) * 1600);
+  P.anim = { m, t0: performance.now(), dur, from: before, to: after, t: 0 };
+  water(dur / 1000 * .55, m.t === 'empty' ? 900 : 400, m.t === 'empty' ? 300 : 1400);
+  $('acts').hidden = true; sync(); tip();
+}
+function finishAnim() {
+  P.shown = P.s.slice(); P.anim = null; sync();
+  if (!P.won && P.goal(P.s)) win();
+}
+// levels animate during the pouring part of the move
+function animShown() {
+  const a = P.anim; if (!a) return;
+  const f = clamp((a.t - .25) / .55, 0, 1);
+  P.shown = a.from.map((v, k) => v + (a.to[k] - v) * f);
+}
+const _frame = frame;
+function win() {
+  P.won = true; sfx.win(); confettiBurst();
+  const L = P.L, stars = P.moves <= L.par ? 3 : P.moves <= L.par + Math.max(2, Math.ceil(L.par * .4)) ? 2 : 1;
+  const prev = S.best[P.i]; if (!prev || P.moves < prev.m) S.best[P.i] = { m: P.moves, s: Math.max(stars, prev ? prev.s : 0) }; save();
+  setTimeout(() => {
+    $('wStars').textContent = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
+    $('wTitle').textContent = ['Solved!', 'Nice pouring!', 'Perfect!'][stars - 1];
+    $('wSub').textContent = stars === 3 ? `${P.moves} moves: the fewest possible!` : `${P.moves} moves. It can be done in ${L.par}.`;
+    $('bNext').hidden = P.i >= LEVELS.length - 1; $('bAgain').hidden = stars === 3;
+    $('win').hidden = false;
+  }, 700);
+}
+// ---- input: tap a container, then tap where it goes
+const hitContainer = (x, y) => POS.findIndex(p => Math.abs(x - p.x) < Math.max(p.w * .6, 40) && y > p.y - p.h - 40 && y < p.y + 46);
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); audio(); if (!P || P.anim || P.won) return;
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, k = hitContainer(x, y), L = P.L;
+  if (P.sel >= 0) {
+    if (k === P.sel) { P.sel = -1; sfx.tap(); }
+    else if (k >= 0) {
+      const m = { t: 'pour', i: P.sel, j: k };
+      if (P.s[P.sel] === 0) { toast(`The ${L.c[P.sel].name.toLowerCase()} is empty`); sfx.nope(); }
+      else if (P.s[k] >= L.c[k].cap) { toast(`The ${L.c[k].name.toLowerCase()} is already full`); sfx.nope(); }
+      else return doMove(m);
+    } else if (L.tap && y < 60 && !L.c[P.sel].pot) return doMove({ t: 'fill', i: P.sel });
+    else if (L.drain && x > W - 110 && y < 60) return doMove({ t: 'empty', i: P.sel });
+    else P.sel = -1;
+  } else if (k >= 0) { P.sel = k; sfx.lift(); }
+  placeActs(); tip(); dirty = true;
+});
+// Fill and Empty buttons float above the picked container
+function placeActs() {
+  const box = $('acts'); if (!P || P.sel < 0 || P.anim) { box.hidden = true; return; }
+  const L = P.L, p = POS[P.sel], c = L.c[P.sel], b = [];
+  if (L.tap && !c.pot && P.s[P.sel] < c.cap) b.push(`<button class="act" data-a="fill">🚰 Fill</button>`);
+  if (L.drain && P.s[P.sel] > 0) b.push(`<button class="act dk" data-a="empty">🫗 Empty</button>`);
+  if (!b.length) { box.hidden = true; return; }
+  box.innerHTML = b.join(''); box.hidden = false; void p;
+}
+$('acts').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || !P || P.sel < 0) return; doMove({ t: b.dataset.a, i: P.sel }); });
+$('bUndo').onclick = () => { if (!P || P.anim || !P.hist.length) return; audio(); sfx.undo(); P.s = P.hist.pop(); P.shown = P.s.slice(); P.moves = Math.max(0, P.moves - 1); P.sel = -1; P.won = false; sync(); tip(); };
+$('bReset').onclick = () => { if (!P || P.anim) return; audio(); sfx.undo(); startLevel(P.i); };
+$('bHint').onclick = () => {
+  if (!P || P.anim) return; audio();
+  const path = solve(P.L, P.s); if (!path) { toast('No way to win from here. Try 🔄 to start over.'); return; }
+  if (!path.length) return;
+  const m = path[0], L = P.L, nm = i => `the ${L.c[i].name.toLowerCase()}`;
+  toast(m.t === 'fill' ? `💡 Fill ${nm(m.i)}` : m.t === 'empty' ? `💡 Empty ${nm(m.i)}` : `💡 Pour ${nm(m.i)} into ${nm(m.j)}`);
+  P.sel = m.i; sfx.lift(); placeActs(); dirty = true; tip();
+};
+function openConv() { const L = P && P.L; $('cWeight').hidden = !(L && L.w); if (L && L.w) $('cWeight').textContent = `⚖️ ${L.hint}`; $('cHint').textContent = L && L.hint && !L.w ? `💡 ${L.hint}` : ''; $('conv').hidden = false; }
+$('bConv').onclick = () => { audio(); sfx.tap(); openConv(); };
+$('bConvClose').onclick = () => { $('conv').hidden = true; };
+$('bNext').onclick = () => { $('win').hidden = true; startLevel(P.i + 1); };
+$('bAgain').onclick = () => { $('win').hidden = true; startLevel(P.i); };
+$('bLevels').onclick = () => { $('win').hidden = true; P = null; show('home'); };
+$('bBack').onclick = () => { sfx.tap(); P = null; show('home'); };
+for (const id of ['bSoundH']) $(id).onclick = () => { audio(); S.sound = !S.sound; save(); $(id).textContent = S.sound ? '🔊' : '🔇'; sfx.tap(); };
+$('bSoundH').textContent = S.sound ? '🔊' : '🔇';
+let toastT = 0; function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2200); }
+
+// ---- confetti
+const fxc = $('fx'), FX = fxc.getContext('2d'); let conf = [], lastT = performance.now();
+function confettiBurst() { fxc.width = innerWidth; fxc.height = innerHeight; const cols = ['#ff5a5f', '#ffd23f', '#3fc796', '#4cc9f0', '#c77dff', '#ff9f1c']; for (let i = 0; i < 110; i++) conf.push({ x: innerWidth / 2 + (Math.random() - .5) * 200, y: innerHeight * .6, vx: (Math.random() - .5) * 900, vy: -500 - Math.random() * 600, r: 0, vr: (Math.random() - .5) * 12, c: cols[i % 6], life: 2.2 }); }
+function stepConfetti() {
+  const now = performance.now(), dt = Math.min(.05, (now - lastT) / 1000); lastT = now; if (!conf.length) return;
+  FX.clearRect(0, 0, fxc.width, fxc.height);
+  for (const p of conf) { p.life -= dt; p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; FX.save(); FX.globalAlpha = clamp(p.life, 0, 1); FX.translate(p.x, p.y); FX.rotate(p.r); FX.fillStyle = p.c; FX.fillRect(-5, -3, 10, 6); FX.restore(); }
+  conf = conf.filter(p => p.life > 0); if (!conf.length) FX.clearRect(0, 0, fxc.width, fxc.height);
+}
+
+// ================================================================ level map
+function show(id) { $('home').hidden = id !== 'home'; $('play').hidden = id !== 'play'; if (id === 'home') buildHome(); }
+function buildHome() {
+  $('chapters').innerHTML = CHAPTERS.map(([t, d], ci) => `<div class="chap"><h2>${t}</h2><p>${d}</p><div class="lvls">${LEVELS.map((L, i) => L.ch !== ci + 1 ? '' : `<button class="lv${S.best[i] ? ' done' : ''}" data-i="${i}"><b>${i + 1}</b><span>${L.title}</span><i>${S.best[i] ? '⭐'.repeat(S.best[i].s) + '☆'.repeat(3 - S.best[i].s) : '☆☆☆'}</i></button>`).join('')}</div></div>`).join('');
+}
+$('chapters').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; audio(); sfx.tap(); startLevel(+b.dataset.i); });
+// keep the pour animation's water levels moving
+(function loop() { if (P && P.anim) animShown(); requestAnimationFrame(loop); })();
+show('home'); requestAnimationFrame(frame);
+window.__pos = () => POS;
+window.PP = { LEVELS, solve, startLevel, doMove, get P() { return P; }, apply };
+</script>
+</body>
+</html>
