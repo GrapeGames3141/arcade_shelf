@@ -65,6 +65,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Game Night | `gamenight/gamenight.html` | `http://127.0.0.1:8000/gamenight/gamenight.html` |
 | Pizza Shop | `pizzashop/pizzashop.html` | `http://127.0.0.1:8000/pizzashop/pizzashop.html` |
 | Pour Puzzle | `pourpuzzle/pourpuzzle.html` | `http://127.0.0.1:8000/pourpuzzle/pourpuzzle.html` |
+| Carnival | `carnival/carnival.html` | `http://127.0.0.1:8000/carnival/carnival.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 
