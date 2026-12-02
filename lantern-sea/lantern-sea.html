@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>The Lantern Sea</title>
+<style>
+  :root { --paper:#e9dfc6; --ink:#16233f; --deep:#0c1529; --mid:#2f4a73; --pale:#8c9fb4; --lamp:#e8742a; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--deep); overflow:hidden; color:var(--paper);
+    font-family: Georgia, 'Times New Roman', serif; -webkit-user-select:none; user-select:none; touch-action:none; }
+  #sea { position:fixed; inset:0; width:100%; height:100%; display:block; cursor:crosshair; }
+  #grain { position:fixed; inset:0; pointer-events:none; opacity:.10; mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='4'/></filter><rect width='220' height='220' filter='url(%23n)'/></svg>"); }
+  #top { position:fixed; top:env(safe-area-inset-top, 0px); left:0; right:0; padding:10px 16px; display:flex; gap:18px; align-items:baseline; pointer-events:none; font-size:12px; letter-spacing:.28em; text-transform:uppercase; white-space:nowrap; }
+  #top .sp { flex:1; }
+  #cards { position:fixed; left:12px; bottom:12px; width:214px; display:flex; flex-direction:column; gap:6px; pointer-events:none; }
+  .card { background:var(--paper); color:var(--ink); padding:7px 9px 8px; font-size:12px; line-height:1.3; }
+  .card .hd { font-size:9.5px; letter-spacing:.22em; text-transform:uppercase; opacity:.75; margin-bottom:3px; }
+  .row { display:flex; align-items:center; gap:6px; font-size:12.5px; font-style:italic; height:17px; }
+  .row .mb { flex:1; height:5px; border:1px solid var(--ink); }
+  .row .mb i { display:block; height:100%; background:var(--ink); }
+  .row.lost { text-decoration:line-through; opacity:.45; }
+  .row .nm { width:74px; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--lamp); flex:none; }
+  #abil { position:fixed; left:50%; bottom:12px; transform:translateX(-50%); display:flex; gap:8px; pointer-events:none; }
+  .ab { background:var(--paper); color:var(--ink); padding:5px 10px 6px; font-size:10px; letter-spacing:.18em; text-transform:uppercase; min-width:128px; text-align:center; position:relative; overflow:hidden; }
+  .ab b { font-weight:normal; border:1px solid var(--ink); padding:0 5px; margin-right:6px; }
+  .ab i { position:absolute; left:0; bottom:0; height:3px; background:var(--ink); }
+  .ab.wait { opacity:.6; }
+  #log { position:fixed; left:50%; top:46px; transform:translateX(-50%); width:min(620px, calc(100vw - 32px)); pointer-events:none; display:flex; flex-direction:column; gap:3px; align-items:center; }
+  #log div { background:var(--paper); color:var(--ink); padding:3px 11px; font-size:14px; max-width:100%; text-align:center; }
+  #log div.big { font-size:17px; padding:6px 14px; }
+  #log div.warn { background:var(--ink); color:var(--paper); border:1px solid var(--paper); }
+  #log div.lamp::before { content:''; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--lamp); margin-right:7px; }
+  #overlay { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(8,13,26,.84); padding:16px; padding-top:calc(16px + env(safe-area-inset-top, 0px)); padding-bottom:calc(16px + env(safe-area-inset-bottom, 0px)); overflow:auto; touch-action:pan-y; }
+  #overlay * { touch-action:pan-y; }
+  #overlay.on { display:flex; }
+  .print { background:var(--paper); color:var(--ink); width:min(700px,100%); max-height:100%; overflow:auto; padding:26px 30px 24px; border:2px solid var(--ink); outline:6px solid var(--paper); }
+  .print h1 { font-size:26px; font-weight:normal; letter-spacing:.3em; text-transform:uppercase; margin:0 0 2px; }
+  .print h2 { font-size:12px; font-weight:normal; letter-spacing:.3em; text-transform:uppercase; margin:18px 0 6px; border-bottom:1px solid var(--ink); padding-bottom:3px; }
+  .print .tag { font-size:11px; letter-spacing:.3em; text-transform:uppercase; opacity:.75; margin:0 0 12px; }
+  .print p { font-size:14.5px; line-height:1.5; margin:8px 0; }
+  .print ul { margin:6px 0; padding:0; list-style:none; font-size:14px; line-height:1.65; }
+  .print li.lost { text-decoration:line-through; opacity:.55; }
+  .how { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; font-size:14px; align-items:baseline; margin:10px 0 4px; }
+  .how b { font-weight:normal; border:1px solid var(--ink); padding:1px 7px; font-size:11.5px; letter-spacing:.12em; white-space:nowrap; text-align:center; }
+  .btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }
+  button { font:inherit; font-size:12px; letter-spacing:.24em; text-transform:uppercase; background:var(--paper); color:var(--ink); border:2px solid var(--ink); padding:9px 14px; cursor:pointer; }
+  button:hover { background:var(--ink); color:var(--paper); }
+  .picks { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:8px; }
+  .picks button { text-align:left; letter-spacing:.04em; text-transform:none; font-size:13px; line-height:1.35; padding:10px 11px; }
+  .picks button b { display:block; font-weight:normal; letter-spacing:.2em; text-transform:uppercase; font-size:11px; margin-bottom:4px; }
+  #touch { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(12px + env(safe-area-inset-bottom, 0px)); display:none; gap:8px; }
+  #touch button { background:rgba(233,223,198,.92); min-width:96px; padding:13px 8px; letter-spacing:.16em; }
+  .shot #top, .shot #cards, .shot #abil, .shot #log, .shot #touch { display:none !important; }
+  @media (max-width: 700px) {
+    .picks { grid-template-columns:1fr; }
+    #top { font-size:10px; letter-spacing:.14em; padding:8px 10px; }
+    #cards { left:8px; bottom:auto; top:calc(30px + env(safe-area-inset-top, 0px)); width:148px; gap:4px; }
+    .card { padding:5px 7px 6px; } .row { height:14px; font-size:11.5px; } .row .nm { width:62px; }
+    #log { left:8px; transform:none; top:calc(170px + env(safe-area-inset-top, 0px)); width:calc(100vw - 16px); align-items:flex-start; }
+    #log div, #log div.big { font-size:12.5px; padding:3px 8px; text-align:left; }
+    .print { padding:18px 16px 16px; } .print h1 { font-size:19px; letter-spacing:.18em; } .print p { font-size:14px; }
+    .how { gap:6px 10px; font-size:13px; } .how b { white-space:normal; }
+  }
+</style>
+</head>
+<body>
+<canvas id="sea"></canvas>
+<div id="grain"></div>
+<div id="top"><b id="ttl" style="font-weight:normal"></b><span class="sp"></span><b id="clk" style="font-weight:normal"></b></div>
+<div id="cards"></div>
+<div id="abil"></div>
+<div id="log"></div>
+<div id="touch"><button data-k="flare">Flare</button><button data-k="charge">Charges</button></div>
+<div id="overlay"></div>
+<script>
+'use strict';
+/* =====================================================================
+   THE LANTERN SEA
+   Escort four merchants through the dark. They sail the channel themselves.
+   Your searchlight follows the mouse; what it lights turns orange and
+   your guns open on it. Orange is drawn only for things known for certain.
+   ===================================================================== */
+const TAU = Math.PI * 2, WX = 2800, NR = 22, MSPD = 46;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const hyp = Math.hypot;
+function angDiff(a, b) { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; }
+function srand(s) { return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+function hash3(i, j, k) { let n = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 69069)) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; }
+const PAL = { paper: [233, 223, 198], ink: [22, 35, 63], deep: [12, 21, 41], mid: [47, 74, 115], pale: [140, 159, 180], lamp: [232, 116, 42], land: [36, 58, 96], ice: [190, 200, 205] };
+const rgb = (c, a) => a === undefined ? `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})` : `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const LAMP = rgb(PAL.lamp), PAPER = rgb(PAL.paper);
+
+const HULL = {
+  wren: { L: 74, W: 13 }, merchant: { L: 84, W: 19 }, cruiser: { L: 104, W: 17 }, sub: { L: 64, W: 9 }, battleship: { L: 140, W: 25 }, tender: { L: 78, W: 20 },
+  boat: { L: 42, W: 10, hp: 22, speed: 165, turn: 3.2, name: 'raider boat' },
+  raider: { L: 108, W: 18, hp: 150, speed: 70, turn: 1.2, name: 'gunship' },
+  usub: { L: 64, W: 9, hp: 70, speed: 78, turn: 1.6, name: 'submarine' },
+  flagship: { L: 150, W: 27, hp: 640, speed: 44, turn: .7, name: 'flagship' }
+};
+const NAMES = ['Celandine', 'Marigold', 'Campion', 'Yarrow'];
+const LEGS = [
+  { title: 'First Lamps', region: 'Hearth Straits', len: 6000, isl: 12, rate: .2, cap: 4, mix: { boat: 1 },
+    brief: 'Four Hearthlight merchants, one destroyer, and a long dark strait. The merchants know the channel and will sail it themselves as long as you stay close. Raider boats work these waters. You will see their wakes before you see them.' },
+  { title: 'The Lamps at Rook Bay', region: 'Morrow Isles', len: 7200, isl: 24, rate: .27, cap: 6, mix: { boat: 1, raider: .3 },
+    brief: 'The islands of Rook Bay hide the convoy, and hide whatever is waiting for it. Gunships stand off in the dark and shell the merchants. Watch for the flash, then go and put the lamp on them.' },
+  { title: 'The Narrow Bell', region: 'Morrow Isles', len: 7200, isl: 30, narrow: true, rate: .22, cap: 6, mix: { boat: 1, usub: .6, raider: .15 },
+    brief: 'The Bell is a strait with room for one ship abreast, and submarines like it. A thin wake with no ship on it is a periscope. Guns cannot reach them. Sail over the top and roll depth charges.' },
+  { title: 'Whitecap Reach', region: 'Whitecap Reach', len: 8200, isl: 40, ice: true, rate: .25, cap: 7, mix: { boat: 1, usub: .45, raider: .4 },
+    brief: 'Ice everywhere, and every berg breaks the light. Everything you have met so far is out here at once. Keep the merchants close and keep moving.' },
+  { title: 'Breakwater Dawn', region: 'Whitecap Reach', len: 8800, isl: 20, dawn: true, boss: true, rate: .26, cap: 7, mix: { boat: 1, usub: .4, raider: .35 },
+    brief: 'The last night. Dawn is coming and it will take the dark from everyone. Their flagship is waiting off the breakwater. Get the merchants past her and under the lamps.' }
+];
+const UPS = [
+  { id: 'harrow', name: 'Harrow joins', text: 'A cruiser on your quarter. Her guns open on anything you light.', max: 1 },
+  { id: 'moth', name: 'Moth joins', text: 'A submarine astern. She torpedoes big ships you light, and hears periscopes far off.', max: 1 },
+  { id: 'bastion', name: 'Bastion joins', text: 'A battleship. Slow, heavy salvos on whatever you light.', max: 1, minLeg: 2 },
+  { id: 'tender', name: 'Lamplighter joins', text: 'A tender. The merchants and Wren mend slowly at sea.', max: 1 },
+  { id: 'wide', name: 'Wider lamp', text: 'The searchlight arc is a third wider.', max: 2 },
+  { id: 'long', name: 'Longer lamp', text: 'The searchlight reaches a quarter further.', max: 2 },
+  { id: 'guns', name: 'Quick guns', text: 'Wren fires a third faster.', max: 2 },
+  { id: 'flare', name: 'Flare locker', text: 'Flares come back sooner and light more sea.', max: 2 },
+  { id: 'racks', name: 'Charge racks', text: 'Depth charges reload faster and reach wider.', max: 2 },
+  { id: 'plate', name: 'Splinter plate', text: 'Wren takes half again as much punishment.', max: 2 }
+];
+
+/* ---------- state ---------- */
+let G = null, R = null, mode = 'menu', muted = false, LOG = [];
+const cv = document.getElementById('sea'), ctx = cv.getContext('2d');
+let cw = 0, ch = 0, dpr = 1;
+const keys = {}, mouse = { x: 0, y: 0, down: false };
+const cam = { x: 0, y: 0, s: 1, shake: 0 };
+const inp = { mx: 0, my: 0, aim: -Math.PI / 2, fire: false, flare: null, charge: false };
+const touch = { mid: null, mx0: 0, my0: 0, mvx: 0, mvy: 0, aid: null, ax0: 0, ay0: 0, avx: 0, avy: 0 };
+let shotMode = false, isTouch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches), sat = 0;
+if (isTouch) document.body.classList.add('touch');
+window.addEventListener('pointerdown', ev => { if (ev.pointerType === 'touch' && !isTouch) { isTouch = true; document.body.classList.add('touch'); } }, true);
+const overlay = document.getElementById('overlay'), logEl = document.getElementById('log');
+
+/* ---------- map ---------- */
+function makeIsland(cx, cy, r, sd) {
+  const Rn = srand(sd), n = 16, pts = []; let rad = 0; const sx = .8 + Rn() * .5, rot = Rn() * TAU;
+  for (let i = 0; i < n; i++) {
+    const a = i / n * TAU, rr = r * (0.72 + Rn() * 0.45), px = Math.cos(a) * rr * sx, py = Math.sin(a) * rr / sx;
+    const x = cx + px * Math.cos(rot) - py * Math.sin(rot), y = cy + px * Math.sin(rot) + py * Math.cos(rot);
+    pts.push({ x, y }); rad = Math.max(rad, hyp(x - cx, y - cy));
+  }
+  return { pts, cx, cy, rad };
+}
+function inPoly(pts, x, y) { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const a = pts[i], b = pts[j]; if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) c = !c; } return c; }
+function distPtSeg(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy; let t = l ? ((px - ax) * dx + (py - ay) * dy) / l : 0; t = clamp(t, 0, 1); return hyp(px - ax - dx * t, py - ay - dy * t); }
+function blocked(x, y, m) {
+  for (const is of G.isl) {
+    if (hyp(x - is.cx, y - is.cy) > is.rad + m) continue;
+    if (inPoly(is.pts, x, y)) return true;
+    if (m > 0) { const p = is.pts; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (distPtSeg(x, y, p[i].x, p[i].y, p[j].x, p[j].y) < m) return true; }
+  }
+  return false;
+}
+function rayHit(ox, oy, dx, dy, max) {
+  let best = max;
+  for (const is of G.isl) {
+    if (hyp(is.cx - ox, is.cy - oy) > max + is.rad) continue;
+    const p = is.pts;
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+      const ax = p[j].x, ay = p[j].y, ex = p[i].x - ax, ey = p[i].y - ay, den = dx * ey - dy * ex; if (Math.abs(den) < 1e-9) continue;
+      const t = ((ax - ox) * ey - (ay - oy) * ex) / den, u = ((ax - ox) * dy - (ay - oy) * dx) / den;
+      if (t > 0 && u >= 0 && u <= 1 && t < best) best = t;
+    }
+  }
+  return best;
+}
+const laneX = y => WX / 2 + G.A * Math.sin(y / 900 + G.ph1) + G.B * Math.sin(y / 410 + G.ph2);
+
+/* ---------- captions and sound ---------- */
+function say(text, kind, hold) {
+  const now = performance.now(), last = LOG[LOG.length - 1];
+  if (last && last.text === text && now - last.t < 5000) { last.t = now; return; }
+  LOG.push({ text, kind: kind || '', t: now, hold: hold || 5500 }); if (LOG.length > 30) LOG.shift();
+}
+let AC = null, noiseBuf = null;
+function snd(type, vol) {
+  if (muted) return;
+  try {
+    if (!AC) { AC = new (window.AudioContext || window.webkitAudioContext)(); const n = AC.sampleRate; noiseBuf = AC.createBuffer(1, n, n); const d = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; }
+    if (AC.state !== 'running') return;
+    const t = AC.currentTime, g = AC.createGain(); g.connect(AC.destination); vol = vol === undefined ? 1 : vol;
+    const noise = (freq, dur, v, q) => { const s = AC.createBufferSource(); s.buffer = noiseBuf; const f = AC.createBiquadFilter(); f.type = q || 'lowpass'; f.frequency.value = freq; s.connect(f); f.connect(g); g.gain.setValueAtTime(v * vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); s.start(t); s.stop(t + dur); };
+    const tone = (f0, f1, dur, v) => { const o = AC.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); o.connect(g); g.gain.setValueAtTime(v * vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.start(t); o.stop(t + dur); };
+    if (type === 'gun') noise(900, .09, .16);
+    else if (type === 'big') noise(380, .3, .32);
+    else if (type === 'boom') noise(220, .8, .55);
+    else if (type === 'hit') noise(1400, .08, .14, 'highpass');
+    else if (type === 'thud') noise(110, .7, .5);
+    else if (type === 'flare') tone(500, 1400, .5, .1);
+    else if (type === 'bell') { tone(880, 870, 1.6, .18); tone(1320, 1310, 1.1, .08); }
+    else if (type === 'click') tone(600, 500, .06, .08);
+    else if (type === 'hurt') noise(300, .25, .4);
+  } catch (e) { /* audio is optional */ }
+}
+
+/* ---------- run and leg setup ---------- */
+const SAVE = 'lanternSea.v2';
+function newRun() { R = { leg: 0, merch: NAMES.map(n => ({ name: n, hp: 100, alive: true })), ups: {}, ledger: [], kills: 0 }; save(); }
+function save() { try { localStorage.setItem(SAVE, JSON.stringify(R)); } catch (e) { } }
+function load() { try { const s = localStorage.getItem(SAVE); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+const up = id => (R.ups[id] || 0);
+function startLeg() {
+  const L = LEGS[R.leg], rn = srand(1000 + R.leg * 77 + (R.seed || 0));
+  G = { L, t: 0, len: L.len, isl: [], en: [], shells: [], torps: [], fx: [], marks: [], flares: [], charges: [], wing: [],
+    A: L.narrow ? 260 : 420, B: L.narrow ? 90 : 160, ph1: rn() * TAU, ph2: rn() * TAU, budget: 1.2, spawnT: 0, bossDone: false, kills: 0, over: null, overT: 0, paused: false,
+    rays: new Float32Array(NR), aim: -Math.PI / 2, ambient: 140, flareCd: 0, chargeCd: 0, gunCd: 0, tips: {}, lostHere: [], bot: false, dawn: 0, prog: 0 };
+  G.port = { x: laneX(420), y: 420 };
+  // islands, kept clear of the lane the convoy needs
+  const chan = L.narrow ? 185 : 250; let tries = 0;
+  while (G.isl.length < L.isl && tries++ < 900) {
+    const r = L.ice ? 70 + rn() * 130 : 130 + rn() * 190, y = 800 + rn() * (L.len - 1700), x = 80 + rn() * (WX - 160);
+    if (Math.abs(x - laneX(y)) < r * 1.3 + chan) continue;
+    if (G.isl.some(o => hyp(o.cx - x, o.cy - y) < o.rad + r * 1.2 + 60)) continue;
+    G.isl.push(makeIsland(x, y, r, (rn() * 1e6) | 0));
+  }
+  const sy = L.len - 560, sx = laneX(sy), hpMax = 100 + 50 * up('plate');
+  G.p = { k: 'wren', x: sx, y: sy, h: -Math.PI / 2, v: 0, hp: hpMax, max: hpMax, hurtT: -9, flash: 0 };
+  G.go = true;
+  G.merch = R.merch.map(m => ({ k: 'merchant', name: m.name, hp: m.hp, alive: m.alive, x: 0, y: 0, h: -Math.PI / 2, v: 0, arrived: false, src: m }));
+  let n = 0; for (const m of G.merch) if (m.alive) { n++; m.y = Math.min(L.len - 70, sy + 40 + n * 108); m.x = laneX(m.y); }
+  const wing = (id, k, name, ox, oy) => { if (up(id)) G.wing.push({ k, name, ox, oy, x: sx + oy, y: sy - ox, h: -Math.PI / 2, v: 0, cd: 1 + Math.random() * 2 }); };
+  wing('harrow', 'cruiser', 'Harrow', -70, 130); wing('moth', 'sub', 'Moth', -80, -130); wing('bastion', 'battleship', 'Bastion', -210, 0); wing('tender', 'tender', 'Lamplighter', -330, 60);
+  LOG = []; mode = 'play'; overlay.classList.remove('on'); cam.x = sx; cam.y = sy; inp.aim = -Math.PI / 2; inp.mx = inp.my = 0;
+  computeBeam();
+  say(L.title, 'big', 3500);
+}
+
+/* ---------- light ---------- */
+const beamRange = () => 560 * (1 + .25 * up('long')), beamHalf = () => .36 * (1 + .33 * up('wide'));
+function computeBeam() {
+  const p = G.p, R2 = beamRange(), half = beamHalf(); G.beamR = R2; G.beamH = half; G.aim = inp.aim;
+  for (let i = 0; i < NR; i++) { const a = G.aim - half + 2 * half * i / (NR - 1); G.rays[i] = rayHit(p.x, p.y, Math.cos(a), Math.sin(a), R2); }
+}
+function isLit(x, y, r) {
+  const p = G.p, d = hyp(x - p.x, y - p.y); if (d < G.ambient + r) return true;
+  for (const f of G.flares) if (hyp(f.x - x, f.y - y) < f.r + r) return true;
+  if (d > G.beamR + r) return false;
+  const a = angDiff(Math.atan2(y - p.y, x - p.x), G.aim), half = G.beamH; if (Math.abs(a) > half + Math.atan2(r, d)) return false;
+  const i = clamp(Math.round((a + half) / (2 * half) * (NR - 1)), 0, NR - 1); return d - r < G.rays[i];
+}
+
+/* ---------- movement ---------- */
+function sail(o, dx, dy, speed, turn, dt, margin) {
+  const d = hyp(dx, dy);
+  if (d > .01) { const diff = angDiff(Math.atan2(dy, dx), o.h); o.h += clamp(diff, -turn * dt, turn * dt); o.v += clamp(speed * (Math.abs(diff) > 1.6 ? .35 : 1) - o.v, -speed * 2.2 * dt, speed * 2.2 * dt); }
+  else o.v += clamp(-o.v, -speed * 1.6 * dt, speed * 1.6 * dt);
+  const m = margin === undefined ? 16 : margin; let nx = o.x + Math.cos(o.h) * o.v * dt, ny = o.y + Math.sin(o.h) * o.v * dt;
+  if (blocked(nx, ny, m)) { if (!blocked(nx, o.y, m)) ny = o.y; else if (!blocked(o.x, ny, m)) nx = o.x; else { nx = o.x; ny = o.y; o.v *= .5; } }
+  o.x = clamp(nx, 50, WX - 50); o.y = clamp(ny, 60, G.len - 60);
+}
+
+/* ---------- combat ---------- */
+function shoot(from, tx, ty, speed, dmg, spread, side, range, big) {
+  const a = Math.atan2(ty - from.y, tx - from.x) + (Math.random() - .5) * 2 * spread;
+  G.shells.push({ x: from.x + Math.cos(a) * 24, y: from.y + Math.sin(a) * 24, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: range / speed, dmg, side, big: !!big });
+  from.flash = .12;
+}
+function lead(from, t, speed) { const tm = hyp(t.x - from.x, t.y - from.y) / speed; return { x: t.x + Math.cos(t.h) * t.v * tm, y: t.y + Math.sin(t.h) * t.v * tm }; }
+function hurtEnemy(e, dmg) {
+  if (!e.alive) return; e.hp -= dmg; G.fx.push({ k: 'spark', x: e.x, y: e.y, t: 0, T: .25 });
+  if (e.hp <= 0) {
+    e.alive = false; G.kills++; G.fx.push({ k: 'burst', x: e.x, y: e.y, t: 0, T: e.k === 'boat' ? .5 : 1.1, big: e.k !== 'boat' }); snd(e.k === 'boat' ? 'big' : 'boom'); cam.shake = Math.max(cam.shake, e.k === 'boat' ? 3 : 9);
+    if (e.k !== 'boat') say('The ' + HULL[e.k].name + ' is going down.', 'lamp');
+  }
+}
+function hurtFriend(o, dmg) {
+  if (o === G.p) { o.hp -= dmg; o.hurtT = G.t; cam.shake = Math.max(cam.shake, 6); snd('hurt'); if (o.hp <= 0 && !G.over) { G.over = { dead: true }; G.fx.push({ k: 'burst', x: o.x, y: o.y, t: 0, T: 1.4, big: true }); snd('boom'); } return; }
+  if (!o.alive || o.arrived) return;
+  o.hp -= dmg; snd('hit', .8); G.fx.push({ k: 'spark', x: o.x, y: o.y, t: 0, T: .3 });
+  if (!G.tips.hit) { G.tips.hit = 1; say(o.name + ' is being hit. Find who is shooting and light them.', 'warn'); }
+  if (o.hp <= 0) { o.alive = false; o.sinkT = 0; G.lostHere.push(o.name); G.fx.push({ k: 'burst', x: o.x, y: o.y, t: 0, T: 1.4, big: true }); snd('boom'); cam.shake = 10; say(o.name + ' is lost.', 'warn', 7000); }
+}
+function spawn(k, x, y) {
+  const H = HULL[k], hp = H.hp * (k === 'boat' || k === 'flagship' ? 1 : 1 + .1 * R.leg);
+  const e = { k, x, y, h: Math.atan2(G.p.y - y, G.p.x - x), v: 0, hp, max: hp, alive: true, cd: 1 + Math.random() * 1.5, side: Math.random() < .5 ? -1 : 1, markT: 0, lit: false, evade: 0, spook: 0, flash: 0, tgt: null, boatT: 6 };
+  G.en.push(e); return e;
+}
+function spawnPoint(dist) {
+  const live = G.merch.filter(m => m.alive && !m.arrived), c = live.length ? live[0] : G.p;
+  for (let i = 0; i < 24; i++) {
+    const r = Math.random(), a = r < .5 ? -Math.PI / 2 + (Math.random() - .5) * 1.7 : r < .85 ? (Math.random() < .5 ? 0 : Math.PI) + (Math.random() - .5) * 1.1 : Math.PI / 2 + (Math.random() - .5) * 1.2;
+    const x = c.x + Math.cos(a) * dist, y = c.y + Math.sin(a) * dist;
+    if (x < 80 || x > WX - 80 || y < 120 || y > G.len - 100 || blocked(x, y, 40) || hyp(x - G.p.x, y - G.p.y) < 620) continue;
+    return { x, y };
+  }
+  return null;
+}
+function director(dt) {
+  const L = G.L, live = G.merch.filter(m => m.alive && !m.arrived); if (!live.length) return;
+  const lead0 = live[0]; G.prog = clamp(1 - (lead0.y - G.port.y) / (G.len - 420 - G.port.y), 0, 1);
+  if (L.boss && !G.bossDone && G.prog > .58) {
+    G.bossDone = true; const y = Math.max(700, lead0.y - 1150); let x = laneX(y) + 300; if (blocked(x, y, 60)) x = laneX(y);
+    spawn('flagship', x, y); say('Heavy guns ahead. The flagship is between you and the lamps.', 'warn', 7000);
+  }
+  if (hyp(lead0.x - G.port.x, lead0.y - G.port.y) < 900) return;
+  if (R.leg === 0 && G.t < 7) return;
+  G.budget += L.rate * dt * (1 + .25 * G.prog);
+  if ((G.spawnT -= dt) > 0 || G.en.length >= L.cap) return;
+  if (R.leg === 0 && G.kills === 0 && G.en.length) return;
+  let tot = 0; for (const k in L.mix) tot += L.mix[k]; let r = Math.random() * tot, pick = 'boat';
+  for (const k in L.mix) { r -= L.mix[k]; if (r <= 0) { pick = k; break; } }
+  if (pick !== 'boat' && G.en.filter(e => e.k === pick).length >= 2) pick = 'boat';
+  const n = pick !== 'boat' ? 1 : R.leg === 0 && G.kills < 2 ? 1 : 2 + (Math.random() < .3 ? 1 : 0);
+  const cost = pick === 'boat' ? 1.6 * n : pick === 'usub' ? 3 : 4.5; if (G.budget < cost) return;
+  const pt = spawnPoint(pick === 'boat' ? 860 : 980); if (!pt) return;
+  G.budget -= cost; G.spawnT = 2.5;
+  if (pick === 'boat') { for (let i = 0; i < n; i++) spawn('boat', pt.x + (Math.random() - .5) * 90, pt.y + (Math.random() - .5) * 90); }
+  else spawn(pick, pt.x, pt.y);
+}
+function pickTarget(e) {
+  const live = G.merch.filter(m => m.alive && !m.arrived);
+  if (e.k === 'boat') { if (!e.tgt || (e.tgt !== G.p && (!e.tgt.alive || e.tgt.arrived))) e.tgt = live.length && Math.random() < .68 ? live[(Math.random() * live.length) | 0] : G.p; return e.tgt; }
+  let best = null, bd = 1e9; for (const m of live) { const d = hyp(m.x - e.x, m.y - e.y); if (d < bd) { bd = d; best = m; } }
+  if (e.k === 'flagship' && hyp(G.p.x - e.x, G.p.y - e.y) < bd * .8) best = G.p;
+  return best || G.p;
+}
+function enemyStep(e, dt) {
+  const H = HULL[e.k], T = pickTarget(e), dx = T.x - e.x, dy = T.y - e.y, d = hyp(dx, dy) || 1; let ax = dx / d, ay = dy / d, spd = H.speed;
+  e.cd -= dt; e.flash -= dt; e.spook -= dt;
+  e.lit = isLit(e.x, e.y, H.L * .3) || (e.k !== 'usub' && e.k !== 'boat' && e.hp < e.max * .5);
+  if (e.k === 'boat') {
+    if (d < 290) { ax = -dy / d * e.side * .92 + dx / d * .12; ay = dx / d * e.side * .92 + dy / d * .12; }
+    if (d < 360 && e.cd <= 0) { const q = lead(e, T, 430); shoot(e, q.x, q.y, 430, 4, .11, 'E', 520); e.cd = 1.9; }
+  } else if (e.k === 'raider') {
+    if (d < 640) { spd *= .3; ax = -dy / d * e.side; ay = dx / d * e.side; }
+    if (d < 720 && e.cd <= 0) { const q = lead(e, T, 400); shoot(e, q.x, q.y, 400, 9, .09, 'E', 900, true); e.cd = 2.8; e.flash = .22; snd('big', .5); G.fx.push({ k: 'flash', x: e.x, y: e.y, t: 0, T: .22 }); if (!G.tips.flash && !e.lit) { G.tips.flash = 1; say('Gun flashes in the dark. A gunship is shelling the convoy.', 'warn'); } }
+  } else if (e.k === 'usub') {
+    if (e.lit && e.spook <= 0 && e.evade <= 0) { e.evade = 4; e.spook = 6; e.cd = Math.max(e.cd, 4); if (!G.tips.spook) { G.tips.spook = 1; say(isTouch ? 'The light makes a submarine break off. Depth charges finish it.' : 'The light makes a submarine break off. Depth charges finish it: Space.', 'lamp'); } }
+    if (e.evade > 0) { e.evade -= dt; const qx = e.x - G.p.x, qy = e.y - G.p.y, qd = hyp(qx, qy) || 1; ax = qx / qd; ay = qy / qd; }
+    else if (d < 350 && e.cd <= 0) { const q = lead(e, T, 240); G.torps.push({ x: e.x, y: e.y, h: Math.atan2(q.y - e.y, q.x - e.x), v: 240, life: 5 }); e.cd = 12; e.evade = 6; say('Torpedo in the water!', 'warn'); snd('thud', .4); }
+  } else {
+    if (d < 760) { spd *= .25; ax = -dy / d * e.side; ay = dx / d * e.side; }
+    if (d < 880 && e.cd <= 0) { const q = lead(e, T, 400); for (let i = 0; i < 3; i++) shoot(e, q.x, q.y, 400, 9, .13, 'E', 1000, true); e.cd = 3.4; snd('big', .7); G.fx.push({ k: 'flash', x: e.x, y: e.y, t: 0, T: .25 }); }
+    if ((e.boatT -= dt) <= 0) { e.boatT = 15; if (G.en.length < G.L.cap + 2) for (let i = 0; i < 2; i++) spawn('boat', e.x + (Math.random() - .5) * 120, e.y + (Math.random() - .5) * 120); }
+  }
+  if (blocked(e.x + ax * 130, e.y + ay * 130, 24)) { const c = Math.cos(1.15 * e.side), s = Math.sin(1.15 * e.side), nx = ax * c - ay * s, ny = ax * s + ay * c; ax = nx; ay = ny; }
+  sail(e, ax, ay, spd, H.turn, dt, 14);
+  // unlit ships leave ink wake marks when they are near enough to be heard
+  if (!e.lit && (e.markT -= dt) <= 0) {
+    const hear = e.k === 'usub' ? (up('moth') ? 1300 : 700) : 820;
+    if (hyp(e.x - G.p.x, e.y - G.p.y) < hear && Math.abs(e.v) > 10) {
+      G.marks.push({ x: e.x, y: e.y, h: e.h, t: 0, T: e.k === 'usub' ? 3.6 : 2.8, k: e.k });
+      if (!G.tips.wake) { G.tips.wake = 1; say('Wake marks in the dark. Put the searchlight on them.', 'big', 7000); }
+      if (e.k === 'usub' && !G.tips.sub) { G.tips.sub = 1; say(isTouch ? 'A thin wake with no ship: a periscope. Sail over it and tap Charges.' : 'A thin wake with no ship: a periscope. Sail over it and press Space.', 'big', 8000); }
+    }
+    e.markT = e.k === 'boat' ? .28 : e.k === 'usub' ? .4 : .7;
+  }
+}
+function wingStep(w, dt) {
+  const p = G.p, c = Math.cos(p.h), s = Math.sin(p.h);
+  let tx = p.x + c * w.ox - s * w.oy, ty = p.y + s * w.ox + c * w.oy;
+  if (w.k === 'tender') { const last = G.merch.filter(m => m.alive && !m.arrived).pop(); if (last) { tx = last.x - Math.cos(last.h) * 130; ty = last.y - Math.sin(last.h) * 130; } }
+  const d = hyp(tx - w.x, ty - w.y);
+  if (d > 30) sail(w, tx - w.x, ty - w.y, Math.min(190, d * 1.6 + 20), 2.6, dt, 12); else sail(w, 0, 0, 100, 2, dt, 12);
+  w.cd -= dt; if (w.cd > 0 || w.k === 'tender') return;
+  let best = null, bs = -1;
+  for (const e of G.en) {
+    if (!e.alive || !e.lit || e.k === 'usub') continue; const dd = hyp(e.x - w.x, e.y - w.y), big = e.k === 'raider' || e.k === 'flagship';
+    if (w.k === 'cruiser' && dd < 850) { const sc = 2000 - dd; if (sc > bs) { bs = sc; best = e; } }
+    else if (w.k === 'sub' && big && dd < 950) { const sc = e.max; if (sc > bs) { bs = sc; best = e; } }
+    else if (w.k === 'battleship' && dd < 1150) { const sc = e.max * 10 - dd; if (sc > bs) { bs = sc; best = e; } }
+  }
+  if (!best) return;
+  if (w.k === 'cruiser') { const q = lead(w, best, 700); shoot(w, q.x, q.y, 700, 26, .03, 'P', 900, true); w.cd = 1.3; snd('big', .35); }
+  else if (w.k === 'sub') { const q = lead(w, best, 260); G.torps.push({ x: w.x, y: w.y, h: Math.atan2(q.y - w.y, q.x - w.x), v: 260, life: 5, side: 'P' }); w.cd = 5.5; snd('thud', .3); }
+  else { const q = lead(w, best, 620); for (let i = 0; i < 3; i++) shoot(w, q.x, q.y, 620, 42, .06, 'P', 1250, true); w.cd = 4.5; snd('boom', .5); cam.shake = Math.max(cam.shake, 4); }
+}
+
+/* ---------- step ---------- */
+// scripted helmsman for unattended test runs; it can see every enemy within 900, so it is a ceiling, not a typical player
+function botThink() {
+  const p = G.p, live = G.merch.filter(m => m.alive && !m.arrived), lead0 = live[0];
+  let th = null, bd = 900; for (const e of G.en) { if (!e.alive) continue; const d = hyp(e.x - p.x, e.y - p.y) * (e.k === 'usub' ? .8 : 1); if (d < bd) { bd = d; th = e; } }
+  let ty = lead0 ? Math.max(G.port.y - 200, lead0.y - 200) : p.y, tx = ty < G.port.y ? G.port.x : laneX(ty);
+  if (th && th.k === 'usub' && lead0 && hyp(th.x - lead0.x, th.y - lead0.y) < 700) { tx = th.x; ty = th.y; if (hyp(th.x - p.x, th.y - p.y) < 150) inp.charge = true; }
+  else if (th && th.k !== 'boat' && th.k !== 'usub' && bd > 380 && lead0 && hyp(th.x - lead0.x, th.y - lead0.y) < 900) { tx = th.x; ty = th.y; }
+  const d = hyp(tx - p.x, ty - p.y); inp.mx = d > 20 ? (tx - p.x) / d : 0; inp.my = d > 20 ? (ty - p.y) / d : 0;
+  if (th) { inp.aim += clamp(angDiff(Math.atan2(th.y - p.y, th.x - p.x), inp.aim), -.12, .12); if (bd > G.beamR && th.k !== 'usub' && G.flareCd <= 0) inp.flare = { x: th.x, y: th.y }; }
+  else inp.aim = -Math.PI / 2 + Math.sin(G.t * 1.3) * 1.2;
+}
+function step(dt) {
+  G.t += dt; const p = G.p, L = G.L;
+  if (G.bot) botThink();
+  if (L.dawn) { G.dawn = clamp(G.prog * 1.25, 0, 1); G.ambient = 140 + 480 * G.dawn; }
+  if (!G.over) {
+    sail(p, inp.mx, inp.my, 172, 4.2, dt);
+    if (G.t - p.hurtT > 4 && p.hp < p.max) p.hp = Math.min(p.max, p.hp + (up('tender') ? 6 : 3) * dt);
+  }
+  computeBeam(); p.flash -= dt;
+  // merchants sail the charted channel in line by themselves while Wren is near, and stop to wait if she leaves them
+  let prev = null;
+  { const l0 = G.merch.find(m => m.alive && !m.arrived); if (l0) { const d = hyp(l0.x - p.x, l0.y - p.y), was = G.go; G.go = G.go ? d < 780 : d < 600; if (was && !G.go && !G.over) say('The convoy is holding until Wren comes back.', 'warn'); } }
+  for (const m of G.merch) {
+    if (!m.alive) { m.sinkT = (m.sinkT || 0) + dt; continue; } if (m.arrived) continue;
+    const goal = prev ? prev.y + 108 : (G.go ? G.port.y : m.y + 99), pd = hyp(G.port.x - m.x, G.port.y - m.y); prev = m;
+    if (pd < 520 && rayHit(m.x, m.y, (G.port.x - m.x) / pd, (G.port.y - m.y) / pd, 520) >= pd - 1) {
+      sail(m, G.port.x - m.x, G.port.y - m.y, MSPD, 1.4, dt, 14);
+      if (pd < 150) { m.arrived = true; m.v = 0; say(m.name + ' is under the lamps.', 'lamp'); snd('bell'); }
+      continue;
+    }
+    if (m.y <= goal + 6) sail(m, 0, 0, MSPD, 1.4, dt, 14);
+    else { const ty = Math.max(goal, m.y - 110); sail(m, laneX(ty) - m.x, ty - m.y, MSPD * clamp((m.y - goal) / 25, .4, 1.15), 1.5, dt, 14); }
+    if (up('tender') && m.hp < 100) m.hp = Math.min(100, m.hp + 1.2 * dt);
+  }
+  for (const w of G.wing) wingStep(w, dt);
+  if (!G.over) director(dt);
+  for (const e of G.en) if (e.alive) enemyStep(e, dt);
+  G.en = G.en.filter(e => e.alive);
+  // Wren's guns open on whatever is lit; hold the button to fire blind along the beam
+  G.gunCd -= dt; G.flareCd -= dt; G.chargeCd -= dt;
+  if (!G.over && G.gunCd <= 0) {
+    let best = null, bd = 720; for (const e of G.en) { if (!e.lit || e.k === 'usub') continue; const d = hyp(e.x - p.x, e.y - p.y); if (d < bd) { bd = d; best = e; } }
+    if (best) { const q = lead(p, best, 780); shoot(p, q.x, q.y, 780, 10, .025, 'P', 760); G.gunCd = .2 / (1 + .35 * up('guns')); snd('gun', .7); if (!G.tips.lit) { G.tips.lit = 1; say('Lit. Your guns fire on anything the lamp holds.', 'lamp'); } }
+    else if (inp.fire) { shoot(p, p.x + Math.cos(G.aim) * 300, p.y + Math.sin(G.aim) * 300, 780, 10, .03, 'P', 760); G.gunCd = .24 / (1 + .35 * up('guns')); snd('gun', .5); }
+  }
+  if (inp.flare && !G.over) {
+    if (G.flareCd <= 0) { let dx = inp.flare.x - p.x, dy = inp.flare.y - p.y; const d = hyp(dx, dy) || 1; if (d > 950) { dx *= 950 / d; dy *= 950 / d; } G.flares.push({ x: p.x + dx, y: p.y + dy, r: 360 * (1 + .2 * up('flare')), t: 0, T: 7 }); G.flareCd = 13 * Math.pow(.65, up('flare')); snd('flare'); }
+    inp.flare = null;
+  }
+  if (inp.charge && !G.over) {
+    if (G.chargeCd <= 0) { G.charges.push({ x: p.x - Math.cos(p.h) * 30, y: p.y - Math.sin(p.h) * 30, t: 0, T: .8, r: 210 * (1 + .3 * up('racks')) }); G.chargeCd = 3.2 * Math.pow(.7, up('racks')); snd('click'); }
+    inp.charge = false;
+  }
+  for (let i = G.shells.length - 1; i >= 0; i--) {
+    const s = G.shells[i], ox = s.x, oy = s.y; s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt; let dead = s.life <= 0;
+    if (!dead && blocked(s.x, s.y, 0)) dead = true;
+    if (!dead && s.side === 'P') { for (const e of G.en) { if (!e.alive || e.k === 'usub') continue; if (distPtSeg(e.x, e.y, ox, oy, s.x, s.y) < HULL[e.k].L * .42) { hurtEnemy(e, s.dmg); snd('hit', .5); dead = true; break; } } }
+    else if (!dead) {
+      for (const m of G.merch) if (m.alive && !m.arrived && distPtSeg(m.x, m.y, ox, oy, s.x, s.y) < 34) { hurtFriend(m, s.dmg); dead = true; break; }
+      if (!dead && !G.over && distPtSeg(p.x, p.y, ox, oy, s.x, s.y) < 28) { hurtFriend(p, s.dmg); dead = true; }
+    }
+    if (dead) { if (s.life <= 0) G.fx.push({ k: 'plume', x: s.x, y: s.y, t: 0, T: .5, big: s.big }); G.shells.splice(i, 1); }
+  }
+  for (let i = G.torps.length - 1; i >= 0; i--) {
+    const t = G.torps[i]; t.x += Math.cos(t.h) * t.v * dt; t.y += Math.sin(t.h) * t.v * dt; t.life -= dt; let dead = t.life <= 0 || blocked(t.x, t.y, 0);
+    if (!dead && t.side === 'P') { for (const e of G.en) if (e.alive && (e.k === 'raider' || e.k === 'flagship') && hyp(e.x - t.x, e.y - t.y) < HULL[e.k].L * .45) { hurtEnemy(e, 110); G.fx.push({ k: 'burst', x: t.x, y: t.y, t: 0, T: .7, big: true }); snd('boom', .7); dead = true; break; } }
+    else if (!dead) {
+      for (const m of G.merch) if (m.alive && !m.arrived && hyp(m.x - t.x, m.y - t.y) < 40) { hurtFriend(m, 30); G.fx.push({ k: 'burst', x: t.x, y: t.y, t: 0, T: .8, big: true }); snd('boom', .8); dead = true; break; }
+      if (!dead && !G.over && hyp(p.x - t.x, p.y - t.y) < 32) { hurtFriend(p, 40); G.fx.push({ k: 'burst', x: t.x, y: t.y, t: 0, T: .8, big: true }); dead = true; }
+    }
+    if (dead) G.torps.splice(i, 1);
+  }
+  for (let i = G.charges.length - 1; i >= 0; i--) {
+    const c = G.charges[i]; c.t += dt; if (c.t < c.T) continue; G.charges.splice(i, 1);
+    G.fx.push({ k: 'dc', x: c.x, y: c.y, t: 0, T: .9, r: c.r }); snd('thud'); cam.shake = Math.max(cam.shake, 5);
+    let any = false;
+    for (const e of G.en) { if (hyp(e.x - c.x, e.y - c.y) > c.r) continue; if (e.k === 'usub') { hurtEnemy(e, 130); any = true; } else if (e.k === 'boat') hurtEnemy(e, 22); }
+    for (let j = G.torps.length - 1; j >= 0; j--) if (!G.torps[j].side && hyp(G.torps[j].x - c.x, G.torps[j].y - c.y) < c.r) G.torps.splice(j, 1);
+    if (any && !G.tips.dc) { G.tips.dc = 1; say('Charges on the mark.', 'lamp'); }
+  }
+  for (const arr of [G.fx, G.marks, G.flares]) for (let i = arr.length - 1; i >= 0; i--) { arr[i].t += dt; if (arr[i].t >= arr[i].T) arr.splice(i, 1); }
+  cam.shake = Math.max(0, cam.shake - dt * 22);
+  if (R.leg === 0) {
+    if (!G.tips.a && G.t > .6) { G.tips.a = 1; say((isTouch ? 'Drag the left thumb to sail' : 'W A S D to sail') + '. The merchants keep to the dotted channel while you stay near.', 'big', 6500); }
+    if (!G.tips.b && G.t > 5.5) { G.tips.b = 1; say(isTouch ? 'Left thumb sails. Right thumb turns the searchlight.' : 'Your searchlight follows the mouse.', 'big', 6000); }
+    if (!G.tips.c && G.kills >= 2) { G.tips.c = 1; say(isTouch ? 'Tap Flare to light sea the lamp cannot reach.' : 'Right click throws a flare to light sea you cannot reach.', 'big', 7000); }
+    if (!G.tips.d && G.prog > .55) { G.tips.d = 1; say('The harbour lamps are north. Lead the convoy in close.', 'big', 7000); }
+  }
+  if (!G.over) {
+    const alive = G.merch.filter(m => m.alive), left = alive.filter(m => !m.arrived);
+    if (!alive.length) G.over = { none: true }; else if (!left.length) G.over = { done: true };
+  }
+  if (G.over) G.overT += dt;
+}
+
+/* ---------- drawing ---------- */
+function resize() { dpr = Math.min(2, window.devicePixelRatio || 1); cw = window.innerWidth; ch = window.innerHeight; cv.width = cw * dpr; cv.height = ch * dpr; sat = parseFloat(getComputedStyle(document.getElementById('top')).top) || 0; }
+function hullPath(c, L, Wd, blunt) {
+  c.beginPath(); c.moveTo(L / 2, 0);
+  if (blunt) { c.quadraticCurveTo(L * .42, -Wd / 2, L * .18, -Wd / 2); c.lineTo(-L * .42, -Wd / 2); c.quadraticCurveTo(-L / 2, -Wd / 2, -L / 2, -Wd * .3); c.lineTo(-L / 2, Wd * .3); c.quadraticCurveTo(-L / 2, Wd / 2, -L * .42, Wd / 2); c.lineTo(L * .18, Wd / 2); c.quadraticCurveTo(L * .42, Wd / 2, L / 2, 0); }
+  else { c.quadraticCurveTo(L * .22, -Wd / 2, -L * .1, -Wd / 2); c.lineTo(-L / 2, -Wd * .34); c.lineTo(-L / 2, Wd * .34); c.lineTo(-L * .1, Wd / 2); c.quadraticCurveTo(L * .22, Wd / 2, L / 2, 0); }
+  c.closePath();
+}
+function drawShip(o, enemy, px, alpha) {
+  const H = HULL[o.k], L = H.L, Wd = H.W, line = enemy ? rgb(PAL.deep) : PAPER;
+  ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.h); if (alpha !== undefined) ctx.globalAlpha = alpha;
+  if (Math.abs(o.v) > 8 && o.k !== 'usub') {
+    const wl = clamp(Math.abs(o.v) * .9, 10, 150); ctx.strokeStyle = rgb(enemy ? PAL.lamp : PAL.paper, .45); ctx.lineWidth = 1.4 * px;
+    ctx.beginPath(); ctx.moveTo(-L * .3, -Wd * .3); ctx.lineTo(-L / 2 - wl, -Wd * .6 - wl * .22); ctx.moveTo(-L * .3, Wd * .3); ctx.lineTo(-L / 2 - wl, Wd * .6 + wl * .22); ctx.moveTo(-L / 2 - 6, 0); ctx.lineTo(-L / 2 - wl * .7, 0); ctx.stroke();
+  }
+  const blunt = o.k === 'merchant' || o.k === 'tender';
+  hullPath(ctx, L, Wd, blunt); ctx.lineWidth = (o === G.p ? 2.2 : 1.5) * px;
+  if (o.k === 'usub') { ctx.setLineDash([6, 5]); ctx.strokeStyle = LAMP; ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = LAMP; ctx.beginPath(); ctx.arc(L * .05, 0, 4, 0, TAU); ctx.fill(); ctx.restore(); return; }
+  ctx.fillStyle = enemy ? LAMP : rgb(PAL.deep); ctx.fill(); ctx.strokeStyle = enemy ? LAMP : PAPER; ctx.stroke();
+  ctx.strokeStyle = line; ctx.fillStyle = line; ctx.lineWidth = 1.1 * px;
+  const tur = (x, r) => { ctx.beginPath(); ctx.arc(x, 0, r, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + r * 2.2 * Math.sign(x || 1), 0); ctx.stroke(); };
+  if (o.k === 'wren') { tur(L * .27, 3); tur(-L * .3, 3); ctx.strokeRect(-L * .05, -3.5, L * .16, 7); }
+  else if (o.k === 'cruiser' || o.k === 'raider') { tur(L * .3, 4); tur(L * .17, 4); tur(-L * .3, 4); ctx.strokeRect(-L * .1, -5, L * .18, 10); }
+  else if (o.k === 'battleship' || o.k === 'flagship') { tur(L * .3, 6); tur(L * .16, 6); tur(-L * .3, 6); ctx.strokeRect(-L * .1, -7.5, L * .2, 15); }
+  else if (blunt) { ctx.strokeRect(L * .08, -5, L * .2, 10); ctx.strokeRect(-L * .24, -5, L * .2, 10); ctx.fillRect(-L * .42, -5, L * .1, 10); }
+  else if (o.k === 'sub') { ctx.beginPath(); ctx.ellipse(L * .05, 0, L * .1, 2.6, 0, 0, TAU); ctx.stroke(); }
+  else if (o.k === 'boat') { ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, TAU); ctx.stroke(); }
+  // every merchant carries a lantern; a hard-hit one burns
+  if (o.k === 'merchant') { ctx.fillStyle = LAMP; ctx.beginPath(); ctx.arc(-L * .36, 0, 5, 0, TAU); ctx.fill(); if (o.hp < 45) { const fl = performance.now() / 90; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(L * .1 - i * L * .15, Math.sin(fl + i) * 2, 5 + 3 * Math.sin(fl * 1.3 + i * 2), 0, TAU); ctx.fill(); } } }
+  if (enemy && o.hp < o.max * .5 && o.k !== 'boat') { ctx.fillStyle = PAPER; const fl = performance.now() / 90; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(-L * .2 + i * L * .18, Math.sin(fl + i) * 2, 4 + 2 * Math.sin(fl + i * 2), 0, TAU); ctx.fill(); } }
+  ctx.restore();
+}
+function draw(now) {
+  const p = G.p, L = G.L; cam.s = cw < ch ? Math.max(cw / 820, ch / 1700) : Math.max(ch / 1150, cw / 2300);
+  const ax = clamp((mouse.x - cw / 2) / cam.s * .16, -160, 160), ay = clamp((mouse.y - ch / 2) / cam.s * .16, -120, 120);
+  cam.x += (p.x + ax - cam.x) * .2; cam.y += (p.y + ay - cam.y) * .2;
+  const shx = (Math.random() - .5) * cam.shake, shy = (Math.random() - .5) * cam.shake, s = cam.s, px = 1 / s;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = rgb(mixc(PAL.deep, PAL.mid, G.dawn * .6)); ctx.fillRect(0, 0, cw, ch);
+  ctx.setTransform(s * dpr, 0, 0, s * dpr, (cw / 2 - cam.x * s + shx) * dpr, (ch / 2 - cam.y * s + shy) * dpr);
+  const vx0 = cam.x - cw / 2 * px, vx1 = cam.x + cw / 2 * px, vy0 = cam.y - ch / 2 * px, vy1 = cam.y + ch / 2 * px;
+  // shoal bands at the edges of the chart
+  ctx.fillStyle = rgb(PAL.land, .5); ctx.fillRect(vx0, vy0, -vx0, vy1 - vy0); ctx.fillRect(WX, vy0, vx1 - WX, vy1 - vy0); ctx.fillRect(vx0, vy0, vx1 - vx0, -vy0); ctx.fillRect(vx0, G.len, vx1 - vx0, vy1 - G.len);
+  // the charted channel the convoy keeps to
+  ctx.strokeStyle = rgb(PAL.paper, .2); ctx.lineWidth = 1.6 * px; ctx.setLineDash([3, 16]); ctx.beginPath();
+  for (let y = Math.max(G.port.y, Math.floor(vy0 / 60) * 60), first = true; y <= Math.min(G.len - 60, vy1 + 60); y += 60) { if (first) { ctx.moveTo(laneX(y), y); first = false; } else ctx.lineTo(laneX(y), y); } ctx.stroke(); ctx.setLineDash([]);
+  // the beam: the one place ink turns to certainty
+  ctx.beginPath(); ctx.moveTo(p.x, p.y); for (let i = 0; i < NR; i++) { const a = G.aim - G.beamH + 2 * G.beamH * i / (NR - 1); ctx.lineTo(p.x + Math.cos(a) * G.rays[i], p.y + Math.sin(a) * G.rays[i]); } ctx.closePath();
+  ctx.fillStyle = rgb(PAL.paper, .13); ctx.fill(); ctx.strokeStyle = rgb(PAL.paper, .45); ctx.lineWidth = 1.2 * px; ctx.stroke();
+  for (const f of G.flares) { const al = clamp((f.T - f.t) / 1.5, 0, 1); ctx.fillStyle = rgb(PAL.paper, .12 * al); ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, TAU); ctx.fill(); }
+  if (G.ambient > 150) { ctx.fillStyle = rgb(PAL.paper, .05); ctx.beginPath(); ctx.arc(p.x, p.y, G.ambient, 0, TAU); ctx.fill(); }
+  // chisel-mark waves: bright where lit
+  { const cs = 86, lit = new Path2D(), dark = new Path2D(), tt = now / 1000;
+    for (let j = Math.floor(vy0 / cs); j <= Math.floor(vy1 / cs); j++) for (let i = Math.floor(vx0 / cs); i <= Math.floor(vx1 / cs); i++) {
+      const h1 = hash3(i, j, 1), wx = (i + h1) * cs + Math.sin(tt * .5 + h1 * 9) * 7, wy = (j + hash3(i, j, 2)) * cs, len = 14 + hash3(i, j, 3) * 34;
+      if (wx < 0 || wy < 0 || wx > WX || wy > G.len) continue;
+      const pth = isLit(wx, wy, 0) ? lit : dark; pth.moveTo(wx, wy); pth.quadraticCurveTo(wx + len / 2, wy - 5, wx + len, wy);
+    }
+    ctx.lineCap = 'round'; ctx.lineWidth = 1.7 * px; ctx.strokeStyle = rgb(PAL.paper, .62); ctx.stroke(lit); ctx.lineWidth = 1.1 * px; ctx.strokeStyle = rgb(PAL.paper, .11 + .2 * G.dawn); ctx.stroke(dark); }
+  // islands
+  const land = L.ice ? PAL.ice : PAL.land, cut = L.ice ? PAL.ink : PAL.paper;
+  for (const is of G.isl) {
+    if (is.cx + is.rad < vx0 || is.cx - is.rad > vx1 || is.cy + is.rad < vy0 || is.cy - is.rad > vy1) continue;
+    if (!is.path) { is.path = new Path2D(); is.pts.forEach((q, i) => i ? is.path.lineTo(q.x, q.y) : is.path.moveTo(q.x, q.y)); is.path.closePath(); }
+    ctx.fillStyle = rgb(land); ctx.fill(is.path);
+    ctx.save(); ctx.clip(is.path); ctx.strokeStyle = rgb(cut, .26); ctx.lineWidth = 3; ctx.beginPath(); for (let d = -is.rad * 2; d < is.rad * 2; d += 26) { ctx.moveTo(is.cx + d - is.rad, is.cy + is.rad); ctx.lineTo(is.cx + d + is.rad, is.cy - is.rad); } ctx.stroke(); ctx.restore();
+    ctx.strokeStyle = rgb(PAL.paper, .5); ctx.lineWidth = 1.3 * px; ctx.stroke(is.path);
+  }
+  // Port Lumen
+  { const q = G.port; ctx.fillStyle = LAMP; ctx.strokeStyle = LAMP; for (let i = 0; i < 7; i++) { const a = i * .9 + .3, r = 70 + (i % 3) * 38; ctx.beginPath(); ctx.arc(q.x + Math.cos(a) * r, q.y + Math.sin(a) * r, 9, 0, TAU); ctx.fill(); }
+    ctx.lineWidth = 1.5 * px; ctx.beginPath(); ctx.arc(q.x, q.y, 150, 0, TAU); ctx.stroke(); ctx.setLineDash([4, 9]); ctx.beginPath(); ctx.arc(q.x, q.y, 190 + 18 * Math.sin(now / 600), 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = PAPER; ctx.font = '26px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillText('P O R T   L U M E N', q.x, q.y - 215); }
+  // wake marks left by things nobody has seen: crisp, then worn, then gone
+  for (const m of G.marks) {
+    const f = m.t / m.T; ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(m.h); ctx.strokeStyle = rgb(PAL.paper, f < .35 ? .95 : f < .7 ? .6 : .3); ctx.lineWidth = (f < .35 ? 2.4 : 1.4) * px; if (f >= .35) ctx.setLineDash(f < .7 ? [6, 4] : [2, 5]);
+    ctx.beginPath(); if (m.k === 'usub') { ctx.moveTo(-14, 0); ctx.lineTo(8, 0); } else { const w = m.k === 'boat' ? 11 : 20; ctx.moveTo(-w, -w * .8); ctx.lineTo(w * .5, 0); ctx.lineTo(-w, w * .8); } ctx.stroke(); ctx.restore();
+  }
+  for (const f of G.flares) { const al = clamp((f.T - f.t) / 1.5, 0, 1); ctx.strokeStyle = rgb(PAL.lamp, al); ctx.lineWidth = 1.4 * px; ctx.setLineDash([7, 7]); ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, TAU); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = rgb(PAL.lamp, al); ctx.beginPath(); ctx.arc(f.x, f.y, 11, 0, TAU); ctx.fill(); }
+  for (const c of G.charges) { const f = c.t / c.T; ctx.strokeStyle = rgb(PAL.paper, .8); ctx.lineWidth = 1.5 * px; for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + .6; ctx.beginPath(); ctx.arc(c.x + Math.cos(a) * 46, c.y + Math.sin(a) * 46, 14 * (1 - f) + 4, 0, TAU); ctx.stroke(); } }
+  // ships
+  for (const m of G.merch) { if (m.arrived) continue; if (!m.alive) { if (m.sinkT < 4) drawShip(m, false, px, .6 * (1 - m.sinkT / 4)); continue; } drawShip(m, false, px); }
+  for (const w of G.wing) drawShip(w, false, px);
+  for (const e of G.en) { if (e.lit) drawShip(e, true, px); else if (e.flash > 0) { ctx.fillStyle = LAMP; ctx.beginPath(); ctx.arc(e.x, e.y, 26, 0, TAU); ctx.fill(); } }
+  if (!(G.over && G.over.dead)) drawShip(p, false, px);
+  for (const t of G.torps) { ctx.strokeStyle = t.side ? PAPER : LAMP; ctx.lineWidth = 2.4 * px; ctx.beginPath(); ctx.moveTo(t.x, t.y); ctx.lineTo(t.x - Math.cos(t.h) * 46, t.y - Math.sin(t.h) * 46); ctx.stroke(); ctx.lineWidth = 1 * px; ctx.setLineDash([5, 7]); ctx.beginPath(); ctx.moveTo(t.x - Math.cos(t.h) * 46, t.y - Math.sin(t.h) * 46); ctx.lineTo(t.x - Math.cos(t.h) * 170, t.y - Math.sin(t.h) * 170); ctx.stroke(); ctx.setLineDash([]); }
+  for (const sh of G.shells) { const l = sh.big ? .035 : .024; ctx.strokeStyle = sh.side === 'P' ? PAPER : LAMP; ctx.lineWidth = (sh.big ? 3 : 2) * px; ctx.beginPath(); ctx.moveTo(sh.x, sh.y); ctx.lineTo(sh.x - sh.vx * l, sh.y - sh.vy * l); ctx.stroke(); }
+  for (const f of G.fx) {
+    const t = f.t / f.T;
+    if (f.k === 'spark') { ctx.fillStyle = rgb(PAL.lamp, 1 - t); ctx.beginPath(); ctx.arc(f.x, f.y, 8 + 14 * t, 0, TAU); ctx.fill(); }
+    else if (f.k === 'burst') { const r = (f.big ? 80 : 38) * (.4 + t); ctx.fillStyle = rgb(PAL.lamp, 1 - t); ctx.beginPath(); for (let i = 0; i < 12; i++) { const a = i * TAU / 12, rr = r * (i % 2 ? .45 : 1); ctx.lineTo(f.x + Math.cos(a) * rr, f.y + Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); }
+    else if (f.k === 'plume') { const r = (f.big ? 22 : 12) * (.4 + t); ctx.strokeStyle = rgb(PAL.paper, (1 - t) * .8); ctx.lineWidth = 1.6 * px; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, TAU); ctx.stroke(); }
+    else if (f.k === 'flash') { ctx.fillStyle = rgb(PAL.lamp, 1 - t); ctx.beginPath(); ctx.arc(f.x, f.y, 22 + 26 * t, 0, TAU); ctx.fill(); }
+    else if (f.k === 'dc') { ctx.strokeStyle = rgb(PAL.paper, 1 - t); ctx.lineWidth = 3 * px; ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (.3 + t * .7), 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.arc(f.x, f.y, f.r * .5 * t, 0, TAU); ctx.stroke(); }
+  }
+  // ---- screen layer ----
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const SX = x => (x - cam.x) * s + cw / 2, SY = y => (y - cam.y) * s + ch / 2;
+  ctx.font = 'italic 12px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillStyle = rgb(PAL.paper, .8);
+  for (const m of G.merch) if (m.alive && !m.arrived) ctx.fillText(m.name, SX(m.x), SY(m.y) + 30);
+  for (const w of G.wing) ctx.fillText(w.name, SX(w.x), SY(w.y) + 34);
+  // lamp bearing at the edge of the screen: the harbour is always certain
+  { const X = SX(G.port.x), Y = SY(G.port.y); if (X < 30 || X > cw - 30 || Y < 60 || Y > ch - 30) { const a = Math.atan2(Y - ch / 2, X - cw / 2), ex = clamp(cw / 2 + Math.cos(a) * 2000, 44, cw - 44), ey = clamp(ch / 2 + Math.sin(a) * 2000, cw < 700 ? 262 + sat : 150, ch - 44); ctx.fillStyle = LAMP; ctx.beginPath(); ctx.arc(ex, ey, 6, 0, TAU); ctx.fill(); ctx.strokeStyle = LAMP; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(ex, ey, 12, 0, TAU); ctx.stroke(); ctx.font = '10px Georgia, serif'; ctx.fillStyle = PAPER; ctx.fillText('LUMEN ' + Math.round(hyp(G.port.x - p.x, G.port.y - p.y) / 100) * 100, ex, ey + 28); } }
+  // the convoy has fallen out of view: point back at it
+  { const live = G.merch.filter(m => m.alive && !m.arrived); if (live.length) { const m = live[0], X = SX(m.x), Y = SY(m.y); if (X < 0 || X > cw || Y < 0 || Y > ch) { const a = Math.atan2(Y - ch / 2, X - cw / 2), ex = clamp(cw / 2 + Math.cos(a) * 2000, 60, cw - 60), ey = clamp(ch / 2 + Math.sin(a) * 2000, 96, ch - 60); ctx.strokeStyle = PAPER; ctx.lineWidth = 1.5; ctx.save(); ctx.translate(ex, ey); ctx.rotate(a); ctx.beginPath(); ctx.moveTo(-10, -8); ctx.lineTo(4, 0); ctx.lineTo(-10, 8); ctx.stroke(); ctx.restore(); ctx.font = '10px Georgia, serif'; ctx.fillStyle = PAPER; ctx.fillText('CONVOY', ex, ey + 24); } } }
+  // thumb sticks: left sails, right turns the lamp
+  if (isTouch) {
+    const stick = (on, x0, y0, dx, dy, lab, hx) => {
+      const x = on ? x0 : hx, y = on ? y0 : ch - 150, d = hyp(dx, dy), k = d > 46 ? 46 / d : 1;
+      ctx.strokeStyle = rgb(PAL.paper, on ? .7 : .28); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x, y, 46, 0, TAU); ctx.stroke();
+      ctx.fillStyle = rgb(PAL.paper, on ? .75 : .2); ctx.beginPath(); ctx.arc(x + (on ? dx * k : 0), y + (on ? dy * k : 0), 16, 0, TAU); ctx.fill();
+      if (!on) { ctx.font = '10px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillStyle = rgb(PAL.paper, .55); ctx.fillText(lab, x, y + 66); }
+    };
+    stick(touch.mid !== null, touch.mx0, touch.my0, touch.mvx * 46, touch.mvy * 46, 'S A I L', cw * .22);
+    stick(touch.aid !== null, touch.ax0, touch.ay0, touch.avx, touch.avy, 'L A M P', cw * .78);
+  }
+  drawChart();
+  if (G.paused) { ctx.fillStyle = rgb(PAL.deep, .6); ctx.fillRect(0, 0, cw, ch); ctx.fillStyle = PAPER; ctx.font = '22px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillText('P A U S E D', cw / 2, ch / 2); ctx.font = '12px Georgia, serif'; ctx.fillText('P to resume', cw / 2, ch / 2 + 24); }
+}
+// the cream chart: the whole passage at a glance
+function drawChart() {
+  if (shotMode) return;
+  const nar = cw < 700, h = nar ? 124 : Math.min(300, ch - 190), w = Math.round(h * WX / G.len * 1.6), x0 = cw - w - (nar ? 10 : 14), y0 = nar ? 36 + sat : 44, sy = h / G.len, sx = w / WX; if (h < 120) return;
+  ctx.fillStyle = PAPER; ctx.fillRect(x0 - 5, y0 - 5, w + 10, h + 10); ctx.strokeStyle = rgb(PAL.ink); ctx.lineWidth = 1; ctx.strokeRect(x0 - 2.5, y0 - 2.5, w + 5, h + 5);
+  ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.clip(); ctx.fillStyle = rgb(G.L.ice ? PAL.pale : PAL.ink);
+  for (const is of G.isl) { ctx.beginPath(); is.pts.forEach((q, i) => i ? ctx.lineTo(x0 + q.x * sx, y0 + q.y * sy) : ctx.moveTo(x0 + q.x * sx, y0 + q.y * sy)); ctx.closePath(); ctx.fill(); }
+  ctx.strokeStyle = rgb(PAL.ink, .5); ctx.setLineDash([2, 3]); ctx.beginPath(); for (let y = G.port.y; y <= G.len - 100; y += 120) { if (y === G.port.y) ctx.moveTo(x0 + laneX(y) * sx, y0 + y * sy); else ctx.lineTo(x0 + laneX(y) * sx, y0 + y * sy); } ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = rgb(PAL.ink, .55); for (const m of G.marks) ctx.fillRect(x0 + m.x * sx - 1, y0 + m.y * sy - 1, 2, 2);
+  ctx.fillStyle = LAMP; ctx.beginPath(); ctx.arc(x0 + G.port.x * sx, y0 + G.port.y * sy, 4, 0, TAU); ctx.fill();
+  for (const e of G.en) if (e.lit) { ctx.beginPath(); ctx.arc(x0 + e.x * sx, y0 + e.y * sy, e.k === 'boat' ? 1.6 : 2.8, 0, TAU); ctx.fill(); }
+  ctx.fillStyle = rgb(PAL.ink); for (const m of G.merch) if (m.alive && !m.arrived) ctx.fillRect(x0 + m.x * sx - 1.5, y0 + m.y * sy - 1.5, 3, 3);
+  ctx.strokeStyle = rgb(PAL.ink); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x0 + G.p.x * sx, y0 + G.p.y * sy, 4, 0, TAU); ctx.stroke();
+  ctx.restore();
+}
+
+/* ---------- HUD ---------- */
+let hudT = 0;
+function hud(now) {
+  const show = mode === 'play' && G;
+  for (const id of ['cards', 'abil', 'top', 'touch']) document.getElementById(id).style.display = show && (id === 'abil' ? !isTouch : id === 'touch' ? isTouch : true) ? 'flex' : 'none';
+  if (show && isTouch) { const tb = document.getElementById('touch').children; tb[0].style.opacity = G.flareCd > 0 ? .45 : 1; tb[1].style.opacity = G.chargeCd > 0 ? .45 : 1; }
+  const live = show ? LOG.filter(l => now - l.t < l.hold).slice(-3) : [], key = live.map(l => l.t).join(',');
+  if (key !== logEl.dataset.k) { logEl.dataset.k = key; logEl.innerHTML = live.map(l => `<div class="${l.kind}">${l.text}</div>`).join(''); }
+  if (!show || now < hudT) return; hudT = now + 150;
+  document.getElementById('ttl').textContent = G.L.title + ' · night ' + (R.leg + 1) + ' of 5';
+  document.getElementById('clk').textContent = G.L.dawn && G.dawn > .3 ? 'first light' : '';
+  const p = G.p;
+  document.getElementById('cards').innerHTML =
+    `<div class="card"><div class="hd">Wren${G.wing.length ? ' · with ' + G.wing.map(w => w.name).join(', ') : ''}</div><div class="row"><span class="mb"><i style="width:${clamp(p.hp / p.max * 100, 0, 100)}%"></i></span></div></div>` +
+    '<div class="card"><div class="hd">The convoy</div>' + G.merch.map(m => `<div class="row ${m.alive ? '' : 'lost'}"><span class="nm">${m.name}</span>${m.arrived ? '<span class="dot"></span>' : m.alive ? `<span class="mb"><i style="width:${clamp(m.hp, 0, 100)}%"></i></span>` : ''}</div>`).join('') + '</div>';
+  const ab = (k, name, cd, max) => `<div class="ab ${cd > 0 ? 'wait' : ''}"><b>${k}</b>${name}<i style="width:${clamp(1 - cd / max, 0, 1) * 100}%"></i></div>`;
+  document.getElementById('abil').innerHTML = ab('Right click', 'Flare', G.flareCd, 13 * Math.pow(.65, up('flare'))) + ab('Space', 'Charges', G.chargeCd, 3.2 * Math.pow(.7, up('racks')));
+}
+
+/* ---------- input ---------- */
+const ALIAS = { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd' };
+const keyOf = ev => { const k = ev.key.toLowerCase(); return ALIAS[k] || k; };
+const mouseWorld = () => ({ x: (mouse.x - cw / 2) / cam.s + cam.x, y: (mouse.y - ch / 2) / cam.s + cam.y });
+window.addEventListener('keydown', ev => {
+  const k = keyOf(ev); if (k === ' ' || k === 'tab' || ALIAS[ev.key.toLowerCase()]) ev.preventDefault();
+  if (AC && AC.state === 'suspended') AC.resume();
+  if (keys[k]) return; keys[k] = true;
+  if (mode !== 'play' || !G) return;
+  if (k === 'p' || k === 'escape') G.paused = !G.paused;
+  else if (k === ' ') inp.charge = true;
+  else if (k === 'f') inp.flare = mouseWorld();
+  else if (k === 'n') { muted = !muted; say(muted ? 'Sound off.' : 'Sound on.'); }
+});
+window.addEventListener('keyup', ev => { keys[keyOf(ev)] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; });
+cv.addEventListener('contextmenu', ev => ev.preventDefault());
+cv.addEventListener('pointermove', ev => {
+  if (ev.pointerId === touch.mid) { touch.mvx = clamp((ev.clientX - touch.mx0) / 46, -1, 1); touch.mvy = clamp((ev.clientY - touch.my0) / 46, -1, 1); return; }
+  if (ev.pointerId === touch.aid) { touch.avx = ev.clientX - touch.ax0; touch.avy = ev.clientY - touch.ay0; return; }
+  if (ev.pointerType === 'touch') return;
+  mouse.x = ev.clientX; mouse.y = ev.clientY;
+});
+cv.addEventListener('pointerdown', ev => {
+  if (!AC) snd('click'); if (AC && AC.state === 'suspended') AC.resume();
+  if (mode !== 'play' || !G || G.paused) return;
+  if (ev.pointerType === 'touch') {
+    if (ev.clientX < cw * .5) { if (touch.mid === null) { touch.mid = ev.pointerId; touch.mx0 = ev.clientX; touch.my0 = ev.clientY; touch.mvx = touch.mvy = 0; } }
+    else if (touch.aid === null) { touch.aid = ev.pointerId; touch.ax0 = ev.clientX; touch.ay0 = ev.clientY; touch.avx = touch.avy = 0; }
+    return;
+  }
+  mouse.x = ev.clientX; mouse.y = ev.clientY;
+  if (ev.button === 2) inp.flare = mouseWorld(); else mouse.down = true;
+});
+const liftTouch = ev => { if (ev.pointerId === touch.mid) { touch.mid = null; touch.mvx = touch.mvy = 0; } if (ev.pointerId === touch.aid) touch.aid = null; mouse.down = false; };
+window.addEventListener('pointerup', liftTouch); window.addEventListener('pointercancel', liftTouch);
+document.getElementById('touch').addEventListener('pointerdown', ev => { const b = ev.target.closest('button'); if (!b || !G) return; if (b.dataset.k === 'flare') inp.flare = { x: G.p.x + Math.cos(G.aim) * 520, y: G.p.y + Math.sin(G.aim) * 520 }; else inp.charge = true; });
+window.addEventListener('resize', resize);
+function readInput() {
+  if (G.bot) return;
+  let mx = (keys.d ? 1 : 0) - (keys.a ? 1 : 0) + touch.mvx, my = (keys.s ? 1 : 0) - (keys.w ? 1 : 0) + touch.mvy; const d = hyp(mx, my); if (d > 1) { mx /= d; my /= d; }
+  inp.mx = mx; inp.my = my; inp.fire = mouse.down;
+  const sxp = (G.p.x - cam.x) * cam.s + cw / 2, syp = (G.p.y - cam.y) * cam.s + ch / 2;
+  if (isTouch && !mouse.x && !mouse.y) { mouse.x = sxp; mouse.y = syp - 200; }
+  if (touch.aid !== null) { const ad = hyp(touch.avx, touch.avy); if (ad > 10) { mouse.x = sxp + touch.avx / ad * 200; mouse.y = syp + touch.avy / ad * 200; } }
+  if (hyp(mouse.x - sxp, mouse.y - syp) > 12) inp.aim = Math.atan2(mouse.y - syp, mouse.x - sxp);
+}
+
+/* ---------- screens ---------- */
+function show(html) { overlay.innerHTML = '<div class="print">' + html + '</div>'; overlay.classList.add('on'); }
+const how = () => isTouch ? `<div class="how"><b>Left thumb</b><span>Drag to sail. The merchants steer themselves up the dotted channel while you stay near. Leave them and they stop and wait.</span><b>Right thumb</b><span>Drag to turn the searchlight. Whatever it lights turns orange, and your guns fire on it by themselves.</span><b>Flare</b><span>Lights the sea ahead of the lamp, beyond its reach.</span><b>Charges</b><span>Rolls depth charges. The only thing that hurts a submarine.</span></div>` : HOW;
+const HOW = `<div class="how"><b>W A S D</b><span>Sail. The merchants steer themselves up the dotted channel while you stay near. Leave them and they stop and wait.</span><b>Mouse</b><span>Aim the searchlight. Whatever it lights turns orange, and your guns fire on it by themselves.</span><b>Right click</b><span>Throw a flare to light sea the lamp cannot reach.</span><b>Space</b><span>Roll depth charges. The only thing that hurts a submarine.</span></div>`;
+function menu() {
+  mode = 'menu'; const sv = load();
+  show(`<h1>The Lantern Sea</h1><p class="tag">Five nights, four merchants, one searchlight</p>
+  <p>Lead the Hearthlight merchants through the dark to Port Lumen. You cannot see what hunts them, only the wake marks it leaves in the ink. Put your light on a mark and it becomes a ship. <span style="color:var(--lamp)">Orange</span> is the only thing you can be sure of.</p>${how()}
+  <div class="btns">${sv && sv.leg < 5 && sv.merch.some(m => m.alive) ? `<button data-act="continue">Continue · night ${sv.leg + 1}</button>` : ''}<button data-act="new">New voyage</button></div>`);
+}
+function brief() {
+  mode = 'brief'; const L = LEGS[R.leg], own = UPS.filter(u => up(u.id)).map(u => u.name + (up(u.id) > 1 ? ' ×' + up(u.id) : ''));
+  show(`<p class="tag">Night ${R.leg + 1} of 5 · ${L.region}</p><h1>${L.title}</h1><p>${L.brief}</p>
+  <h2>Sailing tonight</h2><ul>${R.merch.map(m => m.alive ? `<li><i>${m.name}</i>${m.hp < 99 ? ', hull ' + Math.round(m.hp) + '%' : ''}</li>` : `<li class="lost"><i>${m.name}</i></li>`).join('')}</ul>
+  ${own.length ? '<p>With <i>Wren</i>: ' + own.join(', ') + '.</p>' : ''}${R.leg === 0 ? how() : ''}
+  <div class="btns"><button data-act="sail">Sail</button><button data-act="menu">Port</button></div>`);
+}
+function offerUps() {
+  const ok = UPS.filter(u => up(u.id) < u.max && (u.minLeg || 0) <= R.leg), out = [];
+  while (out.length < 3 && ok.length) out.push(ok.splice((Math.random() * ok.length) | 0, 1)[0]);
+  return out;
+}
+function pickHtml() { return '<h2>Before the next night, choose one</h2><div class="picks">' + R.offer.map(id => { const u = UPS.find(x => x.id === id); return `<button data-act="pick" data-id="${id}"><b>${u.name}</b>${u.text}</button>`; }).join('') + '</div>'; }
+function result() {
+  const o = G.over; mode = 'result';
+  if (o.dead) { show(`<p class="tag">${G.L.title}</p><h1>Wren is lost</h1><p>Without her light the convoy scatters. The night can be sailed again from the start.</p><div class="btns"><button data-act="sail">Sail it again</button><button data-act="menu">Port</button></div>`); return; }
+  for (const m of G.merch) { m.src.alive = m.alive; m.src.hp = m.alive ? Math.min(100, m.hp + 35) : 0; }
+  for (const n of G.lostHere) R.ledger.push({ n, m: G.L.title });
+  R.kills += G.kills; const home = G.merch.filter(m => m.alive), lost = G.lostHere;
+  R.leg++;
+  let html = `<p class="tag">${G.L.title}</p><h1>${o.none ? 'None home' : lost.length ? 'Some home' : 'All home'}</h1><h2>The harbour ledger</h2><ul>` +
+    home.map(m => `<li><span class="dot"></span> <i>${m.name}</i> came in under the lamps</li>`).join('') + lost.map(n => `<li class="lost"><i>${n}</i> did not come in</li>`).join('') + `</ul><p>${G.kills} raider${G.kills === 1 ? '' : 's'} sunk tonight.</p>`;
+  if (o.none || R.leg >= 5) { R.offer = null; save(); html += '<div class="btns"><button data-act="ending">' + (o.none ? 'Morning' : 'Dawn') + '</button></div>'; show(html); return; }
+  R.offer = offerUps().map(u => u.id); save();
+  show(html + pickHtml());
+}
+function ending() {
+  mode = 'end'; const home = R.merch.filter(m => m.alive), n = home.length;
+  const head = n === 4 ? 'Every lamp lit' : n >= 2 ? 'The lamps hold' : n === 1 ? 'One lamp' : 'The lamps go out';
+  const text = n === 4 ? 'Dawn comes up behind the breakwater and all four are alongside. Nobody on the quay can remember the last time the whole list was read out without a pause.' : n >= 2 ? 'Dawn comes up behind the breakwater and the harbour has ships in it. Somebody on the quay is reading names off a list, and most of them answer.' : n === 1 ? 'One merchant came through. It is enough to keep Port Lumen fed until the next convoy, if there is one.' : 'Nothing came through. By noon the order is given to empty Port Lumen by sea. The lamps are left burning so the last boat can find the channel.';
+  show(`<p class="tag">${n >= 1 ? 'Breakwater Dawn' : 'Empty Quay'}</p><h1>${head}</h1><p>${text}</p>
+  <h2>Under the lamps</h2><ul>${home.map(m => `<li><span class="dot"></span> <i>${m.name}</i></li>`).join('') || '<li>Nobody.</li>'}</ul>
+  <h2>Not come in</h2><ul>${R.ledger.map(l => `<li class="lost"><i>${l.n}</i> · ${l.m}</li>`).join('') || '<li>Nobody. Every ship came home.</li>'}</ul>
+  <p>${R.kills} raiders sunk over the voyage.</p><div class="btns"><button data-act="new">New voyage</button></div>`);
+  try { localStorage.removeItem(SAVE); } catch (e) { }
+}
+overlay.addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return; const k = b.dataset.act; snd('click'); if (AC && AC.state === 'suspended') AC.resume();
+  if (k === 'new') { newRun(); brief(); }
+  else if (k === 'continue') { R = load(); if (!R) newRun(); if (R.offer && R.offer.length) { mode = 'result'; show('<p class="tag">Port Lumen</p><h1>Between nights</h1>' + pickHtml()); } else brief(); }
+  else if (k === 'menu') menu();
+  else if (k === 'sail') startLeg();
+  else if (k === 'pick') { R.ups[b.dataset.id] = up(b.dataset.id) + 1; R.offer = null; save(); brief(); }
+  else if (k === 'ending') ending();
+});
+
+/* ---------- main loop ---------- */
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (G && (mode === 'play' || mode === 'result')) {
+    if (mode === 'play' && !G.paused) { readInput(); step(dt); if (G.over && G.overT > (G.over.dead ? 1.6 : 2.2)) result(); }
+    draw(now);
+  } else { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = rgb(PAL.deep); ctx.fillRect(0, 0, cw, ch); }
+  hud(now);
+  requestAnimationFrame(frame);
+}
+resize(); menu(); requestAnimationFrame(frame);
+// test hooks: a scripted helmsman plays unattended so pacing can be measured
+window.LS = { get G() { return G; }, get R() { return R; }, inp, log: () => LOG.map(l => l.text),
+  start(leg, ups, seed) { newRun(); R.leg = leg || 0; R.ups = ups || {}; R.seed = seed || 0; startLeg(); },
+  sim(sec, dt) { dt = dt || .033; for (let t = 0; t < sec && !(G.over && G.overT > 2.3); t += dt) step(dt); return G.over; },
+  bot(leg, n, ups) { const out = [], m = muted; muted = true; for (let i = 0; i < (n || 1); i++) { this.start(leg, ups, i * 13); G.bot = true; this.sim(900); out.push((G.over ? (G.over.dead ? 'DEAD' : G.merch.filter(x => x.alive).length + '/4') : 'timeout') + ' t' + Math.round(G.t) + ' k' + G.kills + ' hp' + Math.round(G.p.hp) + ' m' + G.merch.map(x => Math.max(0, Math.round(x.hp))).join(',')); } muted = m; return out; },
+  tick(n) { for (let i = 0; i < n; i++) { readInput(); step(.033); } hudT = 0; hud(performance.now()); },
+  result() { if (G && G.over && mode === 'play') result(); }, draw() { draw(performance.now()); } };
+// ?shot=<seed>&leg=<n>&t=<seconds>: a scripted night with the HUD hidden, for lobby card captures
+if (/[?&]shot\b/.test(location.search)) { const q = (k, d) => +((location.search.match(new RegExp('[?&]' + k + '=(\\d+)')) || [0, d])[1]); muted = true; shotMode = true; document.body.classList.add('shot'); LS.start(q('leg', 1), { harrow: 1 }, q('shot', 7)); G.bot = true; LS.sim(q('t', 40)); }
+</script>
+</body>
+</html>

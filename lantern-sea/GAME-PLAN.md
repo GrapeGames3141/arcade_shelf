@@ -66,7 +66,13 @@ The campaign ends at **Breakwater Dawn**, a Whitecap Reach fleet showdown. To wi
 
 ## Presentation and production shape
 
-On the parchment chart, large sector letters and distinct hull profiles stay legible at phone size. The ship view uses painted water, smoke, lamps, wakes, and chunky component damage. Engines, rain, bells, and distant impacts support captions and visual cues. The fictional setting needs no historical factions, insignia, or real operations.
+The whole game is drawn as a **night woodblock print**. There are three inks: deep indigo, bare cream paper, and lamp orange. Shapes are flat and carved, with rough edges, chisel-mark waves, and hatching in place of gradients. `mockup-night-print.html` in this folder is the look reference for both views.
+
+**Lamp orange means known for certain, and nothing else.** Harbour lamps, flares, fires, and ships in plain sight are the only orange on screen. Decoration never uses it. A player who sees orange can act on it.
+
+Uncertainty is shown by how much ink a mark still holds. A fresh report is crisp, solid indigo with all its pips. As it ages, the block wears to hatching and the pips empty. A lost report is bare paper with a dashed ring and a question mark. A flare or direct sighting reprints the contact in orange for as long as it lasts. The opposing commander's picture decays the same way.
+
+On the cream chart, large sector letters and five distinct hull profiles stay legible at phone size. In the ship view the sea is dark ink cut with pale wave marks, densest along the moon path. Friendly ships are solid silhouettes with a paper edge. An unconfirmed shape is hatching only, and it must sit on open water with a bold enough cut to read at a glance. Smoke is hatched cloud, flooding is a rising paper waterline on the hull, and a disabled component is a carved gap in the silhouette. Paper grain stays light so it never competes with the marks. Engines, rain, bells, and distant impacts support captions and visual cues. The fictional setting needs no historical factions, insignia, or real operations.
 
 The HTML rollout has three slices.
 
@@ -74,4 +80,48 @@ The HTML rollout has three slices.
 2. **Flotilla encounter** adds all five hull roles, switching, component damage, repair priority, and quick battle. Acceptance is five short scenarios where each hull changes the winning plan and orders stay clear without micromanagement.
 3. **Lantern campaign** adds regions, branches, continuity, recovery, Breakwater Dawn, local saves after every completed leg, and browser resume from the campaign chart. Acceptance is two complete routes with distinct recovery consequences.
 
-The chart-only first slice uses a lightweight 2D canvas renderer. Ship scenes stay modest for the browser budget. Offline single-player and quick battle are the baseline. Two-player co-command is a later stretch. Cut multiplayer, extra campaign variation, special mechanics, then dynamic weather. Keep the convoy, sector intelligence, direct control, five silhouettes, and meaningful damage.
+The chart-only first slice uses a lightweight 2D canvas renderer. The ship view uses the same flat print shapes, so it needs no water shader or 3D scene and stays inside the browser budget. Offline single-player and quick battle are the baseline. Two-player co-command is a later stretch. Cut multiplayer, extra campaign variation, special mechanics, then dynamic weather. Keep the convoy, sector intelligence, direct control, five silhouettes, and meaningful damage.
+
+## What is built
+
+`lantern-sea.html` is a second attempt, and it is a different game from the plan above. The first build followed the plan closely (ship steering, a chart with orders, aging reports, several ships to switch between). In play it was slow and confusing: the player sailed most of a sortie without anything happening and could not tell what the convoy was doing. The rebuild keeps the look, the convoy, the named ships and the rule that orange means certain, and replaces everything else with one immediate idea.
+
+**The searchlight.** Wren's lamp follows the mouse. Anything inside the beam turns orange, and Wren's guns fire on it by themselves. Islands and ice cut the beam. Unlit enemies are never drawn. They leave ink wake marks that start crisp, wear to dashes and fade, so the player always has something to sweep the lamp toward. This is the plan's "ink is a report, orange is certain" turned into the main verb.
+
+**Controls.** `W A S D` sails in screen directions. The mouse aims the lamp. Right click (or `F`) throws a flare that lights a patch of sea for seven seconds. `Space` rolls depth charges. Holding the mouse button fires blind along the beam. `P` pauses, `N` toggles sound. There is no chart mode, no orders and no ship switching.
+
+**The convoy.** Four named merchants, each carrying an orange lantern, sail a dotted channel in line by themselves whenever Wren is within about 600 units. If she leaves them they stop and wait, and the screen says so. Two earlier rules were tried and dropped: following Wren's exact wake (every turn to fight dragged the convoy around) and advancing only as far as Wren had scouted (the convoy crawled unless she kept well ahead).
+
+**Enemies.** Raider boats rush in and circle. Gunships stand off and shell the merchants; their gun flashes show even when the ship does not. Submarines show only a thin wake, cannot be hit by guns, break off when lit, and die to one depth-charge pattern. The last night adds a flagship.
+
+**Voyage.** Five nights: First Lamps, The Lamps at Rook Bay, The Narrow Bell, Whitecap Reach (ice), Breakwater Dawn (the dark lifts as the convoy nears port). The same four merchants sail all five, and a lost one stays lost. After each night the player picks one of three upgrades: a cruiser, submarine, battleship or tender that joins and acts on whatever the lamp lights, or a wider or longer lamp, quicker guns, better flares, better charges, or more hull. If Wren sinks the night is sailed again. The ending counts lanterns: four, two or three, one, or none (Empty Quay). The voyage saves between nights.
+
+**Chart.** The cream chart survives as a small panel showing the whole passage: islands, the channel, the convoy, the harbour lamp, and lit enemies in orange.
+
+**Testing.** `window.LS` exposes the state. `LS.bot(leg, n, upgrades)` plays a night with a scripted helmsman who can see every enemy within 900 units, so its results are a ceiling and not a typical player. Without upgrades it brings all four home on the first two nights and loses about one merchant a night after that. A full scripted voyage with upgrades ended with two of four. Nobody has played this build by hand yet, and touch controls (left stick to sail, drag to aim, two buttons) are untried.
+
+## Earlier build, superseded
+
+The notes below describe the first build, which was replaced. They are kept as a record of what was tried.
+
+The first build was the first playable. It covers all three slices in a shortened form, and it departs from the text above in the ways listed here. Where the two disagree, this section describes the game as it runs.
+
+**One view, two zooms.** There is no separate bridge screen. The game is a single top-down print of the sea. At the helm it is zoomed in on the active ship, dark ink with pale marks. `M` zooms the same picture out to the whole 4×4 grid, turns it into the cream chart, and slows time to 15%. A lookout strip across the top of the helm view keeps the bridge feeling: it shows the horizon along the aim bearing with islands, ships in sight, harbour lamps, flares and plumes.
+
+**Wave marks show what you can see.** Water inside a friendly ship's sight, or under a flare, has bright wave marks. Everything else is faint. Islands and smoke cut sight for both sides, and dawn widens it for both.
+
+**Reports.** There are four kinds, all placed with deliberate error: wake (a moving surface ship near a friendly), glimpse (gun flashes, or a ship that just left sight), sound (a submarine heard by *Moth* submerged, by a destroyer pulse, or at a torpedo launch) and wire (sector only, with a class hint). A newer report on the same ship pushes the older one to its question-mark stage, so a trail forms. A near miss on an unseen ship produces a fresh wake mark. Shells that land where nobody is looking report "Nobody saw it land."
+
+**Ships and actions.** Click or `F` fires the main weapon at the cursor. Destroyer: `Q` search pulse, `E` depth charges. Cruiser: `Q` flare, `E` smoke. Submarine: `Q` dive or surface, four torpedoes, a battery. Battleship: one slow three-shell salvo. Fuel was cut. The tender speeds repairs for any ship holding slow alongside her.
+
+**Orders.** The active ship is also the selected ship. `1` screen the convoy, `2` hold at the cursor, `3` shadow at the cursor with guns silent, `4` run for the lamps. On the chart, clicking the sea is a hold order and clicking a ship takes command of her. A ship keeps her order when the player leaves her, and steering by hand overrides it. `C` switches the convoy between two routes and `H` halts it. A screening destroyer left on her own will run down fresh contacts near the convoy.
+
+**Damage.** Hits can start a fire, start flooding, or knock out steering, engines, weapons or lookout gear. One damage-control party works one job at a time and `R` sets its priority. A burning ship is visible to everyone. Damage carried in from an earlier leg is a scar that only the tender or the repair berth can mend.
+
+**The enemy** plays by similar rules. Raiders and submarines patrol until one of them sights the convoy, then nearby ships close in. Gunfire, fires, flares and pulses give positions away, so a pulse can be used as a decoy.
+
+**Campaign.** Five legs are built of the planned twelve: First Lamps, The Lamps at Rook Bay, then The Celandine Recovery if a merchant was lost at Rook Bay or The Narrow Bell if not, then Whitecap Reach and Breakwater Dawn. Hull damage and scars carry over. Port Lumen repairs one ship fully between legs and the rest get 20%. A lost destroyer, cruiser or submarine is replaced by a reserve ship at 70%. A lost tender stays lost. Two merchants home in the last leg gives the Breakwater Dawn ending, otherwise Empty Quay, which is an ending screen and not yet a sortie. The campaign saves after each leg, each leg can be sailed again, and every sortie is also available on its own from the menu.
+
+**Not built yet:** the other seven missions, Empty Quay as a playable sortie, towing, survivors, fatigue, fuel, weather, two-player co-command, and music. Touch controls exist (steering stick, tap to fire, four buttons) but have not been tried on a device.
+
+**Testing.** `window.LS` exposes the running state. `LS.auto('m2', 8)` plays a sortie unattended eight times and returns the results, which is how the numbers were balanced: with nobody at the helm, each sortie ranges from all home to none home.
