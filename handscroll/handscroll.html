@@ -1,0 +1,1284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Handscroll</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #e7dfcb; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; touch-action: none; }
+  .ui {
+    position: fixed; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; user-select: none;
+    font-family: 'Yu Mincho', 'Hiragino Mincho ProN', Georgia, 'Times New Roman', serif; color: #1c1b1e;
+    mix-blend-mode: multiply; transition: opacity 1.4s ease; opacity: 0.86; white-space: nowrap;
+  }
+  .ui.gone { opacity: 0 !important; }
+  /* thumb marks, shown only once a finger has touched the painting */
+  .pad {
+    position: fixed; bottom: max(7vh, 34px); transform: translateX(-50%); pointer-events: none;
+    font-family: Georgia, 'Times New Roman', serif; font-size: clamp(38px, 10vh, 58px); line-height: 1; color: #1c1b1e;
+    mix-blend-mode: multiply; opacity: 0.3; transition: opacity 1.4s ease;
+  }
+  .pad.gone { opacity: 0; }
+  /* the touch hint sits clear of the thumbs: above them on a tall screen, in the sky on a wide one */
+  #hint.touch { bottom: calc(max(7vh, 34px) + 74px); }
+  @media (orientation: landscape) { #hint.touch { bottom: auto; top: 15vh; } }
+  .pad.on { opacity: 0.62; transition: opacity 0.08s; }
+  #padJ { transform: translateX(-50%) rotate(-90deg); }
+  /* a museum label under the painting */
+  #label { bottom: 4.2vh; }
+  #label .t { font-size: clamp(15px, 2.3vh, 22px); letter-spacing: 0.5em; margin-right: -0.5em; }
+  #label .s { font-size: clamp(10px, 1.5vh, 14px); letter-spacing: 0.22em; margin-top: 0.7vh; opacity: 0.7; font-style: italic; }
+  #hint { bottom: 3.6vh; font-size: clamp(11px, 1.6vh, 15px); letter-spacing: 0.12em; opacity: 0.74; font-style: italic; white-space: normal; width: 92vw; }
+  #season { top: 7vh; font-size: clamp(13px, 2.2vh, 20px); letter-spacing: 0.2em; font-style: italic; }
+  #over { top: 12vh; }
+  #over .t { font-size: clamp(22px, 4.4vh, 44px); letter-spacing: 0.16em; }
+  #over .s { font-size: clamp(12px, 2vh, 18px); letter-spacing: 0.14em; margin-top: 1.4vh; }
+  #over .s2 { font-size: clamp(10px, 1.5vh, 14px); letter-spacing: 0.2em; margin-top: 2.4vh; opacity: 0.65; font-style: italic; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="label" class="ui"><div class="t">HANDSCROLL</div><div class="s">ink on paper &middot; touch the painting</div></div>
+<div id="hint" class="ui gone">A / D to walk &middot; Space to jump &middot; the scroll paints itself as you go &middot; gather the red marks</div>
+<div id="season" class="ui gone"></div>
+<div id="padL" class="pad gone">&lsaquo;</div><div id="padR" class="pad gone">&rsaquo;</div><div id="padJ" class="pad gone">&rsaquo;</div>
+<div id="over" class="ui gone"><div class="t" id="overT"></div><div class="s" id="overS"></div><div class="s2">click to unroll it again</div></div>
+<script>
+(() => {
+'use strict';
+
+// Handscroll: a walk through four seasons along one long ink painting. It opens as a still
+// painting and wakes when touched; from then on the scroll paints itself ahead of the traveller.
+// A real handscroll is one flat sheet, so nothing moves in parallax: the paper travels too.
+// The renderer is built from three parts.
+//   1. Washes  - shapes drawn into a half-resolution mask, blurred, then thresholded
+//                with noise so the edge is crisp and organic, with a darker rim.
+//   2. Strokes - Catmull-Rom ribbons with a pressure profile and dry-brush streaks.
+//   3. Paper   - a fibre texture multiplied over everything.
+// All ink is multiplied onto white, so overlaps build up and nothing needs sorting.
+// Design space is 1600 x 900 with y down; the view is scaled to the window height.
+
+const Q = new URLSearchParams(location.search);
+const cv = document.getElementById('c');
+const gl = cv.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: Q.has('test') });
+if (!gl) { document.getElementById('label').innerHTML = 'This page needs WebGL2.'; return; }
+if (Q.has('nohud')) for (const el of document.querySelectorAll('.ui')) el.style.display = 'none';
+
+const DW = 1600, DH = 900, MINW = 1000;
+const T = { paper: 1, pool: 1, dry: 1, wobble: 1, mist: 1 };     // look switches, all on
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const lerp2 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const ease = t => t * t * (3 - 2 * t);
+function mulberry(a) {
+  return () => {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+const rnd = mulberry(20261201);
+const rr = (a, b) => a + (b - a) * rnd();
+const rr2 = (a, b) => a + (b - a) * Math.random();
+const hash1 = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+function vnoise1(x, seed) {
+  const i = Math.floor(x), f = x - i, s = f * f * (3 - 2 * f);
+  const a = hash1(i + seed * 131), b = hash1(i + 1 + seed * 131);
+  return a + (b - a) * s;
+}
+
+// ---------------------------------------------------------------- shaders
+
+const HEAD = `#version 300 es
+precision highp float;
+uniform sampler2D uNoise;
+uniform float uPaper, uScrollPx;
+vec2 paperXY(){ return gl_FragCoord.xy+vec2(uScrollPx,0.0); }
+vec4 nz(vec2 p){ return texture(uNoise, p/256.0); }
+vec4 nzs(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return texture(uNoise,(i+f+0.5)/256.0); }
+float tooth(vec2 px){ return mix(0.5, nz(px*0.83).a*0.6 + nz(px*1.9+9.0).r*0.4, uPaper); }
+`;
+
+const VS_FULL = `#version 300 es
+void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2)); gl_Position=vec4(p*2.0-1.0,0.0,1.0); }`;
+
+const VS_MASK = `#version 300 es
+layout(location=0) in vec2 aPos; layout(location=1) in float aCh;
+uniform vec2 uRes, uOff; uniform float uS;
+out vec4 vCh;
+void main(){
+  vec2 px=aPos*uS+uOff;
+  gl_Position=vec4(px.x/uRes.x*2.0-1.0, 1.0-px.y/uRes.y*2.0, 0.0, 1.0);
+  vCh=vec4(aCh<0.5?1.0:0.0, (aCh>0.5&&aCh<1.5)?1.0:0.0, (aCh>1.5&&aCh<2.5)?1.0:0.0, aCh>2.5?1.0:0.0);
+}`;
+const FS_MASK = `#version 300 es
+precision highp float; in vec4 vCh; out vec4 o; void main(){ o=vCh; }`;
+
+const FS_BLUR = `#version 300 es
+precision highp float;
+uniform sampler2D uTex; uniform vec2 uStep; uniform vec2 uTexel;
+out vec4 o;
+void main(){
+  vec2 uv=gl_FragCoord.xy*uTexel; vec4 s=vec4(0.0); float w=0.0;
+  for(int i=-6;i<=6;i++){ float g=exp(-float(i*i)/18.0); s+=texture(uTex,uv+uStep*float(i))*g; w+=g; }
+  o=s/w;
+}`;
+
+// Shared by the wash passes: edge shaping and pigment density.
+const WASH = `
+uniform sampler2D uMask;
+uniform vec2 uRes, uOff; uniform float uS, uTime;
+uniform vec4 uFront, uFade;
+uniform float uPool, uWobble;
+vec2 design(){ vec2 f=gl_FragCoord.xy; return vec2((f.x-uOff.x)/uS,(uRes.y-f.y-uOff.y)/uS); }
+// x = coverage, y = rim just inside the edge, z = bleed just outside it.
+// soft 0 gives a crisp edge (ink on a drier sheet), soft 1 leaves it feathered.
+vec3 edge(float m, vec2 d, float seed, float soft){
+  float n1=nzs(d*0.03+seed*17.0).r-0.5;
+  float n2=nz(d*0.42+seed*29.0).g-0.5;
+  float mm=m+(n1*0.5+n2*0.12)*uWobble;
+  float w=max(fwidth(mm)*0.8, 0.012)+soft*0.22;
+  float e=smoothstep(0.5-w, 0.5+w, mm);
+  return vec3(e, e*(1.0-smoothstep(0.55,0.92,m)), smoothstep(0.14,0.5,mm)*(1.0-e)*smoothstep(0.03,0.22,m));
+}
+// k = base tone, rim strength, bleed strength, second-layer strength
+float dens(vec3 er, vec2 d, vec4 k, float grade, float seed, float front, float fade){
+  float vary=0.70+0.60*nzs(d*0.011+seed*5.0).b;      // uneven pigment load
+  float bloom=0.85+0.30*nzs(d*0.05+seed*7.0).a;      // back-runs
+  // a second, darker wash laid over the first once it dried: hard-edged patches
+  float l2=nzs(d*0.017+seed*9.0).r*0.7+nzs(d*0.09+seed*3.0).b*0.1+grade*0.38;
+  float layer=smoothstep(0.80,0.80+max(fwidth(l2)*1.5,0.006),l2);
+  float x=er.x*k.x*grade*vary*bloom*(1.0+layer*k.w)
+         +er.y*k.y*uPool*(0.08+0.92*smoothstep(0.0,0.5,grade))
+         +er.z*k.z*k.x*grade;
+  x*=0.8+0.4*tooth(paperXY());                 // granulation in the paper tooth
+  x*=clamp((front-d.x)/260.0,0.0,1.0)*fade;          // left-to-right reveal
+  return clamp(x,0.0,1.0);
+}
+`;
+
+// Washes for the whole scroll. Each season has its own brush: how wet the edges are, how
+// heavy the tone, how much mist. In winter the sky takes the wash and snow is bare paper.
+const FS_COMP = HEAD + WASH + `
+uniform float uMist, uSeason;
+out vec4 o;
+void main(){
+  vec2 f=gl_FragCoord.xy;
+  vec2 d=design();
+  vec4 M=texture(uMask,f/uRes);
+  float s=d.x/uSeason;
+  float j1=smoothstep(0.9,1.1,s), j2=smoothstep(1.9,2.1,s), j3=smoothstep(2.9,3.1,s);
+  vec4 w=vec4(1.0-j1, j1*(1.0-j2), j2*(1.0-j3), j3);       // spring, summer, autumn, winter
+  vec3 e0=edge(M.r,d,1.0,dot(w,vec4(0.75,0.30,0.20,0.55)));
+  vec3 e1=edge(M.g,d,2.0,dot(w,vec4(0.40,0.00,0.00,0.10)));
+  vec3 e2=edge(M.b,d,3.0,0.0);
+  vec3 e3=edge(M.a,d,4.0,dot(w,vec4(0.55,0.05,0.10,0.30)));
+  vec3 tint=w.x*vec3(0.27,0.31,0.33)+w.y*vec3(0.10,0.125,0.14)+w.z*vec3(0.19,0.165,0.14)+w.w*vec3(0.24,0.27,0.33);
+  float front=uFront.x, t=uTime;
+  vec3 col=vec3(1.0);
+  // winter sky: a flat grey wash everywhere the land is not
+  float cover=max(max(e0.x,e1.x),max(e2.x,e3.x));
+  float sky=w.w*0.21*(1.0-cover)*smoothstep(780.0,430.0,d.y)*(0.75+0.5*nzs(d*0.006+3.0).g)*(0.8+0.4*tooth(paperXY()))*clamp((front-d.x)/260.0,0.0,1.0);
+  col*=mix(vec3(1.0),vec3(0.30,0.33,0.40),sky);
+  float g0=pow(smoothstep(520.0,210.0,d.y),1.2);
+  float g1=pow(smoothstep(690.0,400.0,d.y),1.1);
+  float occ1=e1.x*smoothstep(0.0,0.35,g1);
+  // far mountains
+  float d0=dens(e0,d,vec4(dot(w,vec4(0.40,0.52,0.42,0.10)),dot(w,vec4(0.05,0.10,0.10,0.34)),0.45,0.0),g0,1.0,front,1.0)*(1.0-0.9*occ1);
+  col*=mix(vec3(1.0),mix(tint,vec3(0.36),0.55),d0);
+  float mistK=dot(w,vec4(1.0,0.45,0.6,0.8))*uMist;
+  float m1=nzs(vec2(d.x*0.0045-t*0.012,d.y*0.013+3.0)).r*0.65+nzs(vec2(d.x*0.012+t*0.02,d.y*0.034+11.0)).g*0.35;
+  col=mix(col,vec3(1.0),smoothstep(0.38,0.72,m1)*exp(-pow((d.y-470.0)/80.0,2.0))*0.85*mistK);
+  // nearer hills
+  float d1=dens(e1,d,vec4(dot(w,vec4(0.44,0.70,0.52,0.08)),dot(w,vec4(0.12,0.18,0.16,0.40)),0.25,dot(w,vec4(0.3,0.6,0.5,0.0))),g1,2.0,front,1.0);
+  col*=mix(vec3(1.0),tint*0.9,d1);
+  float m2=nzs(vec2(d.x*0.006+t*0.016,d.y*0.02+23.0)).b*0.6+nzs(vec2(d.x*0.015-t*0.025,d.y*0.05+5.0)).a*0.4;
+  col=mix(col,vec3(1.0),smoothstep(0.35,0.70,m2)*exp(-pow((d.y-640.0)/46.0,2.0))*0.75*mistK);
+  // foliage
+  float d3=dens(e3,d,vec4(dot(w,vec4(0.26,0.74,0.40,0.0)),0.14,0.35,dot(w,vec4(0.2,0.7,0.4,0.0))),1.0,4.0,front,1.0);
+  col*=mix(vec3(1.0),tint*0.8,d3);
+  // the ground the traveller walks
+  float g2=(1.0-0.88*smoothstep(690.0,880.0,d.y))*(1.0-smoothstep(900.0,1040.0,d.y));      // the land thins to bare paper at the foot of the sheet
+  float d2=dens(e2,d,vec4(dot(w,vec4(0.40,0.58,0.46,0.07)),dot(w,vec4(0.16,0.20,0.20,0.42)),0.3,dot(w,vec4(0.3,0.4,0.35,0.0))),g2,3.0,front,1.0);
+  col*=mix(vec3(1.0),tint*0.7,d2);
+  // snow falling: flecks of bare paper across everything
+  vec2 sp=vec2(d.x*0.21+sin(d.y*0.013+t*0.7)*1.4, (d.y-t*46.0)*0.21);
+  col=mix(col,vec3(1.0),smoothstep(0.90,0.94,nz(sp).r)*w.w*0.85);
+  o=vec4(col,1.0);
+}`;
+
+const VS_STROKE = `#version 300 es
+layout(location=0) in vec2 aPos; layout(location=1) in vec2 aUV; layout(location=2) in vec3 aA;
+layout(location=3) in vec2 aDry; layout(location=4) in vec4 aB;
+uniform vec2 uRes, uOff; uniform float uS;
+out vec2 vUV; out vec3 vA; out vec2 vDry; out vec4 vB;
+void main(){
+  vec2 px=aPos*uS+uOff;
+  gl_Position=vec4(px.x/uRes.x*2.0-1.0, 1.0-px.y/uRes.y*2.0, 0.0, 1.0);
+  vUV=aUV; vA=aA; vDry=aDry; vB=aB;
+}`;
+// vUV = (distance along, -1..1 across); vA = (length, half width, darkness);
+// vDry = dryness at start and end; vB = (seed, reveal fraction, side load, vermilion)
+const FS_STROKE = HEAD + `
+in vec2 vUV; in vec3 vA; in vec2 vDry; in vec4 vB;
+uniform float uDry, uWobble, uPool;
+out vec4 o;
+void main(){
+  float u=vUV.x, v=vUV.y, L=vA.x, hw=vA.y, dark=vA.z, seed=vB.x, side=vB.z;
+  float t=u/max(L,0.001);
+  if(t>vB.y) discard;
+  // ragged bristle edge, crisp like ink on a dry sheet
+  float en=nzs(vec2(u*0.06+seed*91.0, seed*37.0+step(0.0,v)*13.0)).r-0.5;
+  float en2=nz(vec2(u*0.35+seed*53.0, seed*71.0+step(0.0,v)*29.0)).a-0.5;
+  float av=abs(v)+(en*0.2+en2*0.08)*uWobble;
+  float aa=fwidth(v)*1.1+0.015;
+  float a=1.0-smoothstep(0.86-aa,0.86+aa,av);
+  a=max(a, 0.2*(1.0-smoothstep(0.84,1.0,av)));       // a faint bleed into the paper
+  // dry brush: long bristle streaks plus torn patches, worst where the brush lifts
+  float st=nz(vec2(u*0.02+seed*311.0, v*hw*1.1+seed*173.0)).g;
+  float pa=nzs(vec2(u*0.11+seed*131.0, v*hw*0.35+seed*211.0)).r;
+  st=st*0.45+pa*0.33+tooth(paperXY())*0.22;
+  float has=step(0.001,vDry.x+vDry.y);
+  float dr=mix(vDry.x,vDry.y,t)+(0.2*v*v+0.35*smoothstep(0.8,1.0,t))*has;
+  float dv=mix(-0.35,1.0,clamp(dr,0.0,1.15)*uDry);
+  a*=smoothstep(dv-0.1,dv+0.1,st);
+  // ink load: fades along the stroke, blotchy where it went on wet
+  float blot=0.8+0.4*nzs(vec2(u*0.035+seed*57.0, v*hw*0.08+seed*19.0)).b;
+  float dn=dark*(1.0-0.25*t)*blot;
+  dn*=1.0+0.28*exp(-u/(hw*2.0+2.0));                 // the loaded brush touching down
+  // side-loaded brush: one edge carries the ink, the other is nearly water
+  dn*=mix(1.0, mix(0.2,1.0,smoothstep(-0.9,0.9,v*sign(side))), abs(side));
+  dn+=uPool*0.07*dark*smoothstep(0.5,0.8,abs(v))*(1.0-clamp(dv,0.0,1.0));
+  vec3 ink=mix(vec3(0.06,0.065,0.08),vec3(0.80,0.17,0.11),vB.w);
+  o=vec4(mix(vec3(1.0),ink,clamp(a*dn,0.0,1.0)),1.0);
+}`;
+
+const VS_SEAL = `#version 300 es
+uniform vec2 uRes, uOff; uniform float uS; uniform vec4 uRect;
+out vec2 vUV;
+void main(){
+  vec2 c=vec2(float(gl_VertexID&1), float((gl_VertexID>>1)&1));
+  vUV=vec2(c.x, 1.0-c.y);
+  vec2 q=(c*2.0-1.0)*uRect.z; float cr=cos(uRect.w), sr=sin(uRect.w);
+  vec2 p=uRect.xy+vec2(q.x*cr-q.y*sr, q.x*sr+q.y*cr);
+  vec2 px=p*uS+uOff;
+  gl_Position=vec4(px.x/uRes.x*2.0-1.0, 1.0-px.y/uRes.y*2.0, 0.0, 1.0);
+}`;
+const FS_SEAL = HEAD + `
+in vec2 vUV; uniform sampler2D uSeal; uniform float uA;
+out vec4 o;
+void main(){
+  float a=texture(uSeal,vUV).a;
+  float n=nz(gl_FragCoord.xy*0.7).r*0.6+nzs(gl_FragCoord.xy*0.08).g*0.4;
+  a*=smoothstep(0.18,0.5,n+0.30)*0.95*uA;         // uneven stamping
+  o=vec4(mix(vec3(1.0),vec3(0.80,0.17,0.11),a),1.0);
+}`;
+
+const FS_PAPER = HEAD + `
+uniform vec2 uRes;
+out vec4 o;
+void main(){
+  vec2 f=paperXY();
+  // long fibres lying at a few loose angles, so it reads as washi and not as a weave
+  vec2 r1=vec2(f.x*0.94+f.y*0.34, f.y*0.94-f.x*0.34), r2=vec2(f.x*0.82-f.y*0.57, f.y*0.82+f.x*0.57);
+  float fib=nz(vec2(f.x*0.015,f.y*0.8)).r*0.3+nz(vec2(r1.x*0.012+7.0,r1.y*0.75)).g*0.25
+           +nz(vec2(r2.x*0.014+19.0,r2.y*0.7)).b*0.2+nz(f*0.4).a*0.25;
+  vec2 q1=vec2(f.x*0.80-f.y*0.60, f.x*0.60+f.y*0.80), q2=vec2(f.x*0.55+f.y*0.83, f.y*0.55-f.x*0.83);
+  float blotch=nzs(q1*0.006).a;
+  float stain=nzs(q2*0.0021+40.0).r*0.62+nzs(q1*0.0047+7.0).g*0.38;
+  float crease=nzs(vec2(f.x*0.0012+3.0,f.y*0.011)).b;
+  vec3 paper=vec3(0.925,0.892,0.820);
+  vec3 tex=paper*(0.955+0.065*fib)*(0.97+0.05*blotch)*(0.94+0.10*stain)*(1.0-0.022*smoothstep(0.6,0.95,crease));
+  tex*=mix(vec3(1.0),vec3(1.0,0.988,0.962),stain);
+  vec2 q=gl_FragCoord.xy/uRes-0.5; tex*=1.0-0.30*dot(q,q)*dot(q,q)*4.0;
+  o=vec4(mix(paper,tex,uPaper),1.0);
+}`;
+
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    const log = gl.getShaderInfoLog(s);
+    console.error(log, '\n', src.split('\n').map((l, i) => (i + 1) + ': ' + l).join('\n'));
+    throw new Error('shader: ' + log);
+  }
+  return s;
+}
+function program(vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(p));
+  const u = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) {
+    const name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, '');
+    u[name] = gl.getUniformLocation(p, name);
+  }
+  return { p, u };
+}
+const pMask = program(VS_MASK, FS_MASK);
+const pBlur = program(VS_FULL, FS_BLUR);
+const pComp = program(VS_FULL, FS_COMP);
+const pStroke = program(VS_STROKE, FS_STROKE);
+const pSeal = program(VS_SEAL, FS_SEAL);
+const pPaper = program(VS_FULL, FS_PAPER);
+
+// ---------------------------------------------------------------- textures and targets
+
+function makeTex(w, h, internal, format, type, filter, wrap, data) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, data || null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+  return t;
+}
+function makeFbo(tex) {
+  const f = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  return f;
+}
+
+const noiseData = new Uint8Array(256 * 256 * 4);
+{ const r = mulberry(7); for (let i = 0; i < noiseData.length; i++) noiseData[i] = r() * 256 | 0; }
+const noiseTex = makeTex(256, 256, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR, gl.REPEAT, noiseData);
+
+// Seals: a carved-out character on a vermilion block, the only colour on the page.
+function makeSeal(ch) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d');
+  x.fillStyle = '#000';
+  x.beginPath(); x.roundRect(5, 5, 118, 118, 9); x.fill();
+  x.globalCompositeOperation = 'destination-out';
+  x.font = '900 94px "Yu Mincho","MS Mincho","Yu Gothic","Meiryo","Noto Serif CJK JP",serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(ch, 64, 70);
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+const sealTex = makeSeal('\u65c5');          // "journey"
+
+let W = 0, H_ = 0, S = 1, offX = 0, offY = 0, mw = 0, mh = 0;
+const view = { cx: DW / 2, cy: DH / 2, z: 1 };     // camera: centre in design units, and zoom
+let maskTex = [], maskFbo = [];
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(2, Math.floor(cv.clientWidth * dpr)), h = Math.max(2, Math.floor(cv.clientHeight * dpr));
+  S = Math.min(h / DH, w / MINW) * view.z; offX = w / 2 - view.cx * S; offY = h / 2 - view.cy * S;
+  if (w === W && h === H_) return;
+  W = w; H_ = h; cv.width = w; cv.height = h;
+  mw = Math.ceil(w / 2); mh = Math.ceil(h / 2);
+  for (const t of maskTex) gl.deleteTexture(t);
+  for (const f of maskFbo) gl.deleteFramebuffer(f);
+  maskTex = []; maskFbo = [];
+  for (let i = 0; i < 2; i++) {
+    const t = makeTex(mw, mh, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR, gl.CLAMP_TO_EDGE);
+    maskTex.push(t); maskFbo.push(makeFbo(t));
+  }
+}
+
+// ---------------------------------------------------------------- geometry builders
+
+const emptyVao = gl.createVertexArray();
+
+// wash mask: position + channel (0 far range, 1 near hills, 2 ground, 3 foliage)
+const MV = 3;
+const mBuf = new Float32Array(MV * 24000);
+let mN = 0, mStatic = 0;
+const maskVao = gl.createVertexArray(), maskVbo = gl.createBuffer();
+gl.bindVertexArray(maskVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, maskVbo);
+gl.bufferData(gl.ARRAY_BUFFER, mBuf.byteLength, gl.DYNAMIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, MV * 4, 0);
+gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, MV * 4, 8);
+function mTri(a, b, c, ch) {
+  if (mN + 9 > mBuf.length) return;
+  mBuf[mN++] = a[0]; mBuf[mN++] = a[1]; mBuf[mN++] = ch;
+  mBuf[mN++] = b[0]; mBuf[mN++] = b[1]; mBuf[mN++] = ch;
+  mBuf[mN++] = c[0]; mBuf[mN++] = c[1]; mBuf[mN++] = ch;
+}
+function mFan(c, pts, ch) { for (let i = 0; i < pts.length; i++) mTri(c, pts[i], pts[(i + 1) % pts.length], ch); }
+function mStrip(x0, x1, step, top, bottom, ch) {
+  for (let x = x0; x < x1; x += step) {
+    const a = [x, top(x)], b = [x + step, top(x + step)], c = [x, bottom], e = [x + step, bottom];
+    mTri(a, c, b, ch); mTri(b, c, e, ch);
+  }
+}
+
+// strokes: 13 floats per vertex, indexed quads
+const SVN = 13;
+const sBuf = new Float32Array(SVN * 70000);
+const iBuf = new Uint32Array(220000);
+let sN = 0, iN = 0, iSplit = 0;     // indices before iSplit are background
+const strokeVao = gl.createVertexArray(), strokeVbo = gl.createBuffer(), strokeIbo = gl.createBuffer();
+gl.bindVertexArray(strokeVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, strokeVbo);
+gl.bufferData(gl.ARRAY_BUFFER, sBuf.byteLength, gl.DYNAMIC_DRAW);
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, strokeIbo);
+gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, iBuf.byteLength, gl.DYNAMIC_DRAW);
+{
+  const st = SVN * 4;
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, st, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, st, 8);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, st, 16);
+  gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, st, 28);
+  gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 4, gl.FLOAT, false, st, 36);
+}
+gl.bindVertexArray(null);
+
+// pressure profiles: brush width along the stroke, 0..1
+const P = {
+  even: () => 1,
+  blunt: t => Math.min(1, 0.6 + t * 8) * Math.min(1, 0.5 + (1 - t) * 8),
+  tail: t => Math.min(1, 0.5 + t * 6) * Math.pow(1 - t, 0.75),          // press, then draw out to a point
+  head: t => Math.min(1, 0.5 + (1 - t) * 6) * Math.pow(t, 0.75),
+  leaf: t => Math.pow(Math.sin(Math.PI * Math.pow(clamp(t, 0, 1), 0.72)), 0.65),
+  reed: t => (1 - 0.72 * t) * Math.min(1, (1 - t) * 9),
+  leg: t => (1 - 0.25 * t) * (1 + 0.42 * Math.exp(-Math.pow((t - 0.5) / 0.075, 2))),   // a knot where the brush pauses at the joint
+  sweep: t => Math.min(1, 0.7 + t * 4) * Math.min(1, 0.45 + (1 - t) * 3),              // side of the brush
+  neck: t => (1 - 0.52 * t) * Math.min(1, 0.75 + t * 5),
+  fish: t => t < 0.22 ? 0.42 + 2.64 * t : 1 - 0.8 * (t - 0.22) / 0.78,
+};
+
+const scratch = [], lens = new Float32Array(1024);
+function crSample(pts, sub) {
+  const n = pts.length; scratch.length = 0;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = pts[Math.max(i - 1, 0)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(i + 2, n - 1)];
+    for (let j = 0; j < sub; j++) {
+      const t = j / sub, t2 = t * t, t3 = t2 * t;
+      scratch.push(
+        0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3));
+    }
+  }
+  scratch.push(pts[n - 1][0], pts[n - 1][1]);
+}
+// One brush stroke through the control points.
+// o: { w, prof, dark, dry:[start,end], seed, rev, sub, side, tint }
+// side: -1..1 loads the ink on one edge of the brush and leaves the other nearly water
+function stroke(pts, o) {
+  const rev = o.rev === undefined ? 1 : o.rev;
+  if (rev <= 0 || o.dark <= 0.004) return;
+  crSample(pts, o.sub || 7);
+  const n = scratch.length / 2;
+  if (n < 2 || n > 1024) return;
+  let L = 0; lens[0] = 0;
+  for (let i = 1; i < n; i++) { L += Math.hypot(scratch[2 * i] - scratch[2 * i - 2], scratch[2 * i + 1] - scratch[2 * i - 1]); lens[i] = L; }
+  if (L < 0.01 || sN + n * 2 * SVN > sBuf.length || iN + n * 6 > iBuf.length) return;
+  const base = sN / SVN, w = o.w * 0.5, prof = o.prof || P.even;
+  const d0 = o.dry ? o.dry[0] : 0, d1 = o.dry ? o.dry[1] : 0, seed = o.seed || 0.5, side = o.side || 0, tint = o.tint || 0;
+  for (let i = 0; i < n; i++) {
+    const x = scratch[2 * i], y = scratch[2 * i + 1];
+    const ia = Math.max(0, i - 1), ib = Math.min(n - 1, i + 1);
+    const tx = scratch[2 * ib] - scratch[2 * ia], ty = scratch[2 * ib + 1] - scratch[2 * ia + 1];
+    const tl = Math.hypot(tx, ty) || 1, nx = -ty / tl, ny = tx / tl;
+    const hw = Math.max(0.05, w * prof(lens[i] / L));
+    for (let s = 1; s >= -1; s -= 2) {
+      sBuf[sN++] = x + nx * hw * s; sBuf[sN++] = y + ny * hw * s;
+      sBuf[sN++] = lens[i]; sBuf[sN++] = s;
+      sBuf[sN++] = L; sBuf[sN++] = hw; sBuf[sN++] = o.dark;
+      sBuf[sN++] = d0; sBuf[sN++] = d1;
+      sBuf[sN++] = seed; sBuf[sN++] = rev; sBuf[sN++] = side; sBuf[sN++] = tint;
+    }
+    if (i < n - 1) {
+      const a = base + i * 2;
+      iBuf[iN++] = a; iBuf[iN++] = a + 1; iBuf[iN++] = a + 2;
+      iBuf[iN++] = a + 1; iBuf[iN++] = a + 3; iBuf[iN++] = a + 2;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the scroll
+
+const SEASON = 2400, LEN = SEASON * 4, START_X = 430, END_X = LEN - 300;
+const WATER_Y = 812;
+const smooth = (a, b, x) => ease(clamp((x - a) / (b - a), 0, 1));
+// weight of spring, summer, autumn and winter at x, with soft joins
+function seasons(x) {
+  const s = x / SEASON, j1 = smooth(0.9, 1.1, s), j2 = smooth(1.9, 2.1, s), j3 = smooth(2.9, 3.1, s);
+  return [1 - j1, j1 * (1 - j2), j2 * (1 - j3), j3];
+}
+const seasonOf = x => clamp(Math.floor(x / SEASON), 0, 3);
+const mix4 = (w, a, b, c, d) => w[0] * a + w[1] * b + w[2] * c + w[3] * d;
+
+// streams and ravines to jump, stepping stones in the two rivers, and a frozen pond
+const GAPS = [[900, 1012], [1650, 1772], [2900, 3300], [3900, 4022], [5200, 5322], [5900, 6018], [6500, 6860], [8300, 8424], [8800, 8915]];
+// stones sit where a full jump from the bank, or from the stone before, comes down
+const STONES = [[3060, 36], [3215, 36], [6658, 36], [6800, 34]];
+const ICE = [7560, 8040];
+function inGap(x) { for (const g of GAPS) if (x > g[0] && x < g[1]) return g; return null; }
+const iceW = x => smooth(ICE[0] - 60, ICE[0], x) * (1 - smooth(ICE[1], ICE[1] + 60, x));
+function landY(x) {
+  const relief = smooth(300, 900, x) * (1 - iceW(x)) * 0.75 + 0.25 * (1 - iceW(x));
+  return 706 + 88 * (vnoise1(x * 0.0041, 31) - 0.5) * relief + 12 * (vnoise1(x * 0.016, 32) - 0.5) * (1 - iceW(x));
+}
+function groundY(x) {
+  if (!inGap(x)) return landY(x);
+  for (const s of STONES) { const u = (x - s[0]) / s[1]; if (Math.abs(u) < 1) return WATER_Y - 52 + 7 * u * u; }
+  return 1000;
+}
+const farY = x => 505 - 330 * Math.pow(vnoise1(x * 0.0021, 11), 1.7) - 26 * (vnoise1(x * 0.011, 12) - 0.5) - 14 * (vnoise1(x * 0.031, 13) - 0.5);
+const midY = x => 648 - 270 * Math.pow(vnoise1(x * 0.0034 + 50, 21), 2.3) - 30 * (vnoise1(x * 0.017, 22) - 0.5);
+
+// ---------------------------------------------------------------- painting the scroll's contents
+
+// Every mark on the scroll is a stroke in world coordinates. Points are [x, y, sway]:
+// sway is how far the wind moves that point. Marks appear when the paint front reaches them.
+const items = [], blobs = [];
+function put(pts, o, dur, delay) {
+  let sway = false;
+  for (const p of pts) if (p[2]) sway = true;
+  items.push({ x: pts[0][0], pts, o, dur: dur || 0.3, delay: delay || 0, t0: null, sway, water: false });
+  return items[items.length - 1];
+}
+function dab(x, y, w, dark, sway, o) {
+  put([[x, y - w * 0.45, sway], [x + rr(-1.5, 1.5), y + w * 0.4, sway]], Object.assign({ w, prof: P.leaf, dark, seed: rnd(), sub: 6 }, o || {}), 0.07, (o && o.delay) || 0);
+}
+
+// ground: dry sweeps along the surface, one vocabulary per season
+for (let x = -260; x < LEN + 500; x += rr(55, 85)) {
+  const len = rr(70, 150);
+  if (inGap(x) || inGap(x + len * 0.5) || inGap(x + len) || iceW(x + len * 0.5) > 0.5) continue;
+  const w = seasons(x), r = rr(6, 26);
+  put([[x, landY(x) + r], [x + len * 0.5, landY(x + len * 0.5) + r + 2], [x + len, landY(x + len) + r + 5]],
+    { w: rr(12, 26), prof: P.sweep, dark: mix4(w, 0.34, 0.62, 0.5, 0.2) * rr(0.8, 1.15), dry: [mix4(w, 0.15, 0.3, 0.55, 0.65), mix4(w, 0.6, 0.8, 0.95, 0.98)], seed: rnd(), side: -0.6, sub: 8 }, 0.35);
+}
+// banks, stepping stones and the water between
+for (const g of GAPS) {
+  const w = seasons(g[0]), dk = mix4(w, 0.7, 0.9, 0.8, 0.55);
+  put([[g[0] - 5, landY(g[0]) - 2], [g[0] + 1, landY(g[0]) + 50], [g[0] - 3, WATER_Y + 18]], { w: 17, prof: P.tail, dark: dk, dry: [0.2, 0.8], seed: rnd(), side: 0.5 }, 0.3);
+  put([[g[1] + 5, landY(g[1]) - 2], [g[1] - 1, landY(g[1]) + 50], [g[1] + 3, WATER_Y + 18]], { w: 17, prof: P.tail, dark: dk, dry: [0.2, 0.8], seed: rnd(), side: -0.5 }, 0.3);
+  const n = Math.ceil((g[1] - g[0]) / 45);
+  for (let i = 0; i < n; i++) {
+    const len = rr(34, Math.min(120, (g[1] - g[0]) * 0.7)), x = rr(g[0] + 6, g[1] - len - 6), y = rr(WATER_Y - 2, WATER_Y + 44);
+    put([[x, y], [x + len * 0.5, y + 1], [x + len, y + 0.5]], { w: rr(1.8, 3.2), prof: P.leaf, dark: rr(0.16, 0.34), dry: [0.3, 0.75], seed: rnd() }, 0.25, 0.2).water = true;
+  }
+}
+for (const s of STONES) {
+  const y = WATER_Y - 52;
+  put([[s[0] - s[1] - 2, y + 9], [s[0], y - 3], [s[0] + s[1] + 2, y + 10]], { w: 13, prof: P.leaf, dark: 0.85, dry: [0.1, 0.6], seed: rnd(), side: -0.6 }, 0.2);
+  put([[s[0] - s[1] * 0.7, y + 20], [s[0] + s[1] * 0.7, y + 22]], { w: 22, prof: P.sweep, dark: 0.5, dry: [0.4, 0.9], seed: rnd() }, 0.2, 0.1);
+}
+// the frozen pond: a few long dry lines and one crack
+for (let i = 0; i < 16; i++) {
+  const len = rr(80, 220), x = rr(ICE[0], ICE[1] - len), y = landY(x) + rr(5, 60);
+  put([[x, y], [x + len * 0.5, y + rr(-1, 1)], [x + len, y]], { w: rr(1.6, 3), prof: P.leaf, dark: rr(0.12, 0.24), dry: [0.5, 0.95], seed: rnd() }, 0.3);
+}
+put([[7700, landY(7700) + 8], [7760, landY(7760) + 22], [7800, landY(7800) + 16], [7868, landY(7868) + 40]], { w: 2.4, prof: P.tail, dark: 0.6, dry: [0.1, 0.6], seed: rnd() }, 0.4);
+
+// grass, by season: short and soft in spring, tall in summer, pampas in autumn, stubble in winter
+for (let x = -250; x < LEN + 400; x += rr(26, 70)) {
+  if (inGap(x) || inGap(x + 14) || iceW(x) > 0.3) continue;
+  const w = seasons(x), gy = landY(x), n = 2 + (rnd() * 4 | 0);
+  const h = mix4(w, rr(12, 26), rr(18, 48), rr(30, 78), rr(7, 18));
+  for (let i = 0; i < n; i++) {
+    const lean = rr(-0.5, 0.6), hh = h * rr(0.6, 1.1), k = hh / 40, bx = x + i * 3.5;
+    put([[bx, gy + 2, 0], [bx + lean * hh * 0.4, gy - hh * 0.6, 0.4 * k], [bx + lean * hh, gy - hh, k]],
+      { w: rr(2.5, 4.5), prof: P.reed, dark: mix4(w, 0.5, 0.85, 0.7, 0.55) * rr(0.8, 1.1), dry: [0.05, mix4(w, 0.4, 0.5, 0.8, 0.9)], seed: rnd(), sub: 5 }, 0.15, 0.2 + i * 0.03);
+    if (w[2] > 0.6 && hh > 50 && rnd() < 0.6) {      // a pampas plume
+      put([[bx + lean * hh * 0.85, gy - hh * 0.92, k], [bx + lean * hh + 9, gy - hh - 12, k * 1.3], [bx + lean * hh + 22, gy - hh - 9, k * 1.5]],
+        { w: rr(7, 10), prof: P.leaf, dark: 0.4, dry: [0.4, 0.85], seed: rnd(), sub: 6 }, 0.15, 0.4);
+    }
+  }
+}
+// brush texture on the nearer hills
+for (let x = -300; x < LEN + 600; x += rr(70, 130)) {
+  const y = midY(x);
+  if (y > 600) continue;
+  const w = seasons(x), len = rr(50, 120), out = midY(x + 30) > y ? 1 : -1;
+  put([[x, y + rr(4, 20)], [x + out * len * 0.22, y + len * 0.5], [x + out * len * 0.5, y + len]],
+    { w: rr(5, 10), prof: P.tail, dark: mix4(w, 0.2, 0.42, 0.32, 0.3) * rr(0.8, 1.2), dry: [mix4(w, 0.1, 0.3, 0.5, 0.5), 0.9], seed: rnd(), side: 0.5 }, 0.3);
+  if (w[1] + w[2] > 0.5 && y < 570) for (let i = 0; i < 3; i++) dab(x + rr(-30, 30), midY(x + rr(-30, 30)) + rr(-2, 4), rr(4, 7), rr(0.6, 0.95), 0);
+}
+// autumn: geese going south
+for (let i = 0; i < 7; i++) {
+  const gx = 5560 + Math.abs(i - 3) * 30 + rr(-4, 4), gy = 232 + (i - 3) * 13 + rr(-3, 3);
+  put([[gx - 9, gy - 2], [gx - 4, gy - 5], [gx, gy]], { w: 2.5, prof: P.head, dark: 0.7, seed: rnd(), sub: 4 }, 0.1, i * 0.08);
+  put([[gx, gy], [gx + 5, gy - 5], [gx + 10, gy - 1]], { w: 2.5, prof: P.tail, dark: 0.7, seed: rnd(), sub: 4 }, 0.1, i * 0.08 + 0.05);
+}
+
+// trees
+function trunk(x, gy, H, w, o) {
+  const sd = rnd() < 0.5 ? 1 : -1;
+  const T = [[x, gy, 0], [x - sd * rr(6, 12), gy - H * 0.35, 0.02], [x + sd * rr(8, 14), gy - H * 0.68, 0.1], [x - sd * rr(0, 8), gy - H, 0.22]];
+  put(T, Object.assign({ w, prof: P.reed, dark: 0.9, dry: [0.1, 0.5], seed: rnd(), side: 0.5, sub: 9 }, o || {}), 0.5);
+  return T;
+}
+function plum(x) {
+  const gy = landY(x) + 4, H = rr(170, 250), T = trunk(x, gy, H, rr(18, 25));
+  const O = [T[1], T[2], [lerp(T[2][0], T[3][0], 0.55), lerp(T[2][1], T[3][1], 0.55), 0.16], T[2]];
+  for (let i = 0; i < 4; i++) {
+    const o = O[i], dir = i % 2 ? 1 : -1, L = rr(70, 140), rise = rr(0.2, 0.5);
+    const B = [[o[0], o[1], o[2]], [o[0] + dir * L * 0.5, o[1] - L * rise * 0.6, o[2] + 0.3], [o[0] + dir * L, o[1] - L * rise - rr(0, 16), o[2] + 0.7]];
+    put(B, { w: rr(4, 7), prof: P.tail, dark: 0.88, dry: [0.1, 0.7], seed: rnd() }, 0.3, 0.4 + i * 0.12);
+    const n = 7 + (rnd() * 5 | 0);
+    for (let k = 0; k < n; k++) {
+      const t = rr(0.35, 1.05), p = t < 0.5 ? lerp2(B[0], B[1], t * 2) : lerp2(B[1], B[2], t * 2 - 1), red = rnd() < 0.3;
+      dab(p[0] + rr(-11, 11), p[1] + rr(-12, 9), rr(6, 10), red ? 0.8 : rr(0.2, 0.45), o[2] + 0.5, { tint: red ? 1 : 0, delay: 0.9 + i * 0.12 + k * 0.03 });
+    }
+  }
+}
+function bamboo(x) {
+  const n = 3 + (rnd() * 3 | 0);
+  for (let k = 0; k < n; k++) {
+    const bx = x + rr(-36, 36), gy = landY(bx) + 4, H = rr(210, 330), lean = rr(-0.08, 0.14), segs = 6, dk = rr(0.55, 0.95), w = rr(6, 10);
+    const at = t => [bx + lean * H * t * t, gy - H * t, t * t * 1.3];
+    for (let i = 0; i < segs; i++) {
+      put([at(i / segs), at((i + 0.9) / segs)], { w: w * (1 - i / segs * 0.45), prof: P.blunt, dark: dk, dry: [0.05, 0.3], seed: rnd(), side: 0.5, sub: 4 }, 0.12, k * 0.15 + i * 0.07);
+    }
+    for (let i = 0; i < 9; i++) {
+      const o = at(rr(0.55, 1.0)), dir = rnd() < 0.5 ? -1 : 1, L = rr(30, 54), ang = rr(0.3, 1.1);
+      put([o, [o[0] + dir * L * 0.5 * Math.cos(ang * 0.6), o[1] + L * 0.5 * Math.sin(ang * 0.6) - 4, o[2] + 0.3], [o[0] + dir * L * Math.cos(ang), o[1] + L * Math.sin(ang), o[2] + 0.6]],
+        { w: rr(7, 11), prof: P.leaf, dark: Math.min(1, dk * rr(0.9, 1.15)), dry: [0, 0.4], seed: rnd(), side: 0.5 * dir, sub: 6 }, 0.12, 0.6 + k * 0.15 + i * 0.04);
+    }
+  }
+}
+function broadleaf(x, autumn) {
+  const gy = landY(x) + 4, H = rr(170, 260), T = trunk(x, gy, H, rr(18, 26));
+  for (let i = 0; i < 3; i++) {
+    const o = i < 2 ? T[2] : [lerp(T[2][0], T[3][0], 0.5), lerp(T[2][1], T[3][1], 0.5), 0.16], dir = i % 2 ? 1 : -1, L = rr(60, 110);
+    put([[o[0], o[1], o[2]], [o[0] + dir * L * 0.5, o[1] - L * 0.35, o[2] + 0.2], [o[0] + dir * L, o[1] - L * 0.5, o[2] + 0.5]],
+      { w: rr(5, 8), prof: P.tail, dark: 0.85, dry: [0.1, 0.7], seed: rnd() }, 0.3, 0.4 + i * 0.1);
+  }
+  const top = T[3], nb = 4 + (rnd() * 3 | 0);
+  for (let i = 0; i < nb; i++) {
+    const cx = top[0] + rr(-82, 82), cy = top[1] + rr(-44, 54), r = rr(36, 64), pts = [];
+    for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, rr_ = r * rr(0.78, 1.15); pts.push([cx + Math.cos(a) * rr_, cy + Math.sin(a) * rr_ * 0.8]); }
+    blobs.push({ x0: cx - r * 1.2, x1: cx + r * 1.2, c: [cx, cy], pts });
+  }
+  const nl = autumn ? 30 : 20;
+  for (let i = 0; i < nl; i++) {
+    const lx = top[0] + rr(-115, 115), ly = top[1] + rr(-78, 86), red = autumn && rnd() < 0.42;
+    dab(lx, ly, rr(6, 10), red ? rr(0.6, 0.85) : autumn ? rr(0.4, 0.75) : rr(0.7, 1), 0.6, { tint: red ? 1 : 0, dry: autumn ? [0.2, 0.6] : [0, 0.1], delay: 0.8 + i * 0.02 });
+  }
+}
+function bare(x) {
+  const gy = landY(x) + 4, H = rr(150, 230), T = trunk(x, gy, H, rr(15, 21), { dry: [0.25, 0.65], dark: 0.85 });
+  const fork = (p, ang, len, w, depth, delay) => {
+    const e = [p[0] + Math.cos(ang) * len, p[1] + Math.sin(ang) * len, p[2] + 0.25], bend = rr(-0.25, 0.25);
+    const m = [p[0] + Math.cos(ang + bend) * len * 0.5, p[1] + Math.sin(ang + bend) * len * 0.5, p[2] + 0.12];
+    put([p, m, e], { w, prof: P.tail, dark: 0.85, dry: [0.1, 0.6], seed: rnd() }, 0.2, delay);
+    if (depth < 2) for (const s of [-1, 1]) fork(e, ang + s * rr(0.3, 0.75), len * rr(0.55, 0.72), w * 0.6, depth + 1, delay + 0.15);
+  };
+  for (let i = 0; i < 3; i++) fork(T[1 + (i % 2)], -Math.PI / 2 + (i % 2 ? 1 : -1) * rr(0.5, 1.1), rr(52, 92), rr(6, 9), 0, 0.4 + i * 0.1);
+  fork([lerp(T[2][0], T[3][0], 0.6), lerp(T[2][1], T[3][1], 0.6), 0.16], -Math.PI / 2 + rr(-0.3, 0.3), rr(40, 60), 5, 1, 0.7);
+}
+{
+  let tx = 200;
+  while (tx < END_X + 20) {
+    const clear = !inGap(tx) && !inGap(tx - 60) && !inGap(tx + 60) && iceW(tx) < 0.2 && Math.abs(tx - START_X) > 120;
+    if (clear && tx < END_X - 60) {
+      const s = seasonOf(tx + rr(-120, 120));
+      if (s === 0) plum(tx); else if (s === 1) (rnd() < 0.55 ? bamboo : broadleaf)(tx, false); else if (s === 2) broadleaf(tx, true); else bare(tx);
+    }
+    tx += rr(170, 330);
+  }
+}
+// journey's end: a thatched hut with a lit lantern
+{
+  const x = END_X + 170, gy = landY(x) + 2, k = 1.9, at = (dx, dy, sw) => [x + dx * k, gy + dy * k, sw || 0];
+  put([at(-52, 0), at(-54, -62)], { w: 12, prof: P.blunt, dark: 0.9, dry: [0.1, 0.5], seed: rnd() }, 0.2);
+  put([at(52, 0), at(54, -60)], { w: 12, prof: P.blunt, dark: 0.9, dry: [0.1, 0.5], seed: rnd() }, 0.2, 0.1);
+  put([at(-54, -34), at(0, -36), at(54, -33)], { w: 5, prof: P.even, dark: 0.7, dry: [0.2, 0.6], seed: rnd() }, 0.3, 0.2);
+  put([at(-88, -56), at(-42, -95), at(2, -124)], { w: 54, prof: P.sweep, dark: 0.8, dry: [0.2, 0.7], seed: rnd(), side: 0.6, sub: 9 }, 0.4, 0.3);
+  put([at(2, -124), at(46, -93), at(92, -54)], { w: 54, prof: P.sweep, dark: 0.72, dry: [0.2, 0.75], seed: rnd(), side: 0.6, sub: 9 }, 0.4, 0.6);
+  put([at(-22, 0), at(-22, -50)], { w: 36, prof: P.sweep, dark: 0.5, dry: [0.3, 0.8], seed: rnd() }, 0.3, 0.9);
+  put([at(28, -56), at(28, -42)], { w: 2.5, prof: P.even, dark: 0.8, seed: rnd(), sub: 3 }, 0.1, 1.1);
+  put([at(28, -42), at(28.5, -24)], { w: 27, prof: P.leaf, dark: 0.88, seed: rnd(), tint: 1, sub: 7 }, 0.2, 1.2);
+  put([at(22, -126, 0), at(30, -160, 0.6), at(14, -196, 1.4), at(27, -236, 2.4)], { w: 14, prof: P.leaf, dark: 0.2, dry: [0.1, 0.7], seed: rnd(), sub: 9 }, 0.8, 1.4);
+}
+items.sort((a, b) => a.x - b.x);
+blobs.sort((a, b) => a.x0 - b.x0);
+
+// red marks to gather, six a season: blossom, dragonfly, maple leaf, winter berries
+const marks = [];
+for (let s = 0; s < 4; s++) {
+  for (let k = 0; k < 6; k++) {
+    let x = SEASON * s + 330 + k * 345 + rr(-50, 50);
+    const g = inGap(x);
+    if (g) x = (g[0] + g[1]) / 2;
+    let stone = false;
+    for (const st of STONES) if (Math.abs(x - st[0]) < 60) { x = st[0]; stone = true; }
+    const y = stone ? WATER_Y - 52 - 62 : g ? landY(g[0]) - 112 : landY(x) - (k % 2 ? 172 : 50);
+    marks.push({ x, y, kind: s, got: false, t0: null, ph: rr(0, 6), seed: rnd() });
+  }
+}
+
+// ---------------------------------------------------------------- state
+
+const pl = { x: START_X, y: landY(START_X), vx: 0, vy: 0, on: true, dir: 1, walk: 0, coyote: 0, buf: 0, safe: START_X, wet: 0, stepN: 0, air: 0 };
+let mode = 'still', life = 0, time = 0, anim = 0, playT = 0, overT = 0;
+let frontX = 1720;            // everything left of this is painted
+let got = 0, falls = 0, journeyT = 0, shownSeason = -1, hudA = 0;
+let gust = 0, gustPh = 0;
+let rings = [], drops = [], prints = [], pops = [];
+const keys = { left: false, right: false, jump: false };
+const ptr = { down: false, x: 0, y: 0 };               // mouse: the traveller follows the pointer
+const touch = { dir: 0, jump: false, moveId: null, jumpId: null, ui: false };     // fingers: left thumb walks, right thumb jumps
+
+// ---------------------------------------------------------------- sound
+
+let ac = null, muted = false, noiseBuf = null;
+function audio() {
+  if (!ac) {
+    const A = window.AudioContext || window.webkitAudioContext;
+    if (!A) return null;
+    try { ac = new A(); } catch (e) { return null; }
+    const n = ac.sampleRate;
+    noiseBuf = ac.createBuffer(1, n, n);
+    const ch = noiseBuf.getChannelData(0);
+    for (let i = 0; i < n; i++) ch[i] = Math.random() * 2 - 1;
+  }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function noise(dur, type, freq, q, gain, when, attack) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + (when || 0), src = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain();
+  src.buffer = noiseBuf; src.loop = true;
+  fl.type = type; fl.frequency.value = freq; fl.Q.value = q;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + (attack || 0.012));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(fl); fl.connect(g); g.connect(ac.destination);
+  src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05);
+}
+function pluck(freq, gain, when, dur) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + (when || 0), d = dur || 1.4;
+  const o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain(), g2 = ac.createGain();
+  o.type = 'triangle'; o.frequency.value = freq;
+  o2.type = 'sine'; o2.frequency.value = freq * 2.003; g2.gain.value = 0.3;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g); o2.connect(g2); g2.connect(g); g.connect(ac.destination);
+  o.start(t); o2.start(t); o.stop(t + d + 0.05); o2.stop(t + d + 0.05);
+}
+const PENTA = [293.66, 329.63, 392, 440, 523.25, 587.33, 659.25, 783.99];
+const sfx = {
+  step() { noise(0.07, 'bandpass', 900, 1.2, 0.03); },
+  jump() { pluck(196, 0.07, 0, 0.35); },
+  land() { noise(0.12, 'lowpass', 400, 0.7, 0.06); },
+  mark(n) { pluck(PENTA[n % PENTA.length] * (n >= PENTA.length ? 2 : 1), 0.13); },
+  splash() { noise(0.45, 'bandpass', 1200, 0.6, 0.2); noise(0.28, 'lowpass', 240, 0.8, 0.22); },
+  gust() { noise(2.4, 'bandpass', 520, 0.5, 0.09, 0, 0.9); },
+  season(i) { pluck(PENTA[i], 0.09, 0, 2.2); pluck(PENTA[i + 2], 0.07, 0.45, 2.2); },
+  wake() { pluck(220, 0.09, 0, 2.4); pluck(329.63, 0.07, 0.6, 2.4); },
+  over() { pluck(293.66, 0.1); pluck(440, 0.1, 0.3); pluck(587.33, 0.1, 0.6, 2.6); },
+};
+
+// ---------------------------------------------------------------- the traveller
+
+function ring(x, y, s) { if (rings.length < 24) rings.push({ x, y, s, age: 0, life: 2.2 + s * 0.6, seed: Math.random() }); }
+function jumpPress() { pl.buf = 0.12; }
+function jumpRelease() { if (!pl.on && pl.vy < 0) pl.vy *= 0.45; }
+
+function updatePlayer(dt) {
+  const playing = mode === 'play';
+  if (pl.wet > 0) {
+    pl.wet -= dt;
+    if (pl.wet <= 0) { pl.x = pl.safe; pl.y = groundY(pl.x); pl.vx = pl.vy = 0; pl.on = true; }
+    return;
+  }
+  let ax = playing ? (keys.right ? 1 : 0) - (keys.left ? 1 : 0) : 0;
+  if (playing && !ax) ax = touch.dir || (ptr.down && Math.abs(ptr.x - pl.x) > 30 ? Math.sign(ptr.x - pl.x) : 0);
+  const ice = pl.on && iceW(pl.x) > 0.5;
+  const acc = ice ? 420 : 1500, dec = ice ? 150 : 1700;
+  if (ax) { pl.vx += ax * acc * dt; pl.dir = ax; }
+  else { const s = Math.sign(pl.vx); pl.vx -= s * Math.min(Math.abs(pl.vx), dec * dt); }
+  // an autumn gust leans on the traveller: slower into it, shorter jumps
+  pl.vx = clamp(pl.vx, -(215 + 60 * gust), 215 - 118 * gust);
+  pl.buf -= dt; pl.coyote -= dt;
+  if (pl.on) pl.coyote = 0.09;
+  if (playing && pl.buf > 0 && pl.coyote > 0) {
+    pl.vy = -590; pl.on = false; pl.coyote = 0; pl.buf = 0; sfx.jump();
+    if (!keys.jump && !ptr.down && !touch.jump) pl.vy *= 0.8;
+  }
+  let nx = clamp(pl.x + pl.vx * dt, 40, LEN - 60);
+  const gN = groundY(nx);
+  if (pl.on) {
+    if (gN > 900 || gN - pl.y > 30) { pl.on = false; pl.x = nx; }       // off the edge of a bank
+    else if (pl.y - gN > 26) pl.vx = 0;                                 // a bank too high to step up
+    else { pl.x = nx; pl.y = gN; }
+    pl.air = 0;
+  } else {
+    pl.vy += 1650 * dt; pl.air += dt;
+    const ny = pl.y + pl.vy * dt;
+    if (gN < 900 && pl.y - gN > 14 && ny > gN) { nx = pl.x; pl.vx = 0; }   // the face of a bank or stone
+    pl.x = nx; pl.y = ny;
+    const g = groundY(pl.x);
+    if (pl.vy >= 0 && g < 900 && pl.y >= g) {
+      pl.y = g; pl.vy = 0; pl.on = true;
+      if (pl.air > 0.25) sfx.land();
+    } else if (pl.y > WATER_Y + 8) {
+      for (let i = 0; i < 14; i++) drops.push({ x: pl.x + rr2(-8, 8), y: WATER_Y, vx: rr2(-95, 95), vy: rr2(-300, -120), w: rr2(3, 6), y0: WATER_Y + rr2(-4, 10), seed: Math.random() });
+      ring(pl.x, WATER_Y + 6, 1.2); sfx.splash();
+      pl.wet = 0.75; falls++;
+    }
+  }
+  if (pl.on) {
+    const before = Math.floor(pl.walk / Math.PI);
+    pl.walk += Math.abs(pl.vx) * dt * 0.075;
+    if (Math.floor(pl.walk / Math.PI) !== before) {
+      sfx.step();
+      if (seasons(pl.x)[3] > 0.6 && iceW(pl.x) < 0.5) { prints.push({ x: pl.x - pl.dir * 6, y: pl.y + 4, seed: Math.random() }); if (prints.length > 70) prints.shift(); }
+    }
+    if (!inGap(pl.x) && !inGap(pl.x - 36) && !inGap(pl.x + 36)) pl.safe = pl.x;
+  }
+  // red marks
+  for (const m of marks) {
+    if (m.got || Math.abs(m.x - pl.x) > 60) continue;
+    if (Math.hypot(m.x - pl.x, m.y - clamp(m.y, pl.y - 108, pl.y - 12)) < 36) {      // anywhere along the body
+      m.got = true; got++; sfx.mark(got - 1);
+      pops.push({ x: m.x, y: m.y, age: 0, seed: Math.random() });
+    }
+  }
+}
+
+function update(dt) {
+  const playing = mode === 'play';
+  // gusts come in autumn, every few seconds
+  const au = seasons(pl.x)[2];
+  if (playing && au > 0.5) {
+    const was = gustPh;
+    gustPh = (gustPh + dt) % 6.6;
+    if (was < 4.2 && gustPh >= 4.2) sfx.gust();
+  } else gustPh = 0;
+  const gT = gustPh > 4.2 ? Math.sin((gustPh - 4.2) / 2.4 * Math.PI) : 0;
+  gust += (gT * au - gust) * Math.min(1, dt * 5);
+
+  updatePlayer(dt);
+  if (playing) {
+    journeyT += dt;
+    frontX = Math.max(frontX, pl.x + 720);
+    const s = seasonOf(pl.x);
+    if (s !== shownSeason) { shownSeason = s; showSeason(s); }
+    if (pl.x > END_X - 20 && pl.on) finish();
+  }
+  for (const r of rings) r.age += dt;
+  rings = rings.filter(r => r.age < r.life);
+  for (const p of pops) p.age += dt;
+  pops = pops.filter(p => p.age < 0.7);
+  for (const d of drops) {
+    d.vy += 640 * dt; d.x += d.vx * dt; d.y += d.vy * dt;
+    if (d.vy > 0 && d.y > d.y0) { d.dead = true; if (Math.random() < 0.4) ring(d.x, d.y0, 0.3); }
+  }
+  drops = drops.filter(d => !d.dead);
+}
+
+// ---------------------------------------------------------------- drawing the frame's strokes
+
+const windAt = x => (Math.sin(anim * 0.8 + x * 0.006) * 5 + Math.sin(anim * 1.9 + x * 0.013) * 2) * (1 + gust * 2.5) - gust * 16;
+const tmp = [];
+for (let n = 0; n <= 8; n++) { const a = []; for (let i = 0; i < n; i++) a.push([0, 0]); tmp.push(a); }
+function lowerBound(arr, key, x) { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m][key] < x) lo = m + 1; else hi = m; } return lo; }
+
+// A small figure in a straw hat with a staff: about ten strokes.
+function buildTraveller() {
+  if (pl.wet > 0) return;
+  const v0 = sN, x = pl.x, y = pl.y, d = pl.dir, w = pl.walk, sp = clamp(Math.abs(pl.vx) / 215, 0, 1);
+  const airborne = !pl.on, bob = pl.on ? Math.abs(Math.sin(w)) * 2.2 * sp : 0, br = Math.sin(anim * 1.4) * 0.8;
+  const hip = [x - d * 2, y - 37 - bob];
+  // legs
+  for (let i = 0; i < 2; i++) {
+    const ph = w + i * Math.PI, st = Math.sin(ph) * 15 * sp, lift = Math.max(0, Math.cos(ph)) * 8 * sp;
+    const foot = airborne ? [x + d * (i ? 9 : -7), y - (i ? 12 : 5)] : [x + d * st, y - lift];
+    const knee = [(hip[0] + foot[0]) / 2 + d * (airborne ? 8 : 4 + lift * 0.5), (hip[1] + foot[1]) / 2];
+    stroke([hip, knee, foot], { w: 6.2, prof: P.leg, dark: 0.9, dry: [0, 0.3], seed: 0.13 + i * 0.21 });
+  }
+  // robe: one broad stroke, widening to the hem, which trails when moving
+  const sh = [x + d * 3, y - 79 - bob + br], hem = [x - d * (4 + sp * 7 + (airborne ? 6 : 0)), y - 27 - bob];
+  stroke([sh, [(sh[0] + hem[0]) / 2 - d * 2, (sh[1] + hem[1]) / 2], hem], { w: 31, prof: t => (0.5 + 0.5 * t) * Math.min(1, (1 - t) * 7 + 0.35), dark: 0.84, dry: [0.02, 0.4], seed: 0.37, side: -0.45 * d, sub: 8 });
+  // the pack on the back
+  stroke([[x - d * 15, y - 74 - bob + br], [x - d * 17, y - 55 - bob]], { w: 15, prof: P.leaf, dark: 0.6, dry: [0.1, 0.5], seed: 0.43, sub: 6 });
+  // staff, planted ahead and swung with the stride
+  const hand = [x + d * 19, y - 61 - bob + br];
+  const tip = airborne ? [x + d * 34, y - 16] : [x + d * (24 + Math.sin(w) * 11 * sp), y - 1 - Math.max(0, Math.cos(w)) * 7 * sp];
+  const topS = [hand[0] * 2 - tip[0] + (hand[0] - tip[0]) * -0.4, hand[1] - (tip[1] - hand[1]) * 0.6];
+  stroke([topS, hand, tip], { w: 3.2, prof: P.even, dark: 0.88, dry: [0.1, 0.5], seed: 0.51, sub: 5 });
+  stroke([[sh[0] + d * 2, sh[1] + 8], [(sh[0] + hand[0]) / 2 + d * 3, hand[1] + 5], hand], { w: 6.5, prof: P.tail, dark: 0.8, seed: 0.57, sub: 5 });
+  // the hat: a wide shallow cone hiding the face
+  const hy = y - 84 - bob + br;
+  stroke([[x - d * 23, hy + 3], [x + d * 3, hy - 13], [x + d * 28, hy + 5]], { w: 9.5, prof: P.leaf, dark: 0.96, dry: [0, 0.3], seed: 0.61, sub: 8 });
+  stroke([[x + d * 1, hy - 1], [x + d * 5, hy + 6]], { w: 9, prof: P.leaf, dark: 0.5, seed: 0.67, sub: 5 });
+  // drawn at a comfortable size, then scaled up about the feet
+  for (let i = v0; i < sN; i += SVN) { sBuf[i] = x + (sBuf[i] - x) * 1.22; sBuf[i + 1] = y + (sBuf[i + 1] - y) * 1.22; }
+}
+
+function drawMark(m, rev) {
+  const bobY = Math.sin(anim * 2.2 + m.ph) * 4, x = m.x, y = m.y + bobY, a = rev;
+  if (m.kind === 0) {              // a plum blossom
+    for (let i = 0; i < 5; i++) { const an = i / 5 * 6.283 + m.ph; stroke([[x + Math.cos(an) * 3, y + Math.sin(an) * 3], [x + Math.cos(an) * 10, y + Math.sin(an) * 10]], { w: 8, prof: P.leaf, dark: 0.8 * a, tint: 1, seed: m.seed + i * 0.1, sub: 5 }); }
+  } else if (m.kind === 1) {       // a red dragonfly
+    const hx = Math.sin(anim * 1.3 + m.ph) * 7, fl = Math.sin(anim * 31 + m.ph) * 3;
+    stroke([[x - 13 + hx, y], [x + 13 + hx, y - 2]], { w: 4.6, prof: P.tail, dark: 0.85 * a, tint: 1, seed: m.seed, sub: 5 });
+    stroke([[x - 6 + hx, y - 1], [x - 12 + hx, y - 14 + fl]], { w: 5, prof: P.leaf, dark: 0.3 * a, seed: m.seed + 0.2, sub: 4 });
+    stroke([[x - 2 + hx, y - 1], [x + 2 + hx, y - 15 - fl]], { w: 5, prof: P.leaf, dark: 0.3 * a, seed: m.seed + 0.3, sub: 4 });
+  } else if (m.kind === 2) {       // a maple leaf, turning as it hangs in the air
+    const rot = Math.sin(anim * 1.1 + m.ph) * 0.6;
+    for (let i = -2; i <= 2; i++) { const an = -1.57 + rot + i * 0.5; stroke([[x, y + 4], [x + Math.cos(an) * (13 - Math.abs(i) * 2), y + 4 + Math.sin(an) * (13 - Math.abs(i) * 2)]], { w: 6, prof: P.leaf, dark: 0.82 * a, tint: 1, seed: m.seed + i * 0.07, sub: 5 }); }
+  } else {                         // winter berries on a bare twig
+    stroke([[x - 12, y + 12], [x - 2, y + 2], [x + 10, y - 8]], { w: 2.4, prof: P.tail, dark: 0.8 * a, seed: m.seed, sub: 5 });
+    for (const [bx, by] of [[-4, 4], [5, -4], [3, 7]]) stroke([[x + bx, y + by - 3], [x + bx + 0.5, y + by + 3]], { w: 7.5, prof: P.leaf, dark: 0.85 * a, tint: 1, seed: m.seed + bx * 0.03, sub: 6 });
+  }
+}
+
+let visHalf = 800;
+function buildStrokes() {
+  sN = 0; iN = 0;
+  visHalf = W / 2 / S;
+  const vx0 = view.cx - visHalf, vx1 = view.cx + visHalf;
+  // the painting itself
+  const i0 = lowerBound(items, 'x', vx0 - 380);
+  for (let i = i0; i < items.length; i++) {
+    const it = items[i];
+    if (it.x > vx1 + 60 || it.x > frontX) break;
+    if (it.t0 === null) it.t0 = (it.x < 1721 && mode === 'still' ? -100 : time) + it.delay;
+    const rev = clamp((time - it.t0) / it.dur, 0, 1);
+    if (rev <= 0) continue;
+    let pts = it.pts;
+    if (it.sway || it.water) {
+      pts = tmp[it.pts.length];
+      for (let k = 0; k < pts.length; k++) {
+        const p = it.pts[k];
+        pts[k][0] = p[0] + (p[2] ? windAt(p[0]) * p[2] : 0);
+        pts[k][1] = p[1] + (it.water ? Math.sin(anim * 0.9 + p[0] * 0.03) * 1.2 : 0);
+      }
+    }
+    it.o.rev = rev;
+    stroke(pts, it.o);
+  }
+  // footprints in the snow
+  for (const p of prints) stroke([[p.x - 4, p.y], [p.x + 4, p.y + 1]], { w: 4.5, prof: P.leaf, dark: 0.5, seed: p.seed, sub: 4 });
+  // marks to gather
+  for (const m of marks) {
+    if (m.got || m.x < vx0 - 40 || m.x > vx1 + 40 || m.x > frontX) continue;
+    if (m.t0 === null) m.t0 = m.x < 1721 && mode === 'still' ? -100 : time + 0.5;
+    const rev = clamp((time - m.t0) / 0.3, 0, 1);
+    if (rev > 0) drawMark(m, rev);
+  }
+  for (const p of pops) {
+    const k = p.age / 0.7, rad = 10 + 34 * Math.pow(k, 0.6);
+    for (let seg = 0; seg < 3; seg++) {
+      const a0 = seg * 2.094 + p.seed * 6, pts = [];
+      for (let i = 0; i < 5; i++) { const an = a0 + i / 4 * 1.5; pts.push([p.x + Math.cos(an) * rad, p.y + Math.sin(an) * rad]); }
+      stroke(pts, { w: 3, prof: P.leaf, dark: 0.75 * (1 - k), tint: 1, seed: p.seed + seg * 0.2, sub: 3 });
+    }
+  }
+  // weather: spring rain, autumn leaves and gust lines (winter's snow is in the wash shader)
+  const wv = seasons(view.cx);
+  if (wv[0] > 0.02) {
+    for (let i = 0; i < 44; i++) {
+      const rx = vx0 - 60 + ((i * 137.51 + 41) % (visHalf * 2 + 120)), ry = ((i * 71.3 + anim * 560 + (i % 5) * 37) % 760) - 30;
+      const wx = seasons(rx)[0];
+      if (rx > frontX - 60 || wx < 0.05) continue;
+      stroke([[rx, ry], [rx - 11, ry + 36]], { w: 1.7, prof: P.leaf, dark: 0.24 * wx, dry: [0.2, 0.6], seed: (i * 0.137) % 1, sub: 3 });
+    }
+  }
+  if (wv[2] > 0.02) {
+    for (let i = 0; i < 18; i++) {
+      const span = visHalf * 2 + 160, lx = vx1 + 80 - ((i * 211.7 + anim * (70 + gust * 380) + (i % 4) * 53) % span);
+      const ly = 60 + ((i * 97.3 + anim * (38 + (i % 3) * 14)) % 640), wx = seasons(lx)[2], rot = anim * 2.2 + i;
+      if (lx > frontX - 40 || wx < 0.05) continue;
+      stroke([[lx - Math.cos(rot) * 6, ly - Math.sin(rot) * 6], [lx + Math.cos(rot) * 6, ly + Math.sin(rot) * 6]],
+        { w: 6.5, prof: P.leaf, dark: (i % 3 ? 0.55 : 0.8) * wx, tint: i % 3 ? 0 : 1, dry: [0.1, 0.5], seed: (i * 0.211) % 1, sub: 5 });
+    }
+    if (gust > 0.05) {
+      for (let i = 0; i < 9; i++) {
+        const span = visHalf * 2 + 500, gx = vx1 + 200 - ((i * 331.3 + anim * 900) % span), gy = 150 + ((i * 83.7) % 520), len = 150 + (i % 3) * 70;
+        if (gx > frontX) continue;
+        stroke([[gx, gy], [gx + len * 0.5, gy - 5], [gx + len, gy + 2]], { w: 2.4, prof: P.leaf, dark: 0.22 * gust, dry: [0.45, 0.9], seed: (i * 0.331) % 1, sub: 6 });
+      }
+    }
+  }
+  for (const r of rings) {
+    const p = r.age / r.life, rad = lerp(8, 24 + 62 * r.s, Math.pow(p, 0.7)), a = Math.pow(1 - p, 1.2);
+    for (let seg = 0; seg < 2; seg++) {
+      const a0 = seg ? 0.4 : Math.PI + 0.4, pts = [];
+      for (let i = 0; i < 7; i++) { const an = a0 + i / 6 * (Math.PI - 0.95); pts.push([r.x + Math.cos(an) * rad, r.y + Math.sin(an) * rad * 0.26]); }
+      stroke(pts, { w: 2.9, prof: P.leaf, dark: clamp(0.5 * a * r.s, 0, 0.6), dry: [0.25, 0.6], seed: r.seed + seg * 0.3, sub: 3 });
+    }
+  }
+  for (const d of drops) stroke([[d.x, d.y], [d.x - d.vx * 0.035, d.y - d.vy * 0.035]], { w: d.w, prof: P.leaf, dark: 0.78, seed: d.seed, sub: 3 });
+  buildTraveller();
+  // marks gathered: a row of red dots in the corner of the sheet
+  if (hudA > 0.01) {
+    for (let i = 0; i < got; i++) stroke([[vx0 + 40 + i * 13, 40], [vx0 + 41 + i * 13, 48]], { w: 8.5, prof: P.leaf, dark: 0.85 * hudA, tint: 1, seed: 0.03 + i * 0.07, sub: 6 });
+  }
+}
+
+function buildMask() {
+  mN = 0;
+  const x0 = Math.floor((view.cx - visHalf - 40) / 10) * 10, x1 = view.cx + visHalf + 40;
+  mStrip(x0, x1, 10, farY, 560, 0);
+  mStrip(x0, x1, 10, midY, 700, 1);
+  mStrip(x0, x1, 10, groundY, 2000, 2);
+  for (const b of blobs) {
+    if (b.x1 < x0) continue;
+    if (b.x0 > x1) break;
+    mFan(b.c, b.pts, 3);
+  }
+}
+
+// ---------------------------------------------------------------- render
+
+function common(pr) {
+  gl.useProgram(pr.p);
+  gl.uniform1i(pr.u.uNoise, 0);
+  gl.uniform1f(pr.u.uPaper, T.paper);
+  gl.uniform1f(pr.u.uScrollPx, view.cx * S);      // the paper travels with the painting
+  gl.uniform2f(pr.u.uRes, W, H_);
+  gl.uniform1f(pr.u.uS, S);
+  gl.uniform2f(pr.u.uOff, offX, offY);
+  gl.uniform1f(pr.u.uTime, anim);
+  gl.uniform1f(pr.u.uPool, T.pool);
+  gl.uniform1f(pr.u.uWobble, T.wobble);
+}
+
+function render() {
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+
+  // 1. wash mask at half resolution, then a separable blur
+  gl.bindFramebuffer(gl.FRAMEBUFFER, maskFbo[0]);
+  gl.viewport(0, 0, mw, mh);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+  common(pMask);
+  gl.bindVertexArray(maskVao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, maskVbo);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, mBuf, 0, mN);
+  gl.drawArrays(gl.TRIANGLES, 0, mN / MV);
+  gl.disable(gl.BLEND);
+  gl.bindVertexArray(emptyVao);
+  gl.useProgram(pBlur.p);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.uniform1i(pBlur.u.uTex, 1);
+  gl.uniform2f(pBlur.u.uTexel, 1 / mw, 1 / mh);
+  const sigma = Math.max(1.2, 5.0 * S * 0.5), stepPx = sigma / 3;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, maskFbo[1]);
+  gl.bindTexture(gl.TEXTURE_2D, maskTex[0]);
+  gl.uniform2f(pBlur.u.uStep, stepPx / mw, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, maskFbo[0]);
+  gl.bindTexture(gl.TEXTURE_2D, maskTex[1]);
+  gl.uniform2f(pBlur.u.uStep, 0, stepPx / mh);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  // 2. washes onto white
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, W, H_);
+  common(pComp);
+  gl.bindTexture(gl.TEXTURE_2D, maskTex[0]);
+  gl.uniform1i(pComp.u.uMask, 1);
+  gl.uniform1f(pComp.u.uMist, T.mist);
+  gl.uniform1f(pComp.u.uSeason, SEASON);
+  gl.uniform4f(pComp.u.uFront, frontX, frontX, frontX, frontX);
+  gl.uniform4f(pComp.u.uFade, 1, 1, 1, 1);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.activeTexture(gl.TEXTURE0);
+
+  // 3. strokes, multiplied
+  gl.enable(gl.BLEND); gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+  common(pStroke);
+  gl.uniform1f(pStroke.u.uDry, T.dry);
+  gl.bindVertexArray(strokeVao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, strokeVbo);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, sBuf, 0, sN);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, strokeIbo);
+  gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, iBuf, 0, iN);
+  gl.drawElements(gl.TRIANGLES, iN, gl.UNSIGNED_INT, 0);
+
+  // 4. the painter's seal, fixed to the corner of the view
+  gl.bindVertexArray(emptyVao);
+  common(pSeal);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, sealTex);
+  gl.uniform1i(pSeal.u.uSeal, 1);
+  gl.uniform4f(pSeal.u.uRect, view.cx + Math.min(700, visHalf - 62), 806, 24, -0.035);
+  gl.uniform1f(pSeal.u.uA, 1);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.activeTexture(gl.TEXTURE0);
+
+  // 5. paper
+  common(pPaper);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.disable(gl.BLEND);
+  gl.bindVertexArray(null);
+}
+
+// ---------------------------------------------------------------- flow, input and loop
+
+const elLabel = document.getElementById('label'), elHint = document.getElementById('hint'), elOver = document.getElementById('over'), elSeason = document.getElementById('season');
+const LINES = ['Spring · rain on the plum branch', 'Summer · the bamboo keeps its own shade', 'Autumn · the wind takes what it is owed', 'Winter · one line of footprints'];
+let seasonTimer = 0;
+function showSeason(i) {
+  elSeason.textContent = LINES[i];
+  elSeason.classList.remove('gone');
+  clearTimeout(seasonTimer);
+  seasonTimer = setTimeout(() => elSeason.classList.add('gone'), 5200);
+  if (i > 0) sfx.season(i);
+}
+function begin() {
+  if (mode !== 'still') return;
+  mode = 'play'; playT = 0;
+  elLabel.classList.add('gone'); elHint.classList.remove('gone');
+  sfx.wake();
+}
+function finish() {
+  mode = 'over'; overT = time;
+  const all = marks.length, m = Math.floor(journeyT / 60), s = Math.floor(journeyT % 60);
+  document.getElementById('overT').textContent = got === all ? 'Every mark gathered' : got >= all * 0.7 ? 'The scroll is rolled up' : 'The road was enough';
+  document.getElementById('overS').textContent = got + ' of ' + all + ' red marks · ' + m + ':' + (s < 10 ? '0' : '') + s + ' on the road · ' + (falls === 0 ? 'dry sandals' : falls + (falls === 1 ? ' soaking' : ' soakings'));
+  elOver.classList.remove('gone'); elHint.classList.add('gone'); elSeason.classList.add('gone');
+  clearTimeout(seasonTimer);
+  sfx.over();
+}
+function restart() {
+  Object.assign(pl, { x: START_X, y: landY(START_X), vx: 0, vy: 0, on: true, dir: 1, walk: 0, safe: START_X, wet: 0 });
+  frontX = 1720; got = 0; falls = 0; journeyT = 0; shownSeason = -1; prints = []; rings = []; drops = []; pops = [];
+  for (const it of items) it.t0 = it.x < 1721 ? -100 : null;
+  for (const m of marks) { m.got = false; m.t0 = m.x < 1721 ? -100 : null; }
+  view.cx = 800;
+  mode = 'play'; playT = 0;
+  elOver.classList.add('gone');
+}
+function toDesign(e) {
+  const r = cv.getBoundingClientRect(), k = W / r.width;
+  return [((e.clientX - r.left) * k - offX) / S, ((e.clientY - r.top) * k - offY) / S];
+}
+function ptrMove(e) {
+  const [x, y] = toDesign(e);
+  const wasUp = ptr.y >= pl.y - 150;
+  ptr.x = x; ptr.y = y;
+  if (ptr.down && wasUp && y < pl.y - 150) jumpPress();     // lift the pointer to jump
+}
+// Fingers: the left half of the screen walks (left of the pivot goes back, right of it goes on),
+// the right half jumps, held for a full jump. The two thumbs are tracked separately.
+const elPadL = document.getElementById('padL'), elPadR = document.getElementById('padR'), elPadJ = document.getElementById('padJ');
+const padPivot = () => Math.min(cv.clientWidth * 0.25, 110);
+function layoutPads() {
+  const p = padPivot(), h = Math.min(56, p * 0.56);
+  elPadL.style.left = (p - h) + 'px'; elPadR.style.left = (p + h) + 'px'; elPadJ.style.left = (cv.clientWidth - Math.max(52, h + 8)) + 'px';
+}
+function touchUI() {
+  touch.ui = true;
+  elHint.innerHTML = 'Left thumb: hold &lsaquo; or &rsaquo; to walk &middot; right thumb: tap to jump, hold to jump farther &middot; gather the red marks';
+  elHint.classList.add('touch');
+  layoutPads();
+  for (const el of [elPadL, elPadR, elPadJ]) el.classList.remove('gone');
+}
+function padLights() {
+  elPadL.classList.toggle('on', touch.dir < 0); elPadR.classList.toggle('on', touch.dir > 0); elPadJ.classList.toggle('on', touch.jump);
+}
+function touchDir(e, was) {
+  const x = e.clientX - cv.getBoundingClientRect().left, p = padPivot();
+  return x > p + 10 ? 1 : x < p - 10 ? -1 : was || (x >= p ? 1 : -1);
+}
+addEventListener('resize', layoutPads);
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('pointerdown', e => {
+  audio();
+  const finger = e.pointerType !== 'mouse';
+  if (finger && !touch.ui) touchUI();
+  if (mode === 'still') { begin(); return; }
+  if (mode === 'over') { if (time - overT > 1.2) restart(); return; }
+  if (finger) {
+    const r = cv.getBoundingClientRect();
+    if (e.clientX - r.left < r.width / 2) { touch.moveId = e.pointerId; touch.dir = touchDir(e, 0); }
+    else { touch.jumpId = e.pointerId; touch.jump = true; jumpPress(); }
+    padLights();
+  } else { ptr.down = true; ptr.y = 1e4; ptrMove(e); }
+  try { cv.setPointerCapture(e.pointerId); } catch (err) { /* a synthetic pointer has nothing to capture */ }
+});
+cv.addEventListener('pointermove', e => {
+  if (e.pointerId === touch.moveId) { touch.dir = touchDir(e, touch.dir); padLights(); }
+  else if (ptr.down && e.pointerType === 'mouse') ptrMove(e);
+});
+const ptrUp = e => {
+  if (e.pointerId === touch.moveId) { touch.moveId = null; touch.dir = 0; padLights(); }
+  else if (e.pointerId === touch.jumpId) { touch.jumpId = null; touch.jump = false; jumpRelease(); padLights(); }
+  else if (ptr.down && e.pointerType === 'mouse') { ptr.down = false; jumpRelease(); }
+};
+cv.addEventListener('pointerup', ptrUp);
+cv.addEventListener('pointercancel', ptrUp);
+addEventListener('keydown', e => {
+  if (e.repeat) return;
+  const c = e.code;
+  if (c === 'KeyA' || c === 'ArrowLeft') { keys.left = true; audio(); begin(); }
+  else if (c === 'KeyD' || c === 'ArrowRight') { keys.right = true; audio(); begin(); }
+  else if (c === 'Space' || c === 'KeyW' || c === 'ArrowUp' || c === 'Enter') {
+    e.preventDefault(); audio();
+    if (mode === 'still') begin(); else if (mode === 'over') { if (time - overT > 1.2) restart(); } else { keys.jump = true; jumpPress(); }
+  }
+  else if (c === 'KeyM') muted = !muted;
+  else if (c === 'KeyF') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); }
+});
+addEventListener('keyup', e => {
+  const c = e.code;
+  if (c === 'KeyA' || c === 'ArrowLeft') keys.left = false;
+  else if (c === 'KeyD' || c === 'ArrowRight') keys.right = false;
+  else if (c === 'Space' || c === 'KeyW' || c === 'ArrowUp' || c === 'Enter') { keys.jump = false; jumpRelease(); }
+});
+addEventListener('blur', () => {
+  keys.left = keys.right = keys.jump = false; ptr.down = false;
+  touch.dir = 0; touch.jump = false; touch.moveId = touch.jumpId = null; padLights();
+});
+
+let last = performance.now(), camLock = false;
+function tick(dt) {
+  time += dt;
+  // the painting wakes slowly, so the first movement is a surprise and not a jump
+  if (mode !== 'still') life = Math.min(1, life + dt / 2.2);
+  const ld = dt * ease(life);
+  anim += ld;
+  if (mode !== 'still') {
+    playT += dt;
+    hudA = Q.has('nohud') ? 0 : Math.min(1, hudA + dt / 1.5);
+    if (playT > 12 || pl.x > 1300) elHint.classList.add('gone');
+    update(mode === 'play' ? dt : ld);
+    if (!camLock) {
+      const target = clamp(pl.x + Math.min(230, visHalf * 0.46), Math.min(800, 300 + visHalf), LEN - 560);
+      view.cx += (target - view.cx) * (1 - Math.exp(-dt * 4));
+    }
+  }
+  resize(); buildStrokes(); buildMask(); render();
+}
+function frame(now) {
+  const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
+  tick(dt);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// test hooks
+window.SCROLL = {
+  pl, GAPS, STONES, ICE, marks, LEN, END_X, groundY, landY, seasons,
+  get mode() { return mode; }, touch, get life() { return life; }, get time() { return time; }, get frontX() { return frontX; },
+  get got() { return got; }, get falls() { return falls; }, get gust() { return gust; }, get segments() { return iN / 6; }, get items() { return items.length; },
+  begin, restart, jumpPress, jumpRelease,
+  key(name, down) { keys[name] = !!down; if (name === 'jump') { if (down) jumpPress(); else jumpRelease(); } },
+  teleport(x) { pl.x = x; pl.y = groundY(x); pl.vx = pl.vy = 0; pl.on = true; pl.safe = x; frontX = Math.max(frontX, x + 720); view.cx = clamp(x + 230, 800, LEN - 560); },
+  view(cx, cy, z) { camLock = cx !== undefined; if (camLock) { view.cx = cx; view.cy = cy; view.z = z || 1; } else { view.cy = DH / 2; view.z = 1; } },
+  step(n, dt) { for (let i = 0; i < (n || 1); i++) tick(dt || 1 / 60); },
+};
+})();
+</script>
+</body>
+</html>

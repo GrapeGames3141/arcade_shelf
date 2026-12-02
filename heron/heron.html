@@ -1,0 +1,1392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Heron</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #e7dfcb; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; touch-action: none; }
+  .ui {
+    position: fixed; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; user-select: none;
+    font-family: 'Yu Mincho', 'Hiragino Mincho ProN', Georgia, 'Times New Roman', serif; color: #1c1b1e;
+    mix-blend-mode: multiply; transition: opacity 1.4s ease; opacity: 0.86; white-space: nowrap;
+  }
+  .ui.gone { opacity: 0 !important; }
+  /* a museum label under the painting */
+  #label { bottom: 4.2vh; }
+  #label .t { font-size: clamp(15px, 2.3vh, 22px); letter-spacing: 0.5em; margin-right: -0.5em; }
+  #label .s { font-size: clamp(10px, 1.5vh, 14px); letter-spacing: 0.22em; margin-top: 0.7vh; opacity: 0.7; font-style: italic; }
+  #hint { bottom: 3.6vh; font-size: clamp(11px, 1.6vh, 15px); letter-spacing: 0.12em; opacity: 0.74; font-style: italic; white-space: normal; width: 92vw; }
+  #over { top: 12vh; }
+  #over .t { font-size: clamp(22px, 4.4vh, 44px); letter-spacing: 0.16em; }
+  #over .s { font-size: clamp(12px, 2vh, 18px); letter-spacing: 0.14em; margin-top: 1.4vh; }
+  #over .s2 { font-size: clamp(10px, 1.5vh, 14px); letter-spacing: 0.2em; margin-top: 2.4vh; opacity: 0.65; font-style: italic; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="label" class="ui"><div class="t">HERON</div><div class="s">ink on paper &middot; touch the painting</div></div>
+<div id="hint" class="ui gone">Click the water near the beak to strike &middot; click the far shore, or A / D, to wade &middot; move slowly, and wait for a fish to rise and darken</div>
+<div id="over" class="ui gone"><div class="t" id="overT"></div><div class="s" id="overS"></div><div class="s2">click to wait for another day</div></div>
+<script>
+(() => {
+'use strict';
+
+// Heron: a patience game painted in ink. It opens as a still painting and wakes when touched.
+// Stand in the shallows, let the fish forget you, and strike once. Wading clouds the water
+// and unsettles every fish nearby. The renderer is built from three parts.
+//   1. Washes  - shapes drawn into a half-resolution mask, blurred, then thresholded
+//                with noise so the edge is crisp and organic, with a darker rim.
+//   2. Strokes - Catmull-Rom ribbons with a pressure profile and dry-brush streaks.
+//   3. Paper   - a fibre texture multiplied over everything.
+// All ink is multiplied onto white, so overlaps build up and nothing needs sorting.
+// Design space is 1600 x 900 with y down; the view is scaled to the window height, or on a
+// tall window to show at least MINW units across, with the camera following the bird.
+
+const Q = new URLSearchParams(location.search);
+const cv = document.getElementById('c');
+const gl = cv.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: Q.has('test') });
+if (!gl) { document.getElementById('label').innerHTML = 'This page needs WebGL2.'; return; }
+if (Q.has('nohud')) for (const el of document.querySelectorAll('.ui')) el.style.display = 'none';
+
+const DW = 1600, DH = 900, MINW = 1000;
+const WY0 = 545;                 // top of the water ink field
+const FX0 = -400, FX1 = 2000;    // horizontal extent of the scene and the ink field
+const T = { paper: 1, pool: 1, dry: 1, wobble: 1, mist: 1 };     // look switches, all on
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const lerp2 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const ease = t => t * t * (3 - 2 * t);
+function mulberry(a) {
+  return () => {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+const rnd = mulberry(20261201);
+const rr = (a, b) => a + (b - a) * rnd();
+const rr2 = (a, b) => a + (b - a) * Math.random();
+const hash1 = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+function vnoise1(x, seed) {
+  const i = Math.floor(x), f = x - i, s = f * f * (3 - 2 * f);
+  const a = hash1(i + seed * 131), b = hash1(i + 1 + seed * 131);
+  return a + (b - a) * s;
+}
+
+// ---------------------------------------------------------------- shaders
+
+const HEAD = `#version 300 es
+precision highp float;
+uniform sampler2D uNoise;
+uniform float uPaper;
+vec4 nz(vec2 p){ return texture(uNoise, p/256.0); }
+vec4 nzs(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return texture(uNoise,(i+f+0.5)/256.0); }
+float tooth(vec2 px){ return mix(0.5, nz(px*0.83).a*0.6 + nz(px*1.9+9.0).r*0.4, uPaper); }
+`;
+
+const VS_FULL = `#version 300 es
+void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2)); gl_Position=vec4(p*2.0-1.0,0.0,1.0); }`;
+
+const VS_MASK = `#version 300 es
+layout(location=0) in vec2 aPos; layout(location=1) in float aCh;
+uniform vec2 uRes, uOff; uniform float uS;
+out vec4 vCh;
+void main(){
+  vec2 px=aPos*uS+uOff;
+  gl_Position=vec4(px.x/uRes.x*2.0-1.0, 1.0-px.y/uRes.y*2.0, 0.0, 1.0);
+  vCh=vec4(aCh<0.5?1.0:0.0, (aCh>0.5&&aCh<1.5)?1.0:0.0, (aCh>1.5&&aCh<2.5)?1.0:0.0, aCh>2.5?1.0:0.0);
+}`;
+const FS_MASK = `#version 300 es
+precision highp float; in vec4 vCh; out vec4 o; void main(){ o=vCh; }`;
+
+const FS_BLUR = `#version 300 es
+precision highp float;
+uniform sampler2D uTex; uniform vec2 uStep; uniform vec2 uTexel;
+out vec4 o;
+void main(){
+  vec2 uv=gl_FragCoord.xy*uTexel; vec4 s=vec4(0.0); float w=0.0;
+  for(int i=-6;i<=6;i++){ float g=exp(-float(i*i)/18.0); s+=texture(uTex,uv+uStep*float(i))*g; w+=g; }
+  o=s/w;
+}`;
+
+// Shared by the wash passes: edge shaping and pigment density.
+const WASH = `
+uniform sampler2D uMask;
+uniform vec2 uRes, uOff; uniform float uS, uTime;
+uniform vec4 uFront, uFade;
+uniform float uPool, uWobble;
+vec2 design(){ vec2 f=gl_FragCoord.xy; return vec2((f.x-uOff.x)/uS,(uRes.y-f.y-uOff.y)/uS); }
+// x = coverage, y = rim just inside the edge, z = bleed just outside it.
+// soft 0 gives a crisp edge (ink on a drier sheet), soft 1 leaves it feathered.
+vec3 edge(float m, vec2 d, float seed, float soft){
+  float n1=nzs(d*0.03+seed*17.0).r-0.5;
+  float n2=nz(d*0.42+seed*29.0).g-0.5;
+  float mm=m+(n1*0.5+n2*0.12)*uWobble;
+  float w=max(fwidth(mm)*0.8, 0.012)+soft*0.22;
+  float e=smoothstep(0.5-w, 0.5+w, mm);
+  return vec3(e, e*(1.0-smoothstep(0.55,0.92,m)), smoothstep(0.14,0.5,mm)*(1.0-e)*smoothstep(0.03,0.22,m));
+}
+// k = base tone, rim strength, bleed strength, second-layer strength
+float dens(vec3 er, vec2 d, vec4 k, float grade, float seed, float front, float fade){
+  float vary=0.70+0.60*nzs(d*0.011+seed*5.0).b;      // uneven pigment load
+  float bloom=0.85+0.30*nzs(d*0.05+seed*7.0).a;      // back-runs
+  // a second, darker wash laid over the first once it dried: hard-edged patches
+  float l2=nzs(d*0.017+seed*9.0).r*0.7+nzs(d*0.09+seed*3.0).b*0.1+grade*0.38;
+  float layer=smoothstep(0.80,0.80+max(fwidth(l2)*1.5,0.006),l2);
+  float x=er.x*k.x*grade*vary*bloom*(1.0+layer*k.w)
+         +er.y*k.y*uPool*(0.08+0.92*smoothstep(0.0,0.5,grade))
+         +er.z*k.z*k.x*grade;
+  x*=0.8+0.4*tooth(gl_FragCoord.xy);                 // granulation in the paper tooth
+  x*=clamp((front-d.x)/260.0,0.0,1.0)*fade;          // left-to-right reveal
+  return clamp(x,0.0,1.0);
+}
+`;
+
+// Landscape washes, mist and the water ink cloud, composited back to front onto white.
+const FS_COMP = HEAD + WASH + `
+uniform sampler2D uInk;
+uniform vec4 uField;
+uniform float uMist;
+out vec4 o;
+void main(){
+  vec2 f=gl_FragCoord.xy;
+  vec2 d=design();
+  vec4 M=texture(uMask,f/uRes);
+  vec3 e0=edge(M.r,d,1.0,0.4), e1=edge(M.g,d,2.0,0.0), e2=edge(M.b,d,3.0,0.0);
+  float g0=pow(smoothstep(465.0,170.0,d.y),1.25);
+  float g1=pow(smoothstep(560.0,300.0,d.y),1.15);
+  float occ1=e1.x*smoothstep(0.0,0.35,g1);
+  vec3 col=vec3(1.0);
+  // far mountains: pale, feathered, no outline; left unpainted where the nearer range sits
+  float d0=dens(e0,d,vec4(0.46,0.07,0.45,0.0),g0,1.0,uFront.x,uFade.x)*(1.0-0.9*occ1);
+  col*=mix(vec3(1.0),vec3(0.35,0.36,0.40),d0);
+  float t=uTime;
+  float m1=nzs(vec2(d.x*0.0045-t*0.012,d.y*0.013+3.0)).r*0.65+nzs(vec2(d.x*0.012+t*0.02,d.y*0.034+11.0)).g*0.35;
+  col=mix(col,vec3(1.0),smoothstep(0.38,0.72,m1)*exp(-pow((d.y-405.0)/70.0,2.0))*0.85*uMist);
+  // near mountains: a crisp wash with a darker second layer toward the peaks
+  float d1=dens(e1,d,vec4(0.58,0.16,0.25,0.55),g1,2.0,uFront.y,uFade.y);
+  col*=mix(vec3(1.0),vec3(0.12,0.125,0.15),d1);
+  float m2=nzs(vec2(d.x*0.006+t*0.016,d.y*0.02+23.0)).b*0.6+nzs(vec2(d.x*0.015-t*0.025,d.y*0.05+5.0)).a*0.4;
+  col=mix(col,vec3(1.0),smoothstep(0.35,0.70,m2)*exp(-pow((d.y-530.0)/48.0,2.0))*0.8*uMist);
+  // foreground bank: mid wash, the dark comes from the brushwork laid over it
+  float g2=(1.0-0.5*smoothstep(700.0,900.0,d.y))*(1.0-smoothstep(900.0,1040.0,d.y));
+  float d2=dens(e2,d,vec4(0.50,0.16,0.3,0.5),g2,3.0,uFront.z,uFade.z);
+  col*=mix(vec3(1.0),vec3(0.08,0.085,0.10),d2);
+  // ink clouding the water: wet-in-wet, so no hard edge
+  vec2 fu=(d-uField.xy)*uField.zw;
+  if(fu.y>0.0 && fu.y<1.0){
+    float ink=texture(uInk,fu).r;
+    float c=1.0-exp(-ink*1.5);
+    c*=0.82+0.36*nzs(d*0.04+vec2(t*0.05,0.0)).r;
+    c*=0.85+0.3*tooth(f);
+    c*=smoothstep(0.0,0.08,fu.y)*smoothstep(1.0,0.93,fu.y);
+    col*=mix(vec3(1.0),vec3(0.09,0.10,0.13),clamp(c,0.0,0.92));
+  }
+  o=vec4(col,1.0);
+}`;
+
+// The heron's body. Drawn over the background strokes with ordinary alpha, so the
+// painter "leaves the paper" for the bird and no water line runs through it.
+const FS_BODY = HEAD + WASH + `
+out vec4 o;
+void main(){
+  vec2 d=design();
+  vec3 e=edge(texture(uMask,gl_FragCoord.xy/uRes).a,d,4.0,0.1);
+  float x=dens(e,d,vec4(0.20,0.12,0.0,0.0),1.0,4.0,1.0e6,1.0);
+  o=vec4(mix(vec3(1.0),vec3(0.20,0.21,0.25),x), e.x*uFade.w);
+}`;
+
+const VS_STROKE = `#version 300 es
+layout(location=0) in vec2 aPos; layout(location=1) in vec2 aUV; layout(location=2) in vec3 aA;
+layout(location=3) in vec2 aDry; layout(location=4) in vec4 aB;
+uniform vec2 uRes, uOff; uniform float uS;
+out vec2 vUV; out vec3 vA; out vec2 vDry; out vec4 vB;
+void main(){
+  vec2 px=aPos*uS+uOff;
+  gl_Position=vec4(px.x/uRes.x*2.0-1.0, 1.0-px.y/uRes.y*2.0, 0.0, 1.0);
+  vUV=aUV; vA=aA; vDry=aDry; vB=aB;
+}`;
+// vUV = (distance along, -1..1 across); vA = (length, half width, darkness);
+// vDry = dryness at start and end; vB = (seed, reveal fraction, side load, vermilion)
+const FS_STROKE = HEAD + `
+in vec2 vUV; in vec3 vA; in vec2 vDry; in vec4 vB;
+uniform float uDry, uWobble, uPool;
+out vec4 o;
+void main(){
+  float u=vUV.x, v=vUV.y, L=vA.x, hw=vA.y, dark=vA.z, seed=vB.x, side=vB.z;
+  float t=u/max(L,0.001);
+  if(t>vB.y) discard;
+  // ragged bristle edge, crisp like ink on a dry sheet
+  float en=nzs(vec2(u*0.06+seed*91.0, seed*37.0+step(0.0,v)*13.0)).r-0.5;
+  float en2=nz(vec2(u*0.35+seed*53.0, seed*71.0+step(0.0,v)*29.0)).a-0.5;
+  float av=abs(v)+(en*0.2+en2*0.08)*uWobble;
+  float aa=fwidth(v)*1.1+0.015;
+  float a=1.0-smoothstep(0.86-aa,0.86+aa,av);
+  a=max(a, 0.2*(1.0-smoothstep(0.84,1.0,av)));       // a faint bleed into the paper
+  // dry brush: long bristle streaks plus torn patches, worst where the brush lifts
+  float st=nz(vec2(u*0.02+seed*311.0, v*hw*1.1+seed*173.0)).g;
+  float pa=nzs(vec2(u*0.11+seed*131.0, v*hw*0.35+seed*211.0)).r;
+  st=st*0.45+pa*0.33+tooth(gl_FragCoord.xy)*0.22;
+  float has=step(0.001,vDry.x+vDry.y);
+  float dr=mix(vDry.x,vDry.y,t)+(0.2*v*v+0.35*smoothstep(0.8,1.0,t))*has;
+  float dv=mix(-0.35,1.0,clamp(dr,0.0,1.15)*uDry);
+  a*=smoothstep(dv-0.1,dv+0.1,st);
+  // ink load: fades along the stroke, blotchy where it went on wet
+  float blot=0.8+0.4*nzs(vec2(u*0.035+seed*57.0, v*hw*0.08+seed*19.0)).b;
+  float dn=dark*(1.0-0.25*t)*blot;
+  dn*=1.0+0.28*exp(-u/(hw*2.0+2.0));                 // the loaded brush touching down
+  // side-loaded brush: one edge carries the ink, the other is nearly water
+  dn*=mix(1.0, mix(0.2,1.0,smoothstep(-0.9,0.9,v*sign(side))), abs(side));
+  dn+=uPool*0.07*dark*smoothstep(0.5,0.8,abs(v))*(1.0-clamp(dv,0.0,1.0));
+  vec3 ink=mix(vec3(0.06,0.065,0.08),vec3(0.80,0.17,0.11),vB.w);
+  o=vec4(mix(vec3(1.0),ink,clamp(a*dn,0.0,1.0)),1.0);
+}`;
+
+const VS_SEAL = `#version 300 es
+uniform vec2 uRes, uOff; uniform float uS; uniform vec4 uRect;
+out vec2 vUV;
+void main(){
+  vec2 c=vec2(float(gl_VertexID&1), float((gl_VertexID>>1)&1));
+  vUV=vec2(c.x, 1.0-c.y);
+  vec2 q=(c*2.0-1.0)*uRect.z; float cr=cos(uRect.w), sr=sin(uRect.w);
+  vec2 p=uRect.xy+vec2(q.x*cr-q.y*sr, q.x*sr+q.y*cr);
+  vec2 px=p*uS+uOff;
+  gl_Position=vec4(px.x/uRes.x*2.0-1.0, 1.0-px.y/uRes.y*2.0, 0.0, 1.0);
+}`;
+const FS_SEAL = HEAD + `
+in vec2 vUV; uniform sampler2D uSeal; uniform float uA;
+out vec4 o;
+void main(){
+  float a=texture(uSeal,vUV).a;
+  float n=nz(gl_FragCoord.xy*0.7).r*0.6+nzs(gl_FragCoord.xy*0.08).g*0.4;
+  a*=smoothstep(0.18,0.5,n+0.30)*0.95*uA;         // uneven stamping
+  o=vec4(mix(vec3(1.0),vec3(0.80,0.17,0.11),a),1.0);
+}`;
+
+const FS_PAPER = HEAD + `
+uniform vec2 uRes;
+out vec4 o;
+void main(){
+  vec2 f=gl_FragCoord.xy;
+  // long fibres lying at a few loose angles, so it reads as washi and not as a weave
+  vec2 r1=vec2(f.x*0.94+f.y*0.34, f.y*0.94-f.x*0.34), r2=vec2(f.x*0.82-f.y*0.57, f.y*0.82+f.x*0.57);
+  float fib=nz(vec2(f.x*0.015,f.y*0.8)).r*0.3+nz(vec2(r1.x*0.012+7.0,r1.y*0.75)).g*0.25
+           +nz(vec2(r2.x*0.014+19.0,r2.y*0.7)).b*0.2+nz(f*0.4).a*0.25;
+  vec2 q1=vec2(f.x*0.80-f.y*0.60, f.x*0.60+f.y*0.80), q2=vec2(f.x*0.55+f.y*0.83, f.y*0.55-f.x*0.83);
+  float blotch=nzs(q1*0.006).a;
+  float stain=nzs(q2*0.0021+40.0).r*0.62+nzs(q1*0.0047+7.0).g*0.38;
+  float crease=nzs(vec2(f.x*0.0012+3.0,f.y*0.011)).b;
+  vec3 paper=vec3(0.925,0.892,0.820);
+  vec3 tex=paper*(0.955+0.065*fib)*(0.97+0.05*blotch)*(0.94+0.10*stain)*(1.0-0.022*smoothstep(0.6,0.95,crease));
+  tex*=mix(vec3(1.0),vec3(1.0,0.988,0.962),stain);
+  vec2 q=f/uRes-0.5; tex*=1.0-0.30*dot(q,q)*dot(q,q)*4.0;
+  o=vec4(mix(paper,tex,uPaper),1.0);
+}`;
+
+// Ink in water: advect along a slow curl-noise flow, diffuse a little, settle out.
+const FS_SIM = HEAD + `
+uniform sampler2D uPrev; uniform vec2 uTexel; uniform float uTime, uDt, uAspect, uSub;
+uniform vec4 uInj[8]; uniform int uNInj;
+out vec4 o;
+void main(){
+  vec2 uv=gl_FragCoord.xy*uTexel;
+  vec2 p=uv*vec2(uAspect,1.0)*11.0+vec2(uTime*0.11,uTime*0.05);
+  float a=nzs(p+vec2(0.0,0.6)).r, b=nzs(p-vec2(0.0,0.6)).r, c=nzs(p+vec2(0.6,0.0)).r, e=nzs(p-vec2(0.6,0.0)).r;
+  vec2 vel=vec2(a-b, e-c)*0.16+vec2(0.012,0.0);
+  vel.x/=uAspect;
+  vec2 src=uv-vel*uDt;
+  float ink=texture(uPrev,src).r;
+  float avg=(texture(uPrev,src+vec2(uTexel.x,0.0)).r+texture(uPrev,src-vec2(uTexel.x,0.0)).r
+            +texture(uPrev,src+vec2(0.0,uTexel.y)).r+texture(uPrev,src-vec2(0.0,uTexel.y)).r)*0.25;
+  ink=mix(ink,avg,0.14);
+  ink=max(0.0, ink*exp(-uDt*0.13)-uSub);
+  for(int i=0;i<8;i++){
+    if(i>=uNInj) break;
+    vec2 dd=(uv-uInj[i].xy)*vec2(uAspect,1.0);
+    ink+=uInj[i].w*exp(-dot(dd,dd)/(uInj[i].z*uInj[i].z));
+  }
+  ink*=smoothstep(0.0,0.05,uv.y)*smoothstep(1.0,0.97,uv.y);
+  o=vec4(min(ink,4.0),0.0,0.0,1.0);
+}`;
+
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    const log = gl.getShaderInfoLog(s);
+    console.error(log, '\n', src.split('\n').map((l, i) => (i + 1) + ': ' + l).join('\n'));
+    throw new Error('shader: ' + log);
+  }
+  return s;
+}
+function program(vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(p));
+  const u = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) {
+    const name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, '');
+    u[name] = gl.getUniformLocation(p, name);
+  }
+  return { p, u };
+}
+const pMask = program(VS_MASK, FS_MASK);
+const pBlur = program(VS_FULL, FS_BLUR);
+const pComp = program(VS_FULL, FS_COMP);
+const pBody = program(VS_FULL, FS_BODY);
+const pStroke = program(VS_STROKE, FS_STROKE);
+const pSeal = program(VS_SEAL, FS_SEAL);
+const pPaper = program(VS_FULL, FS_PAPER);
+const pSim = program(VS_FULL, FS_SIM);
+
+// ---------------------------------------------------------------- textures and targets
+
+function makeTex(w, h, internal, format, type, filter, wrap, data) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, data || null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+  return t;
+}
+function makeFbo(tex) {
+  const f = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  return f;
+}
+
+const noiseData = new Uint8Array(256 * 256 * 4);
+{ const r = mulberry(7); for (let i = 0; i < noiseData.length; i++) noiseData[i] = r() * 256 | 0; }
+const noiseTex = makeTex(256, 256, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR, gl.REPEAT, noiseData);
+
+// Seals: a carved-out character on a vermilion block, the only colour on the page.
+function makeSeal(ch) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d');
+  x.fillStyle = '#000';
+  x.beginPath(); x.roundRect(5, 5, 118, 118, 9); x.fill();
+  x.globalCompositeOperation = 'destination-out';
+  x.font = '900 94px "Yu Mincho","MS Mincho","Yu Gothic","Meiryo","Noto Serif CJK JP",serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(ch, 64, 70);
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+const sealTex = makeSeal('\u9dfa');          // "heron"
+const fishSealTex = makeSeal('\u9b5a');      // "fish"
+
+// Water ink field, ping-ponged. Half float when the browser can render to it.
+const SIM_H = 96, SIM_W = Math.round(SIM_H * (FX1 - FX0) / (DH - WY0));
+let simFloat = !!gl.getExtension('EXT_color_buffer_float');
+let simTex = [], simFbo = [], simCur = 0;
+function makeSim() {
+  simTex = []; simFbo = [];
+  for (let i = 0; i < 2; i++) {
+    const t = simFloat
+      ? makeTex(SIM_W, SIM_H, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR, gl.CLAMP_TO_EDGE)
+      : makeTex(SIM_W, SIM_H, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR, gl.CLAMP_TO_EDGE);
+    simTex.push(t); simFbo.push(makeFbo(t));
+  }
+  return gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+}
+if (!makeSim() && simFloat) { simFloat = false; makeSim(); }
+function clearSim() {
+  for (let i = 0; i < 2; i++) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, simFbo[i]);
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+}
+clearSim();
+
+let W = 0, H_ = 0, S = 1, offX = 0, offY = 0, mw = 0, mh = 0;
+const view = { cx: DW / 2, cy: DH / 2, z: 1 };     // camera: centre in design units, and zoom
+let maskTex = [], maskFbo = [];
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(2, Math.floor(cv.clientWidth * dpr)), h = Math.max(2, Math.floor(cv.clientHeight * dpr));
+  S = Math.min(h / DH, w / MINW) * view.z; offX = w / 2 - view.cx * S; offY = h / 2 - view.cy * S;
+  if (w === W && h === H_) return;
+  W = w; H_ = h; cv.width = w; cv.height = h;
+  mw = Math.ceil(w / 2); mh = Math.ceil(h / 2);
+  for (const t of maskTex) gl.deleteTexture(t);
+  for (const f of maskFbo) gl.deleteFramebuffer(f);
+  maskTex = []; maskFbo = [];
+  for (let i = 0; i < 2; i++) {
+    const t = makeTex(mw, mh, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR, gl.CLAMP_TO_EDGE);
+    maskTex.push(t); maskFbo.push(makeFbo(t));
+  }
+}
+
+// ---------------------------------------------------------------- geometry builders
+
+const emptyVao = gl.createVertexArray();
+
+// wash mask: position + channel (0 far range, 1 near range, 2 bank, 3 heron body)
+const MV = 3;
+const mBuf = new Float32Array(MV * 24000);
+let mN = 0, mStatic = 0;
+const maskVao = gl.createVertexArray(), maskVbo = gl.createBuffer();
+gl.bindVertexArray(maskVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, maskVbo);
+gl.bufferData(gl.ARRAY_BUFFER, mBuf.byteLength, gl.DYNAMIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, MV * 4, 0);
+gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, MV * 4, 8);
+function mTri(a, b, c, ch) {
+  if (mN + 9 > mBuf.length) return;
+  mBuf[mN++] = a[0]; mBuf[mN++] = a[1]; mBuf[mN++] = ch;
+  mBuf[mN++] = b[0]; mBuf[mN++] = b[1]; mBuf[mN++] = ch;
+  mBuf[mN++] = c[0]; mBuf[mN++] = c[1]; mBuf[mN++] = ch;
+}
+function mFan(c, pts, ch) { for (let i = 0; i < pts.length; i++) mTri(c, pts[i], pts[(i + 1) % pts.length], ch); }
+function mStrip(x0, x1, step, top, bottom, ch) {
+  for (let x = x0; x < x1; x += step) {
+    const a = [x, top(x)], b = [x + step, top(x + step)], c = [x, bottom], e = [x + step, bottom];
+    mTri(a, c, b, ch); mTri(b, c, e, ch);
+  }
+}
+
+// strokes: 13 floats per vertex, indexed quads
+const SVN = 13;
+const sBuf = new Float32Array(SVN * 70000);
+const iBuf = new Uint32Array(220000);
+let sN = 0, iN = 0, iSplit = 0;     // indices before iSplit are background
+const strokeVao = gl.createVertexArray(), strokeVbo = gl.createBuffer(), strokeIbo = gl.createBuffer();
+gl.bindVertexArray(strokeVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, strokeVbo);
+gl.bufferData(gl.ARRAY_BUFFER, sBuf.byteLength, gl.DYNAMIC_DRAW);
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, strokeIbo);
+gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, iBuf.byteLength, gl.DYNAMIC_DRAW);
+{
+  const st = SVN * 4;
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, st, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, st, 8);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, st, 16);
+  gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, st, 28);
+  gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 4, gl.FLOAT, false, st, 36);
+}
+gl.bindVertexArray(null);
+
+// pressure profiles: brush width along the stroke, 0..1
+const P = {
+  even: () => 1,
+  blunt: t => Math.min(1, 0.6 + t * 8) * Math.min(1, 0.5 + (1 - t) * 8),
+  tail: t => Math.min(1, 0.5 + t * 6) * Math.pow(1 - t, 0.75),          // press, then draw out to a point
+  head: t => Math.min(1, 0.5 + (1 - t) * 6) * Math.pow(t, 0.75),
+  leaf: t => Math.pow(Math.sin(Math.PI * Math.pow(clamp(t, 0, 1), 0.72)), 0.65),
+  reed: t => (1 - 0.72 * t) * Math.min(1, (1 - t) * 9),
+  leg: t => (1 - 0.25 * t) * (1 + 0.42 * Math.exp(-Math.pow((t - 0.5) / 0.075, 2))),   // a knot where the brush pauses at the joint
+  sweep: t => Math.min(1, 0.7 + t * 4) * Math.min(1, 0.45 + (1 - t) * 3),              // side of the brush
+  neck: t => (1 - 0.52 * t) * Math.min(1, 0.75 + t * 5),
+  fish: t => t < 0.22 ? 0.42 + 2.64 * t : 1 - 0.8 * (t - 0.22) / 0.78,
+};
+
+const scratch = [], lens = new Float32Array(1024);
+function crSample(pts, sub) {
+  const n = pts.length; scratch.length = 0;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = pts[Math.max(i - 1, 0)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(i + 2, n - 1)];
+    for (let j = 0; j < sub; j++) {
+      const t = j / sub, t2 = t * t, t3 = t2 * t;
+      scratch.push(
+        0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3));
+    }
+  }
+  scratch.push(pts[n - 1][0], pts[n - 1][1]);
+}
+// One brush stroke through the control points.
+// o: { w, prof, dark, dry:[start,end], seed, rev, sub, side, tint }
+// side: -1..1 loads the ink on one edge of the brush and leaves the other nearly water
+function stroke(pts, o) {
+  const rev = o.rev === undefined ? 1 : o.rev;
+  if (rev <= 0 || o.dark <= 0.004) return;
+  crSample(pts, o.sub || 7);
+  const n = scratch.length / 2;
+  if (n < 2 || n > 1024) return;
+  let L = 0; lens[0] = 0;
+  for (let i = 1; i < n; i++) { L += Math.hypot(scratch[2 * i] - scratch[2 * i - 2], scratch[2 * i + 1] - scratch[2 * i - 1]); lens[i] = L; }
+  if (L < 0.01 || sN + n * 2 * SVN > sBuf.length || iN + n * 6 > iBuf.length) return;
+  const base = sN / SVN, w = o.w * 0.5, prof = o.prof || P.even;
+  const d0 = o.dry ? o.dry[0] : 0, d1 = o.dry ? o.dry[1] : 0, seed = o.seed || 0.5, side = o.side || 0, tint = o.tint || 0;
+  for (let i = 0; i < n; i++) {
+    const x = scratch[2 * i], y = scratch[2 * i + 1];
+    const ia = Math.max(0, i - 1), ib = Math.min(n - 1, i + 1);
+    const tx = scratch[2 * ib] - scratch[2 * ia], ty = scratch[2 * ib + 1] - scratch[2 * ia + 1];
+    const tl = Math.hypot(tx, ty) || 1, nx = -ty / tl, ny = tx / tl;
+    const hw = Math.max(0.05, w * prof(lens[i] / L));
+    for (let s = 1; s >= -1; s -= 2) {
+      sBuf[sN++] = x + nx * hw * s; sBuf[sN++] = y + ny * hw * s;
+      sBuf[sN++] = lens[i]; sBuf[sN++] = s;
+      sBuf[sN++] = L; sBuf[sN++] = hw; sBuf[sN++] = o.dark;
+      sBuf[sN++] = d0; sBuf[sN++] = d1;
+      sBuf[sN++] = seed; sBuf[sN++] = rev; sBuf[sN++] = side; sBuf[sN++] = tint;
+    }
+    if (i < n - 1) {
+      const a = base + i * 2;
+      iBuf[iN++] = a; iBuf[iN++] = a + 1; iBuf[iN++] = a + 2;
+      iBuf[iN++] = a + 1; iBuf[iN++] = a + 3; iBuf[iN++] = a + 2;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the scene
+
+const farPeaks = [[-260, 260, 220], [230, 335, 150], [500, 235, 170], [790, 150, 210], [1075, 300, 165], [1370, 215, 190], [1700, 285, 200], [2030, 240, 220]];
+const midPeaks = [[1010, 120, 110], [1195, 285, 125], [1425, 225, 140], [1650, 300, 150], [1900, 250, 170], [2150, 280, 180]];
+function ridge(x, peaks, base, seed, rough) {
+  let s = 0;
+  for (const [px, h, w] of peaks) {
+    const b = h * Math.exp(-1.15 * Math.pow(Math.abs((x - px) / w), 1.5));
+    s += b * b * b;
+  }
+  const crag = Math.abs(vnoise1(x * 0.021, seed + 7) - 0.5) * 2;      // ridged, for shoulders and notches
+  return base - Math.cbrt(s) * (0.86 + 0.2 * crag) - rough * (vnoise1(x * 0.045, seed) - 0.5) - rough * 0.5 * (vnoise1(x * 0.13, seed + 3) - 0.5);
+}
+const farY = x => ridge(x, farPeaks, 480, 1, 20);
+const midY = x => ridge(x, midPeaks, 605, 2, 26);
+const smooth = (a, b, x) => ease(clamp((x - a) / (b - a), 0, 1));
+const bankY = x => 692 - 38 * Math.exp(-Math.pow((x - 140) / 130, 2)) + 150 * smooth(250, 440, x) + 90 * smooth(400, 470, x)
+  + 6 * Math.sin(x * 0.05) + 4 * Math.sin(x * 0.11 + 1);
+
+function buildStaticMask() {
+  mN = 0;
+  mStrip(FX0 - 20, FX1 + 20, 10, farY, 500, 0);
+  mStrip(FX0 - 20, FX1 + 20, 10, midY, 640, 1);
+  mStrip(FX0 - 20, 472, 8, bankY, 2000, 2);
+  mStatic = mN;
+}
+buildStaticMask();
+
+// brush texture on the near range, and tiny trees along its shoulders
+const hemp = [], trees = [];
+for (let i = 0; i < 18; i++) {
+  const pk = midPeaks[1 + (i % 3)];
+  const x = pk[0] + rr(-0.9, 0.9) * pk[2], y = midY(x) + rr(4, 26);
+  const out = Math.sign(x - pk[0]) || 1, len = rr(50, 125);
+  hemp.push({ p: [[x, y], [x + out * len * 0.22, y + len * 0.5], [x + out * len * 0.5, y + len]], w: rr(5, 10), dark: rr(0.2, 0.36), seed: rnd(), t0: 2.2 + i * 0.05 });
+}
+for (const cx of [1085, 1118, 1302, 1338, 1530]) {
+  for (let i = 0; i < 4; i++) {
+    const x = cx + rr(-16, 16), y = midY(x) + 3, h = rr(9, 16);
+    trees.push({ p: [[x + rr(-1, 1), y - h], [x, y]], w: rr(6, 10), dark: rr(0.45, 0.7), seed: rnd(), t0: 3.0 + trees.length * 0.03 });
+  }
+}
+
+// dry texture strokes and moss dots on the bank
+const cun = [], moss = [];
+for (let i = 0; i < 11; i++) {
+  const x = rr(-60, 380), y = bankY(x) + rr(10, 46), len = rr(45, 105);
+  const slope = (bankY(x + 20) - bankY(x - 20)) / 40;
+  cun.push({ p: [[x, y], [x + len * 0.5, y + (slope + 0.25) * len * 0.5 - 3], [x + len, y + (slope + 0.3) * len]], w: rr(8, 15), dark: rr(0.55, 0.85), seed: rnd(), t0: 2.5 + i * 0.05 });
+}
+for (let i = 0; i < 26; i++) {
+  const x = rr(-80, 410), y = bankY(x) + rr(-3, 5);
+  moss.push({ p: [[x, y - rr(6, 11)], [x + rr(-3, 4), y + 2]], w: rr(4.5, 8), dark: rr(0.8, 1), seed: rnd(), t0: 2.8 + i * 0.02 });
+}
+
+// broad side-of-brush sweeps across the bank, and pale wet sweeps that ground the water
+const sweeps = [], shore = [];
+for (let i = 0; i < 8; i++) {
+  const x = rr(-140, 290), y = bankY(x) + rr(22, 90), len = rr(120, 250);
+  const slope = (bankY(x + 40) - bankY(x - 40)) / 80;
+  sweeps.push({ p: [[x, y], [x + len * 0.5, y + slope * len * 0.5 + rr(-5, 5)], [x + len, y + (slope + 0.12) * len]],
+    w: rr(26, 54), dark: rr(0.4, 0.72), seed: rnd(), t0: 2.3 + i * 0.06 });
+}
+for (const [x0, y, len, w, dark] of [[430, 814, 400, 21, 0.15], [1200, 840, 370, 23, 0.17], [690, 569, 560, 11, 0.10], [545, 771, 330, 15, 0.09], [930, 700, 300, 13, 0.07]]) {
+  shore.push({ p: [[x0, y], [x0 + len * 0.5, y - 5], [x0 + len, y + 1]], w, dark, seed: rnd(), t0: 3.5 + shore.length * 0.08 });
+}
+// black accent dots along the near ridge
+const tien = [];
+for (let i = 0; i < 18; i++) {
+  const pk = midPeaks[1 + (i % 3)], x = pk[0] + rr(-0.75, 0.75) * pk[2], y = midY(x) + rr(-2, 5);
+  tien.push({ p: [[x, y - rr(5, 9)], [x + rr(-2, 3), y + 2]], w: rr(3.5, 6), dark: rr(0.7, 1), seed: rnd(), t0: 3.1 + i * 0.02 });
+}
+
+// reeds
+const reeds = [];
+function clump(x0, x1, yb, n, hmin, hmax, dark, sc, t0) {
+  const xs = []; for (let i = 0; i < n; i++) xs.push(rr(x0, x1));
+  xs.sort((a, b) => a - b);
+  xs.forEach((x, i) => {
+    const h = rr(hmin, hmax);
+    const r = { x, by: typeof yb === 'function' ? yb(x) : yb + rr(-7, 7), h, lean: rr(-0.1, 0.32), w: rr(4.5, 7.5) * sc,
+      dark: dark * rr(0.78, 1.05), seed: rnd(), head: rnd() < 0.42, t0: t0 + i * 0.06, leaves: [], sc };
+    const nl = (rnd() * 3 | 0) + (h > hmin * 1.5 ? 1 : 0);
+    for (let k = 0; k < nl; k++) {
+      r.leaves.push({ at: rr(0.22, 0.78), len: rr(0.3, 0.58) * h, side: rnd() < 0.62 ? 1 : -1, droop: rr(0.05, 0.5), w: rr(8, 13) * sc, seed: rnd() });
+    }
+    reeds.push(r);
+  });
+}
+clump(300, 540, 746, 8, 110, 235, 0.27, 0.8, 2.7);          // a paler stand behind, for depth
+clump(40, 425, x => bankY(x) + rr(4, 16), 15, 150, 335, 0.92, 1.0, 2.9);
+clump(1285, 1425, 820, 8, 90, 195, 0.8, 0.85, 3.5);
+clump(955, 1095, 607, 6, 30, 64, 0.36, 0.45, 3.9);
+
+// water: a few dry horizontal strokes, shorter and paler with distance
+const waterLines = [];
+for (let i = 0; i < 16; i++) {
+  const k = Math.pow(rnd(), 0.8), y = lerp(574, 884, k);
+  const len = lerp(55, 250, k) * rr(0.6, 1.3);
+  let x = rr(440, 1520);
+  if (y > 660 && x < 520) x += 200;
+  waterLines.push({ x, y, len, dark: lerp(0.13, 0.27, k) * rr(0.8, 1.15), w: lerp(1.8, 3.4, k), seed: rnd(), ph: rr(0, 6), t0: 3.7 + i * 0.04 });
+}
+for (const [x, len] of [[470, 300], [900, 220], [1190, 330]]) {
+  waterLines.push({ x, y: 566 + rr(-3, 3), len, dark: 0.15, w: 2.2, seed: rnd(), ph: rr(0, 6), t0: 3.6 });
+}
+
+const birds = [];
+for (const [x, y, s] of [[930, 172, 1], [988, 150, 0.8], [1040, 186, 0.9]]) birds.push({ x, y, s, ph: rr(0, 6), seed: rnd() });
+
+// ---------------------------------------------------------------- the game
+
+const STRIKES = 8;
+const REACH = { cx: 125, cy: 8, rx: 84, ry: 46 };     // where the beak can land, relative to the heron
+const WADE = [600, 1200];
+const SPEC = {
+  minnow: { len: 30, sp: 36, pts: 1, dark: 0.46, thresh: 0.6, turn: 2.6, back: 6 },
+  koi: { len: 58, sp: 22, pts: 3, dark: 0.38, thresh: 0.42, turn: 1.6, back: 10 },
+  elder: { len: 88, sp: 15, pts: 7, dark: 0.37, thresh: 0.24, turn: 1.1, back: 22, red: true },
+};
+
+const heron = {
+  x: 760, y: 750, dir: 1, moving: false, auto: 0, goal: null, gait: 0, st: -1, hit: false, ringT: 1.5,
+  turn: -1, turnTo: 1, tx: 885, ty: 758, carry: null, lookX: 0, lookY: -0.3, ax0: 885, ay0: 758, aimV: 0,
+  feet: [{ x: 747, sw: -1, from: 0, to: 0, lift: 0 }, { x: 773, sw: -1, from: 0, to: 0, lift: 0 }],
+};
+let fish = [], rings = [], drops = [], inj = [], seals = [];
+const school = { x: 1080, y: 770, t: 6 };
+let mode = 'still';            // still (it is a painting) -> play -> over
+let life = 0;                  // 0 = paint on paper, 1 = alive
+let strikesLeft = STRIKES, strikes = 0, caught = 0, score = 0, overT = 0, hudA = 0, playT = 0;
+const keys = { left: false, right: false };
+const aim = { x: 900, y: 760, on: false };
+// The water is the strike plane: a press there never moves the bird. Wading is asked for
+// off the water, above the waterline or below the pond, so the two cannot be confused.
+const WATER = [600, 880];
+let reachShow = 0;               // seconds left of showing how far the beak reaches
+let time = 0, anim = 0;
+const paintT = 100;            // the painting is finished when the page opens
+const R = (t0, dur) => clamp((paintT - t0) / dur, 0, 1);
+
+// ---------------------------------------------------------------- sound
+
+let ac = null, muted = false, noiseBuf = null;
+function audio() {
+  if (!ac) {
+    const A = window.AudioContext || window.webkitAudioContext;
+    if (!A) return null;
+    try { ac = new A(); } catch (e) { return null; }
+    const n = ac.sampleRate;
+    noiseBuf = ac.createBuffer(1, n, n);
+    const ch = noiseBuf.getChannelData(0);
+    for (let i = 0; i < n; i++) ch[i] = Math.random() * 2 - 1;
+  }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function noise(dur, type, freq, q, gain, when) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + (when || 0), src = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain();
+  src.buffer = noiseBuf; src.loop = true;
+  fl.type = type; fl.frequency.value = freq; fl.Q.value = q;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(fl); fl.connect(g); g.connect(ac.destination);
+  src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05);
+}
+function pluck(freq, gain, when, dur) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + (when || 0), d = dur || 1.4;
+  const o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain(), g2 = ac.createGain();
+  o.type = 'triangle'; o.frequency.value = freq;
+  o2.type = 'sine'; o2.frequency.value = freq * 2.003; g2.gain.value = 0.3;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g); o2.connect(g2); g2.connect(g); g.connect(ac.destination);
+  o.start(t); o2.start(t); o.stop(t + d + 0.05); o2.stop(t + d + 0.05);
+}
+const sfx = {
+  step() { noise(0.16, 'lowpass', 520, 0.7, 0.05); },
+  splash() { noise(0.42, 'bandpass', 1300, 0.6, 0.2); noise(0.25, 'lowpass', 240, 0.8, 0.22); },
+  caught(pts) { pluck(293.66, 0.16); pluck(440, 0.14, 0.13); if (pts > 2) pluck(587.33, 0.12, 0.26); if (pts > 5) pluck(880, 0.1, 0.4); },
+  wake() { pluck(220, 0.09, 0, 2.4); pluck(329.63, 0.07, 0.6, 2.4); },
+  over() { pluck(440, 0.1); pluck(329.63, 0.1, 0.35); pluck(220, 0.12, 0.7, 2.4); },
+};
+
+// ---------------------------------------------------------------- fish
+
+function spawnFish(kind, initial) {
+  const s = SPEC[kind], left = Math.random() < 0.3;
+  return {
+    kind, s, sz: rr2(0.88, 1.15), x: initial ? rr2(560, 1500) : (left ? 446 : 1572), y: rr2(655, 850),
+    h: initial ? rr2(0, 6.28) : (left ? 0 : Math.PI), flee: 0, gx: 1000, gy: 760, gt: 0, wary: initial ? 0 : 0.15, panic: 0, dodge: 0,
+    ph: rr2(0, 6), dep: rr2(0, 6.28), ringT: rr2(4, 10), seed: Math.random(), out: 0, age: initial ? 9 : 0,
+    ox: rr2(-55, 55), oy: rr2(-26, 26),
+  };
+}
+function resetFish() {
+  fish = [];
+  for (let i = 0; i < 5; i++) fish.push(spawnFish('minnow', true));
+  for (let i = 0; i < 3; i++) fish.push(spawnFish('koi', true));
+  const e = spawnFish('elder', false); e.out = 7; fish.push(e);
+  // the painting shows one carp just out of reach, where the eye can find it
+  fish[5].x = 960; fish[5].y = 792; fish[5].h = Math.PI + 0.25; fish[5].dep = 4.6;
+  for (const f of fish) if (f.kind === 'minnow') { f.x = school.x + f.ox * 1.4; f.y = school.y + f.oy * 1.4; f.h = Math.PI + rr2(-0.4, 0.4); }
+}
+resetFish();
+
+const depthOf = f => 0.5 + 0.5 * Math.sin(f.dep);
+const SHALLOW = 0.58;
+function pickGoal(f) {
+  if (f.kind === 'minnow') { f.gx = school.x + f.ox; f.gy = school.y + f.oy; f.gt = rr2(1.5, 3.5); return; }
+  const calm = f.wary < 0.3;
+  if (calm && Math.random() < 0.5) {       // a still bird is a reed: calm fish drift into the water around it
+    f.gx = clamp(heron.x + rr2(-230, 230), 500, 1510); f.gy = rr2(716, 802);
+  } else {
+    f.gx = rr2(500, 1510); f.gy = calm && Math.random() < 0.4 ? rr2(712, 806) : rr2(652, 852);
+  }
+  f.gt = rr2(4, 8);
+}
+function bolt(f, x, y) {
+  f.h = f.flee = Math.atan2((f.y - y) / 0.6, f.x - x) + rr2(-0.35, 0.35);
+  f.panic = 1; f.wary = 1; f.gt = 0; f.dodge = 0;
+}
+// Anything sudden frightens fish close by and unsettles those farther off.
+function disturbFish(x, y, rPanic, rWary, amt) {
+  for (const f of fish) {
+    if (f.out > 0) continue;
+    const r = Math.hypot(f.x - x, (f.y - y) * 1.4);
+    if (r < rPanic) bolt(f, x, y);
+    else if (r < rWary) f.wary = Math.min(1, f.wary + amt * (1 - (r - rPanic) / (rWary - rPanic)));
+  }
+}
+function updateFish(dt) {
+  const hn = heron;
+  school.t -= dt;
+  if (school.t < 0) {
+    const near = Math.random() < 0.45;
+    school.x = near ? clamp(heron.x + rr2(-240, 240), 520, 1500) : rr2(520, 1500);
+    school.y = near || Math.random() < 0.4 ? rr2(716, 800) : rr2(656, 850); school.t = rr2(5, 9);
+  }
+  for (const f of fish) {
+    if (f.out > 0) {
+      f.out -= dt;
+      if (f.out <= 0) Object.assign(f, spawnFish(f.kind, false));
+      continue;
+    }
+    f.age += dt; f.gt -= dt;
+    if (f.gt < 0 || Math.hypot(f.gx - f.x, f.gy - f.y) < 24) pickGoal(f);
+    let want = Math.atan2((f.gy - f.y) / 0.6, f.gx - f.x);
+    // a wary fish keeps its distance from the bird; a calm one treats the legs as reeds
+    const hx = f.x - hn.x, hy = (f.y - hn.y) * 1.5;
+    if (f.wary > 0.25 && Math.hypot(hx, hy) < 120 + f.wary * 170) want = Math.atan2(hy / 0.6, hx);
+    if (f.dodge > 0) { f.dodge -= dt; if (f.dodge <= 0) bolt(f, hn.tx, hn.ty); }
+    if (f.panic > 0.05) want = f.flee;
+    if (f.x < 450 || f.x > 1565 || f.y < 640 || f.y > 858) want = Math.atan2((752 - f.y) / 0.6, 1010 - f.x);
+    let dh = want - f.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+    const tr = f.s.turn * (1 + f.wary) * (1 + f.panic * 5) * dt;
+    f.h += clamp(dh, -tr, tr);
+    const sp = (f.s.sp * (1 + f.wary * 1.3) + f.panic * 235) * f.sz;
+    f.x += Math.cos(f.h) * sp * dt; f.y += Math.sin(f.h) * sp * 0.6 * dt;
+    f.panic *= Math.exp(-dt * 2.4);
+    f.wary = Math.max(0, f.wary - dt * 0.1);
+    f.ph += dt * (4 + sp * 0.13);
+    f.dep += dt * 0.36;
+    // a fish near the surface now and then leaves a ring: the thing to watch for
+    f.ringT -= dt * (depthOf(f) < 0.3 ? 1 : 0.12);
+    if (f.ringT < 0) { f.ringT = rr2(5, 11); ring(f.x, f.y, 0.3); }
+  }
+}
+
+// ---------------------------------------------------------------- the heron
+
+function ring(x, y, s) { if (rings.length < 28) rings.push({ x, y, s, age: 0, life: 2.4 + s * 0.6, seed: Math.random() }); }
+function puff(x, y, amt, r) { if (inj.length < 8) inj.push([x, y, r, amt]); }
+
+function aimTarget() {
+  const hn = heron, ex = hn.x + hn.dir * REACH.cx, ey = hn.y + REACH.cy;
+  let dx = (aim.x - ex) / REACH.rx, dy = (aim.y - ey) / REACH.ry;
+  const r = Math.hypot(dx, dy);
+  if (r > 1) { dx /= r; dy /= r; }
+  return { x: ex + dx * REACH.rx, y: ey + dy * REACH.ry, inReach: r <= 1.3, r };
+}
+function face(dir) {
+  const hn = heron;
+  if (hn.turn < 0 && hn.dir !== dir && hn.st < 0) { hn.turn = 0; hn.turnTo = dir; }
+}
+function strike() {
+  const hn = heron;
+  if (mode !== 'play' || hn.st >= 0 || hn.turn >= 0 || strikesLeft <= 0) return false;
+  const a = aimTarget();
+  hn.tx = a.x; hn.ty = a.y; hn.st = 0; hn.hit = false; hn.goal = null; hn.carry = null;
+  strikesLeft--; strikes++;
+  // an unsettled fish sees it coming
+  for (const f of fish) {
+    if (f.out <= 0 && f.wary > f.s.thresh && Math.hypot(f.x - a.x, (f.y - a.y) * 1.4) < 80) f.dodge = 0.07 + Math.random() * 0.07;
+  }
+  return true;
+}
+function strikeK() {
+  const s = heron.st;
+  if (s < 0) return { k: 0, coil: 0 };
+  if (s < 0.16) return { k: 0, coil: ease(s / 0.16) };
+  if (s < 0.25) { const p = (s - 0.16) / 0.09; return { k: p * p, coil: 1 - p }; }
+  if (s < 0.42) return { k: 1, coil: 0 };
+  return { k: 1 - ease(Math.min(1, (s - 0.42) / 0.6)), coil: 0 };
+}
+
+function updateHeron(dt) {
+  const hn = heron, playing = mode === 'play';
+  let ax = playing ? ((keys.right ? 1 : 0) - (keys.left ? 1 : 0) || hn.auto) : 0;
+  if (ax) hn.goal = null;
+  if (!ax && playing && hn.goal !== null) {
+    const dg = hn.goal - hn.x;
+    if (Math.abs(dg) < 4) hn.goal = null; else ax = Math.sign(dg);
+  }
+  if (hn.st >= 0) ax = 0;
+  if (hn.turn >= 0) {
+    hn.turn += dt / 0.34;
+    if (hn.turn >= 0.5) hn.dir = hn.turnTo;
+    if (hn.turn >= 1) { hn.turn = -1; disturbFish(hn.x, hn.y, 0, 190, 0.3); }
+    ax = 0;
+  } else if (ax && ax !== hn.dir) {
+    face(ax); ax = 0;
+  } else if (!ax && playing && hn.st < 0 && aim.on && (aim.x - hn.x) * hn.dir < -55) {
+    face(Math.sign(aim.x - hn.x));
+  }
+  if (ax) {
+    const nx = clamp(hn.x + ax * 66 * dt, WADE[0], WADE[1]);
+    if (nx === hn.x) { hn.goal = null; ax = 0; } else { hn.x = nx; hn.gait += dt * 6; }
+  }
+  hn.moving = ax !== 0;
+  for (let i = 0; i < 2; i++) {
+    const f = hn.feet[i], o = hn.feet[1 - i], rest = hn.x + (i ? 13 : -13);
+    if (f.sw >= 0) {
+      f.sw += dt / 0.4;
+      const p = Math.min(1, f.sw);
+      f.x = lerp(f.from, f.to, ease(p)); f.lift = Math.sin(Math.PI * p);
+      if (p >= 1) {
+        f.sw = -1; f.lift = 0;
+        puff(f.x, hn.y + 6, 0.55, 0.06); ring(f.x, hn.y, 0.55);
+        disturbFish(f.x, hn.y, 125, 300, 0.55); sfx.step();
+      }
+    } else {
+      const want = ax ? (hn.x - f.x) * hn.dir > 24 : Math.abs(f.x - rest) > 20;
+      if (want && o.sw < 0) { f.sw = 0; f.from = f.x; f.to = ax ? hn.x + hn.dir * 30 : rest; ring(f.x, hn.y, 0.5); }
+    }
+  }
+  if (hn.st >= 0) {
+    hn.st += dt;
+    if (!hn.hit && hn.st >= 0.25) {
+      hn.hit = true;
+      const tx = hn.tx, ty = hn.ty;
+      let got = null;
+      for (const f of fish) {
+        if (f.out > 0) continue;
+        if (depthOf(f) > SHALLOW) continue;      // too deep: the beak finds only water
+        if (Math.hypot(f.x - tx, (f.y - ty) * 1.4) < 10 + f.s.len * f.sz * 0.24 && (!got || f.s.pts > got.s.pts)) got = f;
+      }
+      if (got) {
+        caught++; score += got.s.pts;
+        hn.carry = { len: got.s.len * got.sz, red: !!got.s.red };
+        seals.push({ pts: got.s.pts, t: time, rot: rr2(-0.09, 0.09) });
+        got.out = got.s.back;
+        sfx.caught(got.s.pts);
+      }
+      puff(tx, ty + 6, 1.2, 0.085); ring(tx, ty, 1.2);
+      disturbFish(tx, ty, 200, 430, 0.6);
+      sfx.splash();
+      for (let i = 0; i < 14; i++) drops.push({ x: tx + rr2(-8, 8), y: ty, vx: rr2(-95, 95) + hn.dir * 35, vy: rr2(-290, -110), w: rr2(3, 6), y0: ty + rr2(-4, 10), seed: Math.random() });
+    }
+    if (hn.st > (hn.carry ? 1.6 : 1.05)) {
+      hn.st = -1; hn.carry = null;
+      if (strikesLeft <= 0) endDay();
+    }
+  }
+  hn.ringT -= dt;
+  if (hn.ringT < 0) { hn.ringT = rr2(2.2, 3.8); const f = hn.feet[Math.random() * 2 | 0]; if (f.sw < 0) ring(f.x, hn.y, 0.45); }
+  // the head follows the brush
+  const a = aimTarget(), on = aim.on && playing;
+  const lx = on ? clamp((a.x - (hn.x + hn.dir * REACH.cx)) / REACH.rx, -1, 1) : 0, ly = on ? clamp((a.y - (hn.y + REACH.cy)) / REACH.ry, -1, 1) : -0.3;
+  const kk = 1 - Math.exp(-dt * 3.2);
+  hn.lookX += (lx - hn.lookX) * kk; hn.lookY += (ly - hn.lookY) * kk;
+  // a hurried head is a shadow crossing the water: fish under a fast-moving aim grow wary
+  if (dt > 0) {
+    const v = on ? Math.hypot(a.x - hn.ax0, a.y - hn.ay0) / dt : 0;
+    hn.aimV += (Math.min(v, 900) - hn.aimV) * Math.min(1, dt * 8);
+    const hurry = clamp((hn.aimV - 45) / 260, 0, 1);
+    if (hurry > 0) for (const f of fish) {
+      if (f.out <= 0 && Math.hypot(f.x - a.x, (f.y - a.y) * 1.4) < 110) f.wary = Math.min(1, f.wary + dt * 1.5 * hurry);
+    }
+    hn.ax0 = a.x; hn.ay0 = a.y;
+  }
+}
+
+function update(dt) {
+  updateHeron(dt);
+  updateFish(dt);
+  for (const r of rings) r.age += dt;
+  rings = rings.filter(r => r.age < r.life);
+  for (const d of drops) {
+    d.vy += 640 * dt; d.x += d.vx * dt; d.y += d.vy * dt;
+    if (d.vy > 0 && d.y > d.y0) { d.dead = true; if (Math.random() < 0.4) ring(d.x, d.y0, 0.3); }
+  }
+  drops = drops.filter(d => !d.dead);
+  for (const b of birds) { b.x += 7 * dt; b.ph += dt * 5; if (b.x > FX1) b.x = FX0; }
+}
+
+// ---------------------------------------------------------------- drawing the frame's strokes
+
+function buildHeron() {
+  const hn = heron, d = hn.dir, y0 = hn.y, { k, coil } = strikeK();
+  const v0 = sN, m0 = mN;
+  const bob = Math.sin(anim * 1.3) * 1.4 + (hn.moving ? Math.sin(hn.gait * 2) * 1.8 : 0);
+  // a far target takes the whole body: lean in and reach
+  const ext = clamp((Math.hypot(Math.abs(hn.tx - hn.x) - 63, hn.ty - y0 + 167) - 182) / 90, 0, 1);
+  const th = lerp(0.5, 0.1 - ext * 0.14, k) + coil * 0.05;
+  const Bx = hn.x - d * 8 + d * (14 + ext * 44) * k - d * coil * 6, By = y0 - 152 + bob + (10 + ext * 22) * k;
+  const ax = d * Math.cos(th), ay = -Math.sin(th), px = ay * d, py = -ax * d;
+  const bl = (a, b) => [Bx + ax * a + px * b, By + ay * a + py * b];
+
+  // body: one pale wash
+  const body = [];
+  for (let i = 0; i < 22; i++) {
+    const an = i / 22 * Math.PI * 2, c = Math.cos(an), s = Math.sin(an);
+    body.push(bl(c * (c < 0 ? 92 : 72), s * 36 * (1 - 0.3 * Math.max(0, -c))));
+  }
+  mFan(bl(0, 0), body, 3);
+
+  // legs: crisp dark lines with a knot at the joint, and toes when a foot is clear of the water
+  for (let i = 0; i < 2; i++) {
+    const f = hn.feet[i], hp = bl(-6 + (i ? 8 : -8), -30), F = [f.x, y0 - f.lift * 40];
+    const K = [(hp[0] + F[0]) / 2 - d * (9 + f.lift * 24), (hp[1] + F[1]) / 2 - f.lift * 4];
+    stroke([hp, K, F], { w: 5.6, prof: P.leg, dark: 0.93, dry: [0, 0.25], seed: 0.11 + i * 0.2 });
+    if (f.lift > 0.05) {
+      for (const [tx, ty] of [[15, 7], [11, 12], [-7, 9]]) {
+        stroke([F, [F[0] + d * tx, F[1] + ty]], { w: 3, prof: P.tail, dark: 0.9, seed: 0.52 + i * 0.1 + tx * 0.01, sub: 3 });
+      }
+    }
+  }
+  // wing: loaded strokes laid side by side, each running dry toward its tip, paper left between
+  for (let i = 0; i < 4; i++) {
+    stroke([bl(46 - i * 5, 27 - i * 10), bl(-12 - i * 6, 23 - i * 12.5), bl(-66 - i * 5, 8 - i * 13), bl(-108 + i * 9, -10 - i * 12)],
+      { w: 16 - i * 1.2, prof: P.tail, dark: 0.92 - i * 0.1, dry: [0.04, 0.72], seed: 0.23 + i * 0.13, side: 0.35 * d, sub: 9 });
+  }
+  stroke([bl(-72, -10), bl(-100, -25), bl(-122, -44)], { w: 11, prof: P.tail, dark: 0.75, dry: [0.1, 0.7], seed: 0.77 });
+
+  // neck: an S that straightens as the head reaches out. One stroke from a side-loaded
+  // brush: ink along the back, nearly water at the throat.
+  const Sh = bl(60, 18);
+  const sway = Math.sin(anim * 0.6) * 5 + (hn.moving ? Math.sin(hn.gait) * 7 : 0), sway2 = Math.sin(anim * 0.9 + 1) * 3;
+  const low = hn.lookY * 0.5 + 0.5;
+  const idleH = [Sh[0] + d * (34 + sway) + hn.lookX * 13, Sh[1] - 132 + sway2 + low * 13];
+  let Hd = lerp2(idleH, [idleH[0] - d * 24, idleH[1] + 16], coil);
+  Hd = lerp2(Hd, [hn.tx, hn.ty], k);
+  const dx = Hd[0] - Sh[0], dy = Hd[1] - Sh[1], dist = Math.hypot(dx, dy) || 1, ux = dx / dist, uy = dy / dist;
+  const LN = 188, bulge = 0.31 * Math.sqrt(Math.max(0, LN * LN - dist * dist));
+  const fx = -uy * d, fy = ux * d;
+  const n1 = [Sh[0] + dx * 0.3 + fx * bulge, Sh[1] + dy * 0.3 + fy * bulge];
+  const n2 = [Sh[0] + dx * 0.68 - fx * bulge * 0.85, Sh[1] + dy * 0.68 - fy * bulge * 0.85];
+  const phS = clamp(Math.atan2(hn.ty - Sh[1], Math.abs(hn.tx - Sh[0])), 0.35, 1.45);
+  const ph = lerp(0.1 + 0.26 * low, phS, k) - coil * 0.1;
+  const hax = [d * Math.cos(ph), Math.sin(ph)], hpx = [hax[1] * d, -hax[0] * d];
+  const hl = (a, b) => [Hd[0] + hax[0] * a + hpx[0] * b, Hd[1] + hax[1] * a + hpx[1] * b];
+  stroke([Sh, n1, n2, hl(-8, -2)], { w: 20, prof: P.neck, dark: 0.5, dry: [0.04, 0.2], seed: 0.31, sub: 11, side: -0.72 * d });
+  // breast plumes: a few thin, uneven ticks
+  const PL = [[0, 0.32, 46], [0.3, 0.46, 60], [0.56, 0.28, 40], [0.82, 0.38, 52]];
+  for (let i = 0; i < PL.length; i++) {
+    const [q, dk, len] = PL[i], sw = Math.sin(anim * 1.1 + i) * 2, bx = 64 - q * 26, by = 8 - q * 10;
+    stroke([bl(bx, by), bl(bx + 6 - q * 4, by - len * 0.5), bl(bx + 1 - q * 8 + sw, by - len)],
+      { w: 2.5, prof: P.tail, dark: dk, dry: [0.05, 0.6], seed: 0.41 + i * 0.07 });
+  }
+  // head, the dark crest, a two-part beak, and the eye
+  stroke([hl(-15, 3), hl(1, 6), hl(18, 2)], { w: 19, prof: P.leaf, dark: 0.36, seed: 0.61, side: -0.6 * d });
+  stroke([hl(11, 8.5), hl(-10, 11), hl(-38, 7), hl(-64, -6)], { w: 6.2, prof: P.tail, dark: 0.96, dry: [0, 0.45], seed: 0.67 });
+  stroke([hl(13, 2.6), hl(50, 1.2), hl(86, -3)], { w: 5.6, prof: P.tail, dark: 0.95, dry: [0, 0.25], seed: 0.71 });
+  stroke([hl(13, -2.6), hl(48, -3.6), hl(80, -3.6)], { w: 3.4, prof: P.tail, dark: 0.6, dry: [0, 0.3], seed: 0.72 });
+  stroke([hl(6.2, 3.2), hl(10, 3.2)], { w: 4.4, prof: P.leaf, dark: 1, seed: 0.73, sub: 5 });
+  // a catch hangs across the beak, then goes down in one gulp
+  if (hn.carry && hn.st >= 0.27) {
+    const c = hn.carry, s = hn.st, gulp = clamp((s - 1.3) / 0.25, 0, 1), at = lerp(62, 20, gulp), L = c.len * 0.8 * (1 - gulp * 0.75);
+    const wr = Math.sin(time * 34) * 3.5 * Math.max(0, 1 - (s - 0.25));
+    stroke([hl(at + wr, L * 0.45), hl(at - wr * 0.5, 0), hl(at + wr, -L * 0.55)], { w: L * 0.3, prof: P.fish, dark: 0.55, seed: 0.91, sub: 8 });
+    if (c.red) stroke([hl(at + wr, L * 0.22), hl(at, -L * 0.12)], { w: L * 0.17, prof: P.leaf, dark: 0.85, tint: 1, seed: 0.93, sub: 6 });
+  }
+  // turning: the bird folds flat like a paper cut-out and opens facing the other way
+  if (hn.turn >= 0) {
+    const xs = Math.max(0.06, Math.abs(Math.cos(Math.PI * hn.turn)));
+    for (let i = v0; i < sN; i += SVN) sBuf[i] = hn.x + (sBuf[i] - hn.x) * xs;
+    for (let i = m0; i < mN; i += MV) mBuf[i] = hn.x + (mBuf[i] - hn.x) * xs;
+  }
+}
+
+function buildStrokes() {
+  sN = 0; iN = 0; mN = mStatic;
+  const vx0 = -offX / S;
+  for (const h of hemp) stroke(h.p, { w: h.w, prof: P.tail, dark: h.dark, dry: [0.3, 0.88], seed: h.seed, side: 0.5 });
+  for (const m of tien) stroke(m.p, { w: m.w, prof: P.leaf, dark: m.dark, seed: m.seed, sub: 7 });
+  for (const w of sweeps) stroke(w.p, { w: w.w, prof: P.sweep, dark: w.dark, dry: [0.5, 0.95], seed: w.seed, side: -0.6, sub: 9 });
+  for (const w of shore) stroke(w.p, { w: w.w, prof: P.leaf, dark: w.dark, dry: [0, 0.45], seed: w.seed, side: 0.55, sub: 9 });
+  for (const t of trees) stroke(t.p, { w: t.w, prof: P.leaf, dark: t.dark, seed: t.seed, sub: 7 });
+  for (const c of cun) stroke(c.p, { w: c.w, prof: P.tail, dark: c.dark, dry: [0.45, 0.92], seed: c.seed });
+  for (const m of moss) stroke(m.p, { w: m.w, prof: P.leaf, dark: m.dark, seed: m.seed, sub: 7 });
+
+  for (const r of reeds) {
+    const k = Math.pow(r.h / 250, 1.3);
+    const wind = (Math.sin(anim * 0.7 + r.x * 0.006) * 10 + Math.sin(anim * 1.7 + r.x * 0.013) * 4) * k;
+    const b = [r.x, r.by], m = [r.x + r.lean * r.h * 0.35 + wind * 0.3, r.by - r.h * 0.55], tp = [r.x + r.lean * r.h + wind, r.by - r.h];
+    const at = t => t < 0.5 ? lerp2(b, m, t * 2) : lerp2(m, tp, t * 2 - 1);
+    stroke([b, m, tp], { w: r.w, prof: P.reed, dark: r.dark, dry: [0.05, 0.6], seed: r.seed });
+    for (const l of r.leaves) {
+      const p = at(l.at), sw = wind * l.at;
+      stroke([p, [p[0] + l.side * l.len * 0.45 + sw * 0.5, p[1] - l.len * 0.42], [p[0] + l.side * l.len + sw, p[1] - l.len * 0.15 + l.droop * l.len]],
+        { w: l.w, prof: P.leaf, dark: r.dark * 0.95, dry: [0, 0.55], seed: l.seed, side: 0.55 * l.side });
+    }
+    if (r.head) stroke([at(0.84), at(0.97)], { w: 10 * r.sc, prof: P.blunt, dark: Math.min(1, r.dark * 1.05), dry: [0.1, 0.25], seed: r.seed + 0.5, sub: 3 });
+  }
+
+  for (const w of waterLines) {
+    const y = w.y + Math.sin(anim * 0.8 + w.ph) * 1.1;
+    stroke([[w.x, y], [w.x + w.len * 0.5, y + Math.sin(anim * 0.6 + w.ph * 2) * 1.4], [w.x + w.len, y + 0.6]],
+      { w: w.w, prof: P.leaf, dark: w.dark, dry: [0.35, 0.78], seed: w.seed });
+  }
+  for (const b of birds) {
+    const fl = Math.sin(b.ph) * 4 * b.s, s = 13 * b.s;
+    stroke([[b.x - s, b.y - 3 + fl], [b.x - s * 0.45, b.y - 5], [b.x, b.y]], { w: 2.6, prof: P.head, dark: 0.7, seed: b.seed, sub: 4 });
+    stroke([[b.x, b.y], [b.x + s * 0.5, b.y - 5], [b.x + s, b.y - 2 + fl]], { w: 2.6, prof: P.tail, dark: 0.7, seed: b.seed + 0.3, sub: 4 });
+  }
+
+  // fish: paler when deep
+  for (const f of fish) {
+    if (f.out > 0) continue;
+    const fade = lerp(1.08, 0.3, Math.pow(depthOf(f), 0.8)) * clamp(f.age / 2.5, 0, 1);
+    const hx = Math.cos(f.h), hy = Math.sin(f.h) * 0.6, hl = Math.hypot(hx, hy) || 1, dx = hx / hl, dy = hy / hl, nx = -dy, ny = dx;
+    const L = f.s.len * f.sz, wig = (a, p) => Math.sin(f.ph - p) * a * L / 54;
+    const pt = (along, side) => [f.x + dx * along + nx * side, f.y + dy * along + ny * side];
+    const p3 = pt(-L * 0.5, wig(6, 2));
+    stroke([pt(L * 0.5, 0), pt(L * 0.15, wig(1.5, 0.5)), pt(-L * 0.2, wig(3, 1.2)), p3],
+      { w: L * 0.27, prof: P.fish, dark: f.s.dark * fade, dry: [0, 0.1], seed: f.seed });
+    for (const s of [1, -1]) {
+      stroke([p3, pt(-L * 0.72, wig(9, 2.6) + s * L * 0.13)], { w: L * 0.11, prof: P.head, dark: f.s.dark * 0.85 * fade, seed: f.seed + 0.2 + s * 0.1, sub: 3 });
+    }
+    // the old carp wears the only colour in the water
+    if (f.s.red) stroke([pt(L * 0.3, 0), pt(L * 0.05, wig(1.5, 0.5)), pt(-L * 0.2, wig(3, 1.2))], { w: L * 0.15, prof: P.leaf, dark: 0.75 * fade, tint: 1, seed: f.seed + 0.4 });
+  }
+  for (const r of rings) {
+    const p = r.age / r.life, rad = lerp(8, 24 + 62 * r.s, Math.pow(p, 0.7)), a = Math.pow(1 - p, 1.2);
+    for (let seg = 0; seg < 2; seg++) {
+      const a0 = seg ? 0.4 : Math.PI + 0.4, pts = [];
+      for (let i = 0; i < 7; i++) { const an = a0 + i / 6 * (Math.PI - 0.95); pts.push([r.x + Math.cos(an) * rad, r.y + Math.sin(an) * rad * 0.26]); }
+      stroke(pts, { w: 2.9, prof: P.leaf, dark: clamp(0.5 * a * r.s, 0, 0.6), dry: [0.25, 0.6], seed: r.seed + seg * 0.3, sub: 3 });
+    }
+  }
+  for (const d of drops) {
+    stroke([[d.x, d.y], [d.x - d.vx * 0.035, d.y - d.vy * 0.035]], { w: d.w, prof: P.leaf, dark: 0.78, seed: d.seed, sub: 3 });
+  }
+  // where the beak would land: two faint arcs on the water
+  if (mode === 'play' && aim.on && heron.st < 0 && heron.turn < 0) {
+    const a = aimTarget();
+    if (a.inReach) {
+      for (let seg = 0; seg < 2; seg++) {
+        const a0 = seg ? 0.5 : Math.PI + 0.5, pts = [];
+        for (let i = 0; i < 6; i++) { const an = a0 + i / 5 * (Math.PI - 1.0); pts.push([a.x + Math.cos(an) * 13, a.y + Math.sin(an) * 5.2]); }
+        stroke(pts, { w: 2, prof: P.leaf, dark: 0.5, seed: 0.87 + seg * 0.05, sub: 3 });
+      }
+    }
+  }
+  // a press on water the beak cannot reach: show, for a moment, how far it can
+  if (mode === 'play' && reachShow > 0 && heron.st < 0 && heron.turn < 0) {
+    const ex = heron.x + heron.dir * REACH.cx, ey = heron.y + REACH.cy, k = Math.min(1, reachShow / 0.6);
+    for (let seg = 0; seg < 4; seg++) {
+      const a0 = seg * Math.PI / 2 + 0.22, pts = [];
+      for (let i = 0; i < 7; i++) { const an = a0 + i / 6 * (Math.PI / 2 - 0.44); pts.push([ex + Math.cos(an) * REACH.rx * 1.12, ey + Math.sin(an) * REACH.ry * 1.12]); }
+      stroke(pts, { w: 2.6, prof: P.leaf, dark: 0.46 * k, seed: 0.31 + seg * 0.07, sub: 3 });
+    }
+  }
+  // strikes left: a tally of brush marks in the corner; spent ones fade to water
+  if (hudA > 0.01) {
+    for (let i = 0; i < STRIKES; i++) {
+      const x = vx0 + 44 + i * 15;
+      stroke([[x, 40], [x + 1.5, 57], [x - 0.5, 76]], { w: 6.5, prof: P.tail, dark: (i >= strikesLeft ? 0.1 : 0.85) * hudA, dry: [0.1, 0.5], seed: 0.05 + i * 0.11, sub: 5 });
+    }
+  }
+  iSplit = iN;
+  buildHeron();
+}
+
+// ---------------------------------------------------------------- render
+
+function common(pr) {
+  gl.useProgram(pr.p);
+  gl.uniform1i(pr.u.uNoise, 0);
+  gl.uniform1f(pr.u.uPaper, T.paper);
+  gl.uniform2f(pr.u.uRes, W, H_);
+  gl.uniform1f(pr.u.uS, S);
+  gl.uniform2f(pr.u.uOff, offX, offY);
+  gl.uniform1f(pr.u.uTime, anim);
+  gl.uniform1f(pr.u.uPool, T.pool);
+  gl.uniform1f(pr.u.uWobble, T.wobble);
+}
+function drawSeal(tex, x, y, half, rot, a) {
+  common(pSeal);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.uniform1i(pSeal.u.uSeal, 1);
+  gl.uniform4f(pSeal.u.uRect, x, y, half, rot);
+  gl.uniform1f(pSeal.u.uA, a);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.activeTexture(gl.TEXTURE0);
+}
+const injArr = new Float32Array(32);
+
+function render(dt) {
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+  gl.disable(gl.BLEND);
+  gl.bindVertexArray(emptyVao);
+
+  // 1. water ink field
+  const n = Math.min(8, inj.length);
+  for (let i = 0; i < n; i++) {
+    injArr[i * 4] = (inj[i][0] - FX0) / (FX1 - FX0);
+    injArr[i * 4 + 1] = (inj[i][1] - WY0) / (DH - WY0);
+    injArr[i * 4 + 2] = inj[i][2]; injArr[i * 4 + 3] = inj[i][3];
+  }
+  inj.length = 0;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, simFbo[1 - simCur]);
+  gl.viewport(0, 0, SIM_W, SIM_H);
+  common(pSim);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, simTex[simCur]);
+  gl.uniform1i(pSim.u.uPrev, 1);
+  gl.uniform2f(pSim.u.uTexel, 1 / SIM_W, 1 / SIM_H);
+  gl.uniform1f(pSim.u.uDt, dt);
+  gl.uniform1f(pSim.u.uAspect, SIM_W / SIM_H);
+  gl.uniform1f(pSim.u.uSub, simFloat || dt <= 0 ? 0 : 0.0035);
+  gl.uniform4fv(pSim.u.uInj, injArr);
+  gl.uniform1i(pSim.u.uNInj, n);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  simCur = 1 - simCur;
+
+  // 2. wash mask at half resolution, then a separable blur
+  gl.bindFramebuffer(gl.FRAMEBUFFER, maskFbo[0]);
+  gl.viewport(0, 0, mw, mh);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+  common(pMask);
+  gl.bindVertexArray(maskVao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, maskVbo);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, mBuf, 0, mN);
+  gl.drawArrays(gl.TRIANGLES, 0, mN / MV);
+  gl.disable(gl.BLEND);
+  gl.bindVertexArray(emptyVao);
+  gl.useProgram(pBlur.p);
+  gl.uniform1i(pBlur.u.uTex, 1);
+  gl.uniform2f(pBlur.u.uTexel, 1 / mw, 1 / mh);
+  const sigma = Math.max(1.2, 5.0 * S * 0.5), stepPx = sigma / 3;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, maskFbo[1]);
+  gl.bindTexture(gl.TEXTURE_2D, maskTex[0]);
+  gl.uniform2f(pBlur.u.uStep, stepPx / mw, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, maskFbo[0]);
+  gl.bindTexture(gl.TEXTURE_2D, maskTex[1]);
+  gl.uniform2f(pBlur.u.uStep, 0, stepPx / mh);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  // 3. washes onto white
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, W, H_);
+  common(pComp);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, maskTex[0]);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, simTex[simCur]);
+  gl.uniform1i(pComp.u.uMask, 1);
+  gl.uniform1i(pComp.u.uInk, 2);
+  gl.uniform1f(pComp.u.uMist, T.mist);
+  gl.uniform4f(pComp.u.uField, FX0, WY0, 1 / (FX1 - FX0), 1 / (DH - WY0));
+  const vx1 = (W - offX) / S;
+  gl.uniform4f(pComp.u.uFront, 1e6, 1e6, 1e6, 1e6);
+  gl.uniform4f(pComp.u.uFade, 1, 1, 1, 1);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.activeTexture(gl.TEXTURE0);
+
+  // 4. background strokes, multiplied
+  gl.enable(gl.BLEND); gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+  common(pStroke);
+  gl.uniform1f(pStroke.u.uDry, T.dry);
+  gl.bindVertexArray(strokeVao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, strokeVbo);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, sBuf, 0, sN);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, strokeIbo);
+  gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, iBuf, 0, iN);
+  gl.drawElements(gl.TRIANGLES, iSplit, gl.UNSIGNED_INT, 0);
+  // 4b. the heron: body over the background, then its own strokes
+  gl.bindVertexArray(emptyVao);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  common(pBody);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, maskTex[0]);
+  gl.uniform1i(pBody.u.uMask, 1);
+  gl.uniform4f(pBody.u.uFade, 1, 1, 1, 1);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+  gl.useProgram(pStroke.p);
+  gl.bindVertexArray(strokeVao);
+  gl.drawElements(gl.TRIANGLES, iN - iSplit, gl.UNSIGNED_INT, iSplit * 4);
+
+  // 5. seals: the painter's mark, and one for each fish taken
+  gl.bindVertexArray(emptyVao);
+  drawSeal(sealTex, Math.min(1500, vx1 - 62), 800, 25, -0.035, 1);
+  let sy = 54;
+  for (const s of seals) {
+    const half = 11 + s.pts * 1.35, a = clamp((time - s.t - 0.9) / 0.12, 0, 1);
+    sy += half;
+    if (a > 0) drawSeal(fishSealTex, vx1 - 48, sy, half * (1.15 - 0.15 * a), s.rot, a);
+    sy += half + 9;
+  }
+
+  // 6. paper
+  common(pPaper);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.disable(gl.BLEND);
+  gl.bindVertexArray(null);
+}
+
+// ---------------------------------------------------------------- flow, input and loop
+
+const elLabel = document.getElementById('label'), elHint = document.getElementById('hint'), elOver = document.getElementById('over');
+function touchUI() {
+  touchSeen = true;
+  elHint.innerHTML = 'Tap the water near the beak to strike &middot; tap above the waterline, or below the pond, to wade that way &middot; wait for a fish to rise and darken';
+}
+function begin() {
+  if (mode !== 'still') return;
+  mode = 'play'; playT = 0;
+  elLabel.classList.add('gone'); elHint.classList.remove('gone');
+  sfx.wake();
+}
+function endDay() {
+  mode = 'over'; overT = time;
+  const title = score <= 0 ? 'An empty beak' : score < 6 ? 'A lean day' : score < 12 ? 'A fair day’s fishing' : score < 20 ? 'A patient hunter' : 'Still water, full belly';
+  document.getElementById('overT').textContent = title;
+  document.getElementById('overS').textContent = caught + (caught === 1 ? ' fish' : ' fish') + ' from ' + STRIKES + ' strikes · ' + score + (score === 1 ? ' point' : ' points');
+  elOver.classList.remove('gone'); elHint.classList.add('gone');
+  sfx.over();
+}
+function newDay() {
+  strikesLeft = STRIKES; strikes = 0; caught = 0; score = 0; seals = [];
+  heron.carry = null; heron.goal = null;
+  for (const f of fish) f.wary = Math.min(f.wary, 0.3);
+  mode = 'play'; playT = 0;
+  elOver.classList.add('gone');
+}
+function toDesign(e) {
+  const r = cv.getBoundingClientRect(), k = W / r.width;
+  return [((e.clientX - r.left) * k - offX) / S, ((e.clientY - r.top) * k - offY) / S];
+}
+function setAim(x, y) { aim.x = x; aim.y = y; aim.on = y > WATER[0] && y < WATER[1]; }
+function press(x, y) {
+  audio();
+  if (mode === 'still') { begin(); return; }
+  if (mode === 'over') { if (time - overT > 1.2) newDay(); return; }
+  setAim(x, y);
+  const side = Math.sign(x - heron.x) || 1, ahead = (x - heron.x) * heron.dir;
+  if (!aim.on) {
+    // off the water: wade until that spot is in reach, or only turn if it already is
+    if (Math.abs(x - heron.x) <= REACH.cx) { heron.goal = null; face(side); }
+    else heron.goal = clamp(x - side * REACH.cx, WADE[0], WADE[1]);
+    return;
+  }
+  // on the water the bird never takes a step. In reach, it strikes. Out of reach it stops and
+  // looks (turning if the spot is behind it), and the water shows for a moment how far it reaches.
+  heron.goal = null;
+  if (ahead > 0 && aimTarget().inReach) strike();
+  else if (ahead > -55) reachShow = 1.8;
+}
+cv.addEventListener('pointermove', e => { const [x, y] = toDesign(e); setAim(x, y); });
+cv.addEventListener('pointerleave', () => { aim.on = false; });
+cv.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'mouse' && !touchSeen) touchUI();
+  const [x, y] = toDesign(e); press(x, y);
+});
+cv.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.code === 'KeyA' || e.code === 'ArrowLeft') { keys.left = true; audio(); begin(); }
+  else if (e.code === 'KeyD' || e.code === 'ArrowRight') { keys.right = true; audio(); begin(); }
+  else if (e.code === 'Space' || e.code === 'Enter') {
+    e.preventDefault(); audio();
+    if (mode === 'still') begin(); else if (mode === 'over') { if (time - overT > 1.2) newDay(); } else strike();
+  }
+  else if (e.code === 'KeyM') muted = !muted;
+  else if (e.code === 'KeyF') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); }
+});
+addEventListener('keyup', e => {
+  if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = false;
+  else if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = false;
+});
+addEventListener('blur', () => { keys.left = keys.right = false; });
+
+let last = performance.now(), camLock = false, touchSeen = false;
+function camera(dt) {
+  if (camLock) return;
+  const visHalf = W / 2 / S;
+  if (!(visHalf < DW / 2)) { view.cx = DW / 2; return; }
+  const target = clamp(heron.x + heron.dir * 70, visHalf, DW - visHalf);
+  view.cx = mode === 'still' ? target : view.cx + (target - view.cx) * (1 - Math.exp(-dt * 1.4));
+}
+function tick(dt) {
+  time += dt; reachShow = Math.max(0, reachShow - dt);
+  // the painting wakes slowly, so the first movement is a surprise and not a jump
+  if (mode !== 'still') life = Math.min(1, life + dt / 2.6);
+  const l = ease(life), ld = dt * l;
+  anim += ld;
+  if (mode !== 'still') {
+    playT += dt;
+    hudA = Q.has('nohud') ? 0 : Math.min(1, hudA + dt / 1.5);
+    if (playT > 14 || strikes > 0) elHint.classList.add('gone');
+    update(ld);
+  }
+  resize(); camera(dt); resize(); buildStrokes(); render(ld);
+}
+function frame(now) {
+  const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
+  tick(dt);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// test hooks
+window.HERON = {
+  heron, SPEC, REACH,
+  get fish() { return fish; }, depthOf, SHALLOW, get mode() { return mode; }, get life() { return life; }, get time() { return time; },
+  get score() { return score; }, get caught() { return caught; }, get strikesLeft() { return strikesLeft; },
+  get segments() { return iN / 6; }, get reachShow() { return reachShow; }, get seals() { return seals.length; },
+  begin, newDay, strike, aimTarget, press,
+  aim(x, y) { setAim(x, y); },
+  walk(dir) { heron.auto = dir; },
+  view(cx, cy, z) { camLock = cx !== undefined; if (camLock) { view.cx = cx; view.cy = cy; view.z = z || 1; } else { view.cy = DH / 2; view.z = 1; } },
+  step(n, dt) { for (let i = 0; i < (n || 1); i++) tick(dt || 1 / 60); },
+};
+})();
+</script>
+</body>
+</html>
