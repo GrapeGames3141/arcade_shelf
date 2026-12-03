@@ -8,7 +8,7 @@ import shutil
 from urllib.parse import quote, unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-EXCLUDED = {"work", "tools", "tests", "assets", "experiments", "design-review", "node_modules", "vendor", "build", "dist", "coverage", "references", "snapshots"}
+EXCLUDED = {"guides", "work", "tools", "tests", "assets", "experiments", "design-review", "node_modules", "vendor", "build", "dist", "coverage", "references", "snapshots"}
 SKIP_DIRS = EXCLUDED | {".git", "__pycache__", "source", "sources", "research"}
 EXTENSIONS = {".html", ".htm", ".js", ".mjs", ".css", ".json", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".avif", ".ico", ".mp3", ".ogg", ".wav", ".mp4", ".webm", ".woff", ".woff2", ".ttf", ".otf", ".wasm", ".glb", ".gltf", ".bin"}
 CURATED = {"prism-swarm": "prism", "appalachian-eagle": "eagle", "splat": "splat", "ashgrove": "ashgrove", "castle-defense": "castle", "broadside": "broadside", "splatcraft": "splatcraft", "dustdevil": "dustdevil", "merlin": "merlin"}
@@ -158,6 +158,121 @@ def add_home_tab(page, depth, kids):
     i = text.lower().rfind("</body>")
     page.write_text(text[:i] + tab + text[i:] if i >= 0 else text + tab, encoding="utf-8")
 
+# ---------------------------------------------------------------------------------------------------------------
+# Game guides: every lobby card gets a readable page (what the game is, how to play, controls, tips), written in
+# guides/part*.json and keyed by the game's folder (or, for promoted experiments, the experiment's folder).
+SITE = "https://thearcadeshelf.com/"
+INFO_PAGES = ("about.html", "contact.html", "terms.html", "privacy.html")
+ADS_SNIPPET = """<script>if (location.hostname === 'thearcadeshelf.com') { const ads = document.createElement('script'); ads.async = true; ads.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2846735043546429'; ads.crossOrigin = 'anonymous'; document.head.append(ads); }</script>"""
+CATEGORY_NAMES = {"action": "Action", "explore": "Explore", "creative": "Creative", "puzzle": "Puzzle", "brain": "Brain", "strategy": "Strategy", "simulation": "Simulation", "kids": "Kids", "tools": "Tools", "experiments": "Experiments"}
+
+def load_guides(root):
+    guides = {}
+    for part in sorted((root / "guides").glob("part*.json")):
+        data = json.loads(part.read_text(encoding="utf-8"))
+        for slug, guide in data.items():
+            for key in ("summary", "about", "how", "controls", "tips", "good"):
+                if not guide.get(key): raise ValueError(f"{part.name}: guide {slug} is missing {key}")
+            guides[slug] = guide
+    return guides
+
+def card_info(article):
+    """What a guide needs from a lobby card: its link, title, picture, category and tagline."""
+    get = lambda pattern: (re.search(pattern, article, flags=re.S) or [None, ""])[1]
+    href = get(r'class="play-link"[^>]*href="([^"]+)"')
+    parts = unquote(urlsplit(href).path).split("/")
+    slug = (parts[1] if parts[0] == "experiments" and len(parts) > 2 else parts[0]).lower() if not urlsplit(href).scheme else ""
+    return {"slug": slug, "href": href, "category": get(r'data-category="([^"]+)"'), "title": re.sub(r"<[^>]+>", "", get(r"<h3>(.*?)</h3>")),
+            "img": get(r'<img src="([^"]+)"'), "alt": get(r'alt="([^"]*)"'), "tag": re.sub(r"<[^>]+>|↗", "", get(r"</h3><span>(.*?)</span>")).strip()}
+
+def page_shell(title, description, canonical, body, depth, ads, extra_head=""):
+    up = "../" * depth
+    nav = f'<nav><a href="{up}index.html#games">Games</a><a href="{up}guides.html">Guides</a><a href="{up}about.html">About</a></nav>'
+    foot = (f'<footer class="shell"><span>THE ARCADE <b>✳</b> SHELF</span><span class="foot-links"><a href="{up}index.html">Games</a> · <a href="{up}guides.html">Guides</a> · '
+            f'<a href="{up}about.html">About</a> · <a href="{up}contact.html">Contact</a> · <a href="{up}terms.html">Terms</a> · <a href="{up}privacy.html">Privacy</a></span></footer>')
+    return (f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="theme-color" content="#151a17">\n'
+            f'<title>{escape(title)}</title>\n<meta name="description" content="{escape(description, quote=True)}">\n<link rel="canonical" href="{SITE}{canonical}">\n'
+            f'<meta property="og:title" content="{escape(title, quote=True)}">\n<meta property="og:description" content="{escape(description, quote=True)}">\n<meta property="og:type" content="website">\n'
+            f'<link rel="icon" href="{up}favicon.ico" sizes="48x48">\n<link rel="stylesheet" href="{up}arcade.css?v=arcade-5">\n{extra_head}{ADS_SNIPPET if ads else ""}\n</head>\n<body>\n'
+            f'<header class="site-header shell"><a class="brand" href="{up}index.html" aria-label="The Arcade Shelf home"><span class="brand-mark" aria-hidden="true">S<span>✳</span></span><span>THE ARCADE<span> SHELF</span><small>FREE BROWSER GAMES</small></span></a>{nav}</header>\n'
+            f'{body}\n{foot}\n</body>\n</html>\n')
+
+def short_summary(title, summary):
+    """The summary without a leading "Title: ", for places where the title is already shown right above it."""
+    for name in (title, title.split(":")[0], title.replace("The ", "")):
+        if summary.lower().startswith(name.lower() + ": "):
+            rest = summary[len(name) + 2:]
+            return rest[:1].upper() + rest[1:]
+    return summary
+
+def guide_page(info, guide, related):
+    e = lambda v: escape(str(v))
+    cat = CATEGORY_NAMES.get(info["category"], info["category"].title())
+    kids = info["category"] == "kids"
+    play = "../" + info["href"]
+    lists = lambda items, tag: f"<{tag}>" + "".join(f"<li>{e(x)}</li>" for x in items) + f"</{tag}>"
+    facts = [f"Category: {cat}", "Free to play", "No download"] + (["Made for kids", "No ads"] if kids else [])
+    more = "".join(f'<li><a href="{r["slug"]}.html"><b>{e(r["title"])}</b><small>{e(short_summary(r["title"], r["summary"]))}</small></a></li>' for r in related)
+    schema = json.dumps({"@context": "https://schema.org", "@type": "VideoGame", "name": info["title"], "description": guide["summary"], "url": f'{SITE}{info["href"]}',
+                         "genre": cat, "gamePlatform": "Web browser", "applicationCategory": "Game", "operatingSystem": "Any",
+                         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "image": f'{SITE}{info["img"]}' if info["img"] else None}, ensure_ascii=False)
+    body = (f'<main class="shell guide">\n<p class="crumbs"><a href="../index.html">Arcade Shelf</a> › <a href="../guides.html">Guides</a> › {e(info["title"])}</p>\n'
+            f'<p class="cat">{e(cat)} game</p>\n<h1>{e(info["title"])}</h1>\n<p class="lede">{e(short_summary(info["title"], guide["summary"]))}</p>\n'
+            f'<a class="button primary" href="{e(play)}">Play {e(info["title"])} now <span aria-hidden="true">↗</span></a>\n'
+            + (f'<figure><img src="../{e(info["img"])}" width="800" height="560" alt="{escape(info["alt"], quote=True)}"></figure>\n' if info["img"] else "")
+            + '<div class="facts">' + "".join(f"<span>{e(f)}</span>" for f in facts) + '</div>\n'
+            + f'<h2>About {e(info["title"])}</h2>\n' + "".join(f"<p>{e(x)}</p>" for x in guide["about"])
+            + '\n<h2>How to play</h2>\n' + lists(guide["how"], "ol")
+            + '\n<h2>Controls</h2>\n' + lists(guide["controls"], "ul")
+            + '\n<h2>Tips</h2>\n' + lists(guide["tips"], "ul")
+            + f'\n<h2>Who it\'s for</h2>\n<p>{e(guide["good"])}</p>\n'
+            + f'<p><a class="button primary" href="{e(play)}">Play {e(info["title"])} <span aria-hidden="true">↗</span></a></p>\n'
+            + (f'<h2>More {e(cat.lower())} games</h2>\n<ul class="more">{more}</ul>\n' if more else "")
+            + '</main>')
+    return page_shell(f'{info["title"]}: how to play, controls and tips | The Arcade Shelf', guide["summary"], f'guides/{info["slug"]}.html', body, 1, ads=not kids,
+                      extra_head=f'<script type="application/ld+json">{schema}</script>\n')
+
+def write_guides(root, out, cards):
+    guides = load_guides(root)
+    infos = [i for i in (card_info(c) for c in cards) if i["slug"] in guides]
+    for i in infos: i["summary"] = guides[i["slug"]]["summary"]
+    (out / "guides").mkdir(exist_ok=True)
+    for i in infos:
+        same = [r for r in infos if r["category"] == i["category"] and r is not i]
+        k = infos.index(i)
+        start = k % len(same) if same else 0
+        related = (same[start:] + same[:start])[:4]
+        (out / "guides" / f'{i["slug"]}.html').write_text(guide_page(i, guides[i["slug"]], related), encoding="utf-8")
+    # one page listing every guide, grouped by section
+    groups = ""
+    for cat, name in CATEGORY_NAMES.items():
+        items = [i for i in infos if i["category"] == cat]
+        if not items: continue
+        groups += f'<h2>{escape(name)}</h2>\n<ul class="entries">' + "".join(
+            f'<li><a href="guides/{i["slug"]}.html">' + (f'<img src="{escape(i["img"])}" alt="" loading="lazy" width="96" height="67">' if i["img"] else "")
+            + f'<span><b>{escape(i["title"])}</b><small>{escape(short_summary(i["title"], i["summary"]))}</small></span></a></li>' for i in items) + "</ul>\n"
+    body = ('<main class="shell guide guide-index">\n<h1>Game guides</h1>\n<p class="lede">Every game on The Arcade Shelf has a guide: what the game is, how to play it, the controls and a few tips to get you started. '
+            'Pick a game below, or head back to the <a href="index.html">arcade</a> to jump straight in.</p>\n' + groups + '</main>')
+    (out / "guides.html").write_text(page_shell("Game guides: how to play every game | The Arcade Shelf", "How to play every free browser game on The Arcade Shelf, with controls and tips for each one.", "guides.html", body, 0, ads=True), encoding="utf-8")
+    return infos
+
+def link_guides(source, infos):
+    """Give every lobby card a small "How to play" link to its guide."""
+    by_href = {i["href"]: i for i in infos}
+    def add(match):
+        article = match.group(0)
+        info = by_href.get(card_info(article)["href"])
+        if not info or "guide-link" in article: return article
+        link = f'<a class="guide-link" href="guides/{info["slug"]}.html" aria-label="How to play {escape(info["title"], quote=True)}">How to play</a>'
+        return article[:-len("</article>")] + link + "</article>"
+    return re.sub(r'<article class="game-card".*?</article>', add, source, flags=re.S)
+
+def write_sitemap(out, infos, games):
+    urls = ["", "guides.html", *INFO_PAGES] + [f'guides/{i["slug"]}.html' for i in infos] + [f"{g.name}/{entry_name(g)}" for g in games]
+    (out / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+                                     + "".join(f"  <url><loc>{escape(SITE + quote(u))}</loc></url>\n" for u in urls) + "</urlset>\n", encoding="utf-8")
+    (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITE}sitemap.xml\n", encoding="utf-8")
+
 def build(root=ROOT):
     root = Path(root).resolve()
     out = root / "work" / "pages"
@@ -226,11 +341,16 @@ def build(root=ROOT):
     source = re.sub(r'content="Explore (?:\d+|six|eight|nine|ten|eleven) free browser games at The Arcade Shelf\."', f'content="Explore {len(cards)} free browser games at The Arcade Shelf."', source)
     if out.exists(): shutil.rmtree(out)
     out.mkdir(parents=True)
+    guide_infos = write_guides(root, out, cards) if (root / "guides").is_dir() else []
+    source = link_guides(source, guide_infos)
     (out / "index.html").write_text(source, encoding="utf-8")
+    write_sitemap(out, guide_infos, games)
     if (root / "ads.txt").is_file():
         shutil.copyfile(root / "ads.txt", out / "ads.txt")
     for name in ("arcade.css", "arcade.js", ".nojekyll", "privacy.html", "_headers"):
         shutil.copyfile(root / name, out / name)
+    for name in INFO_PAGES:
+        if (root / name).is_file(): shutil.copyfile(root / name, out / name)
     # site icons and the app manifest live at the root, where browsers and search engines look for them
     for name in ("favicon.ico", "favicon.svg", "favicon-48.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "site.webmanifest"):
         if (root / name).is_file():
@@ -268,7 +388,7 @@ def build(root=ROOT):
         game_dir = (root / rel).parent
         kids = rel.as_posix() in kid_paths or (game_dir / "game.json").is_file() and metadata(game_dir)["category"].lower() == "kids"
         add_home_tab(out / rel, len(rel.parts) - 1, kids)
-    pages = [Path("index.html"), Path("privacy.html")] + [Path(game.name) / entry_name(game) for game in games] + list(PROMOTED_EXPERIMENTS)
+    pages = [Path("index.html")] + ([Path("guides.html")] if guide_infos else []) + [Path(n) for n in INFO_PAGES if (out / n).is_file()] + [Path("guides") / f'{i["slug"]}.html' for i in guide_infos] + [Path(game.name) / entry_name(game) for game in games] + list(PROMOTED_EXPERIMENTS)
     for rel in pages:
         page = out / rel
         parser = PageParser()
@@ -279,7 +399,7 @@ def build(root=ROOT):
             if parts.path.startswith("/"): raise ValueError(f"Project-site link must be relative in {rel}: {url}")
             target = (page.parent / unquote(parts.path)).resolve()
             if not target.is_relative_to(out.resolve()) or not target.exists(): raise ValueError(f"Broken local link in {rel}: {url}")
-    print(f"Packaged {len(games) + len(PROMOTED_EXPERIMENTS)} games and arcade; all local HTML links resolve.")
+    print(f"Packaged {len(games) + len(PROMOTED_EXPERIMENTS)} games, {len(guide_infos)} guides and arcade; all local HTML links resolve.")
     return out
 
 if __name__ == "__main__":

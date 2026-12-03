@@ -17,8 +17,9 @@ class PagesTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.byte_exact_payload = b'\xef\xbb\xbf<!doctype html>\r\n<title>Byte exact</title>\n<body>mixed newlines</body>'
-        for name in ('index.html', 'arcade.css', 'arcade.js', '.nojekyll', 'privacy.html', '_headers'):
+        for name in ('index.html', 'arcade.css', 'arcade.js', '.nojekyll', 'privacy.html', 'about.html', 'contact.html', 'terms.html', '_headers'):
             shutil.copyfile(ROOT / name, self.root / name)
+        shutil.copytree(ROOT / 'guides', self.root / 'guides')
         for name in ('favicon.ico', 'favicon.svg', 'favicon-48.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'site.webmanifest'):
             shutil.copyfile(ROOT / name, self.root / name)
         shutil.copytree(ROOT / 'assets', self.root / 'assets')
@@ -241,5 +242,21 @@ class PagesTests(unittest.TestCase):
             self.assertTrue((out / game_name / (game_name + '.html')).exists())
             self.assertFalse((out / game_name / 'parts').exists())
             self.assertFalse((out / game_name / 'test').exists())
+
+
+    def test_guides_sitemap_and_card_links(self):
+        out = builder.build(self.root)
+        index = (out / 'index.html').read_text(encoding='utf-8')
+        for name in ('about.html', 'contact.html', 'terms.html', 'privacy.html', 'guides.html', 'sitemap.xml', 'robots.txt'):
+            self.assertTrue((out / name).is_file(), name)
+        guides = sorted(p.stem for p in (out / 'guides').glob('*.html'))
+        self.assertTrue(guides, 'curated games get guide pages')
+        for slug in guides:
+            self.assertIn(f'href="guides/{slug}.html"', index)
+            page = (out / 'guides' / f'{slug}.html').read_text(encoding='utf-8')
+            self.assertIn('<h2>How to play</h2>', page)
+        sitemap = (out / 'sitemap.xml').read_text(encoding='utf-8')
+        self.assertIn('https://thearcadeshelf.com/guides.html', sitemap)
+        self.assertIn('Sitemap: https://thearcadeshelf.com/sitemap.xml', (out / 'robots.txt').read_text(encoding='utf-8'))
 
 if __name__ == '__main__': unittest.main()
