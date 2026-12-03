@@ -71,6 +71,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Handscroll | `handscroll/handscroll.html` | `http://127.0.0.1:8000/handscroll/handscroll.html` |
 | The Lantern Sea | `lantern-sea/lantern-sea.html` | `http://127.0.0.1:8000/lantern-sea/lantern-sea.html` |
 | Gecko Gulp | `gecko/gecko.html` | `http://127.0.0.1:8000/gecko/gecko.html` |
+| Anteater Slurp | `anteater/anteater.html` | `http://127.0.0.1:8000/anteater/anteater.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 
