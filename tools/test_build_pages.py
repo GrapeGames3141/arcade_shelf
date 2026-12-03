@@ -256,7 +256,7 @@ class PagesTests(unittest.TestCase):
             page = (out / 'guides' / f'{slug}.html').read_text(encoding='utf-8')
             self.assertIn('<h2>How to play</h2>', page)
         sitemap = (out / 'sitemap.xml').read_text(encoding='utf-8')
-        self.assertIn('https://thearcadeshelf.com/guides.html', sitemap)
+        self.assertIn('<loc>https://thearcadeshelf.com/guides</loc>', sitemap)
         self.assertIn('Sitemap: https://thearcadeshelf.com/sitemap.xml', (out / 'robots.txt').read_text(encoding='utf-8'))
 
 if __name__ == '__main__': unittest.main()

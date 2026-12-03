@@ -162,6 +162,8 @@ def add_home_tab(page, depth, kids):
 # Game guides: every lobby card gets a readable page (what the game is, how to play, controls, tips), written in
 # guides/part*.json and keyed by the game's folder (or, for promoted experiments, the experiment's folder).
 SITE = "https://thearcadeshelf.com/"
+# Cloudflare Pages serves page.html at /page (and redirects /page.html there), so public URLs drop the .html.
+pretty = lambda path: path[:-5] if path.endswith(".html") else path
 INFO_PAGES = ("about.html", "contact.html", "terms.html", "privacy.html")
 ADS_SNIPPET = """<script>if (location.hostname === 'thearcadeshelf.com') { const ads = document.createElement('script'); ads.async = true; ads.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2846735043546429'; ads.crossOrigin = 'anonymous'; document.head.append(ads); }</script>"""
 CATEGORY_NAMES = {"action": "Action", "explore": "Explore", "creative": "Creative", "puzzle": "Puzzle", "brain": "Brain", "strategy": "Strategy", "simulation": "Simulation", "kids": "Kids", "tools": "Tools", "experiments": "Experiments"}
@@ -191,7 +193,7 @@ def page_shell(title, description, canonical, body, depth, ads, extra_head=""):
     foot = (f'<footer class="shell"><span>THE ARCADE <b>✳</b> SHELF</span><span class="foot-links"><a href="{up}index.html">Games</a> · <a href="{up}guides.html">Guides</a> · '
             f'<a href="{up}about.html">About</a> · <a href="{up}contact.html">Contact</a> · <a href="{up}terms.html">Terms</a> · <a href="{up}privacy.html">Privacy</a></span></footer>')
     return (f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="theme-color" content="#151a17">\n'
-            f'<title>{escape(title)}</title>\n<meta name="description" content="{escape(description, quote=True)}">\n<link rel="canonical" href="{SITE}{canonical}">\n'
+            f'<title>{escape(title)}</title>\n<meta name="description" content="{escape(description, quote=True)}">\n<link rel="canonical" href="{SITE}{pretty(canonical)}">\n'
             f'<meta property="og:title" content="{escape(title, quote=True)}">\n<meta property="og:description" content="{escape(description, quote=True)}">\n<meta property="og:type" content="website">\n'
             f'<link rel="icon" href="{up}favicon.ico" sizes="48x48">\n<link rel="stylesheet" href="{up}arcade.css?v=arcade-5">\n{extra_head}{ADS_SNIPPET if ads else ""}\n</head>\n<body>\n'
             f'<header class="site-header shell"><a class="brand" href="{up}index.html" aria-label="The Arcade Shelf home"><span class="brand-mark" aria-hidden="true">S<span>✳</span></span><span>THE ARCADE<span> SHELF</span><small>FREE BROWSER GAMES</small></span></a>{nav}</header>\n'
@@ -213,7 +215,7 @@ def guide_page(info, guide, related):
     lists = lambda items, tag: f"<{tag}>" + "".join(f"<li>{e(x)}</li>" for x in items) + f"</{tag}>"
     facts = [f"Category: {cat}", "Free to play", "No download"] + (["Made for kids", "No ads"] if kids else [])
     more = "".join(f'<li><a href="{r["slug"]}.html"><b>{e(r["title"])}</b><small>{e(short_summary(r["title"], r["summary"]))}</small></a></li>' for r in related)
-    schema = json.dumps({"@context": "https://schema.org", "@type": "VideoGame", "name": info["title"], "description": guide["summary"], "url": f'{SITE}{info["href"]}',
+    schema = json.dumps({"@context": "https://schema.org", "@type": "VideoGame", "name": info["title"], "description": guide["summary"], "url": f'{SITE}{pretty(info["href"])}',
                          "genre": cat, "gamePlatform": "Web browser", "applicationCategory": "Game", "operatingSystem": "Any",
                          "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "image": f'{SITE}{info["img"]}' if info["img"] else None}, ensure_ascii=False)
     body = (f'<main class="shell guide">\n<p class="crumbs"><a href="../index.html">Arcade Shelf</a> › <a href="../guides.html">Guides</a> › {e(info["title"])}</p>\n'
@@ -270,7 +272,7 @@ def link_guides(source, infos):
 def write_sitemap(out, infos, games):
     urls = ["", "guides.html", *INFO_PAGES] + [f'guides/{i["slug"]}.html' for i in infos] + [f"{g.name}/{entry_name(g)}" for g in games]
     (out / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-                                     + "".join(f"  <url><loc>{escape(SITE + quote(u))}</loc></url>\n" for u in urls) + "</urlset>\n", encoding="utf-8")
+                                     + "".join(f"  <url><loc>{escape(SITE + quote(pretty(u)))}</loc></url>\n" for u in urls) + "</urlset>\n", encoding="utf-8")
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITE}sitemap.xml\n", encoding="utf-8")
 
 def build(root=ROOT):
