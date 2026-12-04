@@ -1,0 +1,1457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stitch & Script</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Courier+Prime:wght@400;700&family=Karla:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Layout idea: the page is the shop wall at dusk. Work happens on paper pattern cards pinned to it,
+     knitting shows on a dark felt board. One column on a phone, card | board side by side on a wide screen. */
+  --wall:#20312f;        /* spruce-painted shop wall */
+  --felt:#172523;        /* felt board the knitting hangs on */
+  --wood:#74502f;        /* walnut: counter, rail, needles */
+  --paper:#f2e8d2;       /* pattern-card paper */
+  --ink:#2b2622;         /* typed text on paper */
+  --ink-soft:#6b5f54;
+  --lamp:#e6ae35;        /* lamplight: the one accent */
+  --lamp-deep:#a87a14;
+  --chalk:#ebe6d8;       /* text on the wall */
+  --chalk-soft:#a8b6ad;
+  --pin:#c8442c;         /* pins that mark a slipped stitch */
+  --display:'Caprasimo', 'Cooper Black', Georgia, serif;
+  --body:'Karla', 'Trebuchet MS', 'Segoe UI', sans-serif;
+  --mono:'Courier Prime', 'Courier New', Courier, monospace;
+}
+*{box-sizing:border-box}
+html{color-scheme:dark;-webkit-text-size-adjust:100%}
+html,body{margin:0}
+body{
+  background:
+    radial-gradient(70% 50% at 82% 0%, rgba(230,174,53,.13), transparent 70%),
+    repeating-linear-gradient(90deg, transparent 0 63px, rgba(0,0,0,.10) 63px 64px),
+    var(--wall);
+  background-attachment:fixed, scroll, scroll;
+  color:var(--chalk); font:16px/1.5 var(--body);
+  -webkit-tap-highlight-color:transparent;
+}
+h1,h2,h3,p,figure,blockquote,ol,ul,pre{margin:0}
+ol,ul{padding:0;list-style:none}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
+.card :focus-visible{outline-color:#1d5f7d}
+[hidden]{display:none!important}
+
+/* ---------- top bar ---------- */
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;
+  padding:14px 16px 10px;max-width:1180px;margin:0 auto}
+.mark{font:400 clamp(24px,6.4vw,34px)/1 var(--display);color:var(--lamp);letter-spacing:.01em}
+.mark span{color:var(--chalk)}
+.bar nav{display:flex;gap:4px;flex-wrap:wrap}
+.navb{appearance:none;background:none;border:0;padding:8px 10px;border-radius:6px;cursor:pointer;
+  font-weight:700;color:var(--chalk-soft)}
+.navb[aria-current="page"]{color:var(--chalk);box-shadow:inset 0 -3px 0 var(--lamp)}
+.navb:hover{color:var(--chalk)}
+
+main{max-width:1180px;margin:0 auto;padding:0 16px 24px}
+.eyebrow{font-size:12.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-soft)}
+.wall-h{font:400 22px/1.2 var(--display);color:var(--chalk);margin:26px 0 10px}
+.wall-note{color:var(--chalk-soft);max-width:60ch}
+
+/* ---------- buttons ---------- */
+.btn{appearance:none;border:0;border-radius:8px;padding:11px 16px;font:700 16px/1.2 var(--body);cursor:pointer;
+  background:rgba(235,230,216,.10);color:var(--chalk);box-shadow:inset 0 0 0 1.5px rgba(235,230,216,.38)}
+.btn:hover{background:rgba(235,230,216,.18)}
+.btn.primary{background:var(--lamp);color:var(--ink);box-shadow:0 3px 0 var(--lamp-deep)}
+.btn.primary:hover{background:#efbb48}
+.btn.primary:active{transform:translateY(2px);box-shadow:0 1px 0 var(--lamp-deep)}
+.btn[disabled]{opacity:.45;cursor:default}
+.card .btn:not(.primary){background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(43,38,34,.45)}
+.card .btn:not(.primary):hover{background:rgba(43,38,34,.07)}
+.btn.tiny{padding:7px 10px;font-size:14px}
+
+/* ---------- paper cards ---------- */
+.card{background:var(--paper);color:var(--ink);color-scheme:light;border-radius:6px;padding:16px;
+  box-shadow:0 2px 0 rgba(0,0,0,.28),0 12px 26px rgba(0,0,0,.28)}
+.card h2{font:400 24px/1.15 var(--display);text-wrap:balance}
+.ask{font-size:17px;line-height:1.45;margin-top:10px;max-width:62ch}
+.ask::before{content:"\201C"}.ask::after{content:"\201D"}
+.plain.ask::before,.plain.ask::after{content:none}
+.lesson{margin-top:12px;padding:10px 12px;border-left:4px solid var(--lamp);background:rgba(230,174,53,.16);border-radius:0 6px 6px 0;max-width:62ch}
+.tip{margin-top:8px;color:var(--ink-soft);max-width:62ch}
+.who{display:flex;gap:12px;align-items:center}
+.av{width:60px;height:60px;flex:none;border-radius:50%}
+.who small{display:block;color:var(--ink-soft);font-size:14px}
+.who b{font-size:17px}
+
+/* ---------- home: the shop ---------- */
+.home-top{display:grid;gap:16px}
+@media(min-width:860px){.home-top{grid-template-columns:1.15fr 1fr;align-items:stretch}}
+.scene{position:relative;min-height:220px;border-radius:10px;overflow:hidden;
+  background:linear-gradient(#27403c,#1b2b29);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.scene::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(55% 75% at 80% 0%, rgba(230,174,53,.26), transparent 70%)}
+.window{position:absolute;left:16px;top:16px;bottom:52px;width:54%;border:8px solid var(--wood);border-radius:6px 6px 2px 2px;
+  overflow:hidden;background:#22324a;box-shadow:0 0 0 2px #4a2f1c, 0 8px 18px rgba(0,0,0,.4)}
+.window canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.window i{position:absolute;background:var(--wood)}
+.window i.v{left:50%;top:0;bottom:0;width:6px;margin-left:-3px}
+.window i.h{top:40%;left:0;right:0;height:6px}
+.window b{position:absolute;top:9%;left:0;right:0;text-align:center;font:400 clamp(11px,2.6vw,15px)/1 var(--display);
+  letter-spacing:.08em;color:rgba(230,174,53,.8);transform:scaleX(-1);white-space:nowrap}
+.shelves{position:absolute;right:14px;top:22px;width:calc(46% - 46px)}
+.shelf{display:flex;justify-content:center;align-items:flex-end;gap:1px;border-bottom:6px solid var(--wood);
+  box-shadow:0 3px 0 #4a2f1c;margin-bottom:12px;padding:0 2px}
+.shelf svg{width:25%;max-width:40px;height:auto;display:block}
+.counter{position:absolute;left:0;right:0;bottom:0;height:48px;background:linear-gradient(#83593a,#5e3d25);border-top:4px solid #96693f}
+.cat{position:absolute;right:20px;bottom:30px;width:104px;z-index:1}
+.cat svg{display:block;width:100%;height:auto;position:relative}
+.cat canvas{position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);border-radius:3px;max-width:118px;max-height:22px;object-fit:cover}
+.cat-cap{position:absolute;left:16px;bottom:14px;font-size:13.5px;color:#f1dfc6;z-index:1;max-width:calc(100% - 150px)}
+.visit{display:flex;flex-direction:column;gap:4px}
+.visit .btn{align-self:flex-start;margin-top:14px}
+.strap{color:var(--chalk-soft);margin:0 0 14px;max-width:60ch}
+
+.rail{display:flex;gap:18px;overflow-x:auto;padding:0 6px 12px;border-top:7px solid var(--wood);box-shadow:inset 0 3px 0 #4a2f1c;
+  scroll-snap-type:x proximity}
+.hang{appearance:none;background:none;border:0;padding:16px 0 0;cursor:pointer;flex:none;position:relative;
+  display:flex;flex-direction:column;align-items:center;gap:6px;scroll-snap-align:start;max-width:128px}
+.hang::before{content:"";position:absolute;top:0;left:50%;width:2px;height:16px;margin-left:-1px;background:#cdbb99}
+.hang canvas{display:block;border-radius:2px;box-shadow:0 6px 12px rgba(0,0,0,.4)}
+.hang span{font-size:13px;line-height:1.25;color:var(--chalk-soft);text-align:center}
+.hang.fresh canvas{animation:sway 1.6s ease-in-out 2;transform-origin:50% -16px}
+@keyframes sway{0%,100%{transform:rotate(0)}25%{transform:rotate(4deg)}75%{transform:rotate(-4deg)}}
+
+.stage-h{font-size:12.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--chalk-soft);margin:16px 0 6px}
+.olist{display:grid;gap:8px}
+@media(min-width:700px){.olist{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}}
+.orow{appearance:none;width:100%;text-align:left;border:0;border-radius:8px;padding:10px 12px;cursor:pointer;
+  display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;align-items:center;
+  background:rgba(235,230,216,.07);box-shadow:inset 0 0 0 1px rgba(235,230,216,.16);color:var(--chalk)}
+.orow:hover:not([disabled]){background:rgba(235,230,216,.13)}
+.orow i{font:400 20px/1 var(--display);color:var(--lamp);font-style:normal;min-width:1.4em;grid-row:span 2}
+.orow b{font-weight:700}
+.orow small{grid-column:2;color:var(--chalk-soft);font-size:14px}
+.orow em{grid-row:1 / span 2;grid-column:3;font-style:normal;font-size:13px;font-weight:700;padding:3px 8px;border-radius:99px;
+  background:rgba(235,230,216,.12);color:var(--chalk-soft);white-space:nowrap}
+.orow.now em{background:var(--lamp);color:var(--ink)}
+.orow.done em{background:#5d7d55;color:#f3f0e4}
+.orow[disabled]{opacity:.5;cursor:default}
+
+/* ---------- workbench ---------- */
+.bench{display:grid;gap:16px}
+.bench-side{display:grid;gap:16px;min-width:0}
+@media(min-width:940px){
+  .bench{grid-template-columns:minmax(340px,430px) minmax(0,1fr);align-items:start}
+  .actions{grid-column:2}
+}
+.hints{margin-top:10px;display:grid;gap:6px}
+.hints p{padding:8px 10px;background:rgba(43,38,34,.07);border-radius:6px;max-width:62ch}
+.hints pre{padding:10px;background:#fbf5e6;border-radius:6px;font:15px/1.4 var(--mono);overflow-x:auto}
+.order .btn{margin-top:12px}
+
+.board{background:var(--felt);border-radius:10px;padding:12px;min-width:0;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.06), inset 0 10px 26px rgba(0,0,0,.4)}
+.board-scroll{display:flex;gap:12px;justify-content:center;align-items:flex-start;max-height:340px;overflow-y:auto;overflow-x:hidden}
+.board figure{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center}
+.board figcaption{position:sticky;top:0;z-index:1;width:100%;text-align:center;background:var(--felt);padding-bottom:4px;
+  font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--chalk-soft)}
+.board canvas{display:block;max-width:100%}
+#cvP{cursor:pointer}
+.unravel{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed rgba(235,230,216,.2)}
+.unravel label{font-weight:700}
+.unravel input{width:100%;accent-color:var(--lamp);min-height:28px}
+.unravel output{grid-column:1 / -1;font-size:14.5px;color:var(--chalk-soft);min-height:1.5em}
+.unravel output code{font:700 15px var(--mono);color:var(--chalk)}
+#result{scroll-margin-bottom:96px}
+.result{margin-top:10px;border-radius:8px;padding:12px;background:rgba(235,230,216,.08);box-shadow:inset 4px 0 0 var(--lamp)}
+.result.bad{box-shadow:inset 4px 0 0 var(--pin)}
+.result h3{font:400 19px/1.2 var(--display);margin-bottom:4px}
+.result p{max-width:60ch}
+.result .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+.result input[type=text]{flex:1 1 160px;min-width:0;padding:9px 10px;border-radius:8px;border:0;background:#f2e8d2;color:#2b2622;color-scheme:light}
+
+.ed-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+.ed-tools{display:flex;gap:6px;flex-wrap:wrap}
+.caston{margin-top:8px;color:var(--ink-soft);max-width:62ch}
+.caston b{color:var(--ink)}
+.free-ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:12px}
+.free-ctl label{display:flex;gap:6px;align-items:center;font-weight:700}
+.free-ctl select{padding:6px 8px;border-radius:6px;border:1.5px solid rgba(43,38,34,.45);background:#fbf5e6}
+.seg{display:inline-flex;border-radius:8px;overflow:hidden;box-shadow:inset 0 0 0 1.5px rgba(43,38,34,.45)}
+.seg button{appearance:none;border:0;background:none;padding:8px 12px;font-weight:700;cursor:pointer;color:var(--ink)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+
+/* blocks: sewn-on fabric labels, already set in the typewriter face the written patterns use */
+.palette{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 6px;padding:10px;border-radius:8px;background:rgba(43,38,34,.07)}
+.chip{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;appearance:none;border:0}
+.blk,.chip{--tag:#fbf5e6;position:relative;border-radius:8px;background:var(--tag);color:var(--ink);
+  font:700 16px/1.2 var(--mono);box-shadow:inset 0 0 0 1px rgba(43,38,34,.3), 0 1px 0 rgba(43,38,34,.25)}
+.blk::after,.chip::after{content:"";position:absolute;inset:3px;border:1.5px dashed rgba(43,38,34,.3);border-radius:6px;pointer-events:none}
+.chip{padding:11px 14px}
+.t-repeat{--tag:#f0cf78}.t-yarn,.t-set{--tag:#c2d3b1}.t-if{--tag:#aecbdb}.t-def,.t-call{--tag:#ebbdb6}
+.blk-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:7px 10px;min-height:46px;cursor:pointer}
+.blk-head .kw{font-weight:700}
+.blk-head span{font-weight:400}
+.grip{touch-action:none;cursor:grab;appearance:none;border:0;background:none;padding:6px 2px;margin-left:-4px;
+  color:rgba(43,38,34,.55);font:700 16px/1 var(--mono);letter-spacing:-2px}
+.blk select,.blk input{font:700 16px/1.2 var(--mono);color:var(--ink);background:rgba(255,255,255,.62);border:0;
+  border-bottom:2px solid var(--ink);border-radius:4px 4px 0 0;padding:4px;min-height:32px}
+.blk input[type=number]{width:3.5em;text-align:center}
+.blk input[type=text]{width:8em}
+.dot{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1.5px rgba(43,38,34,.5);flex:none}
+.blk-tools{display:flex;gap:6px;margin-left:auto}
+.blk-tools button{appearance:none;border:0;border-radius:6px;background:var(--ink);color:var(--paper);
+  font:700 14px/1 var(--body);padding:8px 10px;cursor:pointer}
+.blk.sel{box-shadow:inset 0 0 0 2.5px var(--ink), 0 1px 0 rgba(43,38,34,.25)}
+.blk.lit{box-shadow:inset 0 0 0 3px var(--pin), 0 0 0 3px rgba(200,68,44,.25)}
+.blk.lift{opacity:.35}
+.blk-body{margin:0 8px 8px 20px;padding-left:8px;border-left:3px solid rgba(43,38,34,.3)}
+.blk-mid{padding:2px 10px 6px;font-weight:700}
+.blk .ro{margin:0 10px 10px 20px;padding:8px 10px;border-radius:6px;background:rgba(255,255,255,.5);font:15px/1.35 var(--mono);overflow-x:auto}
+.blk .note{font:400 14px var(--body);color:var(--ink-soft)}
+.slot{display:block;width:100%;height:16px;border:0;background:none;padding:0;position:relative;cursor:pointer}
+.slot::before{content:"";position:absolute;left:2px;right:2px;top:50%;border-top:2px dashed rgba(43,38,34,.16)}
+.slot:hover::before,.dragging .slot::before{border-top-color:rgba(43,38,34,.45)}
+.slot.empty{height:40px}
+.slot.at{height:30px}
+.slot.at::before{border-top:3px solid var(--wood);left:10px}
+.slot.at::after{content:"next block lands here";position:absolute;left:22px;top:50%;transform:translateY(-50%);
+  background:var(--paper);padding:0 8px;font:700 12.5px/1.4 var(--body);color:var(--wood);border-radius:99px;box-shadow:0 0 0 1.5px var(--wood)}
+.blk .slot.at::after{background:var(--tag)}
+.slot.hot::before{border-top:4px solid var(--pin)!important}
+.ghost{position:fixed;z-index:50;pointer-events:none;transform:translate(-50%,-120%) rotate(-3deg);padding:11px 14px;
+  border-radius:8px;font:700 16px var(--mono);color:#2b2622;background:#fbf5e6;box-shadow:0 10px 20px rgba(0,0,0,.4)}
+.peek{margin-top:14px;border-top:1px dashed rgba(43,38,34,.3);padding-top:10px}
+.peek summary,.dict summary{cursor:pointer;font-weight:700}
+.peek pre{margin-top:8px;padding:10px;background:#fbf5e6;border-radius:6px;font:15px/1.4 var(--mono);overflow-x:auto}
+
+/* written patterns */
+.ted-tools{display:flex;gap:6px;margin:14px 0 6px;flex-wrap:wrap}
+.ted{display:flex;border-radius:6px;background:#fbf5e6;box-shadow:inset 0 0 0 1.5px rgba(43,38,34,.35);overflow:hidden}
+.gutter{flex:none;padding:10px 8px 10px 10px;text-align:right;font:16px/24px var(--mono);color:rgba(43,38,34,.4);
+  border-right:1.5px solid rgba(200,68,44,.35);user-select:none}
+.ted-main{position:relative;flex:1;min-width:0;
+  background:repeating-linear-gradient(transparent 0 23px, rgba(43,38,34,.08) 23px 24px) 0 10px}
+.ted-hl{position:absolute;left:0;right:0;height:24px;background:rgba(230,174,53,.38);pointer-events:none}
+.ted-hl.err{background:rgba(200,68,44,.25)}
+.ted textarea{position:relative;display:block;width:100%;border:0;background:transparent;resize:none;padding:10px;
+  font:16px/24px var(--mono);color:var(--ink);white-space:pre;overflow-x:auto;overflow-y:hidden;tab-size:4;outline-offset:-3px}
+.ted-err{margin-top:8px;padding:8px 10px;border-radius:6px;background:rgba(200,68,44,.14);box-shadow:inset 4px 0 0 var(--pin)}
+.dict{margin-top:14px;border-top:1px dashed rgba(43,38,34,.3);padding-top:10px}
+.dict-rows{display:grid;gap:6px;margin-top:8px}
+.snip{appearance:none;border:0;text-align:left;cursor:pointer;border-radius:6px;padding:8px 10px;background:rgba(43,38,34,.07);
+  display:grid;grid-template-columns:minmax(0,1fr);gap:2px;color:var(--ink)}
+.snip:hover{background:rgba(43,38,34,.13)}
+.snip code{font:700 15.5px/1.3 var(--mono)}
+.snip small{color:var(--ink-soft);font-size:14px}
+.yarns{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:10px;font:15px var(--mono)}
+.yarns span{display:inline-flex;gap:5px;align-items:center}
+
+.actions{position:sticky;bottom:0;z-index:5;display:flex;gap:10px;padding:14px 0 14px;
+  background:linear-gradient(rgba(32,49,47,0), var(--wall) 34%)}
+.actions .primary{flex:1;font-size:18px;padding:13px 16px}
+
+/* ---------- pattern book ---------- */
+.entries{display:grid;gap:16px}
+@media(min-width:800px){.entries{grid-template-columns:1fr 1fr}}
+.entry{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start}
+.entry .sw{background:var(--felt);border-radius:6px;padding:8px}
+.entry canvas{display:block}
+.entry h2{font-size:21px}
+.entry pre{margin-top:8px;padding:10px;background:#fbf5e6;border-radius:6px;font:14.5px/1.4 var(--mono);overflow:auto;max-height:260px}
+.entry .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.entry small{color:var(--ink-soft)}
+
+@media (prefers-reduced-motion: reduce){*{animation:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="bar">
+  <h1 class="mark">Stitch <span>&amp;</span> Script</h1>
+  <nav aria-label="Shop">
+    <button class="navb" type="button" data-go="home">Shop</button>
+    <button class="navb" type="button" data-go="book">Pattern book</button>
+    <button class="navb" type="button" id="snd" aria-pressed="false">Sound off</button>
+  </nav>
+</header>
+<main id="app"></main>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ================= yarn ================= */
+const YARN = { sage:'#8ea77b', mustard:'#dba928', rust:'#b9552f', cream:'#eadfc6', plum:'#84506f', sky:'#6d9ab3', rose:'#d98e8a', charcoal:'#575a66' };
+const YARNS = Object.keys(YARN);
+function shade(hex, amt){
+  const n = parseInt(hex.slice(1), 16), t = amt < 0 ? 0 : 255, p = Math.abs(amt);
+  const f = v => Math.round(v + (t - v) * p);
+  return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`;
+}
+
+/* ================= the knitting engine ================= */
+class PErr extends Error { constructor(line, msg){ super(msg); this.line = line; } }
+class Tangle extends Error { constructor(msg, src){ super(msg); this.src = src; } }
+const show = v => typeof v === 'string' ? `"${v}"` : String(v);
+
+function run(ast, W, yarn0, hoist){
+  const out = [], G = Object.create(null), F = Object.create(null);
+  let yarn = yarn0, ops = 0, depth = 0;
+  const whole = (v, what, src) => { if (typeof v !== 'number' || !Number.isInteger(v)) throw new Tangle(`${what} needs a whole number, and it got ${show(v)}.`, src); return v; };
+  function ev(e, env, src){
+    switch (e[0]) {
+      case 'num': case 'str': case 'bool': return e[1];
+      case 'var':
+        if (env && e[1] in env) return env[e[1]];
+        if (e[1] in G) return G[e[1]];
+        throw new Tangle(e[1] in YARN ? `"${e[1]}" is not a name you have set. For the yarn itself, put it in quotes: "${e[1]}".` : `Nobody has said what "${e[1]}" is yet. Set it on a line above this one.`, src);
+      case 'name':
+        if (env && e[1] in env) return env[e[1]];
+        if (e[1] in G) return G[e[1]];
+        if (e[1] in YARN) return e[1];
+        throw new Tangle(`"${e[1]}" is not a yarn on the shelf or a name you have set.`, src);
+      case 'parity': { const r = Math.floor(out.length / W) + 1; return e[1] === 'even' ? r % 2 === 0 : r % 2 === 1; }
+      case 'un': { const a = ev(e[2], env, src); return e[1] === 'not' ? !a : -a; }
+      case 'bin': {
+        if (e[1] === 'and') return ev(e[2], env, src) && ev(e[3], env, src);
+        if (e[1] === 'or') return ev(e[2], env, src) || ev(e[3], env, src);
+        const a = ev(e[2], env, src), b = ev(e[3], env, src);
+        if ((e[1] === '/' || e[1] === '//' || e[1] === '%') && b === 0) throw new Tangle('Dividing by zero drops every stitch at once.', src);
+        switch (e[1]) {
+          case '+': return a + b; case '-': return a - b; case '*': return a * b; case '/': return a / b;
+          case '//': return Math.floor(a / b); case '%': return ((a % b) + b) % b; case '**': return a ** b;
+          case '==': return a === b; case '!=': return a !== b; case '<': return a < b; case '>': return a > b;
+          case '<=': return a <= b; case '>=': return a >= b;
+        }
+        break;
+      }
+      case 'callx': throw new Tangle(`${e[1]}() does not hand a value back, so it has to sit on a line of its own.`, src);
+    }
+    throw new Tangle('That line has something the needles cannot read.', src);
+  }
+  function exec(list, env){
+    for (const s of list) {
+      if (++ops > 150000) throw new Tangle('This pattern never seems to finish. Check the repeats.', s.src);
+      switch (s.t) {
+        case 'pass': break;
+        case 'assign': (env || G)[s.name] = ev(s.value, env, s.src); break;
+        case 'def': F[s.name] = s; break;
+        case 'if': exec(ev(s.cond, env, s.src) ? s.then : s.else, env); break;
+        case 'for': {
+          const a = whole(ev(s.start, env, s.src), 'A repeat', s.src), b = whole(ev(s.stop, env, s.src), 'A repeat', s.src), c = whole(ev(s.step, env, s.src), 'A repeat', s.src);
+          if (c === 0) throw new Tangle('A step of 0 never gets anywhere.', s.src);
+          for (let i = a; c > 0 ? i < b : i > b; i += c) { if (s.v) (env || G)[s.v] = i; exec(s.body, env); }
+          break;
+        }
+        case 'call': {
+          if (s.name === 'knit' || s.name === 'purl') {
+            if (s.args.length > 1) throw new Tangle(`${s.name} takes one number: how many stitches.`, s.src);
+            const n = s.args.length ? whole(ev(s.args[0], env, s.src), s.name, s.src) : 1;
+            if (n < 0) throw new Tangle(`${s.name} cannot make fewer than zero stitches.`, s.src);
+            for (let i = 0; i < n; i++) {
+              if (out.length >= 3000) throw new Tangle('That is more yarn than the shop has in stock. The piece stops at 3,000 stitches.', s.src);
+              out.push({ k: s.name === 'knit' ? 'k' : 'p', c: yarn, src: s.src });
+            }
+          } else if (s.name === 'yarn') {
+            if (s.args.length !== 1) throw new Tangle('yarn takes one thing: the name of a yarn.', s.src);
+            const v = ev(s.args[0], env, s.src);
+            if (!(v in YARN)) throw new Tangle(`There is no yarn called ${show(v)} on the shelf. The shop stocks ${YARNS.join(', ')}.`, s.src);
+            yarn = v;
+          } else {
+            const f = F[s.name];
+            if (!f) throw new Tangle(hoist ? `There is no pattern called "${s.name}". Define it first.` : `"${s.name}" is not defined yet. Python reads top to bottom, so the def has to come before the line that calls it.`, s.src);
+            if (f.params.length !== s.args.length) throw new Tangle(`${s.name} wants ${f.params.length} thing${f.params.length === 1 ? '' : 's'} in its brackets and got ${s.args.length}.`, s.src);
+            if (++depth > 40) throw new Tangle('This pattern keeps calling itself and never comes back.', s.src);
+            const local = Object.create(null);
+            f.params.forEach((p, i) => { local[p] = ev(s.args[i], env, s.src); });
+            exec(f.body, local);
+            depth--;
+          }
+          break;
+        }
+      }
+    }
+  }
+  if (hoist) for (const s of ast) if (s.t === 'def') F[s.name] = s;
+  let error = null;
+  try { exec(ast, null); } catch (e) { if (e instanceof Tangle) error = { msg: e.message, src: e.src }; else throw e; }
+  return { stitches: out, error };
+}
+
+/* ---- blocks to steps ---- */
+function compileBlocks(list){
+  return list.map(b => {
+    switch (b.t) {
+      case 'knit': case 'purl': return { t:'call', name:b.t, args:[['num', b.n]], src:b.id };
+      case 'yarn': return { t:'call', name:'yarn', args:[b.v.startsWith('var:') ? ['var', b.v.slice(4)] : ['str', b.v]], src:b.id };
+      case 'set': return { t:'assign', name:b.name, value:['str', b.color], src:b.id };
+      case 'repeat': return { t:'for', v:null, start:['num',0], stop:['num', b.n], step:['num',1], body:compileBlocks(b.body), src:b.id };
+      case 'if': return { t:'if', cond:['parity', b.parity], then:compileBlocks(b.then), else:compileBlocks(b.else), src:b.id };
+      case 'def': return { t:'def', name:b.name, params:[], body:compileBlocks(b.body), src:b.id };
+      default: return { t:'call', name:b.name, args:[], src:b.id };
+    }
+  });
+}
+function toPseudo(list, ind = ''){
+  let s = '';
+  const inner = l => toPseudo(l, ind + '    ') || `${ind}    # nothing inside yet\n`;
+  for (const b of list) {
+    switch (b.t) {
+      case 'knit': case 'purl': s += `${ind}${b.t} ${b.n}\n`; break;
+      case 'yarn': s += `${ind}yarn ${b.v.replace('var:', '')}\n`; break;
+      case 'set': s += `${ind}set ${b.name} to ${b.color}\n`; break;
+      case 'repeat': s += `${ind}repeat ${b.n} times:\n` + inner(b.body); break;
+      case 'if': s += `${ind}if row is ${b.parity}:\n` + inner(b.then); if (b.else.length) s += `${ind}otherwise:\n` + toPseudo(b.else, ind + '    '); break;
+      case 'def': s += `${ind}define ${b.name}:\n` + inner(b.body); break;
+      case 'call': s += `${ind}do ${b.name}\n`; break;
+    }
+  }
+  return s;
+}
+
+/* ---- written patterns and Python share one indentation reader ---- */
+function stripComment(t){
+  let q = null;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === q) q = null; } else if (c === '"' || c === "'") q = c; else if (c === '#') return t.slice(0, i);
+  }
+  return t;
+}
+function parseText(src, lang){
+  const lines = [];
+  src.split('\n').forEach((raw, i) => {
+    const c = stripComment(raw.replace(/\t/g, '    ')).replace(/\s+$/, '');
+    if (c.trim()) lines.push({ n: i + 1, indent: c.match(/^ */)[0].length, text: c.trim() });
+  });
+  let i = 0;
+  const tails = new WeakMap();
+  function body(L){
+    const nx = lines[i];
+    if (!nx || nx.indent <= L.indent) throw new PErr(L.n, 'Nothing is tucked under this line. Indent the lines that belong to it.');
+    return block(nx.indent);
+  }
+  function block(indent){
+    const out = [];
+    while (i < lines.length) {
+      const L = lines[i];
+      if (L.indent < indent) break;
+      if (L.indent > indent) throw new PErr(L.n, 'This line is indented further than the one above it, but the line above does not end with a colon.');
+      i++;
+      const st = lang.line(L.text, L.n);
+      if (st.else || st.elif) {
+        const head = out[out.length - 1];
+        const tail = head && head.t === 'if' ? tails.get(head) : null;
+        if (!tail) throw new PErr(L.n, `${L.text.split(/[\s:]/)[0]} needs an if directly above it, at the same indent.`);
+        const b = body(L);
+        if (st.else) { tail.else = b; tails.set(head, null); }
+        else { const nif = { t:'if', cond:st.cond, then:b, else:[], src:L.n }; tail.else = [nif]; tails.set(head, nif); }
+      } else if (st.header) {
+        st.node[st.key] = body(L);
+        if (st.node.t === 'if') tails.set(st.node, st.node);
+        out.push(st.node);
+      } else out.push(st.node);
+    }
+    return out;
+  }
+  if (lines.length && lines[0].indent > 0) throw new PErr(lines[0].n, 'The first line of a pattern starts at the left edge.');
+  return block(0);
+}
+const near = (w, words) => words.find(k => k[0] === w[0] && Math.abs(k.length - w.length) <= 1 && [...k].filter(ch => w.includes(ch)).length >= k.length - 1);
+
+const LANG = {
+  pseudo: { line(text, n){
+    const t = text.toLowerCase();
+    const val = w => /^\d+$/.test(w) ? ['num', +w] : ['name', w];
+    let m;
+    if ((m = /^(knit|purl)(?:\s+(\w+))?$/.exec(t))) return { node:{ t:'call', name:m[1], args:[val(m[2] || '1')], src:n } };
+    if ((m = /^yarn\s+"?(\w+)"?$/.exec(t))) return { node:{ t:'call', name:'yarn', args:[['name', m[1]]], src:n } };
+    if ((m = /^set\s+(\w+)\s+to\s+"?(\w+)"?$/.exec(t))) return { node:{ t:'assign', name:m[1], value:val(m[2]), src:n } };
+    if ((m = /^repeat\s+(\w+)(?:\s+times?)?\s*:$/.exec(t))) return { header:true, key:'body', node:{ t:'for', v:null, start:['num',0], stop:val(m[1]), step:['num',1], src:n } };
+    if ((m = /^if\s+row\s+is\s+(even|odd)\s*:$/.exec(t))) return { header:true, key:'then', node:{ t:'if', cond:['parity', m[1]], else:[], src:n } };
+    if (/^(otherwise|else)\s*:$/.test(t)) return { else:true };
+    if ((m = /^define\s+(\w+)\s*:$/.exec(t))) return { header:true, key:'body', node:{ t:'def', name:m[1], params:[], src:n } };
+    if ((m = /^do\s+(\w+)$/.exec(t))) return { node:{ t:'call', name:m[1], args:[], src:n } };
+    if (/^(repeat|if|otherwise|else|define)\b/.test(t) && !t.endsWith(':')) throw new PErr(n, 'This line needs a colon at the end.');
+    if (/^if\b/.test(t)) throw new PErr(n, 'An if line reads: if row is even: (or odd).');
+    if (/^repeat\b/.test(t)) throw new PErr(n, 'A repeat line reads: repeat 4 times:');
+    if (/^\w+\(/.test(t)) throw new PErr(n, 'Written patterns do not use brackets. Write it like: knit 5');
+    const w = t.split(/\s+/)[0], g = near(w, ['knit','purl','yarn','repeat','define','otherwise','set','do','if']);
+    throw new PErr(n, g ? `"${w}" is not a stitch I know. Did you mean ${g}?` : `"${w}" is not a stitch I know. The stitch dictionary below lists every line you can write.`);
+  } },
+  python: { line(t, n){
+    let m;
+    if (/^(def|for|if|elif|else|while)\b/.test(t) && !t.endsWith(':')) throw new PErr(n, 'This line needs a colon at the end.');
+    if ((m = /^def\s+([A-Za-z_]\w*)\s*\(\s*([^)]*)\)\s*:$/.exec(t))) {
+      const params = m[2].trim() ? m[2].split(',').map(s => s.trim()) : [];
+      if (params.some(p => !/^[A-Za-z_]\w*$/.test(p))) throw new PErr(n, 'The names in the brackets of a def are plain words, separated by commas.');
+      if (['knit','purl','yarn'].includes(m[1])) throw new PErr(n, `${m[1]} is one of the shop's own words. Pick another name.`);
+      return { header:true, key:'body', node:{ t:'def', name:m[1], params, src:n } };
+    }
+    if (/^def\b/.test(t)) throw new PErr(n, 'A def line looks like this: def heart():');
+    if ((m = /^for\s+([A-Za-z_]\w*)\s+in\s+range\s*\((.*)\)\s*:$/.exec(t))) {
+      const a = pyExpr(`range(${m[2]})`, n)[2];
+      if (a.length < 1 || a.length > 3) throw new PErr(n, 'range takes one, two or three numbers.');
+      return { header:true, key:'body', node:{ t:'for', v:m[1], start:a.length > 1 ? a[0] : ['num',0], stop:a.length > 1 ? a[1] : a[0], step:a[2] || ['num',1], src:n } };
+    }
+    if (/^for\b/.test(t)) throw new PErr(n, 'A for line looks like this: for row in range(10):');
+    if (/^while\b/.test(t)) throw new PErr(n, 'This machine only knits for loops. Try: for row in range(10):');
+    if ((m = /^(if|elif)\s+(.+):$/.exec(t))) {
+      if (/[^=!<>]=[^=]/.test(m[2])) throw new PErr(n, 'To compare two things Python uses two equals signs: ==');
+      const cond = pyExpr(m[2], n);
+      return m[1] === 'if' ? { header:true, key:'then', node:{ t:'if', cond, else:[], src:n } } : { elif:true, cond };
+    }
+    if (/^else\s*:$/.test(t)) return { else:true };
+    if (t === 'pass') return { node:{ t:'pass', src:n } };
+    if ((m = /^([A-Za-z_]\w*)\s*([-+*]?=)(?!=)\s*(.+)$/.exec(t))) {
+      if (['knit','purl','yarn','range'].includes(m[1])) throw new PErr(n, `${m[1]} is one of the shop's own words. Pick another name.`);
+      let value = pyExpr(m[3], n);
+      if (m[2] !== '=') value = ['bin', m[2][0], ['var', m[1]], value];
+      return { node:{ t:'assign', name:m[1], value, src:n } };
+    }
+    if ((m = /^(knit|purl|yarn)\s+([^(].*)$/.exec(t))) throw new PErr(n, `Python wants brackets: ${m[1]}(${m[1] === 'yarn' ? '"' + m[2].replace(/"/g, '') + '"' : m[2]})`);
+    const old = { repeat:'for row in range(4):', otherwise:'else:', define:'def heart():', do:'heart()', set:'main = "sage"' };
+    const w = t.split(/\s+/)[0];
+    if (old[w]) throw new PErr(n, `That is the written-pattern way. In Python it reads: ${old[w]}`);
+    const e = pyExpr(t, n);
+    if (e[0] !== 'callx') throw new PErr(n, 'This line does not do anything yet. Call a stitch, like knit(5).');
+    return { node:{ t:'call', name:e[1], args:e[2], src:n } };
+  } }
+};
+function pyExpr(src, n){
+  const toks = [], re = /\s*(?:(\d+(?:\.\d+)?)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|([A-Za-z_]\w*)|(\*\*|\/\/|==|!=|<=|>=|[-+*\/%<>(),]))/y;
+  let pos = 0;
+  while (pos < src.length && src.slice(pos).trim()) {
+    re.lastIndex = pos;
+    const m = re.exec(src);
+    if (!m) {
+      const rest = src.slice(pos).trim();
+      throw new PErr(n, /^["']/.test(rest) ? 'A quote on this line is never closed.' : `I cannot read ${rest.slice(0, 14)} on this line.`);
+    }
+    pos = re.lastIndex;
+    toks.push(m[1] != null ? { k:'num', v:+m[1] } : m[2] != null ? { k:'str', v:m[2].slice(1, -1) } : m[3] != null ? { k:'id', v:m[3] } : { k:'op', v:m[4] });
+  }
+  let p = 0;
+  const isOp = (...v) => toks[p] && toks[p].k === 'op' && v.includes(toks[p].v);
+  const isKw = v => toks[p] && toks[p].k === 'id' && toks[p].v === v;
+  const need = v => { if (!isOp(v)) throw new PErr(n, v === ')' ? 'A bracket on this line is never closed.' : `Something is missing before ${toks[p] ? toks[p].v : 'the end of the line'}.`); p++; };
+  const or_ = () => { let a = and_(); while (isKw('or')) { p++; a = ['bin','or',a,and_()]; } return a; };
+  const and_ = () => { let a = not_(); while (isKw('and')) { p++; a = ['bin','and',a,not_()]; } return a; };
+  const not_ = () => { if (isKw('not')) { p++; return ['un','not',not_()]; } return cmp(); };
+  const cmp = () => { let a = add(); while (isOp('==','!=','<','>','<=','>=')) { const op = toks[p++].v; a = ['bin',op,a,add()]; } return a; };
+  const add = () => { let a = mul(); while (isOp('+','-')) { const op = toks[p++].v; a = ['bin',op,a,mul()]; } return a; };
+  const mul = () => { let a = un(); while (isOp('*','/','//','%')) { const op = toks[p++].v; a = ['bin',op,a,un()]; } return a; };
+  const un = () => { if (isOp('-')) { p++; return ['un','-',un()]; } if (isOp('+')) { p++; return un(); } return pow(); };
+  const pow = () => { const a = atom(); if (isOp('**')) { p++; return ['bin','**',a,un()]; } return a; };
+  function atom(){
+    const t = toks[p++];
+    if (!t) throw new PErr(n, 'This line stops before it is finished.');
+    if (t.k === 'num') return ['num', t.v];
+    if (t.k === 'str') return ['str', t.v];
+    if (t.k === 'id') {
+      if (t.v === 'True') return ['bool', true];
+      if (t.v === 'False') return ['bool', false];
+      if (isOp('(')) {
+        p++; const args = [];
+        if (!isOp(')')) { args.push(or_()); while (isOp(',')) { p++; args.push(or_()); } }
+        need(')');
+        return ['callx', t.v, args];
+      }
+      return ['var', t.v];
+    }
+    if (t.v === '(') { const e = or_(); need(')'); return e; }
+    throw new PErr(n, `I did not expect ${t.v} here.`);
+  }
+  const e = or_();
+  if (p < toks.length) throw new PErr(n, `I did not expect ${toks[p].v} here.`);
+  return e;
+}
+function build(mode, data){ return mode === 'blocks' ? compileBlocks(data) : parseText(data, LANG[mode]); }
+function knitOf(mode, data, W, yarn){
+  try { return run(build(mode, data), W, yarn, mode !== 'python').stitches; } catch (e) { return []; }
+}
+
+/* ================= drawing stitches ================= */
+function stitch(c, x, y, w, h, s){
+  const col = YARN[s.c] || '#999';
+  c.fillStyle = shade(col, s.k === 'k' ? -0.32 : -0.46);
+  c.fillRect(x, y, w + 0.5, h + 0.5);
+  if (s.k === 'k') {
+    c.strokeStyle = col; c.lineWidth = w * 0.3;
+    c.beginPath(); c.moveTo(x + w * .22, y + h * .12); c.lineTo(x + w * .45, y + h * .9);
+    c.moveTo(x + w * .78, y + h * .12); c.lineTo(x + w * .55, y + h * .9); c.stroke();
+    if (w >= 9) {
+      c.strokeStyle = shade(col, 0.24); c.lineWidth = Math.max(1, w * .07);
+      c.beginPath(); c.moveTo(x + w * .2, y + h * .18); c.lineTo(x + w * .36, y + h * .7);
+      c.moveTo(x + w * .74, y + h * .18); c.lineTo(x + w * .62, y + h * .58); c.stroke();
+    }
+  } else {
+    c.strokeStyle = shade(col, -0.05); c.lineWidth = h * .36;
+    c.beginPath(); c.moveTo(x + w * .2, y + h * .64); c.quadraticCurveTo(x + w * .5, y + h * .1, x + w * .8, y + h * .64); c.stroke();
+    if (w >= 9) {
+      c.strokeStyle = shade(col, 0.22); c.lineWidth = Math.max(1, h * .08);
+      c.beginPath(); c.moveTo(x + w * .3, y + h * .42); c.quadraticCurveTo(x + w * .5, y + h * .22, x + w * .7, y + h * .42); c.stroke();
+    }
+  }
+}
+function paint(cv, st, W, o){
+  const n = Math.min(o.upto == null ? st.length : o.upto, st.length);
+  const w = o.cell, h = Math.max(3, Math.round(w * 0.86)), pad = o.pad == null ? 6 : o.pad;
+  const ghost = o.ghost || null;
+  const rows = Math.max(o.rows || 0, Math.ceil(n / W), ghost ? Math.ceil(ghost.length / W) : 0, 1);
+  const cw = W * w + pad * 2, ch = rows * h + pad * 2;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+  cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
+  const c = cv.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, cw, ch); c.translate(pad, pad);
+  if (ghost) {
+    c.fillStyle = 'rgba(235,230,216,.2)';
+    for (let i = n; i < ghost.length; i++) { c.beginPath(); c.arc((i % W) * w + w / 2, Math.floor(i / W) * h + h / 2, Math.max(1, w * .08), 0, 7); c.fill(); }
+  } else if (!n && o.rows) {
+    c.fillStyle = 'rgba(235,230,216,.2)';
+    for (let i = 0; i < W * o.rows; i++) { c.beginPath(); c.arc((i % W) * w + w / 2, Math.floor(i / W) * h + h / 2, Math.max(1, w * .08), 0, 7); c.fill(); }
+  }
+  c.lineCap = 'round';
+  for (let i = 0; i < n; i++) stitch(c, (i % W) * w, Math.floor(i / W) * h, w, h, st[i]);
+  if (o.pins && ghost) {
+    const lim = o.pins === 'all' ? Math.max(n, ghost.length) : n;
+    for (let i = 0; i < lim; i++) {
+      const a = i < n ? st[i] : null, b = ghost[i];
+      if (a && b && a.k === b.k && a.c === b.c) continue;
+      const x = (i % W) * w + w / 2, y = Math.floor(i / W) * h + h / 2, r = Math.max(2.4, w * .17);
+      c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = a ? '#c8442c' : 'rgba(200,68,44,.35)'; c.fill();
+      c.lineWidth = 1.3; c.strokeStyle = '#fff6ea'; c.stroke();
+    }
+  }
+  if (o.needle) {
+    const y = (n ? Math.floor((n - 1) / W) + 1 : 0) * h + 1.5;
+    c.strokeStyle = '#c99a63'; c.lineWidth = 3.5;
+    c.beginPath(); c.moveTo(-pad + 4, y); c.lineTo(W * w + pad - 3, y); c.stroke();
+    c.fillStyle = '#e6ae35'; c.beginPath(); c.arc(-pad + 4, y, 3.4, 0, 7); c.fill();
+  }
+}
+const diffAt = (a, b) => { const m = Math.min(a.length, b.length); for (let i = 0; i < m; i++) if (a[i].k !== b[i].k || a[i].c !== b[i].c) return i; return a.length === b.length ? -1 : m; };
+
+/* ================= people, cat, yarn balls ================= */
+const WHO = {
+  tavi: { name:'Tavi', bio:'First-year student. Lives above the laundromat.' },
+  halloran: { name:'Mr. Halloran', bio:'Deckhand on the 6:40 ferry.' },
+  ines: { name:'Ines', bio:'Runs the bakery next door.' },
+  june: { name:'June', bio:'Nine years old. Plays chess on Thursdays.' },
+  odile: { name:'Odile', bio:'Comes in every Tuesday for a chat.' }
+};
+function avatar(who){
+  const a = { tavi:['#b97f5a','#3f7f7a','#35544f'], halloran:['#e0b08e','#2f4560','#4c5f6e'], ines:['#c99472','#f4efe4','#7b4a3a'], june:['#edc3a2','#b9442f','#5d6f4e'], odile:['#d9a987','#8d6f9c','#56485f'] }[who];
+  const hat = {
+    tavi: '<path d="M23 31A17 17 0 0 1 57 31Z" fill="#dba928"/><rect x="21" y="28" width="38" height="6" rx="3" fill="#b98a17"/><circle cx="40" cy="12" r="4.5" fill="#eadfc6"/>',
+    halloran: '<path d="M24 41Q26 57 40 58Q54 57 56 41Q50 50 40 50Q30 50 24 41Z" fill="#dcd7cc"/><path d="M22 29Q40 9 58 29L63 31Q40 24 22 31Z" fill="#22344a"/>',
+    ines: '<path d="M23 34A17 17 0 0 1 57 34Q50 25 40 25Q30 25 23 34Z" fill="#2a2220"/><rect x="27" y="7" width="26" height="16" rx="7" fill="#f4efe4"/><rect x="27" y="19" width="26" height="4" fill="#d9d2c2"/>',
+    june: '<circle cx="19" cy="41" r="6.5" fill="#6b3f22"/><circle cx="61" cy="41" r="6.5" fill="#6b3f22"/><path d="M23 36A17 17 0 0 1 57 36Q48 26 40 27Q32 26 23 36Z" fill="#6b3f22"/><circle cx="24" cy="36" r="2.6" fill="#dba928"/><circle cx="56" cy="36" r="2.6" fill="#dba928"/>',
+    odile: '<circle cx="40" cy="15" r="7" fill="#ece8df"/><path d="M23 35A17 17 0 0 1 57 35Q49 25 40 26Q31 25 23 35Z" fill="#ece8df"/><g fill="none" stroke="#4b4038" stroke-width="1.4"><circle cx="33.5" cy="38" r="5"/><circle cx="46.5" cy="38" r="5"/><path d="M38.5 38h3"/></g>'
+  }[who];
+  return `<svg class="av" viewBox="0 0 80 80" aria-hidden="true"><defs><clipPath id="c-${who}"><circle cx="40" cy="40" r="40"/></clipPath></defs><g clip-path="url(#c-${who})"><rect width="80" height="80" fill="${a[2]}"/><path d="M6 86Q40 42 74 86Z" fill="${a[1]}"/><circle cx="40" cy="36" r="17" fill="${a[0]}"/>${hat}<circle cx="34" cy="38" r="1.8" fill="#2b2622"/><circle cx="46" cy="38" r="1.8" fill="#2b2622"/><path d="M35.5 45q4.5 3.6 9 0" stroke="#2b2622" stroke-width="1.6" fill="none" stroke-linecap="round"/></g></svg>`;
+}
+const catSVG = (cls = '') => `<svg class="${cls}" viewBox="0 0 124 78" aria-hidden="true"><path d="M100 60q22-4 15-26" stroke="#5b5560" stroke-width="8" fill="none" stroke-linecap="round"/><ellipse cx="66" cy="56" rx="42" ry="21" fill="#6f6975"/><ellipse cx="50" cy="66" rx="20" ry="9" fill="#e6dfd2"/><circle cx="36" cy="38" r="20" fill="#6f6975"/><path d="M19 30l2-19 15 11zM53 30l-2-19-15 11z" fill="#6f6975"/><path d="M23 27l1-10 8 6zM49 27l-1-10-8 6z" fill="#d98e8a"/><path d="M25 35l9 4M47 35l-9 4" stroke="#27232b" stroke-width="2.6" stroke-linecap="round"/><circle cx="30" cy="41" r="2" fill="#e6ae35"/><circle cx="42" cy="41" r="2" fill="#e6ae35"/><path d="M34 46h4l-2 2.6z" fill="#d98e8a"/><path d="M31 53q5-3.5 10 0" stroke="#27232b" stroke-width="1.8" fill="none" stroke-linecap="round"/><ellipse cx="38" cy="73" rx="8" ry="4" fill="#e6dfd2"/><ellipse cx="58" cy="74" rx="8" ry="4" fill="#e6dfd2"/></svg>`;
+const ball = c => `<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="21" r="18" fill="${c}"/><path d="M5 15Q20 5 35 17M3 23Q20 11 37 25M6 31Q22 19 34 32" stroke="${shade(c, -.25)}" stroke-width="1.6" fill="none"/><path d="M14 4Q8 21 16 38M24 3.5Q18 21 26 38.5" stroke="${shade(c, .25)}" stroke-width="1.2" fill="none" opacity=".7"/></svg>`;
+
+/* ================= the order book ================= */
+const K = n => ({ t:'knit', n }), P = n => ({ t:'purl', n }), Y = v => ({ t:'yarn', v }), SET = (name, color) => ({ t:'set', name, color });
+const R = (n, ...body) => ({ t:'repeat', n, body }), IF = (parity, then, els) => ({ t:'if', parity, then, else: els });
+const DO = name => ({ t:'call', name });
+const HEART = () => ({ t:'def', name:'heart', locked:true, collapsed:true, note:"Odile's grandmother's pattern",
+  body:[K(2),P(2),K(1),P(2),K(2), K(1),P(7),K(1), K(1),P(7),K(1), K(2),P(5),K(2), K(3),P(3),K(3), K(4),P(1),K(4)] });
+const DIAMOND_TOP = 'define diamond:\n    knit 3\n    purl 1\n    knit 3\n    knit 2\n    purl 3\n    knit 2\n    knit 1\n    purl 5\n    knit 1\n';
+const PY_HEART = '# Grandmother\'s heart, typed up for the machine.\ndef band(edge, middle, shade):\n    yarn("cream")\n    knit(edge)\n    yarn(shade)\n    knit(middle)\n    yarn("cream")\n    knit(edge)\n\ndef heart(shade):\n    yarn("cream")\n    knit(2)\n    yarn(shade)\n    knit(2)\n    yarn("cream")\n    knit(1)\n    yarn(shade)\n    knit(2)\n    yarn("cream")\n    knit(2)\n    band(1, 7, shade)\n    band(1, 7, shade)\n    band(2, 5, shade)\n    band(3, 3, shade)\n    band(4, 1, shade)\n\n# Your part starts here.\nyarn("cream")\nknit(9)\n';
+const STAGES = { blocks:'Snap-together patterns', pseudo:'Written patterns', python:'Python patterns' };
+const ALL_BLOCKS = ['knit','purl','repeat','yarn','set','if','def','call'];
+
+const ORDERS = [
+  { id:'bookmark', stage:'blocks', who:'tavi', title:"Tavi's bookmark", lesson:'Sequences', W:10, yarn:'sage', defN:5, palette:['knit','purl'],
+    ask:"Hi, I just moved in upstairs. Could I get a bookmark? Five knit and five purl on the first row, then the other way round on the second.",
+    learn:'A pattern is a list of steps. The needles do them in order, top to bottom.',
+    tip:'Tap knit or purl to add it where the marker sits. Tap a number to change it.',
+    start:[], solution:[K(5),P(5),P(5),K(5)],
+    hints:['The bookmark is 10 stitches wide. After 10 stitches the work turns onto row two by itself.', 'Row one is knit 5, then purl 5. Row two is purl 5, then knit 5. Four blocks in all.'],
+    thanks:"That's the one. It's going in my chemistry textbook, where it will get very little use." },
+  { id:'scarf', stage:'blocks', who:'tavi', title:"Tavi's scarf", lesson:'Loops', W:4, yarn:'mustard', defN:1, palette:['knit','purl','repeat'],
+    ask:"The walk to campus is freezing. Could you do a scarf, knit 1, purl 1, twenty rows long? I started the pattern for you, but my hand cramped after two rows.",
+    learn:'When you catch yourself adding the same steps again and again, wrap them in a repeat and say how many times.',
+    tip:'Tavi wrote out two rows by hand. Twenty rows that way would be 80 blocks.',
+    start:[K(1),P(1),K(1),P(1),K(1),P(1),K(1),P(1)], solution:[R(40, K(1), P(1))],
+    hints:['Twenty rows of 4 stitches is the pair knit 1, purl 1 forty times over.', "Press Clear, add a repeat block and set it to 40. Put one knit 1 and one purl 1 inside it."],
+    thanks:"Forty times, and you only wrote it once. I'm telling my lab partner." },
+  { id:'hatband', stage:'blocks', who:'halloran', title:"Halloran's cap band", lesson:'Debugging', W:8, yarn:'sky', defN:4, palette:['knit','purl','repeat'],
+    ask:"I ordered a ribbed band for my cap: four knit, four purl, six rows. The pattern card was on the counter and your cat sat on it. Now it knits up crooked.",
+    learn:'A lopsided piece means a step is off somewhere. Knit it, find the first stitch that goes wrong, and trace it back to the block that made it.',
+    tip:'Knit it first. Then drag the Unravel slider back and watch which block made each stitch.',
+    start:[R(6, K(4), P(3))], solution:[R(6, K(4), P(4))],
+    hints:['Pins mark every stitch that differs from the sample. The first pin is the real mistake. The rest are knock-on damage.', 'Each row needs 8 stitches. One pass of this repeat makes 4 + 3. Change the purl to 4.'],
+    thanks:"Straight as a gangway. Tell the cat there are no hard feelings." },
+  { id:'stripes', stage:'blocks', who:'halloran', title:'Ferry stripes', lesson:'Variables', W:8, yarn:'cream', defN:8, palette:['knit','purl','repeat','set','yarn'],
+    ask:"The day crew wants scarves in ferry colours: two rows of sage, one row of cream, and the same again.",
+    learn:'A variable is a name for something you will use more than once. Change what the name holds and every place that uses it follows.',
+    tip:'Name the yarns first with set. Then switch between them with yarn main and yarn accent.',
+    start:[], solution:[SET('main','sage'), SET('accent','cream'), R(2, Y('var:main'), K(16), Y('var:accent'), K(8))],
+    hints:['Begin with two set blocks: set main to sage, set accent to cream.', 'One stripe pair is yarn main, knit 16, yarn accent, knit 8. Put that inside repeat 2.'],
+    follow:{ ask:"Grand. Now the night crew wants the same scarf with mustard where the sage is. If you named your yarns, that is one small change.",
+      solution:[SET('main','mustard'), SET('accent','cream'), R(2, Y('var:main'), K(16), Y('var:accent'), K(8))] },
+    thanks:"Two crews, one pattern. That's good seamanship." },
+  { id:'cuffs', stage:'blocks', who:'ines', title:"Ines's mitt cuffs", lesson:'Conditionals', W:8, yarn:'rust', defN:8, palette:['knit','purl','repeat','if'],
+    ask:"My oven mitts need new cuffs. Ridged ones: a smooth row, then a bumpy row, six rows in all.",
+    learn:'An if block asks a question and picks a path. This one asks which row the needles are on.',
+    tip:'Rows are counted from 1. Put the if inside a repeat so the question gets asked on every row.',
+    start:[], solution:[R(6, IF('even', [P(8)], [K(8)]))],
+    hints:['Use repeat 6, one pass per row. Inside it, add an if block.', 'If row is even: purl 8. Otherwise: knit 8.'],
+    thanks:"Warm hands, cool head. The sourdough thanks you." },
+  { id:'checker', stage:'blocks', who:'june', title:"June's chess mat", lesson:'Nesting', W:8, yarn:'plum', defN:2, palette:['knit','purl','repeat','if'],
+    ask:"Dad and I play chess on Thursdays and the pieces keep sliding. Can you knit a checkerboard mat? Two knit, two purl, and the next row starts with purl instead. Six rows.",
+    learn:'Blocks nest. A repeat can hold an if, and each branch of the if can hold a repeat of its own.',
+    tip:'Tap the dashed line inside a block to move the marker there.',
+    start:[], solution:[R(6, IF('even', [R(2, P(2), K(2))], [R(2, K(2), P(2))]))],
+    hints:['Odd rows are knit 2, purl 2, twice. Even rows are purl 2, knit 2, twice.', 'repeat 6, holding an if. If row is even: repeat 2 with purl 2, knit 2. Otherwise: repeat 2 with knit 2, purl 2.'],
+    thanks:"Dad says the knights look very dignified on it." },
+  { id:'blanket', stage:'blocks', who:'odile', title:"Odile's baby blanket", lesson:'Functions', W:9, yarn:'rose', defN:9, palette:['knit','purl','repeat','call'],
+    ask:"It's for my granddaughter, due in March. My grandmother knitted this heart into everything she made, and her pattern is on the card. Could you put three of them down the blanket, with a plain knit row before, between and after?",
+    learn:'A function is a pattern with a name. Define it once, then call it by name wherever you need it.',
+    tip:'The heart is already defined on the card. One do heart block knits the whole thing.',
+    start:[HEART()], solution:[HEART(), K(9), R(3, DO('heart'), K(9))],
+    hints:['Start with knit 9 for the plain row. Then do heart, then knit 9 again.', 'knit 9, then repeat 3 holding do heart and knit 9.'],
+    thanks:"She would have liked you. She never wrote anything down twice either." },
+  { id:'potholder', stage:'pseudo', who:'ines', title:"Ines's pot holders", lesson:'Written patterns', W:8, yarn:'rust',
+    ask:"The cuffs were such a hit that I want pot holders to match. Two ridged bands in rust, then two in mustard. I've written the first half on a card for you.",
+    learn:'Same ideas, typed instead of snapped. A line that ends in a colon owns the indented lines under it.',
+    tip:'The shop has run out of snap-together blocks. From here on, patterns are written out by hand.',
+    start:'yarn rust\nrepeat 2 times:\n    knit 8\n    purl 8\n',
+    solution:'yarn rust\nrepeat 2 times:\n    knit 8\n    purl 8\nyarn mustard\nrepeat 2 times:\n    knit 8\n    purl 8\n',
+    hints:['The mustard half is the rust half again with a different yarn line.', 'Add yarn mustard, then repeat 2 times: with knit 8 and purl 8 indented under it.'],
+    thanks:"They match the cuffs. Everything in my kitchen matches now and I'm insufferable about it." },
+  { id:'diamond', stage:'pseudo', who:'june', title:"June's two diamonds", lesson:'Functions, written out', W:7, yarn:'plum',
+    ask:"It's Dad's birthday. Can you make two diamonds, like on playing cards? One plum and one mustard. I wrote the top half of the diamond and then it was bedtime.",
+    learn:'define names a pattern and do knits it. Whatever yarn is on the needles when you call it is the yarn it uses.',
+    tip:'Finish the diamond first. Then call it twice, at the left edge, below the define.',
+    start:DIAMOND_TOP,
+    solution:DIAMOND_TOP + '    knit 2\n    purl 3\n    knit 2\n    knit 3\n    purl 1\n    knit 3\n\nyarn plum\ndo diamond\nyarn mustard\ndo diamond\n',
+    hints:['A diamond narrows the way it widened. After the widest row come knit 2, purl 3, knit 2 and then knit 3, purl 1, knit 3, all indented.', 'Below the define, with no indent: yarn plum, do diamond, yarn mustard, do diamond.'],
+    thanks:"He's going to cry. He cries at everything. It's great." },
+  { id:'roommate', stage:'python', who:'tavi', title:"The roommate's scarf", lesson:'Python loops', W:6, yarn:'sky',
+    ask:"My roommate saw the scarf and wants one in sky blue. Wider, three knit and three purl, forty rows. Also, the new knitting machine in your back room only reads Python. I checked.",
+    learn:'for row in range(40): runs the indented lines 40 times. Stitches get brackets, and yarn names get quotes.',
+    tip:'The stitch dictionary under the card shows each written line next to its Python.',
+    start:'yarn("sky")\n', solution:'yarn("sky")\nfor row in range(40):\n    knit(3)\n    purl(3)\n',
+    hints:['The loop line is: for row in range(40):', 'Indented under it: knit(3) and then purl(3).'],
+    thanks:"for row in range(40). I want that on a mug." },
+  { id:'deck', stage:'python', who:'halloran', title:'The deck scarf', lesson:'Python conditionals', W:8, yarn:'sage',
+    ask:"Winter timetable starts Monday. I need a deck scarf in sage with a cream row every fourth row, twelve rows. I've typed up the plain version.",
+    learn:'row % 4 is what is left over when you divide row by 4. It is 0 on rows 0, 4 and 8. Python counts from 0.',
+    tip:'Choose the yarn inside the loop, before the knit.',
+    start:'main = "sage"\naccent = "cream"\n\nfor row in range(12):\n    yarn(main)\n    knit(8)\n',
+    solution:'main = "sage"\naccent = "cream"\n\nfor row in range(12):\n    if row % 4 == 0:\n        yarn(accent)\n    else:\n        yarn(main)\n    knit(8)\n',
+    hints:['Replace the yarn(main) line with an if that picks between the two yarns.', 'if row % 4 == 0: with yarn(accent) indented under it, then else: with yarn(main) under that.'],
+    thanks:"You can see that stripe from the far pier. Much obliged." },
+  { id:'cousins', stage:'python', who:'odile', title:'Blankets for the cousins', lesson:'Functions with inputs', W:9, yarn:'cream',
+    ask:"She arrived on the ninth. Seven pounds, and furious about it. Her cousins want blankets now, with the hearts in rust, plum and mustard. I had my grandmother's pattern typed up for your machine.",
+    learn:'heart(shade) takes a yarn name in its brackets. Call it three times with three yarns and it knits three different hearts.',
+    tip:'The defs are done. Scroll to the bottom of the card and add your lines there.',
+    start:PY_HEART, solution:PY_HEART + 'heart("rust")\nknit(9)\nheart("plum")\nknit(9)\nheart("mustard")\nknit(9)\n',
+    hints:['The card already knits one plain cream row. Next comes heart("rust").', 'heart("rust"), knit(9), heart("plum"), knit(9), heart("mustard"), knit(9). Each on its own line, no indent.'],
+    thanks:"Three hearts from one pattern. Grandmother would say you've got the knack." }
+];
+const SAMPLE = { key:'sample', title:'The shop sample', sub:'left on the wall by the last owner', W:8, yarn:'mustard', mode:'blocks',
+  data:[R(3, Y('mustard'), K(8), Y('plum'), R(2, P(2), K(2)))] };
+const FREE_START = { blocks:[], pseudo:'yarn mustard\nrepeat 4 times:\n    knit 5\n    purl 5\n',
+  python:'for row in range(8):\n    if row % 2 == 0:\n        yarn("plum")\n    else:\n        yarn("mustard")\n    knit(10)\n' };
+const targets = {};
+function targetOf(o, phase){
+  const key = o.id + ':' + phase;
+  if (!targets[key]) {
+    const sol = phase ? o.follow.solution : o.solution;
+    targets[key] = run(build(o.stage, sol), o.W, o.yarn, o.stage !== 'python').stitches;
+  }
+  return targets[key];
+}
+
+/* ================= saved progress ================= */
+const KEY = 'stitch-and-script-v1';
+let SV = { done:{}, drafts:{}, beds:[], extras:[], sound:false, free:{ W:10, yarn:'sage', mode:'blocks' } };
+function loadSave(){ try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && typeof s === 'object') SV = Object.assign(SV, s); } catch (e) {} }
+function persist(){ try { localStorage.setItem(KEY, JSON.stringify(SV)); } catch (e) {} }
+const clone = v => JSON.parse(JSON.stringify(v));
+const isOpen = i => i === 0 || ORDERS.slice(0, i).every(o => SV.done[o.id]);
+const currentOrder = () => ORDERS.find(o => !SV.done[o.id]) || null;
+function entries(){
+  const list = [SAMPLE];
+  ORDERS.forEach(o => { const d = SV.done[o.id]; if (d) list.push({ key:o.id, title:o.title, sub:`for ${WHO[o.who].name} · ${o.lesson}`, W:o.W, yarn:o.yarn, mode:d.mode, data:d.data }); });
+  SV.extras.forEach((x, i) => list.push(Object.assign({ key:'x' + i, sub:'made after hours' }, x)));
+  return list;
+}
+const textOf = e => e.mode === 'blocks' ? toPseudo(e.data) : e.data;
+function thumb(cv, e, maxW, maxH){
+  const st = knitOf(e.mode, e.data, e.W, e.yarn), rows = Math.max(1, Math.ceil(st.length / e.W));
+  const cell = clamp(Math.min(Math.floor(maxW / e.W), Math.floor(maxH / (rows * .86))), 3, 10);
+  paint(cv, st, e.W, { cell, pad:0 });
+}
+
+/* ================= sound: rain and needles ================= */
+const AU = { ctx:null, gain:null, noise:null, last:0 };
+function soundOn(){
+  try {
+    if (!AU.ctx) {
+      const C = window.AudioContext || window.webkitAudioContext;
+      AU.ctx = new C();
+      const len = AU.ctx.sampleRate * 2, buf = AU.ctx.createBuffer(1, len, AU.ctx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      AU.noise = buf;
+      const src = AU.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      const hp = AU.ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 700;
+      const lp = AU.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200;
+      AU.gain = AU.ctx.createGain(); AU.gain.gain.value = 0;
+      src.connect(hp); hp.connect(lp); lp.connect(AU.gain); AU.gain.connect(AU.ctx.destination); src.start();
+    }
+    AU.ctx.resume();
+    AU.gain.gain.cancelScheduledValues(AU.ctx.currentTime);
+    AU.gain.gain.linearRampToValueAtTime(0.04, AU.ctx.currentTime + 1.2);
+  } catch (e) {}
+}
+function soundOff(){ try { if (AU.gain) { AU.gain.gain.cancelScheduledValues(AU.ctx.currentTime); AU.gain.gain.linearRampToValueAtTime(0, AU.ctx.currentTime + 0.4); } } catch (e) {} }
+function tick(){
+  if (!SV.sound || !AU.ctx) return;
+  try {
+    const t = AU.ctx.currentTime;
+    if (t - AU.last < 0.07) return;
+    AU.last = t;
+    const s = AU.ctx.createBufferSource(); s.buffer = AU.noise;
+    const bp = AU.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2100 + Math.random() * 1100; bp.Q.value = 7;
+    const g = AU.ctx.createGain(); g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+    s.connect(bp); bp.connect(g); g.connect(AU.ctx.destination); s.start(t, Math.random()); s.stop(t + 0.06);
+  } catch (e) {}
+}
+function syncSound(){ const b = $('#snd'); b.textContent = SV.sound ? 'Sound on' : 'Sound off'; b.setAttribute('aria-pressed', SV.sound); }
+
+/* ================= views ================= */
+const app = $('#app');
+let view = 'home', fresh = null, B = null, rainRAF = 0;
+
+function render(){
+  cancelAnimationFrame(rainRAF);
+  $$('.navb[data-go]').forEach(b => b.dataset.go === (view === 'bench' ? 'home' : view) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  if (view === 'home') renderHome(); else if (view === 'book') renderBook(); else renderBench();
+}
+function go(v){ if (B && B.raf) cancelAnimationFrame(B.raf); view = v; render(); window.scrollTo(0, 0); }
+
+/* ---------- home ---------- */
+function renderHome(){
+  const cur = currentOrder(), n = cur ? ORDERS.indexOf(cur) + 1 : 0;
+  const visit = cur ? `
+    <div class="who">${avatar(cur.who)}<div><b>${esc(WHO[cur.who].name)}</b><small>${esc(WHO[cur.who].bio)}</small></div></div>
+    <p class="eyebrow" style="margin-top:12px">Order ${n} of ${ORDERS.length} · ${esc(cur.lesson)}</p>
+    <h2>${esc(cur.title)}</h2>
+    <p class="ask">${esc(cur.ask)}</p>
+    <button class="btn primary" type="button" data-open="${cur.id}">${SV.drafts[cur.id] ? 'Back to the needles' : 'Take the order'}</button>` : `
+    <p class="eyebrow">After hours</p>
+    <h2>The order book is empty</h2>
+    <p class="ask plain">Every regular has gone home with something warm. The back table is free, the rain has settled in, and Bobbin has opinions about what you should knit next.</p>
+    <button class="btn primary" type="button" data-open="free">Sit at the back table</button>`;
+  const beds = SV.beds.length;
+  const stages = Object.keys(STAGES).map(s => `
+    <h3 class="stage-h">${STAGES[s]}</h3>
+    <ol class="olist">${ORDERS.map((o, i) => o.stage !== s ? '' : (() => {
+      const done = !!SV.done[o.id], open = isOpen(i);
+      return `<li><button type="button" class="orow ${done ? 'done' : open ? 'now' : ''}" data-open="${o.id}" ${open ? '' : 'disabled'}>
+        <i>${i + 1}</i><b>${esc(o.title)}</b><small>${esc(o.lesson)} · ${esc(WHO[o.who].name)}</small><em>${done ? 'Finished' : open ? 'At the counter' : 'Not in yet'}</em></button></li>`;
+    })()).join('')}</ol>`).join('');
+  app.innerHTML = `
+    <p class="strap">A yarn shop where the patterns are programs. Write one, and it knits itself stitch by stitch.</p>
+    <div class="home-top">
+      <section class="scene" aria-label="The shop on a rainy evening">
+        <div class="window"><canvas id="rain"></canvas><b>STITCH &amp; SCRIPT</b><i class="v"></i><i class="h"></i></div>
+        <div class="shelves">
+          <div class="shelf">${['sage','mustard','rust','cream'].map(c => ball(YARN[c])).join('')}</div>
+          <div class="shelf">${['plum','sky','rose','charcoal'].map(c => ball(YARN[c])).join('')}</div>
+        </div>
+        <div class="counter"></div>
+        <div class="cat">${beds ? '<canvas id="bed"></canvas>' : ''}${catSVG()}</div>
+        <p class="cat-cap">${beds ? `Bobbin, asleep on wonky piece no. ${beds}` : 'Bobbin. Grumpy, but he stays.'}</p>
+      </section>
+      <section class="card visit">${visit}</section>
+    </div>
+    <h2 class="wall-h">On the wall</h2>
+    <div class="rail" id="rail">${entries().map(e => `<button type="button" class="hang${fresh === e.key ? ' fresh' : ''}" data-entry="${e.key}"><canvas data-thumb="${e.key}"></canvas><span>${esc(e.title)}</span></button>`).join('')}</div>
+    <h2 class="wall-h">Order book</h2>
+    ${stages}
+    <h3 class="stage-h">Any time</h3>
+    <ol class="olist"><li><button type="button" class="orow" data-open="free"><i>&infin;</i><b>The back table</b><small>No customer. Knit whatever you like.</small><em>Open</em></button></li></ol>`;
+  const all = entries();
+  $$('[data-thumb]').forEach(cv => thumb(cv, all.find(e => e.key === cv.dataset.thumb), 96, 132));
+  if (beds) { const b = SV.beds[beds - 1]; const st = knitOf(b.mode, b.data, b.W, b.yarn); paint($('#bed'), st, b.W, { cell: clamp(Math.floor(118 / b.W), 4, 12), pad:0 }); }
+  if (fresh) { const f = $('.hang.fresh'); if (f) f.scrollIntoView({ block:'nearest', inline:'center' }); fresh = null; }
+  rain($('#rain'));
+}
+function rain(cv){
+  const c = cv.getContext('2d');
+  let W = 0, H = 0, drops = [];
+  const lights = [[.18,.66,.2,'230,174,53'],[.62,.52,.26,'240,150,90'],[.86,.74,.16,'150,190,220'],[.4,.86,.14,'230,174,53']];
+  function size(){
+    const r = cv.getBoundingClientRect(); W = r.width; H = r.height;
+    const d = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.max(1, W * d); cv.height = Math.max(1, H * d); c.setTransform(d, 0, 0, d, 0, 0);
+    drops = Array.from({ length: Math.round(W / 3.2) }, () => ({ x: Math.random() * (W + 30), y: Math.random() * H, l: 8 + Math.random() * 14, v: 3 + Math.random() * 4 }));
+  }
+  function frame(){
+    if (!cv.isConnected) return;
+    if (Math.abs(cv.getBoundingClientRect().width - W) > 1) size();
+    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#18233b'); g.addColorStop(1, '#313f5c');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#121a2c';
+    [[0,.5,.2],[.2,.62,.16],[.36,.44,.2],[.56,.6,.18],[.74,.5,.26]].forEach(([x, y, w]) => c.fillRect(x * W, y * H, w * W + 1, H));
+    c.fillStyle = 'rgba(240,190,90,.75)';
+    [[.05,.58],[.12,.7],[.41,.52],[.47,.66],[.8,.6],[.9,.74],[.62,.72]].forEach(([x, y]) => c.fillRect(x * W, y * H, Math.max(3, W * .022), Math.max(4, H * .05)));
+    lights.forEach(([x, y, r, col]) => { const rg = c.createRadialGradient(x * W, y * H, 0, x * W, y * H, r * W); rg.addColorStop(0, `rgba(${col},.42)`); rg.addColorStop(1, `rgba(${col},0)`); c.fillStyle = rg; c.fillRect(0, 0, W, H); });
+    c.strokeStyle = 'rgba(200,222,240,.42)'; c.lineWidth = 1; c.beginPath();
+    for (const d of drops) { c.moveTo(d.x, d.y); c.lineTo(d.x - d.l * .2, d.y + d.l); d.y += d.v; d.x -= d.v * .2; if (d.y > H) { d.y = -d.l; d.x = Math.random() * (W + 30); } }
+    c.stroke();
+    if (!reduced) rainRAF = requestAnimationFrame(frame);
+  }
+  size(); frame();
+}
+
+/* ---------- pattern book ---------- */
+function renderBook(){
+  const list = entries();
+  app.innerHTML = `
+    <h2 class="wall-h" style="margin-top:6px">Pattern book</h2>
+    <p class="wall-note">Every finished piece keeps its pattern here. Read one, copy it, or take it to the back table and change it.</p>
+    <div class="entries" style="margin-top:14px">${list.map(e => `
+      <article class="card entry" id="entry-${e.key}">
+        <div class="sw"><canvas data-thumb="${e.key}"></canvas></div>
+        <div>
+          <h2>${esc(e.title)}</h2><small>${esc(e.sub)} · ${e.W} stitches wide · ${e.mode === 'python' ? 'Python' : e.mode === 'pseudo' ? 'written' : 'blocks, shown written out'}</small>
+          <pre id="text-${e.key}">${esc(textOf(e).trimEnd())}</pre>
+          <div class="row"><button class="btn tiny primary" type="button" data-remix="${e.key}">Remix at the back table</button><button class="btn tiny" type="button" data-copy="${e.key}">Copy the pattern</button></div>
+        </div>
+      </article>`).join('')}</div>`;
+  $$('[data-thumb]').forEach(cv => thumb(cv, list.find(e => e.key === cv.dataset.thumb), 90, 200));
+}
+
+/* ---------- workbench ---------- */
+let nextId = 1;
+function adopt(list){
+  const out = clone(list);
+  (function walk(l){ l.forEach(b => { if (b.id) nextId = Math.max(nextId, b.id + 1); ['body','then','else'].forEach(k => b[k] && walk(b[k])); }); })(out);
+  (function walk(l){ l.forEach(b => { if (!b.id) b.id = nextId++; ['body','then','else'].forEach(k => b[k] && walk(b[k])); }); })(out);
+  return out;
+}
+const draftKey = () => B.order.free ? 'free:' + B.mode : B.order.id;
+function openOrder(id){
+  const free = id === 'free';
+  const o = free ? { id:'free', free:true, title:'The back table', W:SV.free.W, yarn:SV.free.yarn, palette:ALL_BLOCKS, defN:4 } : ORDERS.find(x => x.id === id);
+  if (!o) return;
+  B = { order:o, mode: free ? SV.free.mode : o.stage, W:o.W, yarn:o.yarn, program:[], text:'', hist:[], sel:null, hintN:0, phase:0,
+        target: free ? null : targetOf(o, 0), stitches:[], visible:0, finished:false, match:false, error:null, raf:0, cell:16 };
+  loadDraft();
+  view = 'bench'; render(); window.scrollTo(0, 0);
+}
+function loadDraft(){
+  const o = B.order, d = SV.drafts[draftKey()], start = o.free ? FREE_START[B.mode] : o.start;
+  if (B.mode === 'blocks') { B.program = adopt(Array.isArray(d) ? d : start); B.cursor = { list:B.program, index:B.program.length }; }
+  else B.text = typeof d === 'string' ? d : start;
+  B.hist = []; B.sel = null;
+}
+function saveDraft(){ SV.drafts[draftKey()] = B.mode === 'blocks' ? clone(B.program) : B.text; persist(); }
+
+function orderCardHTML(){
+  const o = B.order;
+  if (o.free) return `<section class="card order"><p class="eyebrow">After hours</p><h2>The back table</h2>
+    <p class="ask plain">No customer and no sample. Pick a width and a yarn, then knit whatever you like. Bobbin will supervise.</p></section>`;
+  const hints = o.hints.slice(0, B.hintN).map(h => `<p>${esc(h)}</p>`).join('') +
+    (B.hintN > o.hints.length ? `<pre>${esc((o.stage === 'blocks' ? toPseudo(B.phase ? o.follow.solution : o.solution) : (B.phase ? o.follow.solution : o.solution)).trimEnd())}</pre>` : '');
+  const label = B.hintN === 0 ? 'Ask for a hint' : B.hintN < o.hints.length ? 'Another hint' : 'Show me one way';
+  return `<section class="card order">
+    <div class="who">${avatar(o.who)}<div><b>${esc(WHO[o.who].name)}</b><small>${esc(WHO[o.who].bio)}</small></div></div>
+    <p class="eyebrow" style="margin-top:12px">Order ${ORDERS.indexOf(o) + 1} · ${esc(o.lesson)}${B.phase ? ' · second scarf' : ''}</p>
+    <h2>${esc(o.title)}</h2>
+    <p class="ask">${esc(B.phase ? o.follow.ask : o.ask)}</p>
+    <p class="lesson"><b>${esc(o.lesson)}.</b> ${esc(o.learn)}</p>
+    ${o.tip ? `<p class="tip">${esc(o.tip)}</p>` : ''}
+    <div class="hints" id="hints">${hints}</div>
+    ${B.hintN > o.hints.length ? '' : `<button class="btn tiny" type="button" id="hint">${label}</button>`}
+  </section>`;
+}
+function renderBench(){
+  const o = B.order;
+  const freeCtl = o.free ? `<div class="free-ctl">
+      <div class="seg" role="group" aria-label="How to write the pattern">${[['blocks','Blocks'],['pseudo','Written'],['python','Python']].map(([m, l]) => `<button type="button" data-mode="${m}" aria-pressed="${B.mode === m}">${l}</button>`).join('')}</div>
+      <label for="freeW">Width <select id="freeW">${Array.from({ length:13 }, (_, i) => i + 4).map(n => `<option${n === B.W ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label for="freeY">Yarn <select id="freeY">${YARNS.map(y => `<option${y === B.yarn ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
+    </div>` : '';
+  app.innerHTML = `<div class="bench">
+    <div class="bench-side">
+      ${orderCardHTML()}
+      <section class="board" id="board" aria-label="Knitting">
+        <div class="board-scroll" id="boardScroll">
+          ${B.target ? '<figure><figcaption>The sample</figcaption><canvas id="cvT"></canvas></figure>' : ''}
+          <figure><figcaption>On your needles</figcaption><canvas id="cvP"></canvas></figure>
+        </div>
+        <div class="unravel"><label for="unr">Unravel</label><input type="range" id="unr" min="0" max="0" value="0" disabled><output id="unrOut" for="unr">Knit the pattern, then drag this back to undo it stitch by stitch.</output></div>
+        <div id="result" aria-live="polite"></div>
+      </section>
+    </div>
+    <section class="card editor" id="editor">
+      <header class="ed-head"><h2>Pattern card</h2>
+        <div class="ed-tools">${B.mode === 'blocks' ? '<button class="btn tiny" type="button" id="undo">Undo</button><button class="btn tiny" type="button" id="clear">Clear</button>' : ''}<button class="btn tiny" type="button" id="reset">Start over</button></div>
+      </header>
+      ${freeCtl}
+      <p class="caston">Cast on <b>${B.W} stitches</b> in <b>${B.yarn}</b>. Every ${B.W} stitches, the work turns onto a new row.</p>
+      <div id="edbody"></div>
+    </section>
+    <div class="actions"><button class="btn" type="button" data-go="home">Shop</button><button class="btn primary" type="button" id="knit">Knit it</button></div>
+  </div>`;
+  renderEditor(); drawBoard(); renderResult(); syncUnravel();
+}
+
+/* ---- block editor ---- */
+const kids = b => b.t === 'if' ? [b.then, b.else] : (b.t === 'repeat' || b.t === 'def') ? [b.body] : [];
+function findBlock(id, list = B.program, parent = null){
+  for (let i = 0; i < list.length; i++) {
+    const b = list[i];
+    if (b.id === id) return { list, i, b, parent };
+    for (const l of kids(b)) { const r = findBlock(id, l, b); if (r) return r; }
+  }
+  return null;
+}
+function allSlots(list = B.program, out = []){
+  for (let i = 0; i <= list.length; i++) {
+    out.push({ list, index:i });
+    if (i < list.length && !list[i].locked) for (const l of kids(list[i])) allSlots(l, out);
+  }
+  return out;
+}
+const defNames = (list = B.program) => list.filter(b => b.t === 'def').map(b => b.name);
+function newBlock(t){
+  const n = B.order.defN || 1, b = { id: nextId++, t };
+  if (t === 'knit' || t === 'purl') b.n = n;
+  else if (t === 'repeat') { b.n = 2; b.body = []; }
+  else if (t === 'yarn') b.v = B.order.palette.includes('set') && !B.order.free ? 'var:main' : 'mustard';
+  else if (t === 'set') { const used = B.program.filter(x => x.t === 'set').map(x => x.name); b.name = used.includes('main') && !used.includes('accent') ? 'accent' : 'main'; b.color = b.name === 'main' ? 'sage' : 'cream'; }
+  else if (t === 'if') { b.parity = 'even'; b.then = []; b.else = []; }
+  else if (t === 'def') { const names = defNames(); let k = 1; while (names.includes('motif' + (k > 1 ? k : ''))) k++; b.name = 'motif' + (k > 1 ? k : ''); b.body = []; }
+  else if (t === 'call') b.name = defNames()[0] || 'motif';
+  return b;
+}
+const CHIP = { knit:'knit', purl:'purl', repeat:'repeat', yarn:'yarn', set:'set', if:'if / otherwise', def:'define', call:'do' };
+const opt = (v, cur, label) => `<option value="${v}"${v === cur ? ' selected' : ''}>${label || v}</option>`;
+function blockHTML(b, RS){
+  const id = b.id, f = (name, html) => html.replace('<select', `<select id="b${id}-${name}" data-id="${id}" data-bf="${name}"`).replace('<input', `<input id="b${id}-${name}" data-id="${id}" data-bf="${name}"`);
+  const num = name => f(name, `<input type="number" inputmode="numeric" min="0" max="200" value="${b[name]}" aria-label="How many">`);
+  let head = '', tail = '';
+  switch (b.t) {
+    case 'knit': case 'purl': head = `<span class="kw">${b.t}</span>${num('n')}`; break;
+    case 'repeat': head = `<span class="kw">repeat</span>${num('n')}<span>times</span>`; tail = `<div class="blk-body">${listHTML(b.body, RS)}</div>`; break;
+    case 'yarn': {
+      const isVar = b.v.startsWith('var:');
+      head = `<span class="kw">yarn</span>${isVar ? '' : `<i class="dot" style="background:${YARN[b.v]}"></i>`}` + f('v', `<select aria-label="Which yarn">${opt('var:main', b.v, 'main')}${opt('var:accent', b.v, 'accent')}${YARNS.map(y => opt(y, b.v)).join('')}</select>`);
+      break;
+    }
+    case 'set': head = `<span class="kw">set</span>` + f('name', `<select aria-label="Name">${opt('main', b.name)}${opt('accent', b.name)}</select>`) + `<span>to</span><i class="dot" style="background:${YARN[b.color]}"></i>` + f('color', `<select aria-label="Yarn">${YARNS.map(y => opt(y, b.color)).join('')}</select>`); break;
+    case 'if':
+      head = `<span class="kw">if</span><span>row is</span>` + f('parity', `<select aria-label="Even or odd">${opt('even', b.parity)}${opt('odd', b.parity)}</select>`);
+      tail = `<div class="blk-body">${listHTML(b.then, RS)}</div><div class="blk-mid">otherwise</div><div class="blk-body">${listHTML(b.else, RS)}</div>`;
+      break;
+    case 'def':
+      if (b.locked) {
+        head = `<span class="kw">define</span><span><b>${esc(b.name)}</b></span><span class="note">${esc(b.note || '')}</span><span class="blk-tools"><button type="button" data-act="fold" data-id="${id}">${b.collapsed ? 'Show steps' : 'Hide steps'}</button></span>`;
+        tail = b.collapsed ? '' : `<pre class="ro">${esc(toPseudo(b.body).trimEnd())}</pre>`;
+      } else {
+        head = `<span class="kw">define</span>` + f('name', `<input type="text" value="${esc(b.name)}" maxlength="14" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Pattern name">`);
+        tail = `<div class="blk-body">${listHTML(b.body, RS)}</div>`;
+      }
+      break;
+    case 'call': {
+      const names = defNames(); if (!names.includes(b.name)) names.push(b.name);
+      head = `<span class="kw">do</span>` + f('name', `<select aria-label="Which pattern">${names.map(n => opt(n, b.name)).join('')}</select>`);
+      break;
+    }
+  }
+  const sel = B.sel === id && !b.locked;
+  const tools = sel ? `<span class="blk-tools"><button type="button" data-act="up" data-id="${id}">Up</button><button type="button" data-act="down" data-id="${id}">Down</button><button type="button" data-act="del" data-id="${id}">Remove</button></span>` : '';
+  const grip = b.locked ? '' : `<button type="button" class="grip" aria-label="Drag to move this block">::</button>`;
+  return `<div class="blk t-${b.t}${sel ? ' sel' : ''}" data-id="${id}"><div class="blk-head">${grip}${head}${tools}</div>${tail}</div>`;
+}
+function listHTML(list, RS){
+  let h = '';
+  for (let i = 0; i <= list.length; i++) {
+    const k = RS.length; RS.push({ list, index:i });
+    const at = B.cursor.list === list && B.cursor.index === i;
+    h += `<button type="button" class="slot${at ? ' at' : ''}${list.length ? '' : ' empty'}" data-slot="${k}" aria-label="Put the marker here"></button>`;
+    if (i < list.length) h += blockHTML(list[i], RS);
+  }
+  return h;
+}
+let RS = [];
+function renderEditor(){
+  const body = $('#edbody'); if (!body) return;
+  if (B.mode !== 'blocks') return renderText(body);
+  const slots = allSlots();
+  if (!slots.some(s => s.list === B.cursor.list)) B.cursor = { list:B.program, index:B.program.length };
+  B.cursor.index = clamp(B.cursor.index, 0, B.cursor.list.length);
+  const pal = B.order.palette.filter(t => t !== 'call' || defNames().length);
+  RS = [];
+  const open = body.querySelector('.peek') ? body.querySelector('.peek').open : false;
+  body.innerHTML = `
+    <div class="palette" id="palette" aria-label="Blocks you can add">${pal.map(t => `<button type="button" class="chip t-${t}" data-new="${t}">${CHIP[t]}</button>`).join('')}</div>
+    <div class="pattern" id="pattern">${listHTML(B.program, RS)}</div>
+    <details class="peek"${open ? ' open' : ''}><summary>Read it as a written pattern</summary><pre id="peek"></pre></details>`;
+  $('#peek').textContent = toPseudo(B.program).trimEnd() || '(nothing on the card yet)';
+  const u = $('#undo'); if (u) u.disabled = !B.hist.length;
+}
+function pushHist(){ const s = JSON.stringify(B.program); if (B.hist[B.hist.length - 1] !== s) { B.hist.push(s); if (B.hist.length > 60) B.hist.shift(); } }
+function edited(redraw){ saveDraft(); if (redraw) renderEditor(); else { const p = $('#peek'); if (p) p.textContent = toPseudo(B.program).trimEnd(); const u = $('#undo'); if (u) u.disabled = !B.hist.length; } }
+function insertAt(slot, b){
+  slot.list.splice(slot.index, 0, b);
+  const inner = kids(b)[0];
+  B.cursor = inner && !b.locked && !inner.length ? { list:inner, index:0 } : { list:slot.list, index:slot.index + 1 };
+  B.sel = null;
+}
+function moveBlock(id, dir){
+  const f = findBlock(id); if (!f || f.b.locked) return;
+  pushHist();
+  f.list.splice(f.i, 1);
+  const slots = allSlots();
+  const p = clamp(slots.findIndex(s => s.list === f.list && s.index === f.i) + dir, 0, slots.length - 1);
+  slots[p].list.splice(slots[p].index, 0, f.b);
+  edited(true);
+}
+
+/* drag: chips from the palette, blocks by their grip. A plain tap adds at the marker. */
+let drag = null;
+document.addEventListener('pointerdown', e => {
+  if (view !== 'bench' || B.mode !== 'blocks') return;
+  const chip = e.target.closest('.chip[data-new]'), grip = e.target.closest('.grip');
+  if (!chip && !grip) return;
+  drag = { x:e.clientX, y:e.clientY, active:false, chip, id: grip ? +grip.closest('.blk').dataset.id : null, src: chip || grip, hot:null, ghost:null };
+  try { drag.src.setPointerCapture(e.pointerId); } catch (err) {}
+});
+document.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (!drag.active) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;
+    drag.active = true; document.body.classList.add('dragging');
+    drag.ghost = document.createElement('div'); drag.ghost.className = 'ghost';
+    drag.ghost.textContent = drag.chip ? CHIP[drag.chip.dataset.new] : (toPseudo([findBlock(drag.id).b]).split('\n')[0] || 'block');
+    document.body.appendChild(drag.ghost);
+    if (drag.id) { drag.el = $(`.blk[data-id="${drag.id}"]`); drag.el.classList.add('lift'); }
+  }
+  drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
+  let best = null, bd = 70;
+  $$('#pattern .slot').forEach(s => {
+    if (drag.el && drag.el.contains(s)) return;
+    const r = s.getBoundingClientRect(), d = Math.abs(e.clientY - (r.top + r.height / 2)) + Math.max(0, r.left - e.clientX) * .2;
+    if (d < bd) { bd = d; best = s; }
+  });
+  if (drag.hot !== best) { if (drag.hot) drag.hot.classList.remove('hot'); if (best) best.classList.add('hot'); drag.hot = best; }
+});
+function endDrag(e, cancelled){
+  if (!drag) return;
+  const d = drag; drag = null;
+  document.body.classList.remove('dragging');
+  if (d.ghost) d.ghost.remove();
+  if (d.el) d.el.classList.remove('lift');
+  if (cancelled) return;
+  if (!d.active) {
+    if (d.chip) { pushHist(); insertAt(B.cursor, newBlock(d.chip.dataset.new)); edited(true); }
+    else { B.sel = B.sel === d.id ? null : d.id; renderEditor(); }
+    return;
+  }
+  if (!d.hot) return renderEditor();
+  const slot = RS[+d.hot.dataset.slot];
+  pushHist();
+  if (d.chip) insertAt(slot, newBlock(d.chip.dataset.new));
+  else {
+    const f = findBlock(d.id);
+    f.list.splice(f.i, 1);
+    const idx = slot.list === f.list && slot.index > f.i ? slot.index - 1 : slot.index;
+    slot.list.splice(idx, 0, f.b);
+    B.cursor = { list:slot.list, index:idx + 1 };
+  }
+  edited(true);
+}
+document.addEventListener('pointerup', e => endDrag(e, false));
+document.addEventListener('pointercancel', e => endDrag(e, true));
+
+/* ---- written and Python editor ---- */
+const DICT = {
+  pseudo: [['knit 5','five smooth stitches'],['purl 5','five bumpy stitches'],['yarn rust','switch to another yarn'],['repeat 4 times:','do the indented lines 4 times'],
+    ['if row is even:','only on rows 2, 4, 6 and so on'],['otherwise:','on all the other rows'],['set main to sage','give a yarn a name, then use yarn main'],['define ridge:','name the indented lines'],['do ridge','knit a pattern you defined']],
+  python: [['knit(5)','written: knit 5'],['purl(5)','written: purl 5'],['yarn("rust")','written: yarn rust'],['for row in range(4):','written: repeat 4 times. row counts 0, 1, 2, 3'],
+    ['if row % 2 == 0:','written: if row is even (counting from 0)'],['else:','written: otherwise'],['main = "sage"','written: set main to sage. Then yarn(main)'],['def ridge():','written: define ridge'],['ridge()','written: do ridge']]
+};
+function renderText(body){
+  const open = body.querySelector('.dict') ? body.querySelector('.dict').open : window.innerWidth > 700 || !!B.order.free || B.order.id === 'potholder' || B.order.id === 'roommate';
+  body.innerHTML = `
+    <div class="ted-tools" role="toolbar" aria-label="Indentation"><button class="btn tiny" type="button" data-ted="in">Indent line</button><button class="btn tiny" type="button" data-ted="out">Outdent line</button></div>
+    <div class="ted"><pre class="gutter" id="gutter" aria-hidden="true"></pre><div class="ted-main"><div class="ted-hl" id="tedhl" hidden></div>
+      <textarea id="code" aria-label="${B.mode === 'python' ? 'Python pattern' : 'Written pattern'}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div>
+    <p class="ted-err" id="tederr" role="alert" hidden></p>
+    <details class="dict"${open ? ' open' : ''}><summary>Stitch dictionary</summary>
+      <div class="dict-rows">${DICT[B.mode].map(([c, d]) => `<button type="button" class="snip" data-snip="${esc(c)}"><code>${esc(c)}</code><small>${esc(d)}</small></button>`).join('')}</div>
+      <p class="yarns">${YARNS.map(y => `<span><i class="dot" style="background:${YARN[y]}"></i>${y}</span>`).join('')}</p>
+    </details>`;
+  const ta = $('#code'); ta.value = B.text; syncText();
+  ta.addEventListener('input', () => { B.text = ta.value; syncText(); markLine(0); $('#tederr').hidden = true; saveDraft(); });
+  ta.addEventListener('keydown', e => {
+    const s = ta.selectionStart, v = ta.value;
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); knit(); }
+    else if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.ctrlKey) { e.preventDefault(); ta.setRangeText('    ', s, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      const line = v.slice(v.lastIndexOf('\n', s - 1) + 1, s), ind = line.match(/^ */)[0] + (/:\s*$/.test(line) ? '    ' : '');
+      ta.setRangeText('\n' + ind, s, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input'));
+    } else if (e.key === 'Backspace' && s === ta.selectionEnd) {
+      const before = v.slice(v.lastIndexOf('\n', s - 1) + 1, s);
+      if (before.length >= 4 && /^ +$/.test(before) && before.length % 4 === 0) { e.preventDefault(); ta.setRangeText('', s - 4, s, 'end'); ta.dispatchEvent(new Event('input')); }
+    }
+  });
+}
+function syncText(){
+  const ta = $('#code'), n = ta.value.split('\n').length;
+  ta.rows = n + 1;
+  $('#gutter').textContent = Array.from({ length:n + 1 }, (_, i) => i + 1).join('\n');
+}
+function markLine(n, err){ const h = $('#tedhl'); if (!h) return; h.hidden = !n; h.className = 'ted-hl' + (err ? ' err' : ''); h.style.top = (10 + (n - 1) * 24) + 'px'; }
+function indentLine(dir){
+  const ta = $('#code'), v = ta.value, s = ta.selectionStart, a = v.lastIndexOf('\n', s - 1) + 1;
+  if (dir > 0) { ta.setRangeText('    ', a, a, 'preserve'); ta.setSelectionRange(s + 4, s + 4); }
+  else { const k = Math.min(4, v.slice(a).match(/^ */)[0].length); ta.setRangeText('', a, a + k, 'preserve'); ta.setSelectionRange(Math.max(a, s - k), Math.max(a, s - k)); }
+  ta.focus(); ta.dispatchEvent(new Event('input'));
+}
+function insertSnippet(code){
+  const ta = $('#code'), v = ta.value, s = ta.selectionStart;
+  const a = v.lastIndexOf('\n', s - 1) + 1, e = v.indexOf('\n', s) < 0 ? v.length : v.indexOf('\n', s), line = v.slice(a, e);
+  let ind = line.match(/^ */)[0];
+  const opener = /:$/.test(code), closer = /^(else:|otherwise:)$/.test(code);
+  let text, from, to;
+  if (!line.trim()) { if (closer) ind = ind.slice(4); text = ind + code; from = a; to = e; }
+  else { if (/:\s*$/.test(line)) ind += '    '; if (closer) ind = ind.slice(4); text = '\n' + ind + code; from = e; to = e; }
+  if (opener) text += '\n' + ind + '    ';
+  ta.setRangeText(text, from, to, 'end'); ta.focus(); ta.dispatchEvent(new Event('input'));
+}
+
+/* ---- knitting, unravelling, results ---- */
+function drawBoard(){
+  const sc = $('#boardScroll'); if (!sc) return;
+  const hasT = !!B.target, figW = hasT ? (sc.clientWidth - 12) / 2 : sc.clientWidth, pad = 9;
+  const cell = clamp(Math.floor((figW - pad * 2 - 2) / B.W), 6, hasT ? 24 : 28);
+  B.cell = cell;
+  const rows = hasT ? Math.ceil(B.target.length / B.W) : 6;
+  if (hasT) paint($('#cvT'), B.target, B.W, { cell, pad, rows });
+  const full = B.visible === B.stitches.length;
+  paint($('#cvP'), B.stitches, B.W, { cell, pad, rows, upto:B.visible, ghost:B.target,
+    pins: B.finished && hasT ? (full ? 'all' : 'made') : null, needle: !(B.finished && full && (B.match || !hasT) && !B.error) });
+}
+function follow(){
+  const sc = $('#boardScroll'); if (!sc) return;
+  const y = Math.floor(B.visible / B.W) * Math.round(B.cell * .86), want = y - sc.clientHeight * .55;
+  if (Math.abs(want - sc.scrollTop) > 6) sc.scrollTop = Math.max(0, want);
+}
+function knit(){
+  if (B.raf) cancelAnimationFrame(B.raf);
+  let ast;
+  markLine(0); lightBlock(null);
+  try { ast = build(B.mode, B.mode === 'blocks' ? B.program : B.text); }
+  catch (e) {
+    if (!(e instanceof PErr)) throw e;
+    const p = $('#tederr'); p.hidden = false; p.textContent = `Line ${e.line}: ${e.message}`; markLine(e.line, true);
+    p.scrollIntoView({ block:'nearest', behavior: reduced ? 'auto' : 'smooth' });
+    return;
+  }
+  const r = run(ast, B.W, B.yarn, B.mode !== 'python');
+  Object.assign(B, { stitches:r.stitches, error:r.error, visible:0, finished:false, match:false, bedded:false, hung:false });
+  renderResult(); syncUnravel(); drawBoard();
+  $('#board').scrollIntoView({ block:'nearest', behavior: reduced ? 'auto' : 'smooth' });
+  const total = B.stitches.length, dur = reduced ? 0 : clamp(total * 42, 700, 5200), t0 = performance.now();
+  const step = now => {
+    const t = dur ? Math.min(1, (now - t0) / dur) : 1, v = Math.floor(total * t);
+    if (v !== B.visible) { B.visible = v; tick(); drawBoard(); follow(); }
+    if (t < 1) B.raf = requestAnimationFrame(step); else finish();
+  };
+  B.raf = requestAnimationFrame(step);
+}
+function finish(){
+  if (B.raf) cancelAnimationFrame(B.raf);
+  B.raf = 0; B.visible = B.stitches.length; B.finished = true;
+  const o = B.order;
+  if (B.target) {
+    B.match = !B.error && diffAt(B.stitches, B.target) < 0;
+    if (B.match && (!o.follow || B.phase === 1)) {
+      SV.done[o.id] = { mode:B.mode, data: B.mode === 'blocks' ? clone(B.program) : B.text };
+      saveDraft(); fresh = o.id;
+    }
+  }
+  drawBoard(); renderResult(); syncUnravel();
+  $('#result').scrollIntoView({ block:'nearest', behavior: reduced ? 'auto' : 'smooth' });
+  if (B.error) { if (B.mode === 'blocks') lightBlock(B.error.src); else markLine(B.error.src, true); }
+}
+function describe(src){
+  if (src == null) return '';
+  if (B.mode === 'blocks') { const f = findBlock(src); if (!f) return ''; return toPseudo([f.b]).split('\n')[0] + (f.parent ? ` (inside ${toPseudo([f.parent]).split('\n')[0].replace(/:$/, '')})` : ''); }
+  return `line ${src}: ${(B.text.split('\n')[src - 1] || '').trim()}`;
+}
+function lightBlock(src){
+  $$('.blk.lit').forEach(b => b.classList.remove('lit'));
+  if (src == null || B.mode !== 'blocks') return;
+  let f = findBlock(src), el = null;
+  while (f && !(el = $(`.blk[data-id="${f.b.id}"]`))) f = f.parent ? findBlock(f.parent.id) : null;
+  if (el) el.classList.add('lit');
+}
+function syncUnravel(){
+  const u = $('#unr'), o = $('#unrOut'); if (!u) return;
+  u.max = B.stitches.length; u.value = B.visible; u.disabled = !B.finished || !B.stitches.length;
+  if (!B.finished) { o.textContent = B.stitches.length ? 'Knitting. Tap the piece to skip ahead.' : 'Knit the pattern, then drag this back to undo it stitch by stitch.'; return; }
+  if (!B.stitches.length) { o.textContent = 'No stitches came off the needles.'; return; }
+  const s = B.stitches[B.visible - 1];
+  if (B.visible === B.stitches.length) { o.textContent = `${B.stitches.length} stitches, ${Math.ceil(B.stitches.length / B.W)} rows. Drag back to unravel.`; markLine(0); lightBlock(null); return; }
+  o.innerHTML = s ? `Stitch ${B.visible} of ${B.stitches.length}, row ${Math.floor((B.visible - 1) / B.W) + 1}. Made by <code>${esc(describe(s.src))}</code>` : 'Unravelled back to the cast-on.';
+  if (s) { if (B.mode === 'blocks') lightBlock(s.src); else markLine(s.src); } else { markLine(0); lightBlock(null); }
+}
+function renderResult(){
+  const el = $('#result'); if (!el) return;
+  const o = B.order;
+  if (!B.finished) { el.innerHTML = ''; return; }
+  const who = o.free ? '' : WHO[o.who].name;
+  let h = '';
+  if (B.error) {
+    h = `<div class="result bad"><h3>The yarn tangled</h3><p>${esc(B.error.msg)}</p><p>${B.mode === 'blocks' ? 'The block that tangled is outlined on the card.' : `It happened on line ${B.error.src}.`} Fix it and knit again.</p></div>`;
+  } else if (o.free) {
+    h = B.hung ? `<div class="result"><h3>On the wall</h3><p>It is hanging by the window, and its pattern is in the pattern book.</p><div class="row"><button class="btn primary" type="button" data-go="home">See it in the shop</button></div></div>`
+      : B.bedded ? `<div class="result"><h3>Bobbin has it now</h3><p>He turned around on it three times and went to sleep.</p></div>`
+      : !B.stitches.length ? `<div class="result"><h3>Nothing on the needles</h3><p>The pattern ran, but it made no stitches. Add a knit or a purl.</p></div>`
+      : `<div class="result"><h3>Off the needles</h3><p>${B.stitches.length % B.W ? 'The last row stops short, which gives it a certain charm.' : 'Every row is full.'}</p>
+         <div class="row"><input type="text" id="pieceName" maxlength="32" value="After-hours piece ${SV.extras.length + 1}" aria-label="Name for this piece"><button class="btn primary" type="button" id="hang">Hang it on the wall</button><button class="btn" type="button" id="bed">Give it to Bobbin</button></div></div>`;
+  } else if (B.match && o.follow && B.phase === 0) {
+    h = `<div class="result"><h3>${esc(who)} nods</h3><p class="ask">${esc(o.follow.ask)}</p><div class="row"><button class="btn primary" type="button" id="phase">Start the second scarf</button></div></div>`;
+  } else if (B.match) {
+    const last = !currentOrder();
+    h = `<div class="result"><h3>${esc(who)} loves it</h3><p class="ask">${esc(o.thanks)}</p><div class="row"><button class="btn primary" type="button" data-go="home">${last ? 'Hang it and close up' : 'Hang it on the wall'}</button></div></div>`;
+  } else {
+    const d = diffAt(B.stitches, B.target), short = d >= B.stitches.length;
+    const why = short ? `It matches the sample as far as it goes, then stops ${B.target.length - B.stitches.length} stitches early.`
+      : d >= B.target.length ? `It matches the sample, then keeps going for ${B.stitches.length - B.target.length} extra stitches.`
+      : `It first strays from the sample at stitch ${d + 1}, on row ${Math.floor(d / B.W) + 1}. Pins mark every stitch that differs.`;
+    h = B.bedded ? `<div class="result"><h3>Bobbin has it now</h3><p>He turned around on it three times and went to sleep. ${esc(who)} is happy to wait while you try again.</p></div>`
+      : `<div class="result bad"><h3>It came out wonky</h3><p>${why} No harm done. Bobbin is already circling it.</p>
+         <div class="row">${short ? '' : '<button class="btn primary" type="button" id="first">Unravel to the first pin</button>'}<button class="btn" type="button" id="bed">Let Bobbin have it</button></div></div>`;
+  }
+  el.innerHTML = h;
+}
+function toBed(){
+  SV.beds.push({ W:B.W, yarn:B.yarn, mode:B.mode, data: B.mode === 'blocks' ? clone(B.program) : B.text });
+  if (SV.beds.length > 12) SV.beds.shift();
+  persist(); B.bedded = true; renderResult();
+}
+
+/* ================= events ================= */
+document.addEventListener('click', e => {
+  const t = e.target;
+  let b;
+  if ((b = t.closest('#snd'))) { SV.sound = !SV.sound; persist(); syncSound(); SV.sound ? soundOn() : soundOff(); return; }
+  if ((b = t.closest('[data-go]'))) return go(b.dataset.go);
+  if ((b = t.closest('[data-open]'))) return openOrder(b.dataset.open);
+  if ((b = t.closest('[data-entry]'))) { view = 'book'; render(); const a = $('#entry-' + b.dataset.entry); if (a) a.scrollIntoView({ block:'start' }); return; }
+  if ((b = t.closest('[data-remix]'))) {
+    const en = entries().find(x => x.key === b.dataset.remix);
+    SV.free = { W:en.W, yarn:en.yarn, mode:en.mode }; SV.drafts['free:' + en.mode] = clone(en.data);
+    if (en.mode === 'blocks') (function unlock(l){ l.forEach(x => { delete x.locked; delete x.collapsed; delete x.note; kids(x).forEach(unlock); }); })(SV.drafts['free:blocks']);
+    persist(); return openOrder('free');
+  }
+  if ((b = t.closest('[data-copy]'))) {
+    const pre = $('#text-' + b.dataset.copy), done = ok => { b.textContent = ok ? 'Copied' : 'Select the text above to copy'; setTimeout(() => { b.textContent = 'Copy the pattern'; }, 1800); };
+    try { navigator.clipboard.writeText(pre.textContent).then(() => done(true), () => done(false)); } catch (err) { done(false); }
+    return;
+  }
+  if (view !== 'bench') return;
+  if (t.closest('#knit')) return knit();
+  if (t.closest('#cvP') && B.raf) return finish();
+  if (t.closest('#hint')) { B.hintN++; const s = $('.order'); s.outerHTML = orderCardHTML(); return; }
+  if (t.closest('#phase')) { B.phase = 1; B.target = targetOf(B.order, 1); Object.assign(B, { stitches:[], visible:0, finished:false, match:false, hintN:0 }); renderBench(); window.scrollTo(0, 0); return; }
+  if (t.closest('#first')) { const d = diffAt(B.stitches, B.target); B.visible = clamp(d + 1, 0, B.stitches.length); drawBoard(); follow(); syncUnravel(); return; }
+  if (t.closest('#bed')) return toBed();
+  if (t.closest('#hang')) {
+    const name = ($('#pieceName').value || '').trim() || 'After-hours piece';
+    SV.extras.push({ title:name, W:B.W, yarn:B.yarn, mode:B.mode, data: B.mode === 'blocks' ? clone(B.program) : B.text });
+    if (SV.extras.length > 24) SV.extras.shift();
+    fresh = 'x' + (SV.extras.length - 1); persist(); B.hung = true; renderResult(); return;
+  }
+  if ((b = t.closest('#reset'))) {
+    if (b.dataset.sure) { if (B.mode === 'blocks') pushHist(); delete SV.drafts[draftKey()]; const h = B.hist; loadDraft(); B.hist = h; saveDraft(); renderBench(); }
+    else { b.dataset.sure = 1; b.textContent = 'Tap again to start over'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Start over'; } }, 2600); }
+    return;
+  }
+  if ((b = t.closest('[data-mode]'))) { saveDraft(); B.mode = SV.free.mode = b.dataset.mode; Object.assign(B, { stitches:[], visible:0, finished:false, error:null }); loadDraft(); persist(); renderBench(); return; }
+  if ((b = t.closest('[data-ted]'))) return indentLine(b.dataset.ted === 'in' ? 1 : -1);
+  if ((b = t.closest('[data-snip]'))) return insertSnippet(b.dataset.snip);
+  if (B.mode !== 'blocks') return;
+  if (t.closest('#undo')) { if (B.hist.length) { B.program = adopt(JSON.parse(B.hist.pop())); B.cursor = { list:B.program, index:B.program.length }; B.sel = null; edited(true); } return; }
+  if (t.closest('#clear')) { pushHist(); B.program = B.program.filter(x => x.locked); B.cursor = { list:B.program, index:B.program.length }; B.sel = null; edited(true); return; }
+  if ((b = t.closest('.chip[data-new]'))) { if (e.detail === 0) { pushHist(); insertAt(B.cursor, newBlock(b.dataset.new)); edited(true); } return; }
+  if ((b = t.closest('[data-act]'))) {
+    const id = +b.dataset.id, f = findBlock(id); if (!f) return;
+    if (b.dataset.act === 'fold') { f.b.collapsed = !f.b.collapsed; renderEditor(); }
+    else if (b.dataset.act === 'del') { pushHist(); f.list.splice(f.i, 1); B.sel = null; edited(true); }
+    else moveBlock(id, b.dataset.act === 'up' ? -1 : 1);
+    return;
+  }
+  if ((b = t.closest('.slot'))) { const s = RS[+b.dataset.slot]; if (s) { B.cursor = { list:s.list, index:s.index }; B.sel = null; renderEditor(); } return; }
+  if (t.closest('.grip')) { if (e.detail === 0) { const id = +t.closest('.blk').dataset.id; B.sel = B.sel === id ? null : id; renderEditor(); } return; }
+  if ((b = t.closest('.blk-head')) && !t.closest('input,select,button')) { const id = +b.parentNode.dataset.id; B.sel = B.sel === id ? null : id; renderEditor(); }
+});
+document.addEventListener('focusin', e => { if (e.target.dataset && e.target.dataset.bf && view === 'bench' && B.mode === 'blocks') pushHist(); });
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'unr') { B.visible = +t.value; drawBoard(); syncUnravel(); return; }
+  if (!t.dataset.bf || t.tagName === 'SELECT') return;
+  const f = findBlock(+t.dataset.id); if (!f) return;
+  if (t.type === 'number') f.b[t.dataset.bf] = clamp(parseInt(t.value, 10) || 0, 0, 200);
+  else f.b[t.dataset.bf] = t.value.replace(/[^A-Za-z_]/g, '').toLowerCase().slice(0, 14) || 'motif';
+  edited(false);
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 'freeW' || t.id === 'freeY') {
+    SV.free.W = B.W = B.order.W = +$('#freeW').value; SV.free.yarn = B.yarn = B.order.yarn = $('#freeY').value;
+    Object.assign(B, { stitches:[], visible:0, finished:false, error:null }); persist(); renderBench(); return;
+  }
+  if (!t.dataset.bf) return;
+  const f = findBlock(+t.dataset.id); if (!f) return;
+  if (t.tagName === 'SELECT') { f.b[t.dataset.bf] = t.value; edited(true); }
+  else if (t.type === 'text') edited(true);
+});
+let rz = 0;
+window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (view === 'bench') drawBoard(); }, 120); });
+document.addEventListener('pointerdown', () => { if (SV.sound && !AU.ctx) soundOn(); }, { once:false, passive:true });
+
+/* ================= start ================= */
+function start(data){
+  loadSave();
+  if (data && data.SV) SV = Object.assign(SV, data.SV);
+  syncSound();
+  try { ORDERS.forEach(o => { targetOf(o, 0); if (o.follow) targetOf(o, 1); }); document.documentElement.dataset.patterns = 'ok'; }
+  catch (e) { document.documentElement.dataset.patterns = String(e.message || e); }
+  if (data && data.orderId && (data.orderId === 'free' || ORDERS.some(o => o.id === data.orderId))) openOrder(data.orderId);
+  else { view = data && data.view === 'book' ? 'book' : 'home'; render(); }
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({ SV, view, orderId: view === 'bench' && B ? B.order.id : null }));
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+})();
+</script>
+</body>
+</html>

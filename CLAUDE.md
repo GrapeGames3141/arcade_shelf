@@ -74,6 +74,7 @@ The root repository uses branch `main` and has origin `https://github.com/GrapeG
 | The Lantern Sea | `lantern-sea\lantern-sea.html` | none yet |
 | Gecko Gulp | `gecko\gecko.html` | none yet |
 | Anteater Slurp | `anteater\anteater.html` | none yet |
+| Stitch & Script | `stitch-and-script\stitch-and-script.html` | none yet |
 
 `experiments\Astra-demo\Astra-demo.html`, `experiments\demo\demo.html`, and `experiments\procedural-demo\procedural-demo.html` are explicitly curated nested arcade and Pages entrypoints. Their evidence, plans, build notes, and sibling experiments stay excluded. `experiments\humanoid-model-experiment\humanoid-model-experiment.html` remains a development prototype, not an arcade entry. Its historical Drive export is `human.html`; do not update that copy unless the user asks.
 
