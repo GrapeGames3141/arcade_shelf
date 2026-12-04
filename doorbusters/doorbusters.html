@@ -54,9 +54,9 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
   text-shadow:0 6px 0 #5c0010;opacity:0;transform:scale(.6);transition:opacity .15s,transform .15s}
 #banner.show{opacity:1;transform:scale(1)}
 #banner.small{font-size:min(9vw,60px)}
-#touch{position:fixed;inset:0;display:none;touch-action:none;z-index:3}
+#touch{position:fixed;inset:0;display:none;touch-action:none;z-index:3;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #touch.on{display:block}
-#joyBase{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35);display:none}
+#joyBase{pointer-events:none;position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35);display:none}
 #joyKnob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,222,46,.8);border:2px solid #fff}
 .overlay{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(30,10,60,.55),rgba(5,0,15,.85));padding:12px;overflow:auto}
 .card{background:linear-gradient(#2a0b3f,#16072a);border:3px solid #ffde2e;border-radius:22px;padding:18px 20px;max-width:560px;width:100%;text-align:center;box-shadow:0 10px 0 #5c0010,0 20px 40px rgba(0,0,0,.6)}
@@ -1934,7 +1934,7 @@ const AU = {
 // ===== 80-input.js =====
 // ---------- input: keyboard, gamepad, touch (floating joystick + tap to shove) ----------
 const IN = {
-  k: {}, thr: 0, steer: 0, shoveQ: false, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null,
+  k: {}, thr: 0, steer: 0, shoveQ: false, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, joyReset() { this.joy.id = null; },
   consumeShove() { const s = this.shoveQ; this.shoveQ = false; return s; },
   update() {
     if (this.override) { this.thr = this.override.thr || 0; this.steer = this.override.steer || 0; if (this.override.shove) { this.shoveQ = true; this.override.shove = false; } return; }
@@ -1978,7 +1978,7 @@ addEventListener('blur', () => { IN.k = {}; });
     e.preventDefault(); AU.init();
     if (G.phase !== 'line' && G.phase !== 'sale') return;
     if (e.clientX < innerWidth * 0.5) {
-      if (IN.joy.id !== null) return;
+      // a new touch on the left always takes the stick, even if an old pointer never sent its pointerup
       IN.joy.id = e.pointerId; IN.joy.ox = IN.joy.x = e.clientX; IN.joy.oy = IN.joy.y = e.clientY;
       base.style.display = 'block'; base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; knob.style.transform = '';
       try { T.setPointerCapture(e.pointerId); } catch (err) { }
@@ -1991,8 +1991,17 @@ addEventListener('blur', () => { IN.k = {}; });
     if (l > R * 1.6) { IN.joy.ox += dx * (1 - R * 1.6 / l); IN.joy.oy += dy * (1 - R * 1.6 / l); base.style.left = IN.joy.ox + 'px'; base.style.top = IN.joy.oy + 'px'; dx = e.clientX - IN.joy.ox; dy = e.clientY - IN.joy.oy; }
     const k = Math.min(1, R / (hyp(dx, dy) || 1)); knob.style.transform = `translate(${dx * k}px,${dy * k}px)`;
   });
-  const end = e => { if (e.pointerId !== IN.joy.id) return; IN.joy.id = null; base.style.display = 'none'; };
-  T.addEventListener('pointerup', end); T.addEventListener('pointercancel', end);
+  const end = e => { if (e.pointerId !== IN.joy.id) return; IN.joyReset(); };
+  T.addEventListener('pointerup', end); T.addEventListener('pointercancel', end); T.addEventListener('lostpointercapture', end);
+  addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true);
+  IN.joyReset = () => { IN.joy.id = null; base.style.display = 'none'; knob.style.transform = ''; };
+  // the lift-off can be lost when the app is switched, the notification shade is pulled, a call comes in or a
+  // system gesture takes the touch: drop the stick then, so the cart doesn't keep pushing on a stale direction
+  addEventListener('blur', () => IN.joyReset());
+  addEventListener('pagehide', () => IN.joyReset());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) IN.joyReset(); });
+  T.addEventListener('contextmenu', e => e.preventDefault());
+  T.addEventListener('selectstart', e => e.preventDefault());
 }
 
 // ===== 90-main.js =====
@@ -2090,7 +2099,7 @@ function updateHUD(dt) {
 
 // ---------- receipt ----------
 function showReceipt() {
-  hudShow(false); AU.stopAll();
+  hudShow(false); AU.stopAll(); IN.joyReset();
   const P = G.player, rows = {};
   for (const k of P.bankedItems) { rows[k] = rows[k] || { n: 0, s: 0 }; rows[k].n++; rows[k].s += ITEMS[k].save; }
   let h = '';
@@ -2131,13 +2140,14 @@ const setV1 = segInit('voiceSeg', SETTINGS.voice, v => setVoice(v)), setV2 = seg
 function setVoice(v) { SETTINGS.voice = v; SAVE.set('voice', v); setV1(v); setV2(v); if (!v && window.speechSynthesis) speechSynthesis.cancel(); }
 function showBest() { const b = SAVE.get('best' + SETTINGS.diff, 0); $('bestMenu').textContent = b ? `High score (${DIFF[SETTINGS.diff].name}): ${money(b)} saved` : `No high score yet on ${DIFF[SETTINGS.diff].name}`; $('bestHud').textContent = money(b); }
 showBest();
-function play() { AU.init(); $('menu').classList.add('hidden'); $('receipt').classList.add('hidden'); paused = false; startGame(SETTINGS.diff); makeTags(); showBest(); }
+function play() { AU.init(); IN.joyReset(); $('menu').classList.add('hidden'); $('receipt').classList.add('hidden'); paused = false; startGame(SETTINGS.diff); makeTags(); showBest(); }
 $('playBtn').onclick = play; $('againBtn').onclick = play;
 $('menuBtn').onclick = () => { $('receipt').classList.add('hidden'); toMenu(); };
 let paused = false;
 function togglePause(force) {
   if (G.phase !== 'line' && G.phase !== 'sale' && G.phase !== 'closed') return;
   paused = force !== undefined ? force : !paused;
+  IN.joyReset(); IN.k = {};
   $('pause').classList.toggle('hidden', !paused);
   if (paused) { $('fpsRow').textContent = `${QUALITY[SETTINGS.q].name} · ${RSTAT.fps.toFixed(0)} fps · ${canvas.width}×${canvas.height}`; if (window.speechSynthesis) speechSynthesis.cancel(); }
   if (AU.ctx) { if (paused) AU.ctx.suspend(); else AU.ctx.resume(); }
@@ -2252,6 +2262,7 @@ window.DB = {
   skipLine() { G.lineT = 0.001; },
   step(sec) { const n = Math.round(sec * 120); for (let i = 0; i < n; i++) { IN.update(); if (G.phase === 'receipt') break; stepGame(1 / 120); if (i % 12 === 11) { updateHUD(0.1); updateTags(0.1); } } updateCamera(1); tick(1 / 60); },
   render() { tick(1 / 60); },
+  stepRaw(n = 1) { for (let i = 0; i < n; i++) { IN.update(); if (G.phase === 'receipt') break; stepGame(1 / 120); } },
   input(o) { IN.override = o; },
   autopilot(on = true) { G.autopilot = on; if (on && !G.player.brain) G.player.brain = makeBrain(G.diff, 99); },
   setQuality(q) { setQuality(q); },

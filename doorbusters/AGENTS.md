@@ -53,12 +53,21 @@ Test API: `window.DB`. Headless harness: `python test/shot.py basic|mobile|match
   MAX (4096 PCF 5x5, native DPR, nothing traded).
 - Chase camera: a ray from the cart to the camera against `wall`/`door` boxes keeps it out of the facade and walls (it clipped through the front wall in the line before this).
 
+## Touch input gotcha (fixed 2026-12-03)
+The cart could get "stuck" on phones: if a touch's lift-off never reached the page (app switch, notification shade, a call,
+a system gesture), `IN.joy.id` stayed set with the old thumb position, so the cart kept pushing that way (usually into a wall)
+and new left-side touches were ignored. Now a new left-side touch always takes the stick, and the stick resets on
+`lostpointercapture`, window-level `pointerup`/`pointercancel`, `blur`, `pagehide`, `visibilitychange` (hidden), pause, play and
+the receipt. `#joyBase` has `pointer-events:none` and `#touch` blocks the long-press callout and context menu.
+A grid search of 26,607 cart spots and headings found no place in the store geometry the cart can't drive out of.
+
 ## Test recipe
 ```
 python build.py
 python test/shot.py basic     # menu, line, doors, rush, sale, checkout view, deal zone, receipt (+ stats)
 python test/shot.py mobile    # 390x844 portrait + landscape, real pointer joystick / shove / pause
 python test/shot.py match     # 3 headless matches (one per rival level) with autopilot player, prints balance stats
+python test/touch.py         # real CDP touch events: long hold, two-finger shove, lift, app switch, stale pointer, pause
 python test/shot.py js "DB.start({seed:3})" "DB.step(5)" "shot:name" "DB.state()"
 ```
 Screenshots go to `test/out/` (git-ignored by convention; don't commit them). The harness serves this folder on port 8765 and runs Chrome with SwiftShader.
