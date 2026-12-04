@@ -73,6 +73,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Gecko Gulp | `gecko/gecko.html` | `http://127.0.0.1:8000/gecko/gecko.html` |
 | Anteater Slurp | `anteater/anteater.html` | `http://127.0.0.1:8000/anteater/anteater.html` |
 | Stitch & Script | `stitch-and-script/stitch-and-script.html` | `http://127.0.0.1:8000/stitch-and-script/stitch-and-script.html` |
+| Shatter | `shatter/shatter.html` | `http://127.0.0.1:8000/shatter/shatter.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 
