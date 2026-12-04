@@ -34,6 +34,7 @@ PROMOTED_EXPERIMENTS = (
     Path("experiments/Astra-demo/Astra-demo.html"),
     Path("experiments/demo/demo.html"),
     Path("experiments/procedural-demo/procedural-demo.html"),
+    Path("experiments/art-demo/art-demo.html"),
 ) + BYTE_EXACT_EXPERIMENTS
 EXTERNAL_LOBBY_URLS = frozenset({"https://multiplayer.thearcadeshelf.com/"})
 
