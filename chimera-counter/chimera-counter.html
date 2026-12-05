@@ -1,0 +1,859 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Chimera Counter</title>
+<meta name="description" content="Run a mix-and-match creature shop. Read each customer's riddle, then build the beast from heads, bodies, legs and tails.">
+<style>
+  :root{--ink:#3b2413;--paper:#fff4dc;--paper2:#f3dfb6;--wood:#7a4a24;--wood2:#5a3417;--gold:#ffc83d;--good:#3f9b4b;--bad:#c8402e}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#2a1a0e;color:var(--ink);
+    font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none;
+    -webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+  .hidden{display:none!important}
+  #app{position:fixed;inset:0;display:grid;grid-template-rows:auto 1fr;background:#3a2414 url(art/shop.webp) center 30%/cover no-repeat}
+  #app::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(30,16,6,.35),rgba(30,16,6,.05) 30%,rgba(30,16,6,.55));pointer-events:none}
+  #top{position:relative;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 6px 56px;
+    color:#fff;font-weight:800;text-shadow:0 2px 0 rgba(40,20,5,.7)}
+  #top .pill{background:rgba(50,28,12,.72);border:2px solid rgba(255,225,170,.55);border-radius:999px;padding:4px 12px;font-size:16px;white-space:nowrap}
+  #coins::before{content:"";display:inline-block;width:.9em;height:.9em;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#ffc83d 55%,#c98a12);
+    box-shadow:0 0 0 2px #8a5a0a;margin-right:6px;vertical-align:-.08em}
+  #hearts{letter-spacing:2px;font-size:18px}
+  #hearts b{opacity:.25}
+  #streak{color:#ffe08a}
+  #top .sp{flex:1}
+  #quit{font-size:14px;font-weight:800;color:#fff;background:rgba(50,28,12,.72);border:2px solid rgba(255,225,170,.55);border-radius:999px;padding:4px 12px}
+  #main{position:relative;min-height:0;display:grid;grid-template-columns:minmax(250px,340px) 1fr minmax(260px,340px);gap:10px;
+    padding:6px 12px calc(12px + env(safe-area-inset-bottom))}
+  .panel{background:linear-gradient(180deg,var(--paper),var(--paper2));border:3px solid var(--wood2);border-radius:16px;
+    box-shadow:0 6px 0 rgba(40,20,5,.45),inset 0 0 0 2px rgba(255,255,255,.5)}
+  #top{grid-row:1}#main{grid-row:2}
+  #cust{grid-column:1;grid-row:1}#stageWrap{grid-column:2;grid-row:1}#ctrl{grid-column:3;grid-row:1}
+  /* customer */
+  #cust{align-self:start;padding:12px;display:grid;grid-template-columns:auto 1fr;gap:10px 12px;align-items:center}
+  #face{width:96px;height:96px;border-radius:14px;border:3px solid var(--wood2);background:#e9d2a3 url(art/customers.webp) 0 0/800% 800%;
+    box-shadow:inset 0 -8px 12px rgba(90,52,23,.25)}
+  #cname{font-weight:800;font-size:18px;line-height:1.1}
+  #cnum{font-size:12px;opacity:.7;margin-top:2px}
+  #patience{grid-column:1/-1;height:10px;border-radius:8px;background:#d8bf8c;overflow:hidden;border:2px solid var(--wood2)}
+  #patience i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#7cc955,#c9e06a);transform-origin:left}
+  #patience.low i{background:linear-gradient(90deg,#e0532e,#f09a3a)}
+  #bubble{grid-column:1/-1;font-size:16px;line-height:1.3}
+  #bubble p{margin:0 0 8px}
+  #bubble ul{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+  #bubble li{background:rgba(255,255,255,.6);border:2px solid rgba(122,74,36,.35);border-radius:10px;padding:6px 10px 6px 34px;position:relative;font-weight:700}
+  #bubble li::before{content:"";position:absolute;left:9px;top:50%;width:16px;height:16px;margin-top:-8px;border-radius:50%;border:2px solid rgba(122,74,36,.5)}
+  #bubble li.ok{border-color:var(--good);background:#e2f4d6}
+  #bubble li.ok::before{content:"✓";border:0;color:var(--good);font-size:20px;line-height:16px;text-align:center}
+  #bubble li.no{border-color:var(--bad);background:#fbdcd3}
+  #bubble li.no::before{content:"✗";border:0;color:var(--bad);font-size:20px;line-height:16px;text-align:center}
+  #bubble li small{display:block;font-weight:400;opacity:.8}
+  /* stage */
+  #stageWrap{position:relative;min-height:0;min-width:0}
+  #stage{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:pointer}
+  #beastName{position:absolute;left:0;right:0;bottom:0;text-align:center;font-weight:800;font-size:clamp(16px,2.6vw,26px);color:#fff;
+    text-shadow:0 2px 0 rgba(40,20,5,.8),0 0 12px rgba(40,20,5,.6);pointer-events:none;padding:0 6px 2px}
+  #toast{position:absolute;left:50%;top:14%;transform:translate(-50%,0);font-weight:900;font-size:clamp(22px,4vw,40px);color:#fff;
+    text-shadow:0 3px 0 rgba(40,20,5,.8);pointer-events:none;opacity:0;white-space:nowrap}
+  #toast.show{animation:toast 1.3s ease-out}
+  @keyframes toast{0%{opacity:0;transform:translate(-50%,20px) scale(.7)}15%{opacity:1;transform:translate(-50%,0) scale(1.1)}70%{opacity:1}100%{opacity:0;transform:translate(-50%,-30px)}}
+  /* controls */
+  #ctrl{align-self:end;padding:10px;display:grid;gap:8px}
+  .slot{display:grid;grid-template-columns:44px 1fr 44px;gap:6px;align-items:stretch}
+  .arr{border-radius:12px;background:linear-gradient(180deg,#a36a38,var(--wood));color:#fff;font-size:20px;font-weight:900;
+    box-shadow:0 3px 0 var(--wood2);min-height:52px}
+  .arr:active,.pick:active,.big:active{transform:translateY(2px);box-shadow:0 1px 0 var(--wood2)}
+  .pick{display:grid;grid-template-columns:52px 1fr;align-items:center;gap:8px;text-align:left;background:rgba(255,255,255,.65);
+    border:2px solid rgba(122,74,36,.45);border-radius:12px;padding:2px 8px 2px 2px;box-shadow:0 3px 0 rgba(122,74,36,.35);min-width:0}
+  .pick.sel{border-color:var(--gold);box-shadow:0 0 0 3px rgba(255,200,61,.6)}
+  .thumb{display:block;width:52px;height:52px;background-repeat:no-repeat;background-size:400% 400%}
+  .thumb.none{background:none;position:relative}
+  .thumb.none::after{content:"∅";position:absolute;inset:0;display:grid;place-items:center;font-size:26px;opacity:.45}
+  .pick b{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.6}
+  .pick span{display:block;font-weight:800;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .big{border-radius:14px;background:linear-gradient(180deg,#58b85a,#2f8f3c);color:#fff;font-weight:900;font-size:22px;padding:12px;
+    box-shadow:0 4px 0 #1d6328;text-shadow:0 2px 0 rgba(0,0,0,.25)}
+  .big.alt{background:linear-gradient(180deg,#f0a53c,#d67d18);box-shadow:0 4px 0 #9a560c}
+  .big:disabled{filter:grayscale(.7);opacity:.6}
+  #freeBtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  /* overlays */
+  .overlay{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(30,16,6,.62);padding:16px}
+  .card{width:min(560px,100%);max-height:100%;overflow:auto;padding:22px 20px;text-align:center}
+  .card h1{margin:0 0 4px;font-size:clamp(34px,7vw,54px);line-height:1;color:var(--wood2)}
+  .card h2{margin:0 0 8px;font-size:28px;color:var(--wood2)}
+  .card p{margin:8px 0;font-size:17px;line-height:1.4}
+  .card .row{display:grid;gap:10px;margin-top:16px}
+  .card .how{text-align:left;font-size:15px;background:rgba(255,255,255,.55);border-radius:12px;padding:10px 14px;margin:12px 0}
+  .card .how li{margin:4px 0}
+  .stats{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;font-weight:800;font-size:18px;margin:10px 0}
+  .stats span{background:rgba(255,255,255,.6);border-radius:12px;padding:8px 14px}
+  .stats small{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.6;font-weight:700}
+  #newStock{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin:8px 0}
+  #newStock div{width:92px;font-size:12px;font-weight:800}
+  #newStock i{display:block;width:84px;height:84px;margin:0 auto;background-size:400% 400%;background-repeat:no-repeat;
+    background-color:rgba(255,255,255,.6);border-radius:12px;border:2px solid rgba(122,74,36,.4)}
+  #picker .card{width:min(520px,100%);padding:14px}
+  #pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+  #pgrid button{background:rgba(255,255,255,.65);border:2px solid rgba(122,74,36,.4);border-radius:12px;padding:4px 2px 6px;font-size:12px;font-weight:800;min-width:0}
+  #pgrid button i{display:block;width:100%;aspect-ratio:1;background-size:400% 400%;background-repeat:no-repeat}
+  #pgrid button.cur{border-color:var(--gold);box-shadow:0 0 0 3px rgba(255,200,61,.6)}
+  #pgrid button.locked{opacity:.35;filter:grayscale(1)}
+  #pgrid button span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .shot #top,.shot #ctrl,.shot #cust,.shot #beastName,.shot #toast{display:none}
+  .shot #main{grid-template-columns:1fr}.shot #stageWrap{grid-column:1}
+  #load{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:#2a1a0e;color:#f3dfb6;font-weight:800;font-size:20px}
+
+  /* portrait and narrow screens: stack customer, stage, controls */
+  @media (max-aspect-ratio:1/1),(max-width:760px){
+    #main{grid-template-columns:1fr;grid-template-rows:auto 1fr auto;gap:6px;padding:4px 8px calc(8px + env(safe-area-inset-bottom))}
+    #cust{grid-column:1;grid-row:1;padding:8px;gap:6px 10px;grid-template-columns:auto 1fr}
+    #stageWrap{grid-column:1;grid-row:2}#ctrl{grid-column:1;grid-row:3}
+    #face{width:64px;height:64px;grid-row:1/3}
+    #cname{font-size:15px}
+    #cnum{display:none}
+    #patience{grid-column:2;height:8px}
+    #bubble{font-size:14px}
+    #bubble p{margin-bottom:5px}
+    #bubble ul{gap:4px}
+    #bubble li{padding:4px 8px 4px 34px}
+    #ctrl{grid-template-columns:1fr 1fr;padding:8px;gap:6px}
+    #ctrl .big,#freeBtns{grid-column:1/-1}
+    .slot{grid-template-columns:34px 1fr 34px;gap:4px}
+    .arr{min-height:44px;font-size:16px}
+    .pick{grid-template-columns:40px 1fr;gap:4px;padding-right:4px}
+    .thumb{width:40px;height:40px}
+    .pick span{font-size:13px}
+    .pick b{font-size:9px}
+    .big{font-size:19px;padding:10px}
+    #top{padding-left:52px;gap:6px}
+    #top .pill{font-size:14px;padding:3px 9px}
+  }
+  @media (max-height:520px) and (min-aspect-ratio:1/1){
+    #cust{padding:8px}#face{width:64px;height:64px}#bubble{font-size:14px}
+    .arr{min-height:40px}.thumb{width:40px;height:40px}.pick{grid-template-columns:40px 1fr}
+    #ctrl{gap:5px;padding:8px}.big{padding:8px;font-size:19px}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <span class="pill" id="day">Day 1</span>
+    <span class="pill" id="coins">0</span>
+    <span class="pill" id="hearts"></span>
+    <span class="pill hidden" id="streak"></span>
+    <span class="sp"></span>
+    <button id="quit">Menu</button>
+  </div>
+  <div id="main">
+    <div class="panel" id="cust">
+      <div id="face"></div>
+      <div><div id="cname"></div><div id="cnum"></div></div>
+      <div id="patience"><i></i></div>
+      <div id="bubble"></div>
+    </div>
+    <div id="stageWrap">
+      <canvas id="stage"></canvas>
+      <div id="toast"></div>
+      <div id="beastName"></div>
+    </div>
+    <div class="panel" id="ctrl">
+      <div class="slot" data-slot="head"><button class="arr" data-d="-1" aria-label="Previous head">◀</button><button class="pick"><i class="thumb"></i><div><b>Head</b><span></span></div></button><button class="arr" data-d="1" aria-label="Next head">▶</button></div>
+      <div class="slot" data-slot="torso"><button class="arr" data-d="-1" aria-label="Previous body">◀</button><button class="pick"><i class="thumb"></i><div><b>Body</b><span></span></div></button><button class="arr" data-d="1" aria-label="Next body">▶</button></div>
+      <div class="slot" data-slot="legs"><button class="arr" data-d="-1" aria-label="Previous legs">◀</button><button class="pick"><i class="thumb"></i><div><b>Legs</b><span></span></div></button><button class="arr" data-d="1" aria-label="Next legs">▶</button></div>
+      <div class="slot" data-slot="back"><button class="arr" data-d="-1" aria-label="Previous back piece">◀</button><button class="pick"><i class="thumb"></i><div><b>Back</b><span></span></div></button><button class="arr" data-d="1" aria-label="Next back piece">▶</button></div>
+      <button class="big" id="serve">Serve it!</button>
+      <div id="freeBtns" class="hidden"><button class="big alt" id="shuffle">Shuffle</button><button class="big" id="freeDone">Done</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="title">
+  <div class="panel card">
+    <h1>Chimera Counter</h1>
+    <p>Customers describe the pet they want. You build it.</p>
+    <ul class="how">
+      <li>Pick a <b>head</b>, <b>body</b>, <b>legs</b> and <b>back piece</b> with the arrows, or tap a part's name to choose from your stock.</li>
+      <li>Every line in the order has to be true of the finished creature.</li>
+      <li>Serve before patience runs out. Three unhappy customers and the shop shuts.</li>
+    </ul>
+    <p id="bestLine"></p>
+    <div class="row">
+      <button class="big" id="play">Open the shop</button>
+      <button class="big alt" id="free">Free build</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="dayEnd">
+  <div class="panel card">
+    <h2 id="deTitle">Day 1 done</h2>
+    <div class="stats" id="deStats"></div>
+    <p><b>New in stock tomorrow</b></p>
+    <div id="newStock"></div>
+    <div class="row"><button class="big" id="nextDay">Open Day 2</button></div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="over">
+  <div class="panel card">
+    <h2>Shop closed</h2>
+    <p id="overMsg"></p>
+    <div class="stats" id="overStats"></div>
+    <div class="row"><button class="big" id="again">Try again</button><button class="big alt" id="toMenu">Menu</button></div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="picker">
+  <div class="panel card">
+    <h2 id="pTitle">Heads</h2>
+    <div id="pgrid"></div>
+    <div class="row"><button class="big alt" id="pClose">Close</button></div>
+  </div>
+</div>
+
+<div id="load">Unpacking the creature crates…</div>
+
+<script src="art/anchors.js"></script>
+<script>
+"use strict";
+/* ============================================================
+   Chimera Counter
+   Parts live in four 4x4 atlases (256 px cells). Anchor points for
+   joining them come from art/anchors.js, written by tools/pack_art.py.
+   ============================================================ */
+const CELL = 256;
+const SLOTS = ['head', 'torso', 'legs', 'back'];
+const SLOT_LABEL = {head: 'head', torso: 'body', legs: 'legs', back: 'back'};
+const SLOT_PLURAL = {head: 'Heads', torso: 'Bodies', legs: 'Legs', back: 'Wings and tails'};
+const ATLAS = {head: 'art/heads.webp', torso: 'art/torsos.webp', legs: 'art/legs.webp', back: 'art/backs.webp'};
+
+// t = tags that are plainly true, m = arguable ones. A "must have" line accepts either;
+// a "must not have" line only fails on the plain ones, so close calls go the player's way.
+const P = (id, name, frag, t, m) => ({id, name, frag, t: t ? t.split(' ') : [], m: m ? m.split(' ') : []});
+const PARTS = {
+  head: [
+    P('lion', 'Lion', 'Li', 'fur', 'teeth'),
+    P('eagle', 'Eagle', 'Eag', 'feathers beak bird'),
+    P('elephant', 'Elephant', 'Ele', 'tusks'),
+    P('frog', 'Frog', 'Fro', 'water'),
+    P('shark', 'Shark', 'Shar', 'water teeth', 'scales'),
+    P('rabbit', 'Rabbit', 'Rab', 'fur', 'farm'),
+    P('owl', 'Owl', 'Ow', 'feathers beak bird'),
+    P('goat', 'Goat', 'Goa', 'fur horns farm'),
+    P('crocodile', 'Crocodile', 'Croco', 'scales teeth water'),
+    P('bee', 'Bee', 'Bee', 'bug', 'pattern fur sting'),
+    P('cat', 'Cat', 'Kit', 'fur', 'farm'),
+    P('boar', 'Boar', 'Boa', 'fur tusks', 'farm teeth'),
+    P('unicorn', 'Unicorn', 'Uni', 'horns magic', 'fur farm'),
+    P('dragon', 'Dragon', 'Drag', 'scales horns teeth magic', 'spikes'),
+    P('walrus', 'Walrus', 'Wal', 'tusks water', 'fur teeth'),
+    P('stag', 'Stag', 'Sta', 'fur horns')
+  ],
+  torso: [
+    P('bear', 'Bear', 'bear', 'fur', 'claws'),
+    P('turtle', 'Turtle', 'tur', 'shell water', 'scales'),
+    P('tiger', 'Tiger', 'tig', 'fur pattern'),
+    P('penguin', 'Penguin', 'guin', 'water bird', 'feathers'),
+    P('gorilla', 'Gorilla', 'rill', 'fur'),
+    P('crab', 'Crab', 'crab', 'shell claws water'),
+    P('ladybird', 'Ladybird', 'lady', 'shell bug pattern'),
+    P('lizard', 'Lizard', 'liz', 'scales claws'),
+    P('chicken', 'Chicken', 'chick', 'feathers bird farm', 'wings'),
+    P('zebra', 'Zebra', 'zeb', 'fur pattern', 'hooves farm'),
+    P('armadillo', 'Armadillo', 'dill', 'shell', 'scales claws'),
+    P('fish', 'Fish', 'fish', 'scales water'),
+    P('sheep', 'Sheep', 'shee', 'fur farm', 'hooves'),
+    P('kangaroo', 'Kangaroo', 'roo', 'fur'),
+    P('hedgehog', 'Hedgehog', 'hedge', 'spikes', 'fur'),
+    P('gold_dragon', 'Gold dragon', 'gon', 'scales claws magic')
+  ],
+  legs: [
+    P('chicken', 'Chicken', 'en', 'claws bird farm', 'scales feathers'),
+    P('frog', 'Frog', 'og', 'water'),
+    P('horse', 'Horse', 'orse', 'hooves fur farm'),
+    P('octopus', 'Octopus', 'opus', 'water manylegs'),
+    P('mermaid', 'Mermaid', 'maid', 'scales water magic', 'tail'),
+    P('kangaroo', 'Kangaroo', 'aroo', 'fur'),
+    P('elephant', 'Elephant', 'phant', ''),
+    P('duck', 'Duck', 'uck', 'water bird farm', 'feathers'),
+    P('spider', 'Spider', 'ider', 'bug manylegs', 'sting fur'),
+    P('bear', 'Bear', 'ear', 'fur claws'),
+    P('snake', 'Snake', 'ake', 'scales', 'sting tail'),
+    P('goat', 'Goat', 'oat', 'fur hooves farm'),
+    P('stork', 'Stork', 'ork', 'bird', 'feathers'),
+    P('crab', 'Crab', 'ab', 'shell water manylegs', 'claws'),
+    P('penguin', 'Penguin', 'uin', 'bird water', 'feathers'),
+    P('lion', 'Lion', 'ion', 'fur', 'claws')
+  ],
+  back: [
+    P('bat_wing', 'Bat wings', 'Bat-winged', 'wings', 'fur'),
+    P('swan_wing', 'Swan wings', 'Swan-winged', 'wings feathers bird', 'water'),
+    P('butterfly_wing', 'Butterfly wings', 'Flutter-winged', 'wings bug', 'pattern'),
+    P('dragon_wing', 'Dragon wings', 'Dragon-winged', 'wings magic', 'scales'),
+    P('peacock_feathers', 'Peacock fan', 'Fan-tailed', 'feathers bird tail', 'pattern'),
+    P('bee_wing', 'Bee wings', 'Buzzing', 'wings bug'),
+    P('dragonfly_wings', 'Dragonfly wings', 'Darting', 'wings bug'),
+    P('porcupine_quills', 'Porcupine quills', 'Prickly', 'spikes'),
+    P('fox_tail', 'Fox tail', 'Bushy-tailed', 'tail fur'),
+    P('scorpion_tail', 'Scorpion tail', 'Stinging', 'tail sting bug'),
+    P('monkey_tail', 'Monkey tail', 'Curly-tailed', 'tail fur'),
+    P('crocodile_tail', 'Crocodile tail', 'Ridge-tailed', 'tail scales', 'water spikes'),
+    P('squirrel_tail', 'Squirrel tail', 'Fluffy-tailed', 'tail fur'),
+    P('parrot_wing', 'Parrot wings', 'Rainbow-winged', 'wings feathers bird'),
+    P('lion_tail', 'Lion tail', 'Tuft-tailed', 'tail fur'),
+    P('skunk_tail', 'Skunk tail', 'Stripe-tailed', 'tail fur pattern')
+  ]
+};
+// How each back piece is drawn: pair = mirrored on both shoulders, tail = one piece at the hips.
+const BACK_STYLE = {bat_wing: 'pair', swan_wing: 'pair', butterfly_wing: 'pair', dragon_wing: 'pair', peacock_feathers: 'fan',
+  bee_wing: 'pair', dragonfly_wings: 'pair', porcupine_quills: 'fan', parrot_wing: 'pair'};
+const NONE = -1;                       // "no back piece"
+// The sheets were painted at different sizes; these bring heads, legs and back pieces into proportion with the bodies.
+const PART_SCALE = {head: .8, torso: 1, legs: 1.1, back: 1.3};
+const START_STOCK = {head: ['lion', 'eagle', 'frog', 'goat', 'shark'], torso: ['bear', 'turtle', 'tiger', 'chicken', 'crab'],
+  legs: ['chicken', 'frog', 'horse', 'octopus', 'duck'], back: ['bat_wing', 'swan_wing', 'fox_tail', 'scorpion_tail', 'butterfly_wing']};
+
+// What customers say. any = must have, none = must not have, many = at least n parts.
+const TRAITS = {
+  fur:      {name: 'fur', any: ['It has to be furry somewhere.', 'Something soft to pat.'], none: ['No fur at all. I sneeze.', 'Nothing furry. It sheds on the sofa.'], many: 'Furry in at least {n} places.'},
+  feathers: {name: 'feathers', any: ['A few feathers, please.', 'Feathers somewhere on it.'], none: ['No feathers. They get everywhere.'], many: 'Feathers on at least {n} parts.'},
+  scales:   {name: 'scales', any: ['Something scaly.', 'I like a bit of scale on a pet.'], none: ['Nothing scaly. Gives me the shivers.'], many: 'Scaly in at least {n} places.'},
+  shell:    {name: 'a shell', any: ['It needs a shell or some armour.', 'Something with a hard shell.'], none: ['No shells. Too knobbly to cuddle.']},
+  horns:    {name: 'horns', any: ['Horns or antlers on its head.', 'I want it to have horns.'], none: ['No horns. I have nice curtains.']},
+  tusks:    {name: 'tusks', any: ['I want tusks.', 'It should have a pair of tusks.'], none: ['No tusks, thank you.']},
+  beak:     {name: 'a beak', any: ['It must have a beak.', 'A beak, for cracking seeds.'], none: ['No beak. I have been pecked before.']},
+  teeth:    {name: 'big teeth', any: ['Big sharp teeth, for guarding the house.', 'A mouth full of teeth.'], none: ['No big teeth showing.', 'Nothing with a toothy grin.']},
+  wings:    {name: 'wings', any: ['It must have wings.', 'Wings. I want it up in the rafters.'], none: ['No wings. It would be out of the window.', 'Nothing that flaps.']},
+  tail:     {name: 'a tail', any: ['A proper tail to wag.', 'It needs a tail.'], none: ['No tail. It knocks my cups over.']},
+  water:    {name: 'water parts', any: ['Something from the water.', 'A bit of sea or pond in it.'], none: ['Nothing from the water. No puddles in my house.'], many: 'At least {n} parts from the water.'},
+  bug:      {name: 'bug parts', any: ['A bit of creepy-crawly in it.', 'Part bug, please.'], none: ['No bug parts. None.', 'Nothing creepy-crawly.'], many: 'At least {n} bug parts.'},
+  hooves:   {name: 'hooves', any: ['Hooves, so I can hear it coming.', 'It should clip-clop.'], none: ['No hooves on my floorboards.']},
+  claws:    {name: 'claws', any: ['Claws or pincers.', 'Something that can pinch or scratch.'], none: ['No claws and no pincers.']},
+  spikes:   {name: 'spikes', any: ['Something spiky.', 'Prickles, to keep the neighbours off.'], none: ['Nothing spiky.']},
+  pattern:  {name: 'stripes or spots', any: ['Stripes or spots somewhere.', 'I want a pattern on it.'], none: ['Plain only. No stripes, no spots.']},
+  magic:    {name: 'magic', any: ['A touch of something magical.', 'Part storybook creature.'], none: ['Nothing magical. Ordinary animals only.']},
+  manylegs: {name: 'lots of legs', any: ['More legs than I can count quickly.', 'Lots and lots of legs.'], none: ['Two or four legs. No more than that.']},
+  farm:     {name: 'farm parts', any: ['Something from the farm.', 'A bit of farmyard in it.'], none: ['Nothing from a farm. I grew up on one.'], many: 'At least {n} parts from the farm.'},
+  bird:     {name: 'bird parts', any: ['Part bird.', 'Some bird in it somewhere.'], none: ['No bird parts.'], many: 'At least {n} bird parts.'},
+  sting:    {name: 'a stinger', any: ['A stinger.', 'Something with a sting in it.'], none: ['Nothing that stings.']}
+};
+const INTROS = ['Good morning! I am after a new pet.', 'Hello. I have a very particular order.', 'I saw your sign. Can you make me one?',
+  'My last pet ran off. I need another.', 'It is a present, so get it right.', 'Right. Listen carefully.', 'I have been saving up for this.',
+  'Something special today, please.'];
+const HAPPY = ['Perfect! Exactly what I pictured.', 'Oh, look at it! I love it.', 'Wonderful. Keep the change.', 'That is the one. Thank you!'];
+const SOSO = ['Hmm. Not quite what I asked for.', 'It will do, I suppose.', 'Close, but you missed something.'];
+const ANGRY = ['That is nothing like what I asked for!', 'Were you even listening?', 'No, no, no. I am leaving.'];
+const LATE = ['I have waited long enough. Good day!', 'Too slow! I will try the shop next door.'];
+const CUSTOMERS = ['Bram the smith', 'Maudie', 'Granny Thistle', 'Private Pell', 'Finn', 'Sir Osric', 'Tobble', 'Old Quill',
+  'Captain Marrow', 'Roz', 'Chef Dunk', 'Lieutenant Fitch', 'Snik', 'Rattles', 'Jax', 'Bolt-7'];
+const EXPR = {neutral: 0, happy: 1, angry: 2, surprised: 3};
+
+/* ---------- small helpers ---------- */
+const $ = id => document.getElementById(id);
+const rnd = n => Math.floor(Math.random() * n);
+const pick = a => a[rnd(a.length)];
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const idx = (slot, id) => PARTS[slot].findIndex(p => p.id === id);
+const store = {get(k, d) { try { const v = localStorage.getItem('chimera.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('chimera.' + k, JSON.stringify(v)); } catch (e) {} }};
+
+/* ---------- sound ---------- */
+let AC = null;
+function tone(f, d, type, vol, slide) {
+  try {
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === 'suspended') AC.resume();
+    const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
+    o.type = type || 'triangle'; o.frequency.setValueAtTime(f, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + d);
+    g.gain.setValueAtTime(vol || .12, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+    o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + d + .02);
+  } catch (e) {}
+}
+const sfx = {
+  click: () => tone(520 + rnd(120), .07, 'triangle', .1),
+  good: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, .16, 'triangle', .13), i * 80)),
+  meh: () => { tone(392, .16, 'triangle', .12); setTimeout(() => tone(349, .2, 'triangle', .12), 130); },
+  bad: () => tone(220, .4, 'sawtooth', .1, 90),
+  bell: () => { tone(1320, .5, 'sine', .1); setTimeout(() => tone(1760, .6, 'sine', .08), 120); },
+  day: () => [392, 523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => tone(f, .2, 'triangle', .12), i * 90))
+};
+
+/* ---------- art ---------- */
+const IMG = {}, HEAD_FRONT = [];
+const A = window.CHIMERA_ANCHORS || null;
+function loadImage(src) { return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('missing ' + src)); i.src = src; }); }
+async function loadArt() {
+  if (!A) throw new Error('art/anchors.js did not load');
+  await Promise.all(SLOTS.map(async s => { IMG[s] = await loadImage(ATLAS[s]); }));
+  // A second copy of each head with the neck stub erased is drawn over the body,
+  // so the neck tucks in behind the shoulders while the chin stays in front.
+  A.head.forEach((h, i) => {
+    const c = document.createElement('canvas'); c.width = c.height = CELL;
+    const g = c.getContext('2d');
+    g.drawImage(IMG.head, (i % 4) * CELL, (i >> 2) * CELL, CELL, CELL, 0, 0, CELL, CELL);
+    g.globalCompositeOperation = 'destination-out';
+    const grad = g.createLinearGradient(0, h.sy - 6, 0, h.sy + 6);
+    grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(1, 'rgba(0,0,0,1)');
+    g.fillStyle = grad; g.fillRect(h.sx0 - 8, h.sy - 6, h.sx1 - h.sx0 + 16, CELL - h.sy + 6);
+    HEAD_FRONT[i] = c;
+  });
+  const most = (list, f) => Math.max(...list.map(f));
+  BODY_H = most(A.head, h => h.ny - h.top) * PART_SCALE.head + most(A.torso, t => t.hy - t.ny) + most(A.legs, l => l.fy - l.hy) * PART_SCALE.legs + 16;
+  BODY_H *= .92;                        // only the very tallest mixes reach this, so size for slightly less
+}
+function thumbStyle(el, slot, i) {
+  if (i === NONE) { el.classList.add('none'); el.style.backgroundImage = ''; return; }
+  el.classList.remove('none');
+  el.style.backgroundImage = 'url(' + ATLAS[slot] + ')';
+  el.style.backgroundPosition = ((i % 4) * 100 / 3) + '% ' + ((i >> 2) * 100 / 3) + '%';
+}
+
+/* ---------- game state ---------- */
+const S = {mode: 'title', day: 1, coins: 0, strikes: 0, streak: 0, combo: {head: 0, torso: 0, legs: 0, back: NONE},
+  stock: null, cust: null, order: null, tLeft: 0, tMax: 0, n: 0, total: 0, busy: false, dayCoins: 0, dayPerfect: 0,
+  pop: {head: 0, torso: 0, legs: 0, back: 0}, hop: 0, sel: 'head', fresh: [], lastCust: -1, served: 0};
+
+function freshStock(all) {
+  const st = {};
+  for (const s of SLOTS) st[s] = all ? PARTS[s].map((p, i) => i) : START_STOCK[s].map(id => idx(s, id));
+  return st;
+}
+function options(slot) {                // indices the player can cycle through, in atlas order
+  const o = S.stock[slot].slice().sort((a, b) => a - b);
+  if (slot === 'back') o.unshift(NONE);
+  return o;
+}
+function partsOf(combo) { return SLOTS.map(s => combo[s] === NONE ? null : PARTS[s][combo[s]]).filter(Boolean); }
+function has(p, tag, strict) { return p.t.includes(tag) || (!strict && p.m.includes(tag)); }
+
+/* ---------- orders ---------- */
+function test(req, combo) {
+  const ps = partsOf(combo);
+  if (req.kind === 'any') return ps.some(p => has(p, req.tag));
+  if (req.kind === 'none') return !ps.some(p => has(p, req.tag, true));
+  if (req.kind === 'many') return ps.filter(p => has(p, req.tag)).length >= req.n;
+  return combo[req.slot] === req.i;     // 'part'
+}
+function why(req, combo) {              // short reason shown under a failed line
+  const ps = partsOf(combo), T = TRAITS[req.tag];
+  if (req.kind === 'any') return 'Nothing on it has ' + T.name + '.';
+  if (req.kind === 'many') return 'Only ' + ps.filter(p => has(p, req.tag)).length + ' of its parts count.';
+  if (req.kind === 'none') {
+    const bad = SLOTS.filter(s => combo[s] !== NONE && has(PARTS[s][combo[s]], req.tag, true)).map(s => partLabel(s, combo[s]).toLowerCase());
+    return 'The ' + bad.join(' and the ') + ' broke this one.';
+  }
+  return 'It has the ' + partLabel(req.slot, combo[req.slot]).toLowerCase() + ' instead.';
+}
+function partLabel(slot, i) {
+  if (i === NONE) return 'Nothing';
+  const p = PARTS[slot][i];
+  return slot === 'back' ? p.name : p.name + ' ' + SLOT_LABEL[slot];
+}
+function allCombos() {
+  const out = [], o = SLOTS.map(options);
+  for (const h of o[0]) for (const t of o[1]) for (const l of o[2]) for (const b of o[3]) out.push({head: h, torso: t, legs: l, back: b});
+  return out;
+}
+function makeReq(kind, used) {
+  if (kind === 'part') {
+    const slot = pick(SLOTS.filter(s => !used.has('slot:' + s)));
+    if (!slot) return null;
+    const i = pick(S.stock[slot]);
+    used.add('slot:' + slot);
+    return {kind, slot, i, text: 'It must have the ' + partLabel(slot, i).toLowerCase() + '.'};
+  }
+  const tags = shuffle(Object.keys(TRAITS)).filter(t => !used.has(t) && (kind !== 'many' || TRAITS[t].many));
+  for (const tag of tags) {
+    const T = TRAITS[tag];
+    const n = kind === 'many' ? (S.day >= 8 && Math.random() < .35 ? 3 : 2) : 0;
+    used.add(tag);
+    return {kind, tag, n, text: kind === 'many' ? T.many.replace('{n}', n === 2 ? 'two' : 'three') : pick(T[kind])};
+  }
+  return null;
+}
+function makeOrder() {
+  const d = S.day;
+  const count = d <= 1 ? 1 : d <= 3 ? 2 : d <= 6 ? (Math.random() < .5 ? 2 : 3) : d <= 9 ? 3 : (Math.random() < .4 ? 4 : 3);
+  const kinds = d <= 1 ? ['any', 'any', 'part'] : d <= 2 ? ['any', 'any', 'none', 'part'] : d <= 4 ? ['any', 'any', 'none', 'none', 'part']
+    : ['any', 'any', 'none', 'none', 'many', 'part'];
+  let combos = allCombos();
+  if (combos.length > 6000) combos = shuffle(combos).slice(0, 6000);    // a sample is plenty to judge difficulty
+  for (let tries = 0; tries < 200; tries++) {
+    const used = new Set(), reqs = [];
+    for (let k = 0; k < count; k++) { const r = makeReq(pick(kinds), used); if (r) reqs.push(r); }
+    if (reqs.length < count) continue;
+    if (reqs.filter(r => r.kind === 'part').length > 1) continue;
+    let ok = 0;
+    const full = (1 << reqs.length) - 1, each = reqs.map(() => 0), others = reqs.map(() => 0);
+    for (const c of combos) {
+      let mask = 0;
+      reqs.forEach((r, i) => { if (test(r, c)) { mask |= 1 << i; each[i]++; } });
+      if (mask === full) ok++;
+      reqs.forEach((r, i) => { if ((mask | 1 << i) === full) others[i]++; });
+    }
+    const frac = ok / combos.length;
+    // Solvable, not a giveaway, no line that almost anything satisfies,
+    // and no line that the other lines already force (such as horns plus a goat head).
+    if (ok < 2 || frac > (count === 1 ? .6 : .3)) continue;
+    if (each.some(n => n / combos.length > .93)) continue;
+    if (reqs.length > 1 && others.some(n => ok > n * .88)) continue;
+    return reqs;
+  }
+  return [{kind: 'part', slot: 'head', i: S.stock.head[0], text: 'It must have the ' + partLabel('head', S.stock.head[0]).toLowerCase() + '.'}];
+}
+
+/* ---------- flow ---------- */
+function startRun() {
+  Object.assign(S, {mode: 'play', day: 1, coins: 0, strikes: 0, streak: 0, served: 0, stock: freshStock(false)});
+  startDay();
+}
+function startDay() {
+  S.total = Math.min(4 + S.day, 8); S.n = 0; S.dayCoins = 0; S.dayPerfect = 0;
+  S.combo = {head: options('head')[0], torso: options('torso')[0], legs: options('legs')[0], back: NONE};
+  hideOverlays(); setMode('play'); nextCustomer(); sfx.bell();
+}
+function nextCustomer() {
+  S.n++;
+  let c; do { c = rnd(CUSTOMERS.length); } while (c === S.lastCust);
+  S.lastCust = c; S.cust = c; S.order = makeOrder(); S.busy = false;
+  S.tMax = S.tLeft = S.day === 1 ? 75 : Math.max(24, 58 - S.day * 4) + S.order.length * 4;
+  setFace('neutral');
+  $('cname').textContent = CUSTOMERS[c];
+  $('cnum').textContent = 'Customer ' + S.n + ' of ' + S.total;
+  renderOrder(pick(INTROS), null);
+  $('serve').disabled = false;
+  refresh();
+}
+function setFace(e) {
+  const i = S.cust * 4 + EXPR[e];
+  $('face').style.backgroundPosition = ((i % 8) * 100 / 7) + '% ' + ((i >> 3) * 100 / 7) + '%';
+}
+function renderOrder(say, results) {
+  const b = $('bubble'); b.textContent = '';
+  const p = document.createElement('p'); p.textContent = say; b.appendChild(p);
+  const ul = document.createElement('ul');
+  S.order.forEach((r, i) => {
+    const li = document.createElement('li'); li.textContent = r.text;
+    if (results) {
+      li.className = results[i] ? 'ok' : 'no';
+      if (!results[i]) { const sm = document.createElement('small'); sm.textContent = why(r, S.combo); li.appendChild(sm); }
+    } else if (S.day === 1 && S.mode === 'play') li.className = test(r, S.combo) ? 'ok' : '';   // day one shows live ticks
+    ul.appendChild(li);
+  });
+  b.appendChild(ul);
+}
+function serve(late) {
+  if (S.busy || S.mode !== 'play') return;
+  S.busy = true; $('serve').disabled = true;
+  const res = S.order.map(r => !late && test(r, S.combo));
+  const hit = res.filter(Boolean).length, all = hit === res.length;
+  let say, gained = 0;
+  if (all) {
+    S.streak++; S.dayPerfect++; S.served++;
+    const tip = Math.round(10 * S.tLeft / S.tMax);
+    gained = Math.round((10 + 6 * res.length + tip) * Math.min(2, 1 + .25 * (S.streak - 1)));
+    say = pick(HAPPY); setFace('happy'); sfx.good(); S.hop = 1; toast('+' + gained + (S.streak > 1 ? '  x' + S.streak + ' streak' : ''));
+    confetti();
+  } else if (!late && hit * 2 >= res.length && res.length > 1) {
+    S.streak = 0; gained = 4 * hit; say = pick(SOSO); setFace('surprised'); sfx.meh(); toast('+' + gained);
+  } else {
+    S.streak = 0; S.strikes++; say = late ? pick(LATE) : pick(ANGRY); setFace('angry'); sfx.bad(); toast(late ? 'Too slow!' : 'Wrong pet!');
+  }
+  S.coins += gained; S.dayCoins += gained;
+  renderOrder(say, late ? res.map(() => false) : res);
+  if (late) $('bubble').querySelectorAll('small').forEach(s => s.remove());
+  refresh();
+  setTimeout(() => {
+    if (S.mode !== 'play') return;
+    if (S.strikes >= 3) return gameOver();
+    if (S.n >= S.total) return endDay();
+    nextCustomer();
+  }, all ? 1700 : 2600);
+}
+function endDay() {
+  S.mode = 'dayEnd'; sfx.day();
+  S.fresh = [];
+  for (const s of SLOTS) {                      // one new part for every slot
+    const left = PARTS[s].map((p, i) => i).filter(i => !S.stock[s].includes(i));
+    if (left.length) { const i = pick(left); S.stock[s].push(i); S.fresh.push([s, i]); }
+  }
+  $('deTitle').textContent = 'Day ' + S.day + ' done';
+  $('deStats').innerHTML = stat('Earned today', S.dayCoins) + stat('Perfect orders', S.dayPerfect + ' / ' + S.total) + stat('Total', S.coins);
+  const ns = $('newStock'); ns.textContent = '';
+  if (!S.fresh.length) ns.textContent = 'Every crate is open. You have the full collection.';
+  for (const [s, i] of S.fresh) {
+    const d = document.createElement('div'), im = document.createElement('i');
+    thumbStyle(im, s, i); d.appendChild(im); d.appendChild(document.createTextNode(partLabel(s, i))); ns.appendChild(d);
+  }
+  S.day++;
+  $('nextDay').textContent = 'Open Day ' + S.day;
+  saveBest();
+  $('dayEnd').classList.remove('hidden');
+}
+function gameOver() {
+  S.mode = 'over'; saveBest();
+  $('overMsg').textContent = 'Three customers left unhappy, and word got round.';
+  $('overStats').innerHTML = stat('Coins', S.coins) + stat('Reached', 'Day ' + S.day) + stat('Pets sold', S.served) + stat('Best', store.get('best', 0));
+  $('over').classList.remove('hidden');
+}
+function saveBest() {
+  if (S.coins > store.get('best', 0)) store.set('best', S.coins);
+  if (S.day > store.get('bestDay', 0)) store.set('bestDay', S.day);
+}
+const stat = (k, v) => '<span><small>' + k + '</small>' + v + '</span>';
+function hideOverlays() { ['title', 'dayEnd', 'over', 'picker'].forEach(id => $(id).classList.add('hidden')); }
+function setMode(m) {
+  S.mode = m;
+  const free = m === 'free';
+  $('cust').classList.toggle('hidden', free);
+  $('serve').classList.toggle('hidden', free);
+  $('freeBtns').classList.toggle('hidden', !free);
+  ['coins', 'hearts', 'day'].forEach(id => $(id).classList.toggle('hidden', free));
+  resize();
+}
+function showTitle() {
+  S.mode = 'title'; hideOverlays();
+  const b = store.get('best', 0);
+  $('bestLine').textContent = b ? 'Best takings: ' + b + ' coins, reached day ' + store.get('bestDay', 1) + '.' : '';
+  $('title').classList.remove('hidden');
+}
+function startFree() {
+  S.stock = freshStock(true); hideOverlays(); setMode('free'); randomise(); refresh();
+}
+function randomise() {
+  for (const s of SLOTS) { S.combo[s] = pick(options(s)); S.pop[s] = 1; }
+  if (S.combo.back === NONE && Math.random() < .8) S.combo.back = rnd(16);
+  sfx.click(); refresh();
+}
+
+/* ---------- controls ---------- */
+function step(slot, d) {
+  if (S.busy || (S.mode !== 'play' && S.mode !== 'free')) return;
+  const o = options(slot), at = Math.max(0, o.indexOf(S.combo[slot]));
+  S.combo[slot] = o[(at + d + o.length) % o.length];
+  S.pop[slot] = 1; S.sel = slot; sfx.click(); refresh();
+}
+function setPart(slot, i) {
+  if (S.busy) return;
+  S.combo[slot] = i; S.pop[slot] = 1; S.sel = slot; sfx.click(); refresh();
+}
+function beastName() {
+  const c = S.combo;
+  let n = PARTS.head[c.head].frag + PARTS.torso[c.torso].frag + PARTS.legs[c.legs].frag;
+  n = n.replace(/(.)\1\1+/g, '$1$1');
+  n = n.charAt(0).toUpperCase() + n.slice(1).toLowerCase();
+  return c.back === NONE ? n : PARTS.back[c.back].frag + ' ' + n;
+}
+function refresh() {
+  document.querySelectorAll('.slot').forEach(row => {
+    const s = row.dataset.slot, i = S.combo[s];
+    thumbStyle(row.querySelector('.thumb'), s, i);
+    row.querySelector('span').textContent = i === NONE ? 'Nothing' : PARTS[s][i].name;
+    row.querySelector('.pick').classList.toggle('sel', S.sel === s);
+  });
+  $('beastName').textContent = beastName();
+  $('day').textContent = 'Day ' + S.day;
+  $('coins').textContent = S.coins;
+  $('hearts').innerHTML = [0, 1, 2].map(i => i < 3 - S.strikes ? '♥' : '<b>♥</b>').join('');
+  $('streak').classList.toggle('hidden', S.streak < 2 || S.mode !== 'play');
+  $('streak').textContent = 'x' + S.streak + ' streak';
+  if (S.mode === 'play' && S.day === 1 && !S.busy && S.order) {
+    $('bubble').querySelectorAll('li').forEach((li, i) => li.classList.toggle('ok', test(S.order[i], S.combo)));
+  }
+}
+function openPicker(slot) {
+  if (S.busy || (S.mode !== 'play' && S.mode !== 'free')) return;
+  S.sel = slot; refresh();
+  $('pTitle').textContent = SLOT_PLURAL[slot];
+  const g = $('pgrid'); g.textContent = '';
+  const add = (i, locked) => {
+    const b = document.createElement('button'), im = document.createElement('i'), sp = document.createElement('span');
+    thumbStyle(im, slot, i); if (i === NONE) { im.style.display = 'grid'; im.style.placeItems = 'center'; im.textContent = '∅'; im.style.fontSize = '28px'; im.style.fontStyle = 'normal'; }
+    sp.textContent = locked ? 'Locked' : i === NONE ? 'Nothing' : PARTS[slot][i].name;
+    b.appendChild(im); b.appendChild(sp);
+    if (locked) { b.className = 'locked'; b.disabled = true; }
+    else b.onclick = () => { setPart(slot, i); $('picker').classList.add('hidden'); };
+    if (S.combo[slot] === i) b.classList.add('cur');
+    g.appendChild(b);
+  };
+  if (slot === 'back') add(NONE, false);
+  PARTS[slot].forEach((p, i) => add(i, !S.stock[slot].includes(i)));
+  $('picker').classList.remove('hidden');
+}
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
+
+/* ---------- stage drawing ---------- */
+const cv = $('stage'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1, stageTop = 0;
+const bits = [];
+function resize() {
+  const r = $('stageWrap').getBoundingClientRect();
+  DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+  W = Math.max(1, r.width); H = Math.max(1, r.height); stageTop = r.top;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+}
+function cell(img, i, x, y) { ctx.drawImage(img, (i % 4) * CELL, (i >> 2) * CELL, CELL, CELL, x, y, CELL, CELL); }
+function layout(c) {                    // where each part sits, in units of atlas pixels with the torso cell at 0,0
+  const t = A.torso[c.torso], h = A.head[c.head], l = A.legs[c.legs];
+  const L = {t, h, l};
+  L.hx = t.nx - h.nx; L.hy = t.ny - h.ny;
+  L.lx = t.hx - l.hx; L.ly = t.hy - l.hy;
+  L.top = t.ny - (h.ny - h.top) * PART_SCALE.head; L.feet = t.hy + (l.fy - l.hy) * PART_SCALE.legs; L.cx = t.nx;
+  return L;
+}
+let BODY_H = 470;                       // tallest creature the stage is sized for, in atlas pixels (measured in loadArt)
+function drawCreature(time) {
+  const c = S.combo, L = layout(c);
+  const nameH = Math.max(26, H * .07);
+  let footY = H - nameH - H * .06;
+  // Stand the creature on the shop counter when the counter top falls inside the stage.
+  // The backdrop is 1536 x 1024, drawn "cover" at 30% vertical, and its counter top is about 67% of the way down.
+  const bg = Math.max(window.innerWidth / 1536, window.innerHeight / 1024);
+  const counter = (window.innerHeight - 1024 * bg) * .3 + 1024 * .672 * bg - stageTop;
+  if (counter > Math.min(240, H * .5) && counter < footY) footY = counter;
+  const sc = Math.max(.05, Math.min((footY - H * .04) / BODY_H, W / 520));   // never negative while the panel is still sizing
+  const hop = S.hop > 0 ? Math.sin((1 - S.hop) * Math.PI) * 40 : 0;
+  // pedestal shadow
+  ctx.save(); ctx.translate(W / 2, footY);
+  ctx.fillStyle = 'rgba(30,16,6,.38)'; ctx.beginPath(); ctx.ellipse(0, 4, 150 * sc * (1 - hop / 200), 20 * sc, 0, 0, 7); ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(W / 2, footY - hop * sc); ctx.scale(sc, sc); ctx.translate(-L.cx, -L.feet);
+  const breathe = 1 + .014 * Math.sin(time * 2.1);
+  const lift = (L.t.hy - L.t.ny) * (breathe - 1);
+  const pop = s => 1 + .2 * Math.sin(Math.min(1, S.pop[s]) * Math.PI) * (S.pop[s] > 0 ? 1 : 0);
+  const around = (x, y, rot, sx, sy, fn) => { ctx.save(); ctx.translate(x, y); if (rot) ctx.rotate(rot); ctx.scale(sx, sy); ctx.translate(-x, -y); fn(); ctx.restore(); };
+
+  // back piece
+  if (c.back !== NONE) {
+    const b = A.back[c.back], style = BACK_STYLE[PARTS.back[c.back].id] || 'tail', p = pop('back'), k = PART_SCALE.back;
+    const one = (ax, ay, flip, rot) => {
+      ctx.save(); ctx.translate(ax, ay); ctx.scale(flip * k * p, k * p); ctx.rotate(rot); ctx.translate(-b.rx, -b.ry);
+      cell(IMG.back, c.back, 0, 0); ctx.restore();
+    };
+    if (style === 'pair') {
+      const flap = .16 * Math.sin(time * 5.2);
+      one(L.t.bx + 14, L.t.by - lift, 1, -.25 + flap); one(L.t.bx - 14, L.t.by - lift, -1, -.25 + flap);
+    } else if (style === 'fan') {
+      const sway = .04 * Math.sin(time * 1.7);
+      one(L.t.bx + 6, L.t.by + 10 - lift, 1, -.55 + sway); one(L.t.bx - 6, L.t.by + 10 - lift, -1, -.55 + sway);
+    } else {
+      one(L.t.hx + 16, L.t.hy - 34, 1, .1 * Math.sin(time * 2.3));
+    }
+  }
+  // legs
+  around(L.t.hx, L.t.hy, 0, pop('legs') * PART_SCALE.legs, pop('legs') * PART_SCALE.legs, () => cell(IMG.legs, c.legs, L.lx, L.ly));
+  // head, full copy behind the body
+  const tilt = .035 * Math.sin(time * 1.3), hp = pop('head') * PART_SCALE.head;
+  const head = img => around(L.t.nx, L.t.ny - lift, tilt, hp, hp, () => {
+    if (img) ctx.drawImage(img, L.hx, L.hy - lift); else cell(IMG.head, c.head, L.hx, L.hy - lift);
+  });
+  head(null);
+  // body
+  around(L.t.hx, L.t.hy, 0, pop('torso'), breathe * pop('torso'), () => cell(IMG.torso, c.torso, 0, 0));
+  // head again without its neck stub
+  head(HEAD_FRONT[c.head]);
+  ctx.restore();
+  return {sc, footY, L};
+}
+let lastGeom = null, lastT = 0;
+function frame(ms) {
+  requestAnimationFrame(frame);
+  const t = ms / 1000, dt = Math.min(.05, t - lastT || 0); lastT = t;
+  for (const s of SLOTS) if (S.pop[s] > 0) S.pop[s] = Math.max(0, S.pop[s] - dt * 4.5);
+  if (S.hop > 0) S.hop = Math.max(0, S.hop - dt * 1.8);
+  if (S.mode === 'play' && !S.busy) {
+    S.tLeft -= dt;
+    const f = Math.max(0, S.tLeft / S.tMax), bar = $('patience');
+    bar.firstElementChild.style.transform = 'scaleX(' + f + ')';
+    bar.classList.toggle('low', f < .3);
+    if (S.tLeft <= 0) serve(true);
+  }
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  if (S.stock && IMG.head) lastGeom = drawCreature(t);
+  for (let i = bits.length - 1; i >= 0; i--) {
+    const b = bits[i]; b.t += dt; b.vy += 900 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.r += b.vr * dt;
+    if (b.t > 1.6) { bits.splice(i, 1); continue; }
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.r); ctx.globalAlpha = Math.max(0, 1 - b.t / 1.6);
+    ctx.fillStyle = b.c; ctx.fillRect(-b.s, -b.s / 2, b.s * 2, b.s); ctx.restore();
+  }
+}
+function confetti() {
+  const cols = ['#ffc83d', '#ff6b5a', '#58b85a', '#4aa8e8', '#fff'];
+  for (let i = 0; i < 46; i++) bits.push({x: W / 2 + (Math.random() - .5) * 80, y: H * .45, vx: (Math.random() - .5) * 620,
+    vy: -260 - Math.random() * 420, r: Math.random() * 6, vr: (Math.random() - .5) * 14, s: 4 + Math.random() * 5, c: pick(cols), t: 0});
+}
+
+/* ---------- input ---------- */
+document.querySelectorAll('.slot').forEach(row => {
+  const s = row.dataset.slot;
+  row.querySelectorAll('.arr').forEach(b => b.addEventListener('click', () => step(s, +b.dataset.d)));
+  row.querySelector('.pick').addEventListener('click', () => openPicker(s));
+});
+// Tap or swipe the creature itself: the height of the touch picks the part, the side picks the direction.
+let down = null;
+cv.addEventListener('pointerdown', e => { down = {x: e.clientX, y: e.clientY}; });
+cv.addEventListener('pointerup', e => {
+  if (!down || !lastGeom) return;
+  const r = cv.getBoundingClientRect(), dx = e.clientX - down.x, x = down.x - r.left, y = down.y - r.top, g = lastGeom;
+  down = null;
+  const u = (y - g.footY) / g.sc + g.L.feet;          // touch height in atlas pixels
+  const off = Math.abs(x - W / 2) / g.sc;
+  let slot = u < g.L.t.ny + 6 ? 'head' : u < g.L.t.hy - 10 ? 'torso' : 'legs';
+  if (off > 105 && slot !== 'head') slot = 'back';
+  const d = Math.abs(dx) > 24 ? (dx < 0 ? 1 : -1) : (x < W / 2 ? -1 : 1);
+  step(slot, d);
+});
+window.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  const k = e.key;
+  if (!$('picker').classList.contains('hidden')) { if (k === 'Escape') $('picker').classList.add('hidden'); return; }
+  if (S.mode === 'title' && (k === 'Enter' || k === ' ')) return startRun();
+  if (S.mode === 'dayEnd' && (k === 'Enter' || k === ' ')) return startDay();
+  if (S.mode !== 'play' && S.mode !== 'free') return;
+  const at = SLOTS.indexOf(S.sel);
+  if (k === 'ArrowUp' || k === 'w') { S.sel = SLOTS[(at + 3) % 4]; refresh(); e.preventDefault(); }
+  else if (k === 'ArrowDown' || k === 's') { S.sel = SLOTS[(at + 1) % 4]; refresh(); e.preventDefault(); }
+  else if (k === 'ArrowLeft' || k === 'a') { step(S.sel, -1); e.preventDefault(); }
+  else if (k === 'ArrowRight' || k === 'd') { step(S.sel, 1); e.preventDefault(); }
+  else if (k === 'Enter' || k === ' ') { if (S.mode === 'play') serve(false); else randomise(); e.preventDefault(); }
+});
+$('serve').onclick = () => serve(false);
+$('play').onclick = startRun;
+$('free').onclick = startFree;
+$('nextDay').onclick = startDay;
+$('again').onclick = startRun;
+$('toMenu').onclick = showTitle;
+$('quit').onclick = showTitle;
+$('shuffle').onclick = randomise;
+$('freeDone').onclick = showTitle;
+$('pClose').onclick = () => $('picker').classList.add('hidden');
+window.addEventListener('resize', resize);
+new ResizeObserver(resize).observe($('stageWrap'));
+
+/* ---------- boot ---------- */
+loadArt().then(() => {
+  S.stock = freshStock(false);
+  $('load').classList.add('hidden');
+  resize(); refresh();
+  // ?shot=head,body,legs,back shows one creature with every panel hidden, for the lobby card.
+  const shot = /[?&]shot=([-\d,]+)/.exec(location.search);
+  if (shot) {
+    const [h, t, l, b] = shot[1].split(',').map(Number);
+    startFree(); Object.assign(S.combo, {head: h, torso: t, legs: l, back: b});
+    for (const k of SLOTS) S.pop[k] = 0;
+    document.body.classList.add('shot'); resize(); refresh();
+  } else showTitle();
+  requestAnimationFrame(frame);
+}).catch(err => { $('load').textContent = 'Could not load the art: ' + err.message; });
+
+if (location.search.includes('test')) window.__chimera = {S, PARTS, TRAITS, A, test, makeOrder, allCombos, serve, step, setPart, startRun, startFree, startDay, endDay, options};
+</script>
+</body>
+</html>
