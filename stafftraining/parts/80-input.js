@@ -1,11 +1,12 @@
 // ---------- input: keyboard, gamepad, touch (floating left joystick + buttons) ----------
 const IN = {
-  k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {},
+  k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, drag: null, auto: null,
   press(n) { this.q[n] = true; },
   take(n) { const v = this.q[n]; this.q[n] = false; return v; },
   update() {
     if (this.override) { this.thr = this.override.thr || 0; this.steer = this.override.steer || 0; return; }
     let t = 0, s = 0;
+    if (G.phase !== 'play') { this.auto = null; this.drag = null; }
     if (this.k.KeyW || this.k.ArrowUp) t += 1; if (this.k.KeyS || this.k.ArrowDown) t -= 1;
     if (this.k.KeyA || this.k.ArrowLeft) s -= 1; if (this.k.KeyD || this.k.ArrowRight) s += 1;
     // sandboxed frames (previews, embeds) can forbid the Gamepad API: ask once, and never again after a refusal
@@ -17,6 +18,11 @@ const IN = {
       for (const b in map) { const on = !!(p.buttons[b] && p.buttons[b].pressed); if (on && !this.pad[b]) this.press(map[b]); this.pad[b] = on; }
       const st = !!(p.buttons[9] && p.buttons[9].pressed); if (st && !this.pad.st) togglePause(); this.pad.st = st;
     }
+    if (this.drag && this.drag.moved) {
+      // drag anywhere: the cat heads the way the finger points, as seen from the camera when the drag began
+      const d = this.drag, dx = d.x - d.ox, dy = d.y - d.oy, l = hyp(dx, dy);
+      if (l > 12) { const r = steerTo(d.yaw - Math.atan2(dx, -dy), clamp((l - 12) / 55, 0, 1)); t += r[0]; s += r[1]; }
+    } else if (this.auto) { const r = autoDrive(this.auto); t += r[0]; s += r[1]; }
     if (this.joy.id !== null) {
       const R = 52; let dx = (this.joy.x - this.joy.ox) / R, dy = (this.joy.y - this.joy.oy) / R; const l = hyp(dx, dy); if (l > 1) { dx /= l; dy /= l; }
       const dz = 0.16, f = v => Math.abs(v) < dz ? 0 : Math.sign(v) * (Math.abs(v) - dz) / (1 - dz);
@@ -29,7 +35,7 @@ addEventListener('keydown', e => {
   const map = { KeyE: 'mis', KeyF: 'charm', KeyR: 'charm', KeyQ: 'meow', KeyM: 'meow', Space: 'jump', ShiftLeft: 'zoom', ShiftRight: 'zoom', KeyZ: 'zoom', Enter: 'finish' };
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
-  IN.k[e.code] = true; if (map[e.code]) IN.press(map[e.code]);
+  IN.k[e.code] = true; IN.auto = null; if (map[e.code]) IN.press(map[e.code]);
   if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
   AU.init();
 });
@@ -40,23 +46,116 @@ addEventListener('blur', () => { IN.k = {}; });
   const showTouch = () => { if (IN.touch) return; IN.touch = true; document.body.classList.add('touch'); };
   if (matchMedia('(pointer:coarse)').matches) showTouch();
   addEventListener('pointerdown', e => { if (e.pointerType === 'touch') showTouch(); }, true);
+  // mouse keeps the floating stick on the left half of the screen; touch drags anywhere, and a tap walks to the spot
   T.addEventListener('pointerdown', e => {
     e.preventDefault(); AU.init();
-    if (G.phase !== 'play' || IN.joy.id !== null || e.clientX > innerWidth * 0.55) return;
-    IN.joy.id = e.pointerId; IN.joy.ox = IN.joy.x = e.clientX; IN.joy.oy = IN.joy.y = e.clientY;
-    base.style.display = 'block'; base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; knob.style.transform = '';
+    if (G.phase !== 'play') return;
+    if (e.pointerType === 'mouse') {
+      if (IN.joy.id !== null || e.clientX > innerWidth * 0.55) return;
+      IN.joy.id = e.pointerId; IN.joy.ox = IN.joy.x = e.clientX; IN.joy.oy = IN.joy.y = e.clientY;
+      base.classList.remove('mini'); base.style.display = 'block'; base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; knob.style.transform = '';
+    } else {
+      if (IN.drag) return;
+      IN.drag = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), moved: false, yaw: camYaw() };
+    }
     try { T.setPointerCapture(e.pointerId); } catch (err) { }
   });
   T.addEventListener('pointermove', e => {
+    const d = IN.drag;
+    if (d && e.pointerId === d.id) {
+      e.preventDefault(); d.x = e.clientX; d.y = e.clientY;
+      let dx = d.x - d.ox, dy = d.y - d.oy; const l = hyp(dx, dy);
+      if (!d.moved && l > 14) { d.moved = true; IN.auto = null; base.classList.add('mini'); base.style.display = 'block'; base.style.left = d.ox + 'px'; base.style.top = d.oy + 'px'; }
+      if (d.moved) { const M = 70; if (l > M) { d.ox += dx * (1 - M / l); d.oy += dy * (1 - M / l); base.style.left = d.ox + 'px'; base.style.top = d.oy + 'px'; dx = d.x - d.ox; dy = d.y - d.oy; } const k = Math.min(1, 26 / (hyp(dx, dy) || 1)); knob.style.transform = `translate(${dx * k}px,${dy * k}px)`; }
+      return;
+    }
     if (e.pointerId !== IN.joy.id) return; e.preventDefault(); IN.joy.x = e.clientX; IN.joy.y = e.clientY;
     let dx = e.clientX - IN.joy.ox, dy = e.clientY - IN.joy.oy; const l = hyp(dx, dy), R = 52;
     if (l > R * 1.6) { IN.joy.ox += dx * (1 - R * 1.6 / l); IN.joy.oy += dy * (1 - R * 1.6 / l); base.style.left = IN.joy.ox + 'px'; base.style.top = IN.joy.oy + 'px'; dx = e.clientX - IN.joy.ox; dy = e.clientY - IN.joy.oy; }
     const k = Math.min(1, R / (hyp(dx, dy) || 1)); knob.style.transform = `translate(${dx * k}px,${dy * k}px)`;
   });
-  const end = e => { if (e.pointerId !== IN.joy.id) return; IN.joy.id = null; base.style.display = 'none'; };
+  const end = e => {
+    const d = IN.drag;
+    if (d && e.pointerId === d.id) {
+      IN.drag = null; base.style.display = 'none';
+      if (!d.moved && e.type === 'pointerup' && performance.now() - d.t0 < 600 && G.phase === 'play') tapWalk(d.ox, d.oy);
+      return;
+    }
+    if (e.pointerId !== IN.joy.id) return; IN.joy.id = null; base.style.display = 'none';
+  };
   T.addEventListener('pointerup', end); T.addEventListener('pointercancel', end);
   for (const [id, n] of [['bMis', 'mis'], ['bCharm', 'charm'], ['bMeow', 'meow'], ['bZoom', 'zoom'], ['bJump', 'jump']]) {
     const b = document.getElementById(id);
     b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); AU.init(); IN.press(n); b.classList.add('down'); setTimeout(() => b.classList.remove('down'), 120); });
   }
+}
+
+// ---------- touch helpers: camera-relative steering, tap picking, walk-to autopilot ----------
+function camYaw() { return Math.atan2(CAM.tgt[0] - CAM.pos[0], CAM.tgt[2] - CAM.pos[2]); }
+// throttle and steer that turn the cat toward world heading `ang` and walk at `mag` (tank controls underneath)
+function steerTo(ang, mag) {
+  const diff = angWrap(CAT.h - ang), steer = clamp(diff * 3, -1, 1);
+  const thr = Math.abs(diff) < 1.1 ? mag * clamp(Math.cos(diff), 0, 1) : 0;
+  return [thr, steer];
+}
+// screen point -> the floor or furniture top it lands on, stopping at walls
+function pickWorld(sx, sy) {
+  const W = canvas.clientWidth || innerWidth, H = canvas.clientHeight || innerHeight, x = sx / W * 2 - 1, y = 1 - sy / H * 2, m = CAM.IVP;
+  const un = z => { const X = m[0] * x + m[4] * y + m[8] * z + m[12], Y = m[1] * x + m[5] * y + m[9] * z + m[13], Z = m[2] * x + m[6] * y + m[10] * z + m[14], Wv = m[3] * x + m[7] * y + m[11] * z + m[15]; return [X / Wv, Y / Wv, Z / Wv]; };
+  const a = un(-1), b = un(1), d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = hyp(d[0], d[1], d[2]); d[0] /= L; d[1] /= L; d[2] /= L;
+  const at = t => [a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t];
+  // nearest wall or closed door the ray enters
+  let tw = 1e9;
+  const slab = (x0, x1, y0, y1, z0, z1) => { let t0 = 0, t1 = 1e9; for (const [o, dd, lo, hi] of [[a[0], d[0], x0, x1], [a[1], d[1], y0, y1], [a[2], d[2], z0, z1]]) { if (Math.abs(dd) < 1e-9) { if (o < lo || o > hi) return 1e9; continue; } let u = (lo - o) / dd, v = (hi - o) / dd; if (u > v) [u, v] = [v, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1) return 1e9; } return t0; };
+  for (const w of WALLS) tw = Math.min(tw, slab(w.x0, w.x1, 0, APT.H, w.z0, w.z1));
+  for (const k in DOORS) { const dr = DOORS[k]; if (doorBlocks(dr)) tw = Math.min(tw, slab(dr.x0, dr.x1, 0, 2.1, dr.z - 0.06, dr.z + 0.06)); }
+  let best = null, bt = tw;
+  // a tap on the top or the side of a piece of furniture means "go up there"
+  for (const f of FURN) { if (f.top < 0.12) continue; const t = slab(f.x0, f.x1, f.base > 0.3 ? f.base : 0, f.top, f.z0, f.z1); if (t < bt) { const p = at(t), mx = Math.min(0.12, (f.x1 - f.x0) / 2), mz = Math.min(0.12, (f.z1 - f.z0) / 2); bt = t; best = { x: clamp(p[0], f.x0 + mx, f.x1 - mx), y: f.top, z: clamp(p[2], f.z0 + mz, f.z1 - mz), f }; } }
+  if (!best && d[1] < 0) { const t = -a[1] / d[1]; if (t > 0 && t < tw) { const p = at(t); best = { x: p[0], y: 0, z: p[2], f: null }; } }
+  if (!best && tw < 1e9) { const p = at(Math.max(0, tw - 0.25)); best = { x: p[0], y: 0, z: p[2], f: null }; }   // tapped a wall: walk to its foot
+  if (best) { best.x = clamp(best.x, APT.x0 + 0.2, APT.x1 - 0.2); best.z = clamp(best.z, APT.z0 + 0.2, APT.z1 - 0.2); }
+  return best;
+}
+function tapWalk(sx, sy) {
+  const p = pickWorld(sx, sy); if (!p) return;
+  if (p.f && p.f.top - CAT.y > CATK.jumpRise + 0.05 && !(CAT.y > 0.05 && supportAt(CAT.x, CAT.z, CAT.y).f === p.f)) {
+    // too high for one jump: aim for whatever lower furniture overlaps it (a counter under a shelf), or its foot
+    const lo = topAt(p.x, p.z, CAT.y + CATK.jumpRise); if (lo.f) { p.y = lo.y; p.f = lo.f; } else { p.y = 0; p.f = null; }
+  }
+  if (!p.f) { const q = { x: p.x, z: p.z }; collideCat(q, CATK.R + 0.02, 0); p.x = q.x; p.z = q.z; }
+  IN.auto = { x: p.x, y: p.y, z: p.z, f: p.f, t0: G.time, path: null, plan: -9, best: 1e9, bestT: G.time, stuck: 0, jumps: 0 };
+}
+// walk-to: route on the floor, hop up onto the tapped furniture, or walk off a counter toward a lower spot
+function autoDrive(a) {
+  const c = CAT;
+  if (catBusy() || c.mode === 'sit' && c.sit.t < 0.3) return [0, 0];
+  const here = supportAt(c.x, c.z, c.y + 0.02), onTarget = a.f ? here.f === a.f && Math.abs(c.y - a.y) < 0.08 : c.y < 0.05;
+  const up = !onTarget && a.y > c.y + 0.12;
+  let gx = a.x, gz = a.z;
+  if (up) {
+    // step to the side of that furniture nearest the cat, face it, jump
+    const f = a.f, qx = clamp(c.x, f.x0, f.x1), qz = clamp(c.z, f.z0, f.z1), dq = d2(c.x, c.z, qx, qz);
+    if (dq < 0.75 || (dq < 1.1 && G.time - a.bestT > 0.6)) {
+      const tx = clamp(a.x, f.x0 + 0.12, f.x1 - 0.12), tz = clamp(a.z, f.z0 + 0.12, f.z1 - 0.12), ang = angTo(c.x, c.z, inBox(f, c.x, c.z) ? tx : qx, inBox(f, c.x, c.z) ? tz : qz);
+      if (Math.abs(angWrap(c.h - ang)) < 0.2) { a.jumps++; if (a.jumps > 4) IN.auto = null; catJump(); a.bestT = G.time; a.best = 1e9; return [0, 0]; }
+      return [0, clamp(angWrap(c.h - ang) * 3, -1, 1)];
+    }
+    const ox = c.x - qx, oz = c.z - qz, ol = hyp(ox, oz) || 1; gx = qx + ox / ol * 0.45; gz = qz + oz / ol * 0.45;
+  }
+  const dGoal = d2(c.x, c.z, gx, gz);
+  if (!up && onTarget && dGoal < 0.2) { IN.auto = null; return [0, 0]; }
+  // floor routing around furniture and through doorways
+  let wx = gx, wz = gz;
+  if (c.y < 0.05) {
+    if (!a.path || G.time - a.plan > 1.5) { a.path = navPath(c.x, c.z, gx, gz); a.plan = G.time; }
+    while (a.path.length > 1 && d2(c.x, c.z, a.path[0][0], a.path[0][1]) < 0.3) a.path.shift();
+    if (a.path.length) { wx = a.path[0][0]; wz = a.path[0][1]; }
+    if (a.path.length <= 1) { wx = gx; wz = gz; }
+  } else a.path = null;
+  // stuck: no progress for a while -> re-plan, then give up
+  if (dGoal < a.best - 0.08) { a.best = dGoal; a.bestT = G.time; }
+  else if (G.time - a.bestT > 1.6) { a.stuck++; a.path = null; a.best = 1e9; a.bestT = G.time; if (a.stuck > 3) { IN.auto = null; return [0, 0]; } }
+  const r = steerTo(angTo(c.x, c.z, wx, wz), c.y > 0.05 && a.y < c.y - 0.1 ? 0.85 : clamp(dGoal * 1.4 + 0.3, 0, 0.85));
+  return r;
 }

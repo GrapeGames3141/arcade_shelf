@@ -18,7 +18,7 @@ def serve():
     threading.Thread(target=srv.serve_forever, daemon=True).start(); return srv
 
 def launch(p):
-    exe = '/usr/bin/google-chrome' if os.path.exists('/usr/bin/google-chrome') else None
+    exe = next((x for x in ('/usr/bin/google-chrome', '/opt/pw-browsers/chromium') if os.path.exists(x)), None)
     return p.chromium.launch(executable_path=exe, headless=True, args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'])
 
 def page_for(b, w, h, mobile=False, test=True, sandbox=False):
