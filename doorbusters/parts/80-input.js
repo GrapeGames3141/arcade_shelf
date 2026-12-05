@@ -1,6 +1,6 @@
 // ---------- input: keyboard, gamepad, touch (floating joystick + tap to shove) ----------
 const IN = {
-  k: {}, thr: 0, steer: 0, shoveQ: false, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null,
+  k: {}, thr: 0, steer: 0, shoveQ: false, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, joyReset() { this.joy.id = null; },
   consumeShove() { const s = this.shoveQ; this.shoveQ = false; return s; },
   update() {
     if (this.override) { this.thr = this.override.thr || 0; this.steer = this.override.steer || 0; if (this.override.shove) { this.shoveQ = true; this.override.shove = false; } return; }
@@ -44,7 +44,7 @@ addEventListener('blur', () => { IN.k = {}; });
     e.preventDefault(); AU.init();
     if (G.phase !== 'line' && G.phase !== 'sale') return;
     if (e.clientX < innerWidth * 0.5) {
-      if (IN.joy.id !== null) return;
+      // a new touch on the left always takes the stick, even if an old pointer never sent its pointerup
       IN.joy.id = e.pointerId; IN.joy.ox = IN.joy.x = e.clientX; IN.joy.oy = IN.joy.y = e.clientY;
       base.style.display = 'block'; base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; knob.style.transform = '';
       try { T.setPointerCapture(e.pointerId); } catch (err) { }
@@ -57,6 +57,15 @@ addEventListener('blur', () => { IN.k = {}; });
     if (l > R * 1.6) { IN.joy.ox += dx * (1 - R * 1.6 / l); IN.joy.oy += dy * (1 - R * 1.6 / l); base.style.left = IN.joy.ox + 'px'; base.style.top = IN.joy.oy + 'px'; dx = e.clientX - IN.joy.ox; dy = e.clientY - IN.joy.oy; }
     const k = Math.min(1, R / (hyp(dx, dy) || 1)); knob.style.transform = `translate(${dx * k}px,${dy * k}px)`;
   });
-  const end = e => { if (e.pointerId !== IN.joy.id) return; IN.joy.id = null; base.style.display = 'none'; };
-  T.addEventListener('pointerup', end); T.addEventListener('pointercancel', end);
+  const end = e => { if (e.pointerId !== IN.joy.id) return; IN.joyReset(); };
+  T.addEventListener('pointerup', end); T.addEventListener('pointercancel', end); T.addEventListener('lostpointercapture', end);
+  addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true);
+  IN.joyReset = () => { IN.joy.id = null; base.style.display = 'none'; knob.style.transform = ''; };
+  // the lift-off can be lost when the app is switched, the notification shade is pulled, a call comes in or a
+  // system gesture takes the touch: drop the stick then, so the cart doesn't keep pushing on a stale direction
+  addEventListener('blur', () => IN.joyReset());
+  addEventListener('pagehide', () => IN.joyReset());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) IN.joyReset(); });
+  T.addEventListener('contextmenu', e => e.preventDefault());
+  T.addEventListener('selectstart', e => e.preventDefault());
 }

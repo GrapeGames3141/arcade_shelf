@@ -91,6 +91,8 @@ class PagesTests(unittest.TestCase):
         out = builder.build(self.root)
         self.assertNotIn('id="arcade-home"', (out / 'homey/homey.html').read_text(encoding='utf-8'))
     def test_discovery_metadata_assets_and_rebuild(self):
+        fixture_count = len(builder.CURATED) + len(builder.PROMOTED_EXPERIMENTS) + len(builder.EXTERNAL_LOBBY_URLS)
+        active_count = fixture_count + 1
         game = self.root / 'future fields'
         (game / 'nested').mkdir(parents=True)
         (game / 'launch.html').write_text('<title>Fallback title</title><script src="nested/game.js"></script><img src="nested/art.png">', encoding='utf-8')
@@ -110,18 +112,21 @@ class PagesTests(unittest.TestCase):
         self.assertIn('Clouds &lt;&amp;&gt; &quot;Sky&quot;', lobby)
         self.assertIn('future%20fields/launch.html', lobby)
         self.assertIn('data-filter="puzzle"', lobby)
-        self.assertIn('SHOWING ALL 15 GAMES', lobby)
-        self.assertIn('THE ARCADE SHELF · 15 PLAYABLE WORLDS', lobby)
+        self.assertIn(f'SHOWING ALL {active_count} GAMES', lobby)
+        self.assertIn(f'THE ARCADE SHELF · {active_count} PLAYABLE WORLDS', lobby)
         self.assertIn('<title>The Arcade Shelf</title>', lobby)
         self.assertIn('href="privacy.html"', lobby)
         self.assertTrue((out / 'privacy.html').exists())
         self.assertIn('aria-label="The Arcade Shelf home"', lobby)
         self.assertIn('https://thearcadeshelf.com/', lobby)
-        self.assertIn('content="Explore 15 free browser games at The Arcade Shelf."', lobby)
+        self.assertIn(f'content="Explore {active_count} free browser games at The Arcade Shelf."', lobby)
         self.assertIn('Littoral — Astra 6.2', lobby)
         self.assertIn('Beach to Cave — Fable 5.2', lobby)
         self.assertIn('data-filter="experiments"', lobby)
-        self.assertIn('15 · PUZZLE', lobby)
+        self.assertIn(f'{active_count:02} · PUZZLE', lobby)
+        self.assertIn('data-id="experiment:art-demo" data-category="experiments"', lobby)
+        self.assertIn('href="experiments/art-demo/art-demo.html"', lobby)
+        self.assertIn('href="guides/art-demo.html"', lobby)
         self.assertLess(lobby.index('Beach to Cave — Fable 5.2'), lobby.index('Clouds &lt;&amp;&gt; &quot;Sky&quot;'))
         self.assertNotIn('Not an arcade game', lobby)
         self.assertTrue((out / 'future fields/nested/game.js').exists())
@@ -145,7 +150,7 @@ class PagesTests(unittest.TestCase):
         shutil.rmtree(game)
         builder.build(self.root)
         self.assertFalse((out / 'future fields').exists())
-        self.assertIn('SHOWING ALL 14 GAMES', (out / 'index.html').read_text(encoding='utf-8'))
+        self.assertIn(f'SHOWING ALL {fixture_count} GAMES', (out / 'index.html').read_text(encoding='utf-8'))
 
     def test_repository_castle_output_has_no_keytrain(self):
         out = builder.build(ROOT)

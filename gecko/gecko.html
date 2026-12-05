@@ -366,7 +366,12 @@ function area() {
 /* ------------------------------------------------------------------ layout + background */
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2); W = Math.max(1, innerWidth); H = Math.max(1, innerHeight);
+  const oldU = U;
   U = Math.min(7.5, Math.min(W, H) / (Math.min(W, H) < 600 ? 85 : 100));
+  // Bugs bake their size and speed at spawn. Bugs made before the page had a size are specks piled at
+  // the corner, so drop them; otherwise rescale the living ones to the new size.
+  if (oldU < 1) S.bugs.length = 0;
+  else if (U !== oldU) for (const b of S.bugs) { const k = U / oldU; b.r *= k; b.speed *= k; }
   for (const c of [cv, bgC, dkC]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
   drawBG();
 }
@@ -610,7 +615,7 @@ function update(dt) {
   }
   if (S.mode === 'over') { S.overT += dt; if (S.overT > 1 && $('over').classList.contains('hidden')) { $('over').classList.remove('hidden'); $('hud').classList.add('hidden'); } }
   // spawning
-  if (S.mode !== 'over') {
+  if (S.mode !== 'over' && U >= 1) {
     S.spawnT -= dt;
     if (S.spawnT <= 0) {
       spawnBug(pickType());
@@ -973,9 +978,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) setPa
 addEventListener('resize', resize);
 resize(); buildLegend(); updateMute();
 S.aimX = W / 2; S.aimY = 0;
-let last = performance.now();
+let last = performance.now(), lastIW = innerWidth, lastIH = innerHeight;
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
+  // Some embeds size the page after load without a resize event.
+  if (innerWidth !== lastIW || innerHeight !== lastIH) { lastIW = innerWidth; lastIH = innerHeight; resize(); }
   if (!S.paused) update(dt);
   render(); updateHUD();
   requestAnimationFrame(frame);

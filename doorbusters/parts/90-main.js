@@ -92,7 +92,7 @@ function updateHUD(dt) {
 
 // ---------- receipt ----------
 function showReceipt() {
-  hudShow(false); AU.stopAll();
+  hudShow(false); AU.stopAll(); IN.joyReset();
   const P = G.player, rows = {};
   for (const k of P.bankedItems) { rows[k] = rows[k] || { n: 0, s: 0 }; rows[k].n++; rows[k].s += ITEMS[k].save; }
   let h = '';
@@ -133,13 +133,14 @@ const setV1 = segInit('voiceSeg', SETTINGS.voice, v => setVoice(v)), setV2 = seg
 function setVoice(v) { SETTINGS.voice = v; SAVE.set('voice', v); setV1(v); setV2(v); if (!v && window.speechSynthesis) speechSynthesis.cancel(); }
 function showBest() { const b = SAVE.get('best' + SETTINGS.diff, 0); $('bestMenu').textContent = b ? `High score (${DIFF[SETTINGS.diff].name}): ${money(b)} saved` : `No high score yet on ${DIFF[SETTINGS.diff].name}`; $('bestHud').textContent = money(b); }
 showBest();
-function play() { AU.init(); $('menu').classList.add('hidden'); $('receipt').classList.add('hidden'); paused = false; startGame(SETTINGS.diff); makeTags(); showBest(); }
+function play() { AU.init(); IN.joyReset(); $('menu').classList.add('hidden'); $('receipt').classList.add('hidden'); paused = false; startGame(SETTINGS.diff); makeTags(); showBest(); }
 $('playBtn').onclick = play; $('againBtn').onclick = play;
 $('menuBtn').onclick = () => { $('receipt').classList.add('hidden'); toMenu(); };
 let paused = false;
 function togglePause(force) {
   if (G.phase !== 'line' && G.phase !== 'sale' && G.phase !== 'closed') return;
   paused = force !== undefined ? force : !paused;
+  IN.joyReset(); IN.k = {};
   $('pause').classList.toggle('hidden', !paused);
   if (paused) { $('fpsRow').textContent = `${QUALITY[SETTINGS.q].name} · ${RSTAT.fps.toFixed(0)} fps · ${canvas.width}×${canvas.height}`; if (window.speechSynthesis) speechSynthesis.cancel(); }
   if (AU.ctx) { if (paused) AU.ctx.suspend(); else AU.ctx.resume(); }
@@ -254,6 +255,7 @@ window.DB = {
   skipLine() { G.lineT = 0.001; },
   step(sec) { const n = Math.round(sec * 120); for (let i = 0; i < n; i++) { IN.update(); if (G.phase === 'receipt') break; stepGame(1 / 120); if (i % 12 === 11) { updateHUD(0.1); updateTags(0.1); } } updateCamera(1); tick(1 / 60); },
   render() { tick(1 / 60); },
+  stepRaw(n = 1) { for (let i = 0; i < n; i++) { IN.update(); if (G.phase === 'receipt') break; stepGame(1 / 120); } },
   input(o) { IN.override = o; },
   autopilot(on = true) { G.autopilot = on; if (on && !G.player.brain) G.player.brain = makeBrain(G.diff, 99); },
   setQuality(q) { setQuality(q); },
