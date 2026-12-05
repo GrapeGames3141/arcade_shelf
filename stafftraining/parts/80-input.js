@@ -19,9 +19,11 @@ const IN = {
       const st = !!(p.buttons[9] && p.buttons[9].pressed); if (st && !this.pad.st) togglePause(); this.pad.st = st;
     }
     if (this.drag && this.drag.moved) {
-      // drag anywhere: the cat heads the way the finger points, as seen from the camera when the drag began
-      const d = this.drag, dx = d.x - d.ox, dy = d.y - d.oy, l = hyp(dx, dy);
-      if (l > 12) { const r = steerTo(d.yaw - Math.atan2(dx, -dy), clamp((l - 12) / 55, 0, 1)); t += r[0]; s += r[1]; }
+      // drag anywhere works like the old joystick, invisibly: up walks, down backs up, sideways turns the cat that way.
+      // (Camera-relative steering was tried and dropped: the chase camera swings after the cat, and off to the side at walls, so "right" drifted and could send the cat left.)
+      const d = this.drag, R = 52; let dx = (d.x - d.ox) / R, dy = (d.y - d.oy) / R; const l = hyp(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+      const dz = 0.16, f = v => Math.abs(v) < dz ? 0 : Math.sign(v) * (Math.abs(v) - dz) / (1 - dz);
+      s += f(dx); t += f(-dy);
     } else if (this.auto) { const r = autoDrive(this.auto); t += r[0]; s += r[1]; }
     if (this.joy.id !== null) {
       const R = 52; let dx = (this.joy.x - this.joy.ox) / R, dy = (this.joy.y - this.joy.oy) / R; const l = hyp(dx, dy); if (l > 1) { dx /= l; dy /= l; }
@@ -70,7 +72,7 @@ addEventListener('blur', () => { IN.k = {}; });
       e.preventDefault(); d.x = e.clientX; d.y = e.clientY;
       let dx = d.x - d.ox, dy = d.y - d.oy; const l = hyp(dx, dy);
       if (!d.moved && l > 14) { d.moved = true; IN.auto = null; }   // touch drags draw nothing: no ring to wander about or cover the view
-      if (d.moved) { const M = 70; if (l > M) { d.ox += dx * (1 - M / l); d.oy += dy * (1 - M / l); base.style.left = d.ox + 'px'; base.style.top = d.oy + 'px'; dx = d.x - d.ox; dy = d.y - d.oy; } const k = Math.min(1, 26 / (hyp(dx, dy) || 1)); knob.style.transform = `translate(${dx * k}px,${dy * k}px)`; }
+      if (d.moved) { const M = 52 * 1.6; if (l > M) { d.ox += dx * (1 - M / l); d.oy += dy * (1 - M / l); base.style.left = d.ox + 'px'; base.style.top = d.oy + 'px'; dx = d.x - d.ox; dy = d.y - d.oy; } const k = Math.min(1, 26 / (hyp(dx, dy) || 1)); knob.style.transform = `translate(${dx * k}px,${dy * k}px)`; }
       return;
     }
     const ck = IN.click; if (ck && e.pointerId === ck.id && !ck.moved && hyp(e.clientX - ck.x, e.clientY - ck.y) > 6) { ck.moved = true; if (IN.joy.id === ck.id) { IN.auto = null; base.style.display = 'block'; } }
