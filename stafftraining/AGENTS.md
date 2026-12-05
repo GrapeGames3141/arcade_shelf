@@ -71,7 +71,7 @@ Grade: 62 + 10 per extra credit + up to 4 for dignity + up to 4 for staff patien
   furniture box under the finger (`pickWorld`: walls and closed doors stop the ray; tapping a piece of furniture's side means its top) and sets `IN.auto`;
   `autoDrive` routes on the floor with `navPath`, steps beside tapped furniture, turns to face it and calls `catJump`, and holds the throttle at
   counter edges so the edge guard hops down. A **drag** that starts anywhere steers camera-relative: the heading is the drag direction seen from the
-  camera yaw at touch-down (`steerTo` turns the tank controls toward it). The ring is a small faint `#joyBase.mini`. Mouse and keyboard are unchanged.
+  camera yaw at touch-down (`steerTo` turns the tank controls toward it). Touch drags draw no ring at all (2026-12-05: the user wanted the stick fixed in place or invisible; a ring that re-anchors under the finger looked like it wandered). Mouse and keyboard are unchanged.
 - Cat art (2026-12-05, "make the cat cuter"): kitten proportions (head 0.23 wide on a 0.2 body), big irises with a round pupil and two highlights,
   blush, a pink nose, muzzle puffs, a small "w" mouth, round-tipped ears with pink insides, chubby legs with a ball at each shoulder, oval paws, a
   capsule tail (cylinder plus a ball per joint) drawn into `SET.dynN` because a thin round tail self-shadows into stripes. Body stripes were dropped:
