@@ -416,6 +416,7 @@ function thumbStyle(el, slot, i) {
 const S = {mode: 'title', day: 1, coins: 0, strikes: 0, streak: 0, combo: {head: 0, torso: 0, legs: 0, back: NONE},
   stock: null, cust: null, order: null, tLeft: 0, tMax: 0, n: 0, total: 0, busy: false, dayCoins: 0, dayPerfect: 0,
   pop: {head: 0, torso: 0, legs: 0, back: 0}, hop: 0, sel: 'head', fresh: [], lastCust: -1, served: 0};
+let customerFeedbackTimer = 0;
 
 function freshStock(all) {
   const st = {};
@@ -567,7 +568,8 @@ function serve(late) {
   renderOrder(say, late ? res.map(() => false) : res);
   if (late) $('bubble').querySelectorAll('small').forEach(s => s.remove());
   refresh();
-  setTimeout(() => {
+  customerFeedbackTimer = setTimeout(() => {
+    customerFeedbackTimer = 0;
     if (S.mode !== 'play') return;
     if (S.strikes >= 3) return gameOver();
     if (S.n >= S.total) return endDay();
@@ -607,6 +609,7 @@ function saveBest() {
 const stat = (k, v) => '<span><small>' + k + '</small>' + v + '</span>';
 function hideOverlays() { ['title', 'dayEnd', 'over', 'picker'].forEach(id => $(id).classList.add('hidden')); }
 function setMode(m) {
+  clearTimeout(customerFeedbackTimer); customerFeedbackTimer = 0; S.busy = false;
   S.mode = m;
   const free = m === 'free';
   $('cust').classList.toggle('hidden', free);
@@ -616,7 +619,7 @@ function setMode(m) {
   resize();
 }
 function showTitle() {
-  S.mode = 'title'; hideOverlays();
+  setMode('title'); hideOverlays();
   const b = store.get('best', 0);
   $('bestLine').textContent = b ? 'Best takings: ' + b + ' coins, reached day ' + store.get('bestDay', 1) + '.' : '';
   $('title').classList.remove('hidden');
