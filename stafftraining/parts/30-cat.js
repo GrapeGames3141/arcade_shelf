@@ -1,9 +1,9 @@
 // ---------- the cat: movement, jumping, platforms, drawing ----------
 const COATS = [
-  { name: 'Orange tabby', body: C('#e8943a'), chest: C('#f6dcb8'), head: C('#e8943a'), muzzle: C('#f8ecd8'), ear: C('#d9812c'), paw: C('#f8ecd8'), tail: C('#c9712a'), eye: '#8fd45a', stripe: C('#c26d22') },
-  { name: 'Tuxedo', body: C('#26262e'), chest: C('#f4f4f0'), head: C('#26262e'), muzzle: C('#f4f4f0'), ear: C('#26262e'), paw: C('#f4f4f0'), tail: C('#26262e'), eye: '#f0d040' },
-  { name: 'Gray', body: C('#8d939c'), chest: C('#b3b9c2'), head: C('#8d939c'), muzzle: C('#c9ced6'), ear: C('#7a808a'), paw: C('#8d939c'), tail: C('#7a808a'), eye: '#f0a030', stripe: C('#737984') },
-  { name: 'Siamese', body: C('#eadfc8'), chest: C('#f3ebdb'), head: C('#e2d4b8'), muzzle: C('#5a4636'), ear: C('#5a4636'), paw: C('#5a4636'), tail: C('#5a4636'), eye: '#5ab0e8' }
+  { name: 'Orange tabby', body: C('#f29a48'), chest: C('#fff3e1'), head: C('#f3a04c'), muzzle: C('#fff6ea'), ear: C('#eb9442'), paw: C('#fff3e1'), tail: C('#e88f3e'), eye: '#7fcf4f', stripe: C('#df8636'), tip: C('#fff3e1') },
+  { name: 'Tuxedo', body: C('#2c2c38'), chest: C('#f7f7f2'), head: C('#2c2c38'), muzzle: C('#f7f7f2'), ear: C('#2c2c38'), paw: C('#f7f7f2'), tail: C('#2c2c38'), eye: '#f2cf3a', tip: C('#f7f7f2') },
+  { name: 'Gray', body: C('#9aa1ab'), chest: C('#d4d8de'), head: C('#9aa1ab'), muzzle: C('#e4e7eb'), ear: C('#8a919b'), paw: C('#d4d8de'), tail: C('#8a919b'), eye: '#f2a83a', stripe: C('#858c96') },
+  { name: 'Siamese', body: C('#efe4cf'), chest: C('#f7f0e2'), head: C('#e8dbc2'), muzzle: C('#6b5444'), ear: C('#6b5444'), paw: C('#6b5444'), tail: C('#6b5444'), eye: '#5ab4ec' }
 ];
 const CATK = { R: 0.15, S: 1.18, walk: 1.25, trot: 2.7, back: 0.9, zoom: 5.8, turn: 3.3, zoomDur: 3.6, zoomCd: 5, jumpRise: 1.36 };
 const CAT = {
@@ -180,40 +180,54 @@ function drawCat(c) {
       let px = sh[0] + (front ? 0 : sd * 0.01), py = 0.02 + lift, pz = (front ? 0.1 + P.sit * 0.02 : -0.1 + P.sit * 0.09) + sw * stride + (run ? (front ? 0.06 : -0.02) : 0);
       if (front && P.paw > 0.05 && sd === P.pawSide) { const w = c.act && (c.act.name === 'scratch' || c.act.name === 'knead') ? Math.sin(t * 22) * 0.04 : 0; px += sd * 0.02; py = lerp(py, sh[1] + 0.03 + w, P.paw); pz = lerp(pz, sh[2] + 0.17, P.paw); }
       else if (front && c.act && (c.act.name === 'scratch' || c.act.name === 'knead')) { py = lerp(py, sh[1] + 0.03 - Math.sin(t * 22) * 0.04, P.paw); pz = lerp(pz, sh[2] + 0.17, P.paw); }
-      limb(sh[0], sh[1], sh[2], px, py, pz, 0.024 * k + 0.004, co.body); sph(px, py - 0.004, pz + 0.012, 0.03 * k, co.paw, 0.75);
-      if (!front) sph(sh[0], sh[1] - 0.02, sh[2] + 0.02, 0.062, co.body);
+      limb(sh[0], sh[1], sh[2], px, py + 0.02, pz, 0.031 * k + 0.004, co.body); sph(sh[0], sh[1], sh[2], 0.034 * k + 0.004, co.body);
+      put('sph', px, py + 0.012, pz + 0.01, 0, 0, 0, 0.078 * k, 0.06 * k, 0.088 * k, co.paw);
+      if (!front) sph(sh[0] * 0.8, sh[1] - 0.015, sh[2] + 0.03, 0.058, co.body);
     }
   }
-  // tail
-  {
+  // tail (drawn into the no-shadow set: a thin round tail self-shadows into stripes)
+  { const tgt0 = TGT; TGT = SET.dynN;
     const b = bp(0, 0.03, -0.09); let x = b[0], y = b[1], z = b[2], el = lerp(-0.5, 1.35, clamp(P.tailUp, -0.4, 1)) - P.long * 1.2, yaw = 0;
     const wag = (P.sit > 0.5 || low > 0.5 ? 0.25 : 0.12) + P.wig * 0.5, curl = P.tailUp > 0.7 ? -0.22 : P.sit > 0.5 || low > 0.5 ? 0.0 : 0.16, wrap = Math.max(P.sit, low) * (P.tailUp < 0.2 ? 1 : 0);
     for (let i = 0; i < 7; i++) {
       const L = 0.062; yaw = Math.sin(t * 2.2 + i * 0.7) * wag * (i / 6) + wrap * (0.55 * i);
       const e = el + curl * i - wrap * el * 0.9, nx = x + Math.sin(yaw) * Math.cos(e) * L * (wrap ? 1 : 0) + (wrap ? 0 : Math.sin(yaw) * 0.02), ny = Math.max(0.02, y + Math.sin(e) * L), nz = z - Math.cos(e) * L * Math.cos(yaw);
-      limb(x, y, z, nx, ny, nz, (0.021 - i * 0.0012) * (1 + P.puff * 0.9), i >= 5 || (co.stripe && i % 2 === 1) ? co.tail : co.body); x = nx; y = ny; z = nz;
+      const tr = (0.025 - i * 0.0012) * (1 + P.puff * 0.8), tc = co.stripe && i % 2 === 1 ? co.stripe : i >= 5 ? co.tail : co.body;
+      limb(x, y, z, nx, ny, nz, tr, tc); sph(nx, ny, nz, tr, tc); if (i === 0) sph(x, y, z, tr, co.body); x = nx; y = ny; z = nz;
     }
+    TGT = tgt0;
   }
-  // body, in body space
+  // body, in body space: one soft bean, a fluffy chest, a round bottom
   pushXf(0, hipY, hipZ, 0, pitch, P.belly * 3.05, 1);
   const fat = 1 + P.puff * 0.12 + low * 0.14;
-  put('sph', 0, P.arch * 0.03, 0.125, 0, 0, 0, 0.205 * fat, 0.195 + P.arch * 0.05, 0.43, co.body);
-  sph(0, -0.005, 0.0, 0.103 * fat, co.body, 0.95); sph(0, -0.012, 0.25, 0.088, co.chest, 1.0);
-  put('sph', 0, -0.045, 0.13, 0, 0, 0, 0.15, 0.12, 0.34, co.chest);
-  if (co.stripe) for (const z of [0.03, 0.11, 0.19]) put('sph', 0, 0.045 + P.arch * 0.03, z, 0, 0, 0, 0.165 * fat, 0.12, 0.034, co.stripe);
-  if (P.belly > 0.5 || P.long > 0.5) for (let i = 0; i < 4; i++) { const front = i < 2, sd = i % 2 ? 1 : -1, w = Math.sin(t * (P.belly > 0.5 ? 9 : 2) + i * 1.7) * (P.belly > 0.5 ? 0.05 : 0.015); const z0 = front ? 0.24 : 0.0; limb(sd * 0.06, -0.04, z0, sd * 0.07, -0.2 + (P.long > 0.5 ? 0 : 0.02), z0 + 0.03 + w, 0.024, co.body); sph(sd * 0.07, -0.2, z0 + 0.04 + w, 0.03, co.paw, 0.8); }
-  // head: counter-rotate so it stays roughly level
-  pushXf(0, 0.078, 0.335, c.headYaw, -pitch * 0.85 + c.headPitch + P.crouch * 0.35 - P.belly * 0.4, 0, 1);
-  sph(0, 0, 0, 0.087, co.head); put('sph', 0, -0.022, 0.058, 0, 0, 0, 0.1, 0.066, 0.075, co.muzzle); sph(0, -0.006, 0.096, 0.012, C('#e58a8a'));
-  const eyeC = C(co.eye, G.tod && G.tod.dark ? 0.75 : 0.15);
+  put('sph', 0, P.arch * 0.03, 0.12, 0, 0, 0, 0.2 * fat, 0.19 + P.arch * 0.05, 0.4, co.body);
+  sph(0, -0.008, 0.005, 0.104 * fat, co.body, 0.96);
+  put('sph', 0, -0.012, 0.245, 0, 0, 0, 0.17, 0.17, 0.13, co.chest);
+  put('sph', 0, -0.05, 0.13, 0, 0, 0, 0.15, 0.11, 0.32, co.chest);
+  if (P.belly > 0.5 || P.long > 0.5) for (let i = 0; i < 4; i++) { const front = i < 2, sd = i % 2 ? 1 : -1, w = Math.sin(t * (P.belly > 0.5 ? 9 : 2) + i * 1.7) * (P.belly > 0.5 ? 0.05 : 0.015); const z0 = front ? 0.24 : 0.0; limb(sd * 0.06, -0.04, z0, sd * 0.07, -0.19 + (P.long > 0.5 ? 0 : 0.02), z0 + 0.03 + w, 0.03, co.body); put('sph', sd * 0.07, -0.2, z0 + 0.04 + w, 0, 0, 0, 0.07, 0.06, 0.07, co.paw); }
+  // head: big and round (kitten proportions); counter-rotate so it stays roughly level
+  pushXf(0, 0.1, 0.33, c.headYaw, -pitch * 0.85 + c.headPitch + P.crouch * 0.35 - P.belly * 0.4, 0, 1);
+  put('sph', 0, 0, 0, 0, 0, 0, 0.232, 0.212, 0.2, co.head);
+  for (const sd of [-1, 1]) put('sph', sd * 0.058, -0.03, 0.008, 0, 0, sd * 0.4, 0.11, 0.092, 0.12, co.head);   // cheek fluff
+  for (const sd of [-1, 1]) put('sph', sd * 0.02, -0.034, 0.086, 0, 0, 0, 0.046, 0.036, 0.034, co.muzzle);    // muzzle puffs
+  put('sph', 0, -0.055, 0.078, 0, 0, 0, 0.032, 0.024, 0.03, co.muzzle);                                        // chin
+  put('sph', 0, -0.014, 0.103, 0, 0.3, 0, 0.028, 0.018, 0.016, C('#f58fa0', 0.12));                          // nose
+  const night = G.tod && G.tod.dark, eyeC = C(co.eye, night ? 0.75 : 0.18), eo = clamp(P.eye, 0.04, 1.2);
   for (const sd of [-1, 1]) {
-    put('sph', sd * 0.052, 0.082, -0.006, 0, -0.15 - P.ears * 0.8, sd * (-0.34 - P.ears * 0.7), 0.062, 0.1, 0.03, co.ear); put('sph', sd * 0.052, 0.08, 0.004, 0, -0.15 - P.ears * 0.8, sd * (-0.34 - P.ears * 0.7), 0.036, 0.066, 0.02, C('#e9a7a0'));
-    const eo = clamp(P.eye, 0.04, 1.2);
-    put('sph', sd * 0.038, 0.016, 0.064, 0, 0, 0, 0.044, 0.044 * eo, 0.03, eyeC);
-    put('sph', sd * 0.038, 0.016, 0.077, 0, 0, 0, 0.011 + 0.024 * P.pupil, 0.036 * eo, 0.012, C('#0c0c10'));
-    if (eo > 0.5) put('sph', sd * 0.038 + 0.008, 0.026, 0.083, 0, 0, 0, 0.008, 0.008, 0.004, C('#ffffff', 0.6));
-    put('box', sd * 0.075, -0.022, 0.07, 0, 0, sd * 0.12, 0.075, 0.003, 0.003, C('#ffffff')); put('box', sd * 0.075, -0.032, 0.07, 0, 0, -sd * 0.1, 0.07, 0.003, 0.003, C('#ffffff'));
+    const ex = sd * 0.046, ey = 0.01, et = -0.1 - P.ears * 0.8, ez = sd * (-0.28 - P.ears * 0.7);
+    // ears: round-tipped triangles with pink insides
+    put('sph', sd * 0.062, 0.08, -0.012, 0, et, ez, 0.074, 0.108, 0.036, co.ear);
+    put('sph', sd * 0.061, 0.077, 0.0, 0, et, ez, 0.044, 0.07, 0.02, C('#ffb3bd', 0.1));
+    // big shiny eyes: coloured iris, round pupil, two highlights
+    put('sph', ex, ey, 0.083, 0, 0, sd * 0.08, 0.05, 0.058 * eo, 0.026, eyeC);
+    put('sph', ex, ey - 0.003 * eo, 0.089, 0, 0, 0, 0.028 + 0.014 * P.pupil, 0.044 * eo, 0.02, C('#1a1420'));
+    if (eo > 0.45) { put('sph', ex + 0.01, ey + 0.013 * eo, 0.098, 0, 0, 0, 0.016, 0.016 * eo, 0.008, C('#ffffff', 0.9)); put('sph', ex - 0.009, ey - 0.011 * eo, 0.098, 0, 0, 0, 0.008, 0.008 * eo, 0.005, C('#ffffff', 0.8)); }
+    else put('box', ex, ey - 0.004, 0.094, 0, 0, sd * 0.05, 0.042, 0.005, 0.006, C('#3a2a30'));   // closed: a sleepy line
+    put('sph', sd * 0.07, -0.026, 0.072, 0, -sd * 0.6, 0, 0.032, 0.017, 0.012, C('#ff9fb0', 0.35));          // blush
+    put('box', sd * 0.088, -0.026, 0.07, 0, -sd * 0.25, sd * 0.1, 0.07, 0.0025, 0.0025, C('#fffaf2')); put('box', sd * 0.088, -0.036, 0.07, 0, -sd * 0.25, -sd * 0.08, 0.066, 0.0025, 0.0025, C('#fffaf2'));
   }
-  if (c.meowT > 0) put('sph', 0, -0.045, 0.085, 0, 0, 0, 0.03, 0.035, 0.02, C('#7a1f2a'));
+  // little "w" mouth, or an open meow
+  if (c.meowT > 0) put('sph', 0, -0.048, 0.09, 0, 0, 0, 0.032, 0.036, 0.02, C('#a8323e'));
+  else for (const sd of [-1, 1]) put('box', sd * 0.0075, -0.039, 0.1, 0, 0, sd * 0.5, 0.014, 0.0028, 0.003, C('#7a4a4a'));
   popXf(); popXf(); popXf();
 }

@@ -21,7 +21,7 @@ function geoBox() {
   }
   return { P, I };
 }
-function geoCyl(seg = 14) {
+function geoCyl(seg = 20) {
   const P = [], I = [];
   for (let i = 0; i <= seg; i++) { const a = i / seg * TAU, x = Math.sin(a), z = Math.cos(a); P.push(x * .5, -.5, z * .5, x, 0, z, i / seg, 0, x * .5, .5, z * .5, x, 0, z, i / seg, 1); }
   for (let i = 0; i < seg; i++) { const b = i * 2; I.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
@@ -32,7 +32,7 @@ function geoCyl(seg = 14) {
   }
   return { P, I };
 }
-function geoSph(st = 9, sl = 14) {
+function geoSph(st = 14, sl = 22) {
   const P = [], I = [];
   for (let i = 0; i <= st; i++) {
     const v = i / st, ph = v * Math.PI;
@@ -200,9 +200,9 @@ void main(){ vec3 c=texture(uC,vUV).rgb; float d0=lin(texture(uD,vUV).r); vec3 n
  for(int i=0;i<4;i++){ vec2 uv=vUV+off[i]*uPx*uInk; dn[i]=lin(texture(uD,uv).r); vec3 ni=texture(uN,uv).rgb*2.-1.; nd+=1.-clamp(dot(ni,n0),0.,1.); }
  // second difference of depth: zero on any flat surface however steeply it is viewed, positive just behind a silhouette
  float dd=max(2.*d0-dn[0]-dn[1],0.)+max(2.*d0-dn[2]-dn[3],0.);
- float e=smoothstep(0.035,0.09,dd/d0)+smoothstep(0.3,0.7,nd);
+ float e=smoothstep(0.035,0.09,dd/d0)+smoothstep(0.5,0.95,nd)*0.8;
  e=clamp(e,0.,1.)*(1.-smoothstep(14.,26.,d0));
- c=mix(c,c*0.18,e*0.85);
+ c=mix(c,c*0.3+vec3(0.05,0.025,0.04),e*0.72);
  vec2 v=vUV-.5; c*=1.-dot(v,v)*0.45;
  o=vec4(c,1.); }`;
 

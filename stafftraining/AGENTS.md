@@ -19,7 +19,7 @@ Test API: `window.ST`. Headless harness: `python test/shot.py menu | js ... | le
 | `50-sim.js` | game state `G`, time-of-day presets, all the staff lines (`LINES`), props (knock, fall, shatter, fetch), stimuli and resolve (`MOVES`, `applyStim`, `pressure`), retaliation (spray, time-out), doors, context actions (`buildContext`, `do*`) |
 | `60-lessons.js` | the six lessons: setup, staff schedule, what they can be talked into (`demandFor`), objectives, extra credit |
 | `70-audio.js` | procedural WebAudio: meow (three levels), purr, staff gibberish voices, crashes, music loop |
-| `80-input.js` | keyboard, gamepad, touch (floating left joystick: up walks, sideways turns; five buttons) |
+| `80-input.js` | keyboard, gamepad, mouse (floating left stick, unchanged), touch: tap to walk (`tapWalk`/`pickWorld`/`autoDrive`), drag anywhere for camera-relative steering (`steerTo`); five buttons |
 | `90-main.js` | lesson flow, report card and grades, HUD and world labels, chase camera, per-frame scene, main loop, `window.ST` |
 
 ## How it plays
@@ -67,6 +67,17 @@ Grade: 62 + 10 per extra credit + up to 4 for dignity + up to 4 for staff patien
 - `showBrief` must hide the report card. It did not, so NEXT LESSON seemed to do nothing, and repeated taps walked `G.li` past the last lesson and threw. `python test/shot.py next` taps through every lesson to the diploma.
 - Delayed lines use `later(sec, fn)` on game time, not `setTimeout`, so headless stepping stays deterministic.
 
+- Touch movement (2026-12-05, the user found the left-thumb joystick hard to use and in the way of the view on a phone): a **tap** picks the floor or a
+  furniture box under the finger (`pickWorld`: walls and closed doors stop the ray; tapping a piece of furniture's side means its top) and sets `IN.auto`;
+  `autoDrive` routes on the floor with `navPath`, steps beside tapped furniture, turns to face it and calls `catJump`, and holds the throttle at
+  counter edges so the edge guard hops down. A **drag** that starts anywhere steers camera-relative: the heading is the drag direction seen from the
+  camera yaw at touch-down (`steerTo` turns the tank controls toward it). The ring is a small faint `#joyBase.mini`. Mouse and keyboard are unchanged.
+- Cat art (2026-12-05, "make the cat cuter"): kitten proportions (head 0.23 wide on a 0.2 body), big irises with a round pupil and two highlights,
+  blush, a pink nose, muzzle puffs, a small "w" mouth, round-tipped ears with pink insides, chubby legs with a ball at each shoulder, oval paws, a
+  capsule tail (cylinder plus a ball per joint) drawn into `SET.dynN` because a thin round tail self-shadows into stripes. Body stripes were dropped:
+  any band that stands off the body reads as a ridged loaf under the ink pass. Spheres are 14x22 and cylinders 20 sides (no measurable cost);
+  the ink is softer and warmer, and normal-difference seams need a sharper crease, so joints between overlapping round parts stay clean.
+
 ## Test recipe
 ```
 python build.py
@@ -74,6 +85,7 @@ python test/shot.py menu                 # menu screenshot
 python test/shot.py lessons 0 1 2 3 4 5  # a scripted bot plays each lesson to completion and prints objectives (run two or three at a time: they are slow)
 python test/shot.py fuzz                 # 130 s of random input per lesson; fails on NaN positions, prints the context actions it saw and any console errors
 python test/shot.py mobile               # 390x844, real loop, real taps and a real touch joystick drag; add `sandbox` to make the Gamepad API and localStorage throw
+python test/shot.py tap                  # phone taps: walk to floor, jump onto bed and island, hop down; drag steers camera-relative
 python test/shot.py walls                # jumps, hops, edge drops and 20 fps zoomies against walls and closed doors; front-door request opens the front door
 python test/shot.py meow                 # renders the meows offline, sanity-checks them, writes test/out/meows.wav
 python test/shot.py next                 # real taps: report card -> NEXT LESSON -> BEGIN for every lesson, in a locked-down frame

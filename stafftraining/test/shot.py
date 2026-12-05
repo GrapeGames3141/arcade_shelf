@@ -1,5 +1,5 @@
 """Headless checks for Staff Training (Python Playwright + SwiftShader).
-usage: python test/shot.py js "<expr>" "shot:name" ...   |  python test/shot.py menu | mobile [sandbox] | next | lessons [n..] | fuzz [n..] | card | walls | meow
+usage: python test/shot.py js "<expr>" "shot:name" ...   |  python test/shot.py menu | mobile [sandbox] | tap | next | lessons [n..] | fuzz [n..] | card | walls | meow
 Serves the game folder itself; screenshots go to test/out/.
 """
 import sys, os, json, threading, http.server, socketserver, functools
@@ -228,6 +228,33 @@ with sync_playwright() as p:
         ok &= check(f'pawing the front door after the bedroom door opens the FRONT door {r}', r['front'] == 1 and r['bed'] == 0)
         errs(logs); print('ALL PASS' if ok else 'SOME FAILED')
 
+    elif scen == 'tap':
+        # phone touch: a tap walks to the spot (jumping onto furniture), a drag anywhere steers camera-relative
+        pg, logs = page_for(b, 390, 844, mobile=True); ev = pg.evaluate; ok = True
+        def check(name, cond): print(('PASS ' if cond else 'FAIL ') + name); return cond
+        def walk(setup, sx, sy):
+            if setup: ev(setup); ev('ST.step(0.4)')
+            ev('ST.render()'); pg.touchscreen.tap(sx, sy)
+            a = ev('IN.auto && {x: IN.auto.x, z: IN.auto.z, y: IN.auto.y, f: IN.auto.f && IN.auto.f.id}')
+            for i in range(30):
+                ev('ST.step(0.5)')
+                if not ev('!!IN.auto'): break
+            c = ev('({x: CAT.x, z: CAT.z, y: CAT.y})'); return a, c, ((c['x'] - a['x']) ** 2 + (c['z'] - a['z']) ** 2) ** .5 if a else 9
+        ev('ST.setQuality(1)'); ev('ST.start(0)'); ev('ST.step(0.5)')
+        s = ev('(() => { ST.render(); const o = [0, 0, 0]; project(-4.0, 0.56, -3.0, o); return o; })()')
+        a, c, d = walk(None, s[0], s[1]); ok &= check(f'tap the bed: cat jumps onto it {a} {c}', a and a['f'] == 'bed' and abs(c['y'] - 0.56) < 0.02 and d < 0.25)
+        a, c, d = walk('ST.tp(-0.5, 1.0, 0)', 300, 450); ok &= check(f'tap the living-room floor: walks there ({d:.2f} m off)', a and c['y'] < 0.02 and d < 0.25)
+        a, c, d = walk('ST.tp(0.0, -1.2, 3.14)', 195, 380); ok &= check(f'tap the island side: jumps on top {a} y={c["y"]:.2f}', a and a['f'] == 'island' and c['y'] > 0.9 and d < 0.25)
+        a, c, d = walk(None, 120, 720); ok &= check(f'tap the floor from the island: hops down ({d:.2f} m off)', a and c['y'] < 0.02 and d < 0.25)
+        cdp = pg.context.new_cdp_session(pg)
+        def touch(t, x, y): cdp.send('Input.dispatchTouchEvent', {'type': t, 'touchPoints': [] if t == 'touchEnd' else [{'x': x, 'y': y}]})
+        p0 = ev('[CAT.x, CAT.z, CAT.h]'); touch('touchStart', 200, 500)
+        for k in range(1, 8): touch('touchMove', 200, 500 - k * 12)
+        ev('ST.step(1.0)'); p1 = ev('[CAT.x, CAT.z, CAT.h]'); ok &= check('drag up walks forward', ((p1[0] - p0[0]) ** 2 + (p1[1] - p0[1]) ** 2) ** .5 > 1)
+        for k in range(1, 8): touch('touchMove', 200 + k * 12, 416)
+        ev('ST.step(1.0)'); ok &= check('drag right turns right', ev('CAT.h') - p1[2] < -0.5)
+        touch('touchEnd', 0, 0); ev('ST.step(0.3)'); ok &= check('release stops', abs(ev('IN.thr')) < 0.01)
+        errs(logs); print('ALL PASS' if ok else 'SOME FAILED')
     elif scen == 'meow':
         # renders the three meow levels and the protest offline, checks them, and writes test/out/meows.wav to listen to
         import wave, struct

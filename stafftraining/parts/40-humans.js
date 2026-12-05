@@ -86,22 +86,24 @@ function drawHuman(h) {
     const H = [sd * 0.1, P.hipY, P.hipZ], F = [sd < 0 ? P.lfx : P.rfx, sd < 0 ? P.lfy : P.rfy, sd < 0 ? P.lfz : P.rfz];
     const K = ik2(H, F, 0.45, 0.45, 0, 0.15, 1);
     limb(H[0], H[1], H[2], K[0], K[1], K[2], 0.078, O.pants); limb(K[0], K[1], K[2], F[0], F[1] + 0.03, F[2], 0.066, O.pants);
-    if (!h.lying) put('box', F[0], F[1] + 0.015, F[2] + 0.045, 0, 0, 0, 0.1, 0.065, 0.22, O.shoe);
+    if (!h.lying) put('sph', F[0], F[1] + 0.03, F[2] + 0.05, 0, 0, 0, 0.115, 0.08, 0.23, O.shoe);
   }
   pushXf(0, P.hipY, P.hipZ, 0, P.lean, 0);
   put('cyl', 0, 0.27, 0, 0, 0, 0, 0.4 * w, 0.56, 0.25 * w, O.top, O.mat ? [O.mat, 0, 0, 0] : undefined);
   put('sph', 0, 0.55, 0, 0, 0, 0, 0.42 * w, 0.2, 0.27 * w, O.top); put('cyl', 0, -0.03, 0, 0, 0, 0, 0.37 * w, 0.16, 0.25 * w, O.pants);
   put('cyl', 0, 0.66, 0, 0, 0, 0, 0.11, 0.1, 0.11, L.skin);
-  pushXf(0, 0.79, 0.01, h.headYaw, P.headP, 0);
+  pushXf(0, 0.81, 0.01, h.headYaw, P.headP, 0, 1.16);   // a slightly big head reads friendlier
   sph(0, 0, 0, 0.118, L.skin); sph(0, -0.02, 0.118, 0.022, shade(L.skin, 0.88));
   const ang = clamp((35 - h.patience) / 35, 0, 1), eo = asleep || h.blinkT > 0;
   for (const sd of [-1, 1]) {
-    if (eo) put('box', sd * 0.045, 0.02, 0.105, 0, 0, 0, 0.035, 0.006, 0.01, C('#1a1412')); else sph(sd * 0.045, 0.022, 0.102, 0.018, C('#1a1412'));
+    if (eo) put('box', sd * 0.045, 0.02, 0.105, 0, 0, 0, 0.035, 0.006, 0.01, C('#1a1412')); else { put('sph', sd * 0.045, 0.022, 0.1, 0, 0, 0, 0.042, 0.05, 0.03, C('#1a1412')); put('sph', sd * 0.045 + 0.008, 0.032, 0.113, 0, 0, 0, 0.013, 0.013, 0.006, C('#ffffff', 0.8)); }
+    put('sph', sd * 0.07, -0.03, 0.09, 0, -sd * 0.6, 0, 0.04, 0.022, 0.014, C('#f08a8a', 0.15));   // rosy cheeks
     put('box', sd * 0.046, 0.058 - ang * 0.012, 0.105, 0, 0, sd * (0.08 - ang * 0.5) + (h.guilt > 60 ? -sd * 0.3 : 0), 0.045, 0.008, 0.01, L.hair);
     sph(sd * 0.118, 0, 0, 0.022, L.skin);
   }
   const talk = h.talkT > 0 ? 0.5 + 0.5 * Math.sin(t * 24) : asleep ? 0.6 + 0.3 * Math.sin(t * 1.6 + h.id) : 0;
-  put('box', 0, -0.058, 0.103, 0, 0, 0, 0.045 + ang * 0.01, 0.008 + talk * 0.03, 0.01, C('#5a1f1f'));
+  if (talk > 0.05 || ang > 0.3 || asleep) put('box', 0, -0.058, 0.103, 0, 0, 0, 0.045 + ang * 0.01, 0.008 + talk * 0.03, 0.01, C('#5a1f1f'));
+  else for (const sd of [-1, 1]) put('box', sd * 0.016, -0.06, 0.103, 0, 0, -sd * 0.35, 0.032, 0.008, 0.01, C('#5a1f1f'));   // a small smile
   if (L.beard) { put('sph', 0, -0.06, 0.03, 0, 0, 0, 0.2, 0.13, 0.19, L.hair); put('sph', 0, 0.045, -0.018, 0, 0, 0, 0.245, 0.2, 0.235, L.hair); }
   if (L.specs) { for (const sd of [-1, 1]) { put('box', sd * 0.046, 0.022, 0.104, 0, 0, 0, 0.066, 0.05, 0.004, C('#20242c')); put('box', sd * 0.046, 0.022, 0.107, 0, 0, 0, 0.054, 0.038, 0.004, C('#e6eef2')); } put('box', 0, 0.03, 0.105, 0, 0, 0, 0.03, 0.008, 0.004, C('#20242c')); }
   if (L.bun) { put('sph', 0, 0.04, -0.02, 0, 0, 0, 0.25, 0.215, 0.245, L.hair); sph(0, 0.15, -0.05, 0.062, L.hair); put('sph', 0, -0.03, -0.07, 0, 0, 0, 0.22, 0.2, 0.14, L.hair); }
