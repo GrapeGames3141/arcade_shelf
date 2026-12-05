@@ -254,7 +254,19 @@ with sync_playwright() as p:
         for k in range(1, 8): touch('touchMove', 200 + k * 12, 416)
         ev('ST.step(1.0)'); ok &= check('drag right turns right', ev('CAT.h') - p1[2] < -0.5)
         touch('touchEnd', 0, 0); ev('ST.step(0.3)'); ok &= check('release stops', abs(ev('IN.thr')) < 0.01)
-        errs(logs); print('ALL PASS' if ok else 'SOME FAILED')
+        # desktop: a mouse click walks there too, and a mouse drag on the left half is still the stick
+        pg2, logs2 = page_for(b, 1280, 720); e2 = pg2.evaluate
+        e2('ST.setQuality(1)'); e2('ST.start(0)'); e2('ST.step(0.5)')
+        s2 = e2('(() => { ST.render(); const o = [0, 0, 0]; project(-4.0, 0.56, -3.0, o); return o; })()')
+        pg2.mouse.click(s2[0], s2[1])
+        for i in range(30):
+            e2('ST.step(0.5)')
+            if not e2('!!IN.auto'): break
+        ok &= check(f'mouse click on the bed: cat jumps onto it y={e2("CAT.y"):.2f}', abs(e2('CAT.y') - 0.56) < 0.02)
+        p0 = e2('[CAT.x, CAT.z]'); pg2.mouse.move(300, 500); pg2.mouse.down(); pg2.mouse.move(300, 420, steps=5)
+        e2('ST.step(0.8)'); vis = e2("getComputedStyle(document.getElementById('joyBase')).display"); p1 = e2('[CAT.x, CAT.z]'); pg2.mouse.up(); e2('ST.step(0.2)')
+        ok &= check(f'mouse drag on the left half is still the stick (ring {vis})', vis == 'block' and ((p1[0] - p0[0]) ** 2 + (p1[1] - p0[1]) ** 2) ** .5 > 0.3 and not e2('!!IN.auto'))
+        errs(logs + logs2); print('ALL PASS' if ok else 'SOME FAILED')
     elif scen == 'meow':
         # renders the three meow levels and the protest offline, checks them, and writes test/out/meows.wav to listen to
         import wave, struct

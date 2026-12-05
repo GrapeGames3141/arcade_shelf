@@ -71,7 +71,7 @@ Grade: 62 + 10 per extra credit + up to 4 for dignity + up to 4 for staff patien
   furniture box under the finger (`pickWorld`: walls and closed doors stop the ray; tapping a piece of furniture's side means its top) and sets `IN.auto`;
   `autoDrive` routes on the floor with `navPath`, steps beside tapped furniture, turns to face it and calls `catJump`, and holds the throttle at
   counter edges so the edge guard hops down. A **drag** that starts anywhere steers camera-relative: the heading is the drag direction seen from the
-  camera yaw at touch-down (`steerTo` turns the tank controls toward it). Touch drags draw no ring at all (2026-12-05: the user wanted the stick fixed in place or invisible; a ring that re-anchors under the finger looked like it wandered). Mouse and keyboard are unchanged.
+  camera yaw at touch-down (`steerTo` turns the tank controls toward it). Touch drags draw no ring at all (2026-12-05: the user wanted the stick fixed in place or invisible; a ring that re-anchors under the finger looked like it wandered). Keyboard is unchanged. A mouse click anywhere also walks to the spot (`IN.click`, same `tapWalk`); a mouse drag of more than 6 px on the left half still shows and drives the floating stick.
 - Cat art (2026-12-05, "make the cat cuter"): kitten proportions (head 0.23 wide on a 0.2 body), big irises with a round pupil and two highlights,
   blush, a pink nose, muzzle puffs, a small "w" mouth, round-tipped ears with pink insides, chubby legs with a ball at each shoulder, oval paws, a
   capsule tail (cylinder plus a ball per joint) drawn into `SET.dynN` because a thin round tail self-shadows into stripes. Body stripes were dropped:
@@ -85,7 +85,7 @@ python test/shot.py menu                 # menu screenshot
 python test/shot.py lessons 0 1 2 3 4 5  # a scripted bot plays each lesson to completion and prints objectives (run two or three at a time: they are slow)
 python test/shot.py fuzz                 # 130 s of random input per lesson; fails on NaN positions, prints the context actions it saw and any console errors
 python test/shot.py mobile               # 390x844, real loop, real taps and a real touch joystick drag; add `sandbox` to make the Gamepad API and localStorage throw
-python test/shot.py tap                  # phone taps: walk to floor, jump onto bed and island, hop down; drag steers camera-relative
+python test/shot.py tap                  # phone taps: walk to floor, jump onto bed and island, hop down; drag steers camera-relative; mouse click walks, mouse drag on the left is the stick
 python test/shot.py walls                # jumps, hops, edge drops and 20 fps zoomies against walls and closed doors; front-door request opens the front door
 python test/shot.py meow                 # renders the meows offline, sanity-checks them, writes test/out/meows.wav
 python test/shot.py next                 # real taps: report card -> NEXT LESSON -> BEGIN for every lesson, in a locked-down frame

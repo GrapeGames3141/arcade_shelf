@@ -1,6 +1,6 @@
 // ---------- input: keyboard, gamepad, touch (floating left joystick + buttons) ----------
 const IN = {
-  k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, drag: null, auto: null,
+  k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, drag: null, auto: null, click: null,
   press(n) { this.q[n] = true; },
   take(n) { const v = this.q[n]; this.q[n] = false; return v; },
   update() {
@@ -46,14 +46,18 @@ addEventListener('blur', () => { IN.k = {}; });
   const showTouch = () => { if (IN.touch) return; IN.touch = true; document.body.classList.add('touch'); };
   if (matchMedia('(pointer:coarse)').matches) showTouch();
   addEventListener('pointerdown', e => { if (e.pointerType === 'touch') showTouch(); }, true);
-  // mouse keeps the floating stick on the left half of the screen; touch drags anywhere (invisibly), and a tap walks to the spot
+  // a click or a tap walks to the spot; mouse drags on the left half work the floating stick, touch drags anywhere (invisibly)
   T.addEventListener('pointerdown', e => {
     e.preventDefault(); AU.init();
     if (G.phase !== 'play') return;
     if (e.pointerType === 'mouse') {
-      if (IN.joy.id !== null || e.clientX > innerWidth * 0.55) return;
-      IN.joy.id = e.pointerId; IN.joy.ox = IN.joy.x = e.clientX; IN.joy.oy = IN.joy.y = e.clientY;
-      base.classList.remove('mini'); base.style.display = 'block'; base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; knob.style.transform = '';
+      if (e.button !== 0) return;
+      // a click anywhere walks to the spot; on the left half, holding and dragging still works the floating stick
+      IN.click = { id: e.pointerId, x: e.clientX, y: e.clientY, t0: performance.now(), moved: false };
+      if (IN.joy.id === null && e.clientX <= innerWidth * 0.55) {
+        IN.joy.id = e.pointerId; IN.joy.ox = IN.joy.x = e.clientX; IN.joy.oy = IN.joy.y = e.clientY;
+        base.classList.remove('mini'); base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; knob.style.transform = '';
+      }
     } else {
       if (IN.drag) return;
       IN.drag = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), moved: false, yaw: camYaw() };
@@ -69,6 +73,7 @@ addEventListener('blur', () => { IN.k = {}; });
       if (d.moved) { const M = 70; if (l > M) { d.ox += dx * (1 - M / l); d.oy += dy * (1 - M / l); base.style.left = d.ox + 'px'; base.style.top = d.oy + 'px'; dx = d.x - d.ox; dy = d.y - d.oy; } const k = Math.min(1, 26 / (hyp(dx, dy) || 1)); knob.style.transform = `translate(${dx * k}px,${dy * k}px)`; }
       return;
     }
+    const ck = IN.click; if (ck && e.pointerId === ck.id && !ck.moved && hyp(e.clientX - ck.x, e.clientY - ck.y) > 6) { ck.moved = true; if (IN.joy.id === ck.id) { IN.auto = null; base.style.display = 'block'; } }
     if (e.pointerId !== IN.joy.id) return; e.preventDefault(); IN.joy.x = e.clientX; IN.joy.y = e.clientY;
     let dx = e.clientX - IN.joy.ox, dy = e.clientY - IN.joy.oy; const l = hyp(dx, dy), R = 52;
     if (l > R * 1.6) { IN.joy.ox += dx * (1 - R * 1.6 / l); IN.joy.oy += dy * (1 - R * 1.6 / l); base.style.left = IN.joy.ox + 'px'; base.style.top = IN.joy.oy + 'px'; dx = e.clientX - IN.joy.ox; dy = e.clientY - IN.joy.oy; }
@@ -81,6 +86,8 @@ addEventListener('blur', () => { IN.k = {}; });
       if (!d.moved && e.type === 'pointerup' && performance.now() - d.t0 < 600 && G.phase === 'play') tapWalk(d.ox, d.oy);
       return;
     }
+    const ck = IN.click;
+    if (ck && e.pointerId === ck.id) { IN.click = null; if (!ck.moved && e.type === 'pointerup' && performance.now() - ck.t0 < 600 && G.phase === 'play') tapWalk(ck.x, ck.y); }
     if (e.pointerId !== IN.joy.id) return; IN.joy.id = null; base.style.display = 'none';
   };
   T.addEventListener('pointerup', end); T.addEventListener('pointercancel', end);
