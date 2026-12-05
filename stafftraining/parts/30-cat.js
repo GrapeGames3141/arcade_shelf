@@ -211,7 +211,7 @@ function drawCat(c) {
   for (const sd of [-1, 1]) put('sph', sd * 0.058, -0.03, 0.008, 0, 0, sd * 0.4, 0.11, 0.092, 0.12, co.head);   // cheek fluff
   for (const sd of [-1, 1]) put('sph', sd * 0.02, -0.034, 0.086, 0, 0, 0, 0.046, 0.036, 0.034, co.muzzle);    // muzzle puffs
   put('sph', 0, -0.055, 0.078, 0, 0, 0, 0.032, 0.024, 0.03, co.muzzle);                                        // chin
-  put('sph', 0, -0.014, 0.103, 0, 0.3, 0, 0.028, 0.018, 0.016, C('#f58fa0', 0.12));                          // nose
+  for (const sd of [-1, 1]) put('sph', sd * 0.0075, -0.007, 0.104, 0, 0.15, -sd * 0.72, 0.018, 0.027, 0.016, C('#f58fa0', 0.18));   // heart nose: two tilted lobes meeting in a point
   const night = G.tod && G.tod.dark, eyeC = C(co.eye, night ? 0.75 : 0.18), eo = clamp(P.eye, 0.04, 1.2);
   for (const sd of [-1, 1]) {
     const ex = sd * 0.046, ey = 0.01, et = -0.1 - P.ears * 0.8, ez = sd * (-0.28 - P.ears * 0.7);
