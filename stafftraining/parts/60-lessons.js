@@ -261,7 +261,7 @@ const LESSONS = [
   baseLesson({
     id: 'bed', title: 'THE BED IS YOURS', start: 1350, end: 1425, rate: 0.4, sleepy: true, train: 'bed',
     rule: 'The bed has three zones: the middle, which is yours, and two edges, which are where staff are stored.',
-    tips: ['Jump up, get between them, and STRETCH. Staff slide outward. They will grumble. Grumbling is consent.', 'Staff drift back toward the middle the moment you leave it. LOAF there to hold the ground.', 'Sleeping staff move less per stretch, but they do not complain.', 'Own 70% of the bed, then loaf in the middle until both are asleep.'],
+    tips: ['Jump up, get between them, and STRETCH. Staff slide outward. They will grumble. Grumbling is consent.', 'Staff drift back toward the middle the moment you leave it. LOAF there to hold the ground.', 'Sleeping staff move less per stretch, but they do not complain.', 'Own 70% of the bed, then loaf in the middle until both are asleep.', 'Keep stretching against a sleeper who is already at the very edge and they will sleepwalk to the couch. That does not count as waking them.'],
     failText: 'You slept at the foot of the bed. Like a guest.', winText: 'Seventy percent of the bed, zero percent of the rent.',
     tod(c) { return this.S && !this.S.lights ? TOD.night : TOD.eve; },
     setup() {
@@ -294,9 +294,18 @@ const LESSONS = [
           if (!h.lying || Math.abs(c.x - h.x) > 0.9 || c.z > h.z + 0.25) continue;
           const side = h.id ? 1 : -1; if ((c.x - h.x) * side > 0.05) continue;
           h.bedOff = Math.min(hk(0.33), h.bedOff + hk(between ? 0.045 : 0.06) * (h.awake ? 1 : 0.6)); pop('scoot', h.x, 1.0, c.z, 'cat');
-          if (h.awake) { applyStim(h, 'tap', 1, { annoy: 5, press: 0, wake: 0 }); sayCd(h, 'bedPush', 5); } else applyStim(h, 'stepOn', 0.3);
+          if (h.awake) { applyStim(h, 'tap', 1, { annoy: 5, press: 0, wake: 0 }); sayCd(h, 'bedPush', 5); } else {
+            applyStim(h, 'stepOn', 0.3);
+            // a sleeper already shoved to the very edge gives up the bed without waking: they sleepwalk to the couch (counts for the couch extra, not as waking)
+            if (!h.awake && h.bedOff >= hk(0.33) - 1e-4 && !this.S.left[0] && !this.S.left[1]) this.sleepwalk(h);
+          }
         }
       });
+    },
+    sleepwalk(h) {
+      this.S.left[h.id] = true; h.carry = null; h.lying = false; pop('sleepwalking', h.x, 1.3, h.z, 'good'); humanSay(h, h.id ? 'Mmf... fine... couch...' : 'Mmrrf. Couch. Whatever.');
+      setPlan(h, 'couch', [stepSeat(h.id ? 'sofaD' : 'sofaM', 'sit'), stepDo(() => { extraDone('couch'); this.sleepNow(h); })], 4);
+      narr('MANUAL: Shoved off the edge in their sleep, they shuffled off to the couch. They will not remember this.', 'sleepwalk');
     },
     retaliate(h) {
       const S = this.S;
