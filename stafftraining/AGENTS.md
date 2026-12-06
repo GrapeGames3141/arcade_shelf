@@ -94,8 +94,8 @@ Grade: 62 + 10 per extra credit + up to 4 for dignity + up to 4 for staff patien
   mouse floating stick on the left half are unchanged.
 - Advanced Course (2026-12-06, user: "need 50 more levels, harder as you increase"): lessons 7-56 are generated at the end of `60-lessons.js` as
   `Object.create(basicLesson)` variants, cycling through the six Basic lessons in order (so `index % 6` is the base). `k = n/49` drives
-  `willK` (resolve x1.1 -> x1.6, applied in `pressure`), `annoyK` (patience loss x1.05 -> x1.35, in `applyStim`), `rate` (clock 2% -> 14% faster),
-  `sleepK` for breakfast (deeper sleepers, up to x1.35), and the goals `lapGoal` 8->12 s, `repGoal` 5->7, `fetchGoal` 3->4 each, `shareGoal` 70->78%.
+  `willK` (resolve x1.1 -> x1.6, applied in `pressure`), `annoyK` (patience loss x1.05 -> x1.35, in `applyStim`), `rate` (clock 1% -> 7% faster),
+  `sleepK` for breakfast (deeper sleepers, up to x1.35), and the goals `lapGoal` 8->12 s, `repGoal` 5->7, `fetchGoal` 3->4 each, `shareGoal` 70->76% (settling only needs 70%).
   A steeper first curve (x1.9 resolve, x1.65 temper, 23% faster, 8 reps, 5 fetches each) beat the scripted bots on 4 of the 6 hardest levels.
   Ids are `<base>+<n>` so grades save separately; `train` keys are shared with the base. The menu shows Basic Training as a list and the Advanced
   Course as a grid of numbered tiles; winning lesson 6 shows the Basic certificate with START THE ADVANCED COURSE; winning 56 shows the mastery one.

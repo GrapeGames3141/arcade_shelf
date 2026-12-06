@@ -311,8 +311,8 @@ const LESSONS = [
       for (const h of HUM) if (h.lying && h.seat === bedSpot(h) && !(h.cur && h.cur.k === 'slide')) { if (!inGap) h.bedOff = Math.max(0, h.bedOff - hk(h.awake ? 0.012 : 0.006) * dt); h.x = SPOT[bedSpot(h)].x + (h.id ? 1 : -1) * h.bedOff; }
       const k = clamp((dx - mx - hk(0.9)) / hk(0.66), 0, 1.2); S.share = Math.min(95, Math.round(25 + 60 * k));
       if (S.share >= (this.shareGoal || 70)) objDone('share');
-      S.early = S.lights && inGap && S.share >= (this.shareGoal || 70) ? (S.early || 0) + dt : 0;
-      if (inGap && S.share >= (this.shareGoal || 70) && !M.awake && !D.awake) { S.hold += dt; if (S.hold > 4) objDone('settle'); } else S.hold = 0;
+      S.early = S.lights && inGap && S.share >= 70 ? (S.early || 0) + dt : 0;
+      if (inGap && S.share >= 70 && !M.awake && !D.awake) { S.hold += dt; if (S.hold > 4) objDone('settle'); } else S.hold = 0;
       if (!S.face && c.mode === 'sit' && c.y > 0.45) for (const h of HUM) if (h.lying) { const hd = humanHead(h); if (d2(hd[0], hd[2], c.x, c.z) < 0.32) { S.face = true; extraDone('face'); if (h.awake) { humanSay(h, 'Mmph. Cat. On my face.'); applyStim(h, 'tap', 1, { annoy: 8, press: 0, wake: 0 }); } } }
     },
     finishExtras() { if (!this.S.wokeAfter) extraDone('nowake'); },
@@ -339,8 +339,8 @@ for (let n = 0; n < 50; n++) {
   L.title = ADV_TITLES[base.id][use];
   L.willK = 1.1 + 0.5 * k;                    // 10% more resolve at level 7, 60% more at level 56
   L.annoyK = 1.05 + 0.3 * k;                  // patience runs out faster
-  L.rate = base.rate * (1.02 + 0.12 * k);      // the clock runs faster: less time
-  L.lapGoal = Math.round(8 + 4 * k); L.repGoal = Math.round(5 + 2 * k); L.fetchGoal = Math.round(3 + k); L.shareGoal = Math.round(70 + 8 * k);
+  L.rate = base.rate * (1.01 + 0.06 * k);      // the clock runs faster: less time
+  L.lapGoal = Math.round(8 + 4 * k); L.repGoal = Math.round(5 + 2 * k); L.fetchGoal = Math.round(3 + k); L.shareGoal = Math.round(70 + 6 * k);
   if (base.id === 'breakfast') L.sleepK = 1 + 0.35 * k;   // and they sleep more deeply
   const pct = v => Math.round((v - 1) * 100) + '%';
   L.rule = base.rule + ' ADVANCED COURSE ' + (n + 1) + '/50: staff are ' + pct(L.willK) + ' more stubborn and ' + pct(L.annoyK) + ' shorter-tempered, and the clock runs ' + pct(L.rate / base.rate) + ' faster.';

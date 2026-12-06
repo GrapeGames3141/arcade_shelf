@@ -111,10 +111,10 @@ with sync_playwright() as p:
               shot(pg, 'b1-ate'); ev('ST.finish()'); step(0.1); pg.wait_for_timeout(200); pg.screenshot(path=os.path.join(OUT, 'b1-report.png')); print('  result', ev('ST.G.result')); results.append((li + 1, ev('ST.G.result') and ev('ST.G.result.win')))
           if base == 1:
               print('LESSON 2'); ev(f'ST.start({li})'); tp(1.3, -2.6, 3.14); step(0.3)
-              t = until(lambda s: s['staff'][0]['plan'] == 'feed', 60, lambda s: press('meow', 0.9)); print('  marcus feeding after', t)
+              t = until(lambda s: s['staff'][0]['plan'] == 'feed', 60, lambda s: press('meow' if s['staff'][0]['pat'] > 45 else 'charm', 0.9)); print('  marcus feeding after', t)
               until(lambda s: s['bowl'] > 0, 40); tp(-0.85, -2.9, -1.57); step(0.2); press('charm', 3.0); summary('meal1'); shot(pg, 'b2-meal1')
               t = until(lambda s: s['staff'][1]['pose'] == 'cook' and s['staff'][1]['plan'] == 'routine', 120); print('  dana in kitchen after', t, st()['staff'][1]); tp(1.2, -2.5, 3.14); step(0.2); shot(pg, 'b2-dana')
-              t = until(lambda s: s['staff'][1]['plan'] == 'feed', 60, lambda s: press('meow', 0.9)); print('  dana feeding after', t, 'knows', ev('ST.HUM.map(h=>h.knowsFed)'))
+              t = until(lambda s: s['staff'][1]['plan'] == 'feed', 80, lambda s: press('meow' if s['staff'][1]['pat'] > 45 else 'charm', 0.9)); print('  dana feeding after', t, 'knows', ev('ST.HUM.map(h=>h.knowsFed)'))
               until(lambda s: s['bowl'] > 0, 40); tp(-0.85, -2.9, -1.57); step(0.2); press('charm', 3.0); summary('meal2'); step(40); summary('later'); shot(pg, 'b2-later'); won(li)
           if base == 2:
               print('LESSON 3'); ev(f'ST.start({li})');
@@ -137,13 +137,13 @@ with sync_playwright() as p:
               rep(4.05, -1.35, 3.14, 1, 'bath'); shot(pg, 'b4-bath'); rep(-2.5, -0.15, 3.14, 3, 'bed'); shot(pg, 'b4-bed'); rep(2.9, 4.0, 0, 2, 'front'); shot(pg, 'b4-front')
               for k in range(6):
                   if ev('ST.G.canFinish'): break
-                  rep(-2.5, -0.15, 3.14, 1, 'more'); rep(4.05, -1.35, 3.14, 1, 'more')
+                  rep(2.9, 4.0, 0, 1, 'more'); rep(4.05, -1.35, 3.14, 1, 'more'); rep(-2.5, -0.15, 3.14, 1, 'more')
               summary('doors'); won(li)
           if base == 4:
               print('LESSON 5'); ev(f'ST.start({li})')
               def knock(x, z, h, y, n, tag):
                   for i in range(n):
-                      tp(x, z, h, y); step(0.3); c = st()['mis']; press('mis', 0.2)
+                      tp(x, z, h, y); step(0.3); until(lambda s: (s['mis'] or '').startswith('KNOCK'), 25, lambda s: (tp(x, z, h, y), step(0.5))); c = st()['mis']; press('mis', 0.2)
                       if i == 0: step(0.5); shot(pg, 'b5-' + tag);
                       f0 = st()['status']; t = until(lambda s: s['status'] != f0, 45); print(f'  {tag} {i}: ctx {c} fetched after {t}s ->', st()['status'], st()['obj'], 'pat', [p['pat'] for p in st()['staff']])
               knock(-0.85, -4.25, 0, 0.92, 3, 'salt'); knock(-3.95, 2.12, 3.14, 0.42, 3, 'remote')
