@@ -266,4 +266,33 @@ class PagesTests(unittest.TestCase):
         self.assertIn('<loc>https://thearcadeshelf.com/guides</loc>', sitemap)
         self.assertIn('Sitemap: https://thearcadeshelf.com/sitemap.xml', (out / 'robots.txt').read_text(encoding='utf-8'))
 
+    def test_offline_service_worker(self):
+        shutil.copyfile(ROOT / 'sw.js', self.root / 'sw.js')
+        game = self.root / 'littles'
+        game.mkdir()
+        (game / 'littles.html').write_text('<!doctype html><html><head><title>Littles</title><link href="https://fonts.googleapis.com/css2?family=Nunito&amp;display=swap" rel="stylesheet"></head><body></body></html>', encoding='utf-8')
+        (game / 'sprite.png').write_bytes(b'png')
+        out = builder.build(self.root)
+        sw = (out / 'sw.js').read_text(encoding='utf-8')
+        manifest = json.loads(re.search(r'/\*OFFLINE-MANIFEST\*/(.*?)/\*END-OFFLINE-MANIFEST\*/', sw, re.S).group(1))
+        paths = [f['p'] for f in manifest['files']]
+        self.assertEqual(paths[0], 'arcade.css')
+        for wanted in ('index.html', 'littles/littles.html', 'littles/sprite.png', 'guides.html', 'site.webmanifest'):
+            self.assertIn(wanted, paths)
+        for skipped in ('_headers', 'sw.js', 'sitemap.xml', 'robots.txt'):
+            self.assertNotIn(skipped, paths)
+        self.assertIn('https://fonts.googleapis.com/css2?family=Nunito&display=swap', manifest['external'])
+        page = (out / 'littles/littles.html').read_text(encoding='utf-8')
+        self.assertEqual(page.count('id="arcade-offline"'), 1)
+        self.assertIn("register('../sw.js')", page)
+        self.assertIn('<link rel="manifest" href="../site.webmanifest">', page)
+        self.assertEqual((out / 'index.html').read_text(encoding='utf-8').count('rel="manifest"'), 1)
+        self.assertIn("register('sw.js')", (out / 'index.html').read_text(encoding='utf-8'))
+        for destination, payload in self.byte_exact_payloads.items():
+            self.assertEqual((out / destination).read_bytes(), payload)
+        # a changed file changes the version, so installed shelves fetch it
+        (game / 'sprite.png').write_bytes(b'png2')
+        again = builder.build(self.root)
+        self.assertNotEqual(manifest['version'], json.loads(re.search(r'/\*OFFLINE-MANIFEST\*/(.*?)/\*END', (again / 'sw.js').read_text(encoding='utf-8'), re.S).group(1))['version'])
+
 if __name__ == '__main__': unittest.main()

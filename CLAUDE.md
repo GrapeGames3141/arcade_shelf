@@ -86,6 +86,16 @@ The root repository uses branch `main` and has origin `https://github.com/GrapeG
 
 Drive releases belong in `H:\My Drive\AI Projects\Prism Swarm`. Do not publish or update Drive copies unless the user asks. When asked, copy the source file to the mapped release name, then verify both byte length and SHA-256. Each game's source file is named after its folder, `<game>\<game>.html`; keep that name and do not add an `index.html`. The root `index.html` is the intentional arcade lobby, not a game source.
 
+## Offline play
+
+The packaged site is an installable app that works offline. Root `sw.js` is the service worker. `tools/build-pages.py` writes every packaged file, with a short content hash, into the packaged `work/pages/sw.js`. The build also adds the registration snippet and the manifest link to every page except the byte-exact experiments. The service worker:
+
+- saves every page a visitor opens, using network first;
+- downloads the whole shelf once the site is installed, or when the player taps "Play offline" in the lobby footer;
+- re-downloads only changed files after a deploy.
+
+Cache keys drop `.html` and the query string, because Cloudflare redirects `x.html` to `x`. A new game is covered automatically when it loads only files packaged with it. If it loads from a CDN, add the host to `OFFLINE_CDNS` in the build and `EXTERNAL_HOSTS` in `sw.js`. Avoid assets fetched from other origins at runtime.
+
 ## Guides
 
 Technique guides live as Markdown in this root folder. Read the matching guide instead of reverse-engineering another game, and add new findings to it when you learn something reusable.

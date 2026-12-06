@@ -1,6 +1,7 @@
 """Build the project-relative Pages site from top-level game folders."""
 from html import escape
 from html.parser import HTMLParser
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -278,6 +279,60 @@ def write_sitemap(out, infos, games):
                                      + "".join(f"  <url><loc>{escape(SITE + quote(pretty(u)))}</loc></url>\n" for u in urls) + "</urlset>\n", encoding="utf-8")
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITE}sitemap.xml\n", encoding="utf-8")
 
+# ---------- offline play ----------
+# sw.js (root) is the service worker. The build fills its file list with every packaged file and a short content hash,
+# so an installed shelf downloads everything once and afterwards only what changed. Every page except the byte-exact
+# experiments registers it and links the app manifest, so the shelf can be installed from any page.
+OFFLINE_SKIP = {"_headers", ".nojekyll", "robots.txt", "sitemap.xml", "ads.txt", "sw.js"}
+OFFLINE_FIRST = ("index.html", "arcade.css", "arcade.js", "site.webmanifest", "favicon.svg", "icon-192.png", "icon-512.png")
+OFFLINE_CDNS = ("fonts.googleapis.com", "cdnjs.cloudflare.com", "cdn.tailwindcss.com", "cdn.jsdelivr.net", "unpkg.com")
+OFFLINE_SNIPPET = ("<script id=\"arcade-offline\">(function(){if(!('serviceWorker' in navigator))return;"
+    "function pack(){navigator.serviceWorker.ready.then(function(r){if(r.active)r.active.postMessage({type:'arcade-offline-pack'})})}"
+    "addEventListener('load',function(){navigator.serviceWorker.register('{prefix}sw.js').then(function(){"
+    "if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)pack()}).catch(function(){})});"
+    "addEventListener('appinstalled',pack)})();</script>")
+
+def add_offline(page, depth):
+    text = page.read_text(encoding="utf-8-sig")
+    if 'id="arcade-offline"' in text: return
+    prefix = "../" * depth
+    if 'rel="manifest"' not in text:
+        i = text.lower().find("</head>")
+        if i >= 0: text = text[:i] + f'<link rel="manifest" href="{prefix}site.webmanifest">\n' + text[i:]
+    snippet = OFFLINE_SNIPPET.replace("{prefix}", prefix)
+    i = text.lower().rfind("</body>")
+    page.write_text(text[:i] + snippet + text[i:] if i >= 0 else text + snippet, encoding="utf-8")
+
+def external_resources(text):
+    found = []
+    for tag in re.findall(r"<(?:script|link)\b[^>]*>", text, flags=re.I):
+        if tag.lower().startswith("<link") and not re.search(r'rel=["\']?stylesheet', tag, flags=re.I): continue
+        m = re.search(r'\b(?:src|href)=["\'](https://[^"\']+)', tag)
+        if m and urlsplit(m.group(1)).netloc in OFFLINE_CDNS: found.append(m.group(1).replace("&amp;", "&"))
+    return found
+
+def write_service_worker(root, out, pages):
+    source = root / "sw.js"
+    if not source.is_file(): return None
+    files = []
+    for item in sorted(out.rglob("*")):
+        rel = item.relative_to(out).as_posix()
+        if not item.is_file() or rel in OFFLINE_SKIP: continue
+        data = item.read_bytes()
+        files.append({"p": quote(rel, safe="/"), "h": hashlib.sha256(data).hexdigest()[:12], "s": len(data)})
+    files.sort(key=lambda f: (f["p"] not in OFFLINE_FIRST, not f["p"].startswith("assets/arcade/"), f["p"]))
+    external = []
+    for rel in pages:
+        for url in external_resources((out / rel).read_text(encoding=BYTE_EXACT_EXPERIMENT_ENCODINGS.get(rel, "utf-8-sig"))):
+            if url not in external: external.append(url)
+    version = hashlib.sha256("".join(f["p"] + f["h"] for f in files).encode()).hexdigest()[:12]
+    manifest = json.dumps({"version": version, "files": files, "external": external}, separators=(",", ":"))
+    text = source.read_text(encoding="utf-8")
+    text, n = re.subn(r"/\*OFFLINE-MANIFEST\*/.*?/\*END-OFFLINE-MANIFEST\*/", lambda m: "/*OFFLINE-MANIFEST*/" + manifest + "/*END-OFFLINE-MANIFEST*/", text, flags=re.S)
+    if n != 1: raise ValueError("sw.js must contain one /*OFFLINE-MANIFEST*/ ... /*END-OFFLINE-MANIFEST*/ block")
+    (out / "sw.js").write_text(text, encoding="utf-8")
+    return version
+
 def build(root=ROOT):
     root = Path(root).resolve()
     out = root / "work" / "pages"
@@ -395,6 +450,9 @@ def build(root=ROOT):
         add_home_tab(out / rel, len(rel.parts) - 1, kids)
     pages = [Path("index.html")] + ([Path("guides.html")] if guide_infos else []) + [Path(n) for n in INFO_PAGES if (out / n).is_file()] + [Path("guides") / f'{i["slug"]}.html' for i in guide_infos] + [Path(game.name) / entry_name(game) for game in games] + list(PROMOTED_EXPERIMENTS)
     for rel in pages:
+        if rel not in BYTE_EXACT_EXPERIMENTS: add_offline(out / rel, len(rel.parts) - 1)
+    offline = write_service_worker(root, out, pages)
+    for rel in pages:
         page = out / rel
         parser = PageParser()
         parser.feed(page.read_text(encoding=BYTE_EXACT_EXPERIMENT_ENCODINGS.get(rel, "utf-8-sig")))
@@ -404,7 +462,8 @@ def build(root=ROOT):
             if parts.path.startswith("/"): raise ValueError(f"Project-site link must be relative in {rel}: {url}")
             target = (page.parent / unquote(parts.path)).resolve()
             if not target.is_relative_to(out.resolve()) or not target.exists(): raise ValueError(f"Broken local link in {rel}: {url}")
-    print(f"Packaged {len(games) + len(PROMOTED_EXPERIMENTS)} games, {len(guide_infos)} guides and arcade; all local HTML links resolve.")
+    print(f"Packaged {len(games) + len(PROMOTED_EXPERIMENTS)} games, {len(guide_infos)} guides and arcade; all local HTML links resolve."
+          + (f" Offline shelf {offline}." if offline else ""))
     return out
 
 if __name__ == "__main__":
