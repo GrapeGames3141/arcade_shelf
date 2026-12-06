@@ -371,7 +371,7 @@ with sync_playwright() as p:
         w = wave.open(os.path.join(OUT, 'meows.wav'), 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes(b''.join(struct.pack('<h', int(max(-1, min(1, v)) * 32767)) for v in frames)); w.close()
         # a whole hairball at the game's timing (wind-up, bursts that speed up and get wetter, the finale): test/out/hairball.wav
         def render(js, sec):
-            return pg.evaluate("""async ([js, sec]) => { const sr = 44100, c = new OfflineAudioContext(1, Math.ceil(sr * sec), sr); const A = Object.assign({}, AU, { ctx: c, sfx: c.destination, noiseBuf: null }); (new Function('A', js))(A); const b = await c.startRendering(); return Array.from(b.getChannelData(0)); }""", [js, sec])
+            return pg.evaluate("""async ([js, sec]) => { const sr = 44100, c = new OfflineAudioContext(1, Math.ceil(sr * sec), sr); const A = Object.assign({}, AU, { ctx: c, sfx: c.destination, noiseBuf: null, coughP: null, coughs: null }); await A.coughLoad(); if (!A.coughs || A.coughs.segs.length !== 7) throw new Error('coughs: ' + JSON.stringify(A.coughs && A.coughs.segs)); (new Function('A', js))(A); const b = await c.startRendering(); return Array.from(b.getChannelData(0)); }""", [js, sec])
         sr = 44100; track = [0.0] * int(sr * 5.0)
         def mix(x, at):
             o = int(at * sr)
@@ -379,7 +379,7 @@ with sync_playwright() as p:
                 if o + i < len(track): track[o + i] += v
         mix(render('A.hackStart()', 0.4), 0.0); t = 0.45
         while t < 3.4:
-            k = min(1, max(0, (t - 0.45) / 2.95)); mix(render(f'A.hack({k})', 0.9), t); t += 0.95 - 0.15 * k + 0.02
+            k = min(1, max(0, (t - 0.45) / 2.95)); mix(render(f'A.hack({k})', 0.9), t); t += 0.8 - 0.3 * k + 0.025
         mix(render('A.blech()', 1.2), 3.4)
         peak = max(abs(v) for v in track); print(f'hairball: peak {peak:.2f}'); assert 0.1 < peak < 1.2 and all(v == v for v in track)
         w = wave.open(os.path.join(OUT, 'hairball.wav'), 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(b''.join(struct.pack('<h', int(max(-1, min(1, v)) * 32767)) for v in track)); w.close()

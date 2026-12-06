@@ -15,6 +15,7 @@ const AU = {
     const am = c.createGain(); am.gain.value = 0.5; const lfo = c.createOscillator(); lfo.type = 'sawtooth'; lfo.frequency.value = 24; const lg = c.createGain(); lg.gain.value = 0.5; lfo.connect(lg); lg.connect(am.gain);
     this.purrG = c.createGain(); this.purrG.gain.value = 0; src.connect(lp); lp.connect(am); am.connect(this.purrG); this.purrG.connect(this.sfx); src.start(); lfo.start();
     setInterval(() => this.tick(), 90);
+    this.coughLoad();
   },
   setOn(on) { if (this.master) this.master.gain.value = on ? 0.85 : 0; },
   vol(x, z) { if (x === undefined) return 1; return clamp(1.5 / (1 + d2(x, z, CAM.pos[0], CAM.pos[2]) * 0.22), 0.08, 1); },
@@ -171,15 +172,41 @@ const AU = {
     g.gain.setTargetAtTime(0.0001, t + dur, 0.02);
     n.connect(f); f.connect(g); g.connect(this.sfx); n.start(t, Math.random() * 1.5); n.stop(t + dur + 0.15);
   },
+  // recorded coughs (58-coughs.js): decoded once, then split into single coughs at the silent gaps between them
+  coughLoad() {
+    if (this.coughP || typeof COUGH_MP3 !== 'string') return this.coughP; const c = this.ctx;
+    const bin = atob(COUGH_MP3), ab = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) ab[i] = bin.charCodeAt(i);
+    this.coughP = new Promise((ok, no) => { const p = c.decodeAudioData(ab.buffer, ok, no); if (p && p.catch) p.catch(no); }).then(buf => {
+      const d = buf.getChannelData(0), sr = buf.sampleRate, gap = Math.round(sr * 0.08), segs = []; let s = -1, quiet = 0;
+      for (let i = 0; i < d.length; i++) { if (Math.abs(d[i]) > 0.02) { if (s < 0) s = i; quiet = 0; } else if (s >= 0 && ++quiet > gap) { segs.push([Math.max(0, s - sr * 0.004) / sr, (i - quiet - s) / sr + 0.02]); s = -1; } }
+      if (s >= 0) segs.push([s / sr, (d.length - s) / sr]);
+      this.coughs = { buf, segs: segs.filter(g => g[1] > 0.08) };
+    }).catch(() => { this.coughs = null; });   // undecodable: the synthesised hack below is used instead
+    return this.coughP;
+  },
+  cough(i, at, v, rate) {
+    const C = this.coughs, c = this.ctx, t = c.currentTime + at, [off, dur] = C.segs[i % C.segs.length];
+    const s = c.createBufferSource(); s.buffer = C.buf; s.playbackRate.value = rate; const g = c.createGain(); g.gain.value = v;
+    s.connect(g); g.connect(this.sfx); s.start(t, off, dur + 0.02);
+  },
+  coughPick() { const n = this.coughs.segs.length; let i = Math.floor(Math.random() * n); if (i === this.lastCough) i = (i + 1) % n; this.lastCough = i; return i; },
   hackStart() { if (!this.ctx) return; this.gasp(0, 0.05); },
-  hack(k) {   // one burst: gasp, then two or three heaves, wetter toward the end
-    if (!this.ctx) return; const v = 0.32 + k * 0.28, n = k < 0.3 ? 2 : 3, gap = 0.21 - k * 0.05;
+  hack(k) {   // one beat: a real cough (sometimes two, more often near the end), pitched down a touch as it gets desperate
+    if (!this.ctx) return;
+    if (this.coughs && this.coughs.segs.length) {
+      const v = 0.5 + k * 0.45, r = () => 1.02 - k * 0.08 + (Math.random() - 0.5) * 0.08;
+      this.cough(this.coughPick(), 0, v, r());
+      if (Math.random() < 0.15 + k * 0.45) this.cough(this.coughPick(), 0.24 + Math.random() * 0.08, v * 0.8, r());
+      if (k > 0.55) this.gurgle(0.05, 0.16, 0.03 + (k - 0.55) * 0.12);
+      return;
+    } const v = 0.32 + k * 0.28, n = k < 0.3 ? 2 : 3, gap = 0.21 - k * 0.05;
     this.gasp(0, 0.035 + k * 0.025);
     for (let i = 0; i < n; i++) { const at = 0.13 + i * gap + Math.random() * 0.02; this.heave(k, at, v * (i === n - 1 ? 1 : 0.75 + Math.random() * 0.1)); if (k > 0.3) this.gurgle(at + 0.01, 0.09 + k * 0.04, 0.04 + k * 0.14); }
   },
   blech() {   // the finale: two big wet heaves, a long gurgle, then it lands
     if (!this.ctx) return; const c = this.ctx;
-    this.gasp(0, 0.07); this.heave(1, 0.14, 0.75); this.heave(1, 0.3, 0.85); this.gurgle(0.14, 0.55, 0.32);
+    if (this.coughs && this.coughs.segs.length) { this.cough(this.coughPick(), 0, 1, 0.9); this.cough(this.coughPick(), 0.3, 1, 0.84); this.gurgle(0.32, 0.4, 0.22); }
+    else { this.gasp(0, 0.07); this.heave(1, 0.14, 0.75); this.heave(1, 0.3, 0.85); this.gurgle(0.14, 0.55, 0.32); }
     const t = c.currentTime + 0.62, n = c.createBufferSource(); n.buffer = this.nb(); const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 3;
     f.frequency.setValueAtTime(1600, t); f.frequency.exponentialRampToValueAtTime(220, t + 0.3); const g = c.createGain(); this.env(g, t, [[0.008, 0.5], [0.35, 0.0001]]);
     n.connect(f); f.connect(g); g.connect(this.sfx); n.start(t, Math.random() * 1.5); n.stop(t + 0.4);
