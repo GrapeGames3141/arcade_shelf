@@ -114,7 +114,7 @@ with sync_playwright() as p:
               t = until(lambda s: s['staff'][0]['plan'] == 'feed', 60, lambda s: press('meow' if s['staff'][0]['pat'] > 45 else 'charm', 0.9)); print('  marcus feeding after', t)
               until(lambda s: s['bowl'] > 0, 40); tp(-0.85, -2.9, -1.57); step(0.2); press('charm', 3.0); summary('meal1'); shot(pg, 'b2-meal1')
               t = until(lambda s: s['staff'][1]['pose'] == 'cook' and s['staff'][1]['plan'] == 'routine', 120); print('  dana in kitchen after', t, st()['staff'][1]); tp(1.2, -2.5, 3.14); step(0.2); shot(pg, 'b2-dana')
-              t = until(lambda s: s['staff'][1]['plan'] == 'feed', 80, lambda s: press('meow' if s['staff'][1]['pat'] > 45 else 'charm', 0.9)); print('  dana feeding after', t, 'knows', ev('ST.HUM.map(h=>h.knowsFed)'))
+              t = until(lambda s: s['staff'][1]['plan'] == 'feed', 90, lambda s: press('charm' if s['staff'][1]['pat'] < 45 or (s['staff'][1]['guilt'] < 55 and ev('HUM[1].knowsFed')) else 'meow', 0.9)); print('  dana feeding after', t, 'knows', ev('ST.HUM.map(h=>h.knowsFed)'))
               until(lambda s: s['bowl'] > 0, 40); tp(-0.85, -2.9, -1.57); step(0.2); press('charm', 3.0); summary('meal2'); step(40); summary('later'); shot(pg, 'b2-later'); won(li)
           if base == 2:
               print('LESSON 3'); ev(f'ST.start({li})');
@@ -149,7 +149,7 @@ with sync_playwright() as p:
               knock(-0.85, -4.25, 0, 0.92, 3, 'salt'); knock(-3.95, 2.12, 3.14, 0.42, 3, 'remote')
               for k in range(8):
                   if ev('ST.G.canFinish'): break
-                  knock(-3.95, 2.12, 3.14, 0.42, 1, 'more'); knock(-0.85, -4.25, 0, 0.92, 1, 'more')
+                  sp = [(-3.45, 2.38, 3.14, 0.42, 'candle'), (-3.0, 2.12, 3.14, 0.42, 'tea'), (1.25, -4.25, 0, 0.92, 'glass'), (-0.25, -2.5, 0, 0.92, 'cmug')][k % 4]; knock(sp[0], sp[1], sp[2], sp[3], 1, sp[4])
               summary('fetch'); shot(pg, 'b5-end'); won(li)
           if base == 5:
               print('LESSON 6'); ev(f'ST.start({li})'); tp(-4.0, -3.3, 3.14, 0.56); step(0.3); print('  ctx', st()['mis'], st()['charm']); shot(pg, 'b6-start')

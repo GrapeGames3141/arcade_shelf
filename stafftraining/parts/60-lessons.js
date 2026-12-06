@@ -349,7 +349,7 @@ for (let n = 0; n < 50; n++) {
   L.willK = 1.1 + 0.5 * k;                    // 10% more resolve at level 7, 60% more at level 56
   L.annoyK = 1.05 + 0.3 * k;                  // patience runs out faster
   L.rate = base.rate * (1.01 + 0.06 * k);      // the clock runs faster: less time
-  L.lapGoal = Math.round(8 + 4 * k); L.repGoal = Math.round(5 + 2 * k); L.fetchGoal = Math.round(3 + k); L.shareGoal = Math.round(70 + 6 * k);
+  L.lapGoal = Math.round(8 + 4 * k); L.repGoal = Math.round(5 + k); L.fetchGoal = Math.round(3 + k); L.shareGoal = Math.round(70 + 6 * k);
   if (base.id === 'breakfast') L.sleepK = 1 + 0.35 * k;   // and they sleep more deeply
   const pct = v => Math.round((v - 1) * 100) + '%';
   L.rule = base.rule + ' ADVANCED COURSE ' + (n + 1) + '/50: staff are ' + pct(L.willK) + ' more stubborn and ' + pct(L.annoyK) + ' shorter-tempered, and the clock runs ' + pct(L.rate / base.rate) + ' faster.';
