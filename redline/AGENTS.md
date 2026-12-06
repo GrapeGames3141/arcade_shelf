@@ -11,8 +11,17 @@ the design, code and look are original.
   writes `redline-1k.js`, pastes it between the two `/*1K*/` markers in `redline.html`, and fails over 1024 bytes. Needs Node; terser is fetched by npx.
 - `redline.html`: the arcade page = JS1024 shim (`a` canvas, `c` context, not counted) + the 1K entry byte for byte + an "enhanced" wrapper
   outside the 1K (like Skydreams' ENHANCED mode): resize, arrow/A-D keys (set `M`), touch steering (hold left/right), Space/Enter/tap restart,
-  a fading hint, and a letterboxed canvas no taller than 0.8x its width (everything in the 1K scales with canvas height, so portrait phones
-  would otherwise get a road wider than the screen).
+  a fading hint, and a 1K/DELUXE toggle button.
+- **Deluxe renderer** (default; `?1k` plays the raw entry): the shim swaps `setInterval` for one call so the 1K's loop is captured and never
+  runs; the 1K still defines the state, `I()` and the mouse/click handlers. A requestAnimationFrame loop steps the 1K's exact rules at 60 Hz
+  (keep `step()` in sync with `src/core.js` if the physics change) and draws at device resolution with scale `F=min(CH,CW*.8)` and a horizon
+  at `max(CH/2, CH-F*.72)` so portrait phones see the player near the bottom. It sets the global `W=innerWidth/2` so the 1K mouse handler works.
+  Road: trapezoid bands between visible rows (rumble kerbs, asphalt, cyan edge lines, lane dashes at ±.25, fog toward `HAZE`, far rows thinned),
+  a neon ground grid as one Path2D. Sprites (lamps every 28 rows, palms every 44, the 9 traffic cars) are sorted far to near and clipped to the
+  road row in front of them (`CLIP`). `drawCar` draws in car-width units: shadow, tyres, tapered cabin, glass with glints, flared body with
+  gradients, tail lights with additive glow, plate, bumper, exhausts, wing; 4 models x 11 paints chosen from the car index `q`. Player is the red
+  sports car at row 5. Crash: sparks, shake, flash, best distance in localStorage `redline.best`. `window.__nohud=1` hides the HUD for card shots.
+  In raw mode the canvas is letterboxed no taller than 0.8x its width, as the 1K scales with canvas height.
 
 ## How the 1K works (2026-12-06: 1006 bytes)
 - Globals: `Z` distance in road rows (4 rows per road unit), `X` lateral position (road half-width = 1), `V` speed (rows/frame), `M` steer
@@ -26,4 +35,4 @@ the design, code and look are original.
 
 ## Test
 `python3` + Playwright (see the session's scratch harness pattern): load `redline/redline.html`, check no page errors, arrow keys move `X`, `D=1` then Space/click/tap
-resets `D`, and on an iPhone-sized context a touch on the right sets `M=1`. Card: `assets/arcade/redline.webp` (800x560, `c.fillText` stubbed to hide the score).
+resets `D`, and on an iPhone-sized context a touch on the right sets `M=1`. Card: `assets/arcade/redline.webp` (800x560 deluxe frame with `window.__nohud=1` and `#hint,#mode` hidden).
