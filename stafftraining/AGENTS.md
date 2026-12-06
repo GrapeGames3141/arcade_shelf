@@ -97,6 +97,8 @@ Grade: 62 + 10 per extra credit + up to 4 for dignity + up to 4 for staff patien
   `willK` (resolve x1.1 -> x1.6, applied in `pressure`), `annoyK` (patience loss x1.05 -> x1.35, in `applyStim`), `rate` (clock 1% -> 7% faster),
   `sleepK` for breakfast (deeper sleepers, up to x1.35), and the goals `lapGoal` 8->12 s, `repGoal` 5->6 (doors get propped for good after 3 reps, and staff take turns), `fetchGoal` 3->4 each, `shareGoal` 70->76% (settling only needs 70%).
   A steeper first curve (x1.9 resolve, x1.65 temper, 23% faster, 8 reps, 5 fetches each) beat the scripted bots on 4 of the 6 hardest levels.
+  Lesson 6 couch extra: stretching against a SLEEPING staffer already at the very edge (`bedOff` at max) makes them sleepwalk to the sofa without
+  waking (`sleepwalk()`), so "send one to the couch" and "never wake a sleeper" can both be earned (a player reported that they could not).
   Ids are `<base>+<n>` so grades save separately; `train` keys are shared with the base. The menu shows Basic Training as a list and the Advanced
   Course as a grid of numbered tiles; winning lesson 6 shows the Basic certificate with START THE ADVANCED COURSE; winning 56 shows the mastery one.
 
