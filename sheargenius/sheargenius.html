@@ -582,7 +582,7 @@ function decode(h){
 }
 
 /* ---------- guide simulation: only the guides move; strands follow through a texture ---------- */
-var shakeT=-1, simActive=false;
+var shakeT=-1, simActive=false, lastEnergy=0, simSteps=0;
 function simStep(dt,time){
   if(shakeT>=0){
     var tau=time-shakeT;
@@ -602,7 +602,9 @@ function simStep(dt,time){
       var x=gX[i]+gV[i]*dt, y=gX[i+1]+gV[i+1]*dt, z=gX[i+2]+gV[i+2]*dt;
       var L=gSeg[g*T+j], ddx=x-px, ddy=y-py, ddz=z-pz, dl=Math.hypot(ddx,ddy,ddz);
       if(L<1e-4||dl<1e-6){x=px;y=py;z=pz}else{var q=L/dl;x=px+ddx*q;y=py+ddy*q;z=pz+ddz*q}
-      var rr=Math.hypot(x,y,z)||1e-6, lx=(c*x-s*z)/rr, lz=(s*x+c*z)/rr, R=headR(lx,y/rr,lz)+2;
+      /* push out of the head, but never further out than where this point rests: the grower already kept
+         the rest pose off the skin, and a stricter limit here fights the spring forever and the hair trembles */
+      var rr=Math.hypot(x,y,z)||1e-6, lx=(c*x-s*z)/rr, lz=(s*x+c*z)/rr, R=Math.min(headR(lx,y/rr,lz)+2,Math.hypot(tx,ty,tz));
       if(rr<R){q=R/rr;x*=q;y*=q;z*=q}
       gX[i]=x;gX[i+1]=y;gX[i+2]=z;px=x;py=y;pz=z;
       var d=(g*T+j)*4;
@@ -610,6 +612,7 @@ function simStep(dt,time){
       energy+=Math.abs(x-tx)+Math.abs(y-ty)+Math.abs(z-tz)+(Math.abs(gV[i])+Math.abs(gV[i+1])+Math.abs(gV[i+2]))*0.05;
     }
   }
+  lastEnergy=energy/(GN*T);simSteps++;
   if(shakeT<0&&energy/(GN*T)<0.05)stopSim();
   gl.bindTexture(gl.TEXTURE_2D,texDisp);
   gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,T,GN,gl.RGBA,gl.FLOAT,disp);
@@ -1812,6 +1815,8 @@ if(TEST){
     setBrush:function(o){if(o.size)brushSize=o.size;if(o.dye!=null)dyeIdx=o.dye;if(o.mode)colorMode=o.mode;if(o.guard!=null)guard=o.guard;if(o.spray)sprayLevel=o.spray;if(o.curl)curlLevel=o.curl},
     setTarget:function(h){var keep=HAIR;target=h;targetSet=capture(h);startSet=capture(start);baseRaw=compareSets(targetSet,startSet);HAIR=keep;decode(HAIR)},
     setStart:function(h){start=h},
+    get sim(){return {active:simActive,shakeT:shakeT,energy:lastEnergy,steps:simSteps}},
+    stepSim:function(n,shake){var t=0,trace=[];if(shake){shakeT=0;simActive=true}for(var i=0;i<n&&simActive;i++){t+=1/60;simStep(1/60,t);if(i%30===0)trace.push(+lastEnergy.toFixed(3))}trace.push(simActive?'still active after '+n:'stopped at '+i);return trace},
     score:function(h){var keep=HAIR,raw=compareSets(targetSet,capture(h||HAIR),startSet);HAIR=keep;decode(HAIR);return grade(raw,baseRaw)}
   };
 }
