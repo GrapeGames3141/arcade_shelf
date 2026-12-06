@@ -77,6 +77,12 @@ Progress is by lesson id (`PROG.open`, migrated once from the old index-based `u
 (`test/storybots.js`); 2026-12-06 all twelve reached their objectives (the bathroom bot is slow; a trace showed both trained by 7:50).
 
 ## Findings worth keeping
+- Black screen on budget tablets (reported 2026-12-06 on a Lenovo Tab One 8.7, MediaTek/Mali): touch devices start on MED (MSAA + MRT + shadows + ink post), which such GPUs can accept and then draw nothing.
+  `10-gl.js` now marks failed render targets (`RT.fail`) and `gfxCheck(q)` samples a 5x5 grid of the finished frame at frames 10/40/100
+  after each quality change; all-dark or one flat colour twice means the tier fails, so `frame()` drops to LOW, saves it and toasts.
+  Still blank on LOW, a startup error before the first frame, or a lost context shows `#gfxfail` (lost context reloads on LOW).
+  All 68 lessons render with brightest sample >= 120 and spread >= 40 on LOW and MED, far above the blank test (max < 24 or spread < 8).
+  Skipped under `?test`. Doorbusters shares this renderer but not the check.
 - Chase camera in small rooms: when the ray behind the cat is blocked below 30 % (back against a wall, on a counter), score seven yaw offsets
   (0, +-0.7, +-1.4, +-2.1 rad) by clearance and swing to the best one with hysteresis (`camUpdate`). Pulling straight in put the camera inside cabinets.
 - Staff cannot walk onto furniture, so "reach the cat" uses a larger radius when the cat is elevated (`stepChase`, 1.45 m for a pick-up).

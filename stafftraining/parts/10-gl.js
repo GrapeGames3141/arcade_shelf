@@ -272,10 +272,12 @@ function setupRT(w, h, q) {
   freeRT(); RT.w = w; RT.h = h; RT.q = q;
   if (!Q.post) return;
   const samples = Math.min(Q.msaa, gl.getParameter(gl.MAX_SAMPLES));
+  while (gl.getError()) { }   // start clean, so an out-of-memory below is ours
   RT.msFbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, RT.msFbo);
   const rb = (fmt, att) => { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, fmt, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, att, gl.RENDERBUFFER, r); return r; };
   RT.msC = rb(gl.RGBA8, gl.COLOR_ATTACHMENT0); RT.msN = rb(gl.RGBA8, gl.COLOR_ATTACHMENT1); RT.msD = rb(gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT);
   gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  let ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
   RT.tC = makeTex(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST); RT.tN = makeTex(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
   RT.tD = makeTex(w, h, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.NEAREST);
   RT.rsFbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, RT.rsFbo);
@@ -283,9 +285,45 @@ function setupRT(w, h, q) {
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, RT.tD, 0);
   RT.rsFboN = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, RT.rsFboN);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, RT.tN, 0);
-  const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER); if (st !== gl.FRAMEBUFFER_COMPLETE) console.warn('fbo', st);
+  ok = ok && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.rsFbo); ok = ok && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  if (gl.getError() === gl.OUT_OF_MEMORY) ok = false;
+  if (!ok) { console.warn('render targets failed at', Q.name); RT.fail = q; }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 }
+
+// ----- self-check -----
+// Some tablet GPUs (budget Mali chips, low memory) accept the multisampled multi-target setup and then draw nothing, or
+// lose the context. A few frames after each quality change, sample a 5x5 grid of the finished frame: a frame that is all
+// black or one flat colour means this tier does not work here, and the game steps down to LOW (no MSAA, MRT or shadows).
+const GFX = { q: -1, n: 0, bad: 0, px: new Uint8Array(100) };
+function frameLooksBlank() {
+  const w = canvas.width, h = canvas.height; let lo = 999, hi = 0;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  for (let k = 0; k < 25; k++) {
+    gl.readPixels(Math.floor(w * ((k % 5) + .5) / 5), Math.floor(h * (Math.floor(k / 5) + .5) / 5), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, GFX.px, k * 4);
+    const l = GFX.px[k * 4] + GFX.px[k * 4 + 1] + GFX.px[k * 4 + 2]; lo = Math.min(lo, l); hi = Math.max(hi, l);
+  }
+  return hi < 24 || hi - lo < 8;
+}
+// call right after renderFrame(q); returns a reason when tier q is not drawing on this device
+function gfxCheck(q) {
+  if (gl.isContextLost()) return null;
+  if (RT.fail === q) return 'targets';
+  if (GFX.q !== q) { GFX.q = q; GFX.n = 0; GFX.bad = 0; }
+  if (++GFX.n > 200) return null;
+  if (GFX.n === 10 || GFX.n === 40 || GFX.n === 100) {
+    if (!frameLooksBlank()) GFX.n = 1000;            // drawing fine: stop checking until the quality changes
+    else if (++GFX.bad >= 2) { GFX.n = 1000; return 'blank'; }
+  }
+  return null;
+}
+// a lost context (the GPU reset or ran out of memory): come back on LOW rather than stay black
+canvas.addEventListener('webglcontextlost', e => {
+  e.preventDefault(); SAVE.set('quality', 0);
+  const d = document.getElementById('gfxfail'); if (d) { document.getElementById('gfxwhy').textContent = 'The graphics chip reset. Restarting with simpler graphics…'; d.style.display = 'block'; }
+  setTimeout(() => location.reload(), 2500);
+});
 
 // ----- camera + lights state -----
 const CAM = { pos: [0, 5, 10], tgt: [0, 0, 0], fov: 60 * Math.PI / 180, near: 0.06, far: 60, V: new Float32Array(16), P: new Float32Array(16), VP: new Float32Array(16), IVP: new Float32Array(16) };

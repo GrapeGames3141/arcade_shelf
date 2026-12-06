@@ -273,6 +273,15 @@ function frame(now) {
     if (!TEST) { if (G.phase === 'play' && !G.paused) { if (G.slow > 0) G.slow -= dt; stepSim(dt * (G.slow > 0 ? 0.4 : 1)); } else if (!G.paused) idleStep(dt); }
   } catch (e) { if (!frame.err) { frame.err = e; console.error('sim step failed', e); } }
   camUpdate(dt); buildScene(); renderFrame(SETTINGS.quality); hudUpdate(dt);
+  window.ST_DRAWN = true;
+  const why = TEST ? null : gfxCheck(SETTINGS.quality);
+  if (why) {
+    if (SETTINGS.quality > 0) {
+      console.warn('graphics', QUALITY[SETTINGS.quality].name, why, '-> LOW');
+      SETTINGS.quality = 0; SAVE.set('quality', 0); syncButtons();
+      toast('SIMPLER GRAPHICS', ' This device had trouble with the fancy graphics, so the game switched to LOW quality.');
+    } else { $('gfxfail').style.display = 'block'; }
+  }
 }
 
 // ---------- boot ----------
