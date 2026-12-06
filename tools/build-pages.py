@@ -25,9 +25,11 @@ SOURCE_ONLY_DIRS = {
     "tranqsafari": {"parts", "test", "art"},
     "salvagerun": {"parts", "test", "art"},
 }
-BYTE_EXACT_EXPERIMENTS = (
-    Path("experiments/rain-dragon-express/fable.html"),
-)
+BYTE_EXACT_EXPERIMENT_ENCODINGS = {
+    Path("experiments/rain-dragon-express/fable.html"): "utf-8-sig",
+    Path("experiments/aurora-slipway/aurora-slipway.html"): "iso-8859-15",
+}
+BYTE_EXACT_EXPERIMENTS = tuple(BYTE_EXACT_EXPERIMENT_ENCODINGS)
 # Intentional direct launchers must be explicit: experiments are otherwise not Pages content.
 # Byte-exact entries are copied without modification, including no Arcade Shelf home tab.
 PROMOTED_EXPERIMENTS = (
@@ -395,7 +397,7 @@ def build(root=ROOT):
     for rel in pages:
         page = out / rel
         parser = PageParser()
-        parser.feed(page.read_text(encoding="utf-8-sig"))
+        parser.feed(page.read_text(encoding=BYTE_EXACT_EXPERIMENT_ENCODINGS.get(rel, "utf-8-sig")))
         for url in parser.urls:
             parts = urlsplit(url)
             if parts.scheme or parts.netloc or not parts.path: continue

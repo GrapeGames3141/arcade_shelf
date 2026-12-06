@@ -16,7 +16,10 @@ class PagesTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
-        self.byte_exact_payload = b'\xef\xbb\xbf<!doctype html>\r\n<title>Byte exact</title>\n<body>mixed newlines</body>'
+        self.byte_exact_payloads = {
+            Path('experiments/rain-dragon-express/fable.html'): b'\xef\xbb\xbf<!doctype html>\r\n<title>Byte exact</title>\n<body>mixed newlines</body>',
+            Path('experiments/aurora-slipway/aurora-slipway.html'): b'<meta charset=l9><title>\xa4 exact</title>',
+        }
         for name in ('index.html', 'arcade.css', 'arcade.js', '.nojekyll', 'privacy.html', 'about.html', 'contact.html', 'terms.html', '_headers'):
             shutil.copyfile(ROOT / name, self.root / name)
         shutil.copytree(ROOT / 'guides', self.root / 'guides')
@@ -30,8 +33,8 @@ class PagesTests(unittest.TestCase):
         for destination in builder.PROMOTED_EXPERIMENTS:
             source = self.root / destination
             source.parent.mkdir(parents=True, exist_ok=True)
-            if destination in builder.BYTE_EXACT_EXPERIMENTS:
-                source.write_bytes(self.byte_exact_payload)
+            if destination in self.byte_exact_payloads:
+                source.write_bytes(self.byte_exact_payloads[destination])
             else:
                 source.write_text('<!doctype html><title>Promoted experiment</title>', encoding='utf-8')
         opus = self.root / 'experiments' / 'opus'
@@ -49,7 +52,7 @@ class PagesTests(unittest.TestCase):
         pages += [out / destination for destination in builder.PROMOTED_EXPERIMENTS]
         pages += [out / 'splat/index.html']
         for page in pages:
-            self.assertNotIn('arcade-quick-hide-injected', page.read_text(encoding='utf-8'))
+            self.assertNotIn(b'arcade-quick-hide-injected', page.read_bytes())
     def test_every_game_page_gets_one_home_tab(self):
         game = self.root / 'littles'
         game.mkdir()
@@ -63,7 +66,7 @@ class PagesTests(unittest.TestCase):
         for name in builder.CURATED:
             self.assertEqual((out / name / (name + '.html')).read_text(encoding='utf-8').count('id="arcade-home"'), 1)
         for destination in builder.PROMOTED_EXPERIMENTS:
-            page = (out / destination).read_text(encoding='utf-8-sig')
+            page = (out / destination).read_text(encoding=builder.BYTE_EXACT_EXPERIMENT_ENCODINGS.get(destination, 'utf-8-sig'))
             if destination in builder.BYTE_EXACT_EXPERIMENTS:
                 self.assertNotIn('arcade-home', page)
             else:
@@ -75,15 +78,15 @@ class PagesTests(unittest.TestCase):
         self.assertEqual((out / 'littles/littles.html').read_text(encoding='utf-8').count('id="arcade-home"'), 1)
 
     def test_byte_exact_experiment_and_no_transform_headers(self):
-        destination = builder.BYTE_EXACT_EXPERIMENTS[0]
-        source = self.root / destination
-        source.write_bytes(self.byte_exact_payload)
         out = builder.build(self.root)
-        self.assertEqual((out / destination).read_bytes(), self.byte_exact_payload)
-        self.assertNotIn(b'arcade-home', (out / destination).read_bytes())
+        for destination, payload in self.byte_exact_payloads.items():
+            self.assertEqual((out / destination).read_bytes(), payload)
+            self.assertNotIn(b'arcade-home', (out / destination).read_bytes())
         headers = (out / '_headers').read_text(encoding='utf-8')
         for path in ('/experiments/rain-dragon-express/fable', '/experiments/rain-dragon-express/fable.html'):
             self.assertRegex(headers, re.escape(path) + r'\r?\n  Cache-Control: public, no-transform')
+        for path in ('/experiments/aurora-slipway/aurora-slipway', '/experiments/aurora-slipway/aurora-slipway.html'):
+            self.assertRegex(headers, re.escape(path) + r'\r?\n  Cache-Control: public, no-transform\r?\n  Content-Type: text/html; charset=iso-8859-15')
     def test_games_with_their_own_home_link_get_no_tab(self):
         game = self.root / 'homey'
         game.mkdir()
@@ -142,8 +145,7 @@ class PagesTests(unittest.TestCase):
         self.assertFalse((out / 'experiments/opus').exists())
         self.assertFalse((out / 'assets/arcade/quick-hide.js').exists())
         for page in [out / 'index.html', out / 'future fields/launch.html'] + [out / name / (name + '.html') for name in builder.CURATED] + [out / destination for destination in builder.PROMOTED_EXPERIMENTS]:
-            html = page.read_text(encoding='utf-8')
-            self.assertNotIn('arcade-quick-hide-injected', html)
+            self.assertNotIn(b'arcade-quick-hide-injected', page.read_bytes())
         future_html = (out / 'future fields/launch.html').read_text(encoding='utf-8')
         self.assertIn('src="nested/game.js"', future_html)
         self.assertTrue((out / 'splat/index.html').exists())

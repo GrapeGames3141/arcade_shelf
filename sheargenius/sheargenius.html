@@ -633,16 +633,48 @@ function program(vs,fs){var p=gl.createProgram();gl.attachShader(p,shader(gl.VER
 function uni(p,names){var o={};names.forEach(function(n){o[n]=gl.getUniformLocation(p,n)});return o}
 
 /* uMode: 0 lit picture · 1 flat hair colour (for scoring) · 2 flat strand direction (for scoring) */
+/* the head turns about a pivot in the neck, blended in over the neck's height, and takes the client's own proportions
+   (uScale); lids, brows, jaw and smile move the skin of the face. uFace: lids (1 shut, below 0 wide), brows (1 raised,
+   -1 drawn together), jaw (1 dropped, below 0 lips pressed), smile (1 broad, below 0 the corners turn down).
+   Adapted from the hair lab's idle-life shaders. */
+var LIFE_GLSL=`uniform mat3 uHeadR;uniform vec3 uHeadP,uScale;uniform vec4 uFace;uniform vec4 uEyeC;uniform vec3 uMouthC;
+float headW(float y){return smoothstep(-205.,-105.,y);}
+vec3 headTurn(vec3 p){float w=headW(p.y);return mix(p,uHeadP+uHeadR*((p-uHeadP)*mix(vec3(1.),uScale,w)),w);}
+vec3 headTurnN(vec3 n,float y){float w=headW(y);return normalize(mix(n,uHeadR*(n/mix(vec3(1.),uScale,w)),w));}
+vec3 faceMove(vec3 p){
+  vec3 b=(vec3(abs(p.x),p.yz)-vec3(30.,uEyeC.y+24.,uEyeC.z+22.))*vec3(1./36.,1./17.,1./32.);
+  float wb=exp(-dot(b,b)*1.1);
+  p.y+=(uFace.y>0.?4.6:2.2)*uFace.y*wb;p.x-=sign(p.x)*max(-uFace.y,0.)*1.8*wb;
+  vec3 q=vec3(abs(p.x),p.yz)-uEyeC.xyz;float r=uEyeC.w,d=length(q);
+  float wl=smoothstep(1.8*r,1.03*r,d)*smoothstep(-.08*r,.28*r,q.y)*step(0.,q.z);
+  float a=uFace.x*.62*wl,c=cos(a),s=sin(a);
+  p.y+=q.y*c-q.z*s-q.y;p.z+=q.y*s+q.z*c-q.z;
+  vec3 j=vec3(p.x,p.y-(uMouthC.y-27.),p.z-(uMouthC.z-22.))*vec3(1./44.,1./34.,1./52.);
+  float wj=smoothstep(1.5,-5.,p.y-uMouthC.y)*exp(-dot(j,j));
+  p.y-=uFace.z*8.*wj;p.z-=uFace.z*2.5*wj;
+  /* lips pressed together: along the line of the lips the lower lip rises and the upper lip comes down */
+  float seal=clamp(-uFace.z,0.,1.)*smoothstep(27.,15.,abs(p.x))*smoothstep(uMouthC.z-16.,uMouthC.z-5.,p.z), dm=p.y-uMouthC.y;
+  p.y+=seal*2.2*(smoothstep(-9.,-1.,dm)*smoothstep(0.,-0.6,dm)-smoothstep(9.,1.,dm)*smoothstep(0.,0.6,dm));
+  vec3 m=(vec3(abs(p.x),p.yz)-vec3(24.,uMouthC.y+1.,uMouthC.z-12.))*vec3(1./15.,1./12.,1./20.);
+  float wm=exp(-dot(m,m))*uFace.w;
+  p.y+=6.2*wm;p.x+=sign(p.x)*4.8*max(wm,0.);p.z-=3.*max(wm,0.);
+  vec3 ck=(vec3(abs(p.x),p.yz)-vec3(40.,uMouthC.y+28.,uMouthC.z-22.))*vec3(1./22.,1./16.,1./26.);
+  p.y+=max(uFace.w,0.)*2.2*exp(-dot(ck,ck));
+  return p;
+}`;
 var HAIR_VS=`#version 300 es
 precision highp float;precision highp int;precision highp sampler2D;
 uniform sampler2D uPts,uDisp,uMeta,uCol;
-uniform mat4 uVP,uHead;uniform vec2 uView;uniform float uProj,uWidth,uMinPx;
+uniform mat4 uVP,uHead;uniform vec2 uView;uniform float uProj,uWidth,uMinPx,uBrowW;
+${LIFE_GLSL}
+bool FINE;
 out vec3 vTan;out vec3 vPos;out float vT;out float vRand;out float vAcross;out float vLayer;out float vKind;out vec3 vCol;out vec2 vDir;
 const int T=${T};const int COLS=${COLS};
 vec3 pt(int s,int j,int g){
   vec3 p=texelFetch(uPts,ivec2((s%COLS)*T+j,s/COLS),0).xyz;
   vec3 d=texelFetch(uDisp,ivec2(j,g),0).xyz;
-  return (uHead*vec4(p,1.)).xyz+d;
+  if(FINE)p=faceMove(p);
+  return (uHead*vec4(headTurn(p),1.)).xyz+d;
 }
 void main(){
   int id=gl_VertexID;int side=id&1;int k=id>>1;int j=k%T;int s=k/T;
@@ -651,6 +683,7 @@ void main(){
   float alive=texelFetch(uPts,ivec2(sc.x*T,sc.y),0).w;
   vKind=m.w;vLayer=0.;vTan=vec3(0.,1.,0.);vPos=vec3(0.);vT=0.;vRand=0.;vAcross=0.;vCol=vec3(0.);vDir=vec2(1.,0.);
   if(alive<.5){gl_Position=vec4(2.,2.,2.,1.);return;}
+  FINE=m.w>1.5;
   int g=int(m.x+.5);
   vec3 p=pt(s,j,g);
   vec3 a=pt(s,max(j-1,0),g),b=pt(s,min(j+1,T-1),g);
@@ -660,7 +693,7 @@ void main(){
   vec2 nr=vec2(-d2.y,d2.x);
   float t=float(j)/float(T-1);
   bool fine=m.w>1.5;
-  float w=fine?.34*mix(1.,.1,smoothstep(.25,1.,t)):uWidth*mix(1.,.35,smoothstep(.7,1.,t));
+  float w=fine?.34*(m.w<2.5?uBrowW:1.)*mix(1.,.1,smoothstep(.25,1.,t)):uWidth*mix(1.,.35,smoothstep(.7,1.,t));
   float px=max(w*uProj/c0.w,fine?uMinPx*.75*mix(1.,.45,t):uMinPx);
   float sg=side==0?-1.:1.;
   c0.xy+=nr*sg*px/uView*c0.w;
@@ -714,10 +747,13 @@ void main(){
 var HEAD_VS=`#version 300 es
 precision highp float;
 layout(location=0) in vec3 aPos;layout(location=1) in vec3 aNrm;layout(location=2) in vec3 aAtt;
-uniform mat4 uVP,uHead;
+uniform mat4 uVP,uHead;uniform float uBreath;
+${LIFE_GLSL}
 out vec3 vN;out vec3 vP;out vec3 vL;out vec2 vUv;out vec3 vAtt;
 void main(){
-  vec4 w=uHead*vec4(aPos,1.);vP=w.xyz;vN=(uHead*vec4(aNrm,0.)).xyz;vL=aPos;vAtt=aAtt;
+  vec3 p=headTurn(faceMove(aPos));
+  p.y+=uBreath*1.6*smoothstep(-130.,-200.,aPos.y);
+  vec4 w=uHead*vec4(p,1.);vP=w.xyz;vN=(uHead*vec4(headTurnN(aNrm,aPos.y),0.)).xyz;vL=aPos;vAtt=aAtt;
   vec3 d=normalize(aPos);float th=acos(clamp(d.y,-1.,1.)),az=atan(d.x,d.z),r=th/${THMAX.toFixed(3)}*.5;
   vUv=vec2(.5+r*sin(az),.5+r*cos(az));
   gl_Position=uVP*w;
@@ -726,18 +762,22 @@ void main(){
 var HEAD_FS=`#version 300 es
 precision highp float;
 in vec3 vN;in vec3 vP;in vec3 vL;in vec2 vUv;in vec3 vAtt;
-uniform vec3 uL,uEye,uBg,uNose,uSkin,uCape;uniform vec4 uEyeL;uniform sampler2D uMask;uniform int uMode;uniform float uCapeY;
+uniform vec3 uL,uEye,uBg,uNose,uSkin,uCape,uLip,uShadow;uniform vec4 uEyeL,uMake;uniform vec3 uMouthC2;uniform sampler2D uMask;uniform int uMode;uniform float uCapeY,uBlush;
 uniform mediump sampler3D uDens;uniform vec3 uLl;
 float shade(vec3 pl,float start){
   float tau=0.;
   for(int i=0;i<6;i++){vec3 q=pl+uLl*(start+float(i)*11.);tau+=texture(uDens,(q-vec3(-208.,-340.,-176.))/vec3(416.,496.,352.)).r;}
   return exp(-tau*2.2);
 }
+float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 out vec4 o;
 void main(){
   float e=length(vec2(vL.x/235.,min(0.,vL.y+95.)/212.));
   if(e>1.02||(!gl_FrontFacing&&vL.y<-140.))discard;
   if(uMode>0){o=vec4(0.,0.,0.,.5);return;}
+  /* the inside of the mouth, seen through the line of the lips, is shadow, never a pale gap */
+  vec3 mq=(vL-uMouthC2)*vec3(1./26.,1./7.,1./18.);
+  if(dot(mq,mq)<1.&&!gl_FrontFacing){o=vec4(pow(uSkin*vec3(.3,.13,.14),vec3(1./2.2)),1.);return;}
   vec3 N=normalize(vN);vec3 V=normalize(uEye-vP);
   float ao=vAtt.x,lip=smoothstep(.38,.75,vAtt.y);
   vec3 q=vec3(abs(vL.x),vL.y,vL.z);
@@ -746,10 +786,18 @@ void main(){
   float cheek=exp(-dot(cq,cq)/650.);
   vec3 nq=vL-uNose;float nose=exp(-dot(nq,nq)/150.);
   float ear=smoothstep(64.,74.,q.x)*smoothstep(-48.,-25.,vL.y)*smoothstep(38.,18.,vL.y)*smoothstep(45.,20.,vL.z);
-  skin=mix(skin,skin*vec3(1.1,.8,.86),clamp(cheek*.3+nose*.2+ear*.3,0.,1.));
+  skin=mix(skin,skin*vec3(1.1,.8,.86),clamp(cheek*(.3+uMake.x+uBlush*.6)+nose*.2+ear*.3,0.,1.));
+  /* freckles over the nose and cheeks */
+  vec2 fg=vL.xy*.42+vec2(0.,floor(vL.z*.15)*.37),fc=floor(fg),fo=vec2(hsh(fc+3.1),hsh(fc+7.7))*.5+.25;
+  float fr=step(.55,hsh(fc))*smoothstep(.26,.1,length(fract(fg)-fo));
+  float fz=exp(-dot((q-vec3(26.,-18.,92.))*vec3(1./30.,1./22.,1./30.),(q-vec3(26.,-18.,92.))*vec3(1./30.,1./22.,1./30.)));
+  skin=mix(skin,skin*vec3(.72,.58,.5),fr*fz*uMake.y);
   vec3 eq=vec3(q.x-uEyeL.x,(vL.y-uEyeL.y)*1.25,(vL.z-uEyeL.z)*.45);
-  skin*=mix(vec3(.80,.77,.79),vec3(1.),smoothstep(11.,27.,length(eq)));
-  skin=mix(skin,skin*vec3(.72,.39,.53),lip*.8);
+  skin*=mix(vec3(.86,.82,.84),vec3(1.),smoothstep(11.,27.,length(eq)));
+  /* eyeshadow on the upper lid */
+  float ul=smoothstep(26.,12.,length(eq))*smoothstep(uEyeL.y+2.,uEyeL.y+9.,vL.y);
+  skin=mix(skin,uShadow,ul*uMake.w);
+  skin=mix(skin,mix(skin*vec3(.74,.45,.55),uLip,uMake.z),lip*.85);
   vec4 mk=texture(uMask,vUv);
   skin=mix(skin,mk.rgb*mk.rgb*.5+skin*.08,mk.a*.85);
   /* cape: a soft collar line round the neck, dipping a little at the front */
@@ -758,7 +806,7 @@ void main(){
   float collar=smoothstep(cy+2.,cy-1.,vL.y)*smoothstep(cy-9.,cy-6.,vL.y);
   float fold=.9+.1*sin(atan(vL.x,vL.z)*14.+vL.y*.02);
   float ndl=dot(N,uL);
-  vec3 wrapc=mix(vec3(.44,.22,.15),vec3(.3),cape);
+  vec3 wrapc=mix(vec3(.52,.26,.17),vec3(.3),cape);
   vec3 dif=clamp((ndl+wrapc)/(1.+wrapc),0.,1.);
   vec3 amb=mix(vec3(.21,.15,.125),vec3(.35,.33,.335),N.y*.5+.5);
   vec3 H=normalize(uL+V);float nh=max(dot(N,H),0.);
@@ -767,7 +815,7 @@ void main(){
   float cav=smoothstep(.3,.62,ao);
   vec3 alb=mix(skin,mix(uCape*fold,vec3(.86,.84,.82),collar),cape);
   cav=mix(cav,1.,cape);float aoc=mix(ao,.9,cape);
-  float spec=(pow(nh,22.)*.045+pow(nh,90.)*.05)*(1.+lip*2.5*(1.-cape))*max(ndl,0.)*cav*cav*sh;
+  float spec=(pow(nh,18.)*.022+pow(nh,70.)*.022)*(1.+lip*1.6*(1.-cape))*max(ndl,0.)*cav*cav*sh;
   vec3 col=alb*(amb*aoc*aoc*1.1*cav*mix(.6,1.,sh)+dif*.98*cav*mix(.22,1.,sh))+vec3(spec)+vec3(.04,.045,.055)*fres*aoc*cav;
   col=mix(col,uBg,smoothstep(.80,1.02,e));
   o=vec4(pow(col,vec3(1./2.2)),1.);
@@ -775,13 +823,14 @@ void main(){
 var EYE_VS=`#version 300 es
 precision highp float;
 layout(location=0) in vec3 aPos;
-uniform mat4 uVP,uHead;uniform vec4 uC;
-out vec3 vE;out vec3 vN;out vec3 vP;
-void main(){vec4 w=uHead*vec4(aPos*uC.w+uC.xyz,1.);vP=w.xyz;vE=aPos;vN=(uHead*vec4(aPos,0.)).xyz;gl_Position=uVP*w;}`;
+uniform mat4 uVP,uHead;uniform vec4 uC;uniform mat3 uGaze;
+${LIFE_GLSL}
+out vec3 vE;out vec3 vN;out vec3 vP;out vec3 vS;
+void main(){vec3 g=uGaze*aPos;vec4 w=uHead*vec4(headTurn(g*uC.w+uC.xyz),1.);vP=w.xyz;vE=aPos;vS=g;vN=(uHead*vec4(uHeadR*g,0.)).xyz;gl_Position=uVP*w;}`;
 var EYE_FS=`#version 300 es
 precision highp float;
-in vec3 vE;in vec3 vN;in vec3 vP;
-uniform vec3 uL,uEye,uIris;
+in vec3 vE;in vec3 vN;in vec3 vP;in vec3 vS;
+uniform vec3 uL,uEye,uIris;uniform float uLid;
 out vec4 o;
 void main(){
   vec3 E=normalize(vE);vec3 N=normalize(vN);vec3 V=normalize(uEye-vP);
@@ -793,21 +842,42 @@ void main(){
   iris=mix(iris,uIris*2.2+vec3(.09,.06,.01),(1.-smoothstep(.3,.5,ir))*.5);
   iris*=mix(1.,.3,smoothstep(.74,1.,ir));
   iris=mix(iris,vec3(.004),smoothstep(.36,.3,ir));
-  vec3 scl=mix(vec3(.80,.78,.77),vec3(.74,.46,.43),smoothstep(.6,1.25,a)*.55);
+  vec3 scl=mix(vec3(.72,.69,.67),vec3(.70,.45,.42),smoothstep(.6,1.25,a)*.6);
   vec3 base=mix(iris,scl,smoothstep(.95,1.05,ir));
-  float lid=mix(.3,1.,smoothstep(.5,.02,E.y))*mix(.7,1.,smoothstep(-.62,-.3,E.y));
+  vec3 Sk=normalize(vS);
+  float lid=mix(.22,1.,smoothstep(.42-uLid*.5,-.05-uLid*.5,Sk.y))*mix(.7,1.,smoothstep(-.62,-.3,Sk.y));
   float ndl=clamp(dot(N,uL)*.55+.45,0.,1.);
   vec3 col=base*(.22+.78*ndl)*lid;
   vec3 H=normalize(uL+V);float nh=max(dot(N,H),0.);
-  col+=vec3(1.)*(pow(nh,520.)*1.6+pow(nh,60.)*.05)*lid;
+  col+=vec3(1.)*(pow(nh,400.)*.55+pow(nh,50.)*.03)*lid;
   o=vec4(pow(col,vec3(1./2.2)),1.);
 }`;
-var pHair,pHead,pEye,uH,uB,uE;
-try{pHair=program(HAIR_VS,HAIR_FS);pHead=program(HEAD_VS,HEAD_FS);pEye=program(EYE_VS,EYE_FS)}
+/* accessories: glasses frames and earrings, plain lit material that turns with the head */
+var ACC_VS=`#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;layout(location=1) in vec3 aNrm;
+uniform mat4 uVP,uHead;uniform vec4 uXf;
+${LIFE_GLSL}
+out vec3 vN;out vec3 vP;
+void main(){vec3 p=aPos*uXf.w+uXf.xyz;vec4 w=uHead*vec4(headTurn(p),1.);vP=w.xyz;vN=(uHead*vec4(headTurnN(aNrm,p.y),0.)).xyz;gl_Position=uVP*w;}`;
+var ACC_FS=`#version 300 es
+precision highp float;
+in vec3 vN;in vec3 vP;
+uniform vec3 uL,uEye,uCol;uniform float uMetal;
+out vec4 o;
+void main(){
+  vec3 N=normalize(vN);vec3 V=normalize(uEye-vP);if(dot(N,V)<0.)N=-N;
+  vec3 H=normalize(uL+V);float nh=max(dot(N,H),0.),ndl=dot(N,uL);
+  vec3 col=uCol*(.25+.75*clamp(ndl*.6+.4,0.,1.))+mix(vec3(.08),uCol*1.4,uMetal)*pow(nh,mix(40.,90.,uMetal))*(1.+uMetal*2.);
+  o=vec4(pow(col,vec3(1./2.2)),1.);
+}`;
+var pHair,pHead,pEye,pAcc,uH,uB,uE,uA;
+try{pHair=program(HAIR_VS,HAIR_FS);pHead=program(HEAD_VS,HEAD_FS);pEye=program(EYE_VS,EYE_FS);pAcc=program(ACC_VS,ACC_FS)}
 catch(e){var fl=document.getElementById('fail');fl.style.display='flex';fl.textContent='The hair shader did not compile on this device: '+e.message;return}
-uH=uni(pHair,['uPts','uDisp','uMeta','uCol','uVP','uHead','uView','uProj','uWidth','uMinPx','uMode','uL','uEye','uC','uBrow','uDens','uLl','uInv']);
-uB=uni(pHead,['uVP','uHead','uL','uEye','uBg','uMask','uNose','uEyeL','uDens','uLl','uSkin','uCape','uMode','uCapeY']);
-uE=uni(pEye,['uVP','uHead','uC','uL','uEye','uIris']);
+uH=uni(pHair,['uPts','uDisp','uMeta','uCol','uVP','uHead','uView','uProj','uWidth','uMinPx','uMode','uL','uEye','uC','uBrow','uDens','uLl','uInv','uBrowW','uHeadR','uHeadP','uScale','uFace','uEyeC','uMouthC']);
+uB=uni(pHead,['uVP','uHead','uL','uEye','uBg','uMask','uNose','uEyeL','uDens','uLl','uSkin','uCape','uMode','uCapeY','uLip','uShadow','uMake','uBlush','uBreath','uMouthC2','uHeadR','uHeadP','uScale','uFace','uEyeC','uMouthC']);
+uE=uni(pEye,['uVP','uHead','uC','uL','uEye','uIris','uGaze','uLid','uHeadR','uHeadP','uScale','uFace','uEyeC','uMouthC']);
+uA=uni(pAcc,['uVP','uHead','uXf','uL','uEye','uCol','uMetal','uHeadR','uHeadP','uScale','uFace','uEyeC','uMouthC']);
 
 function tex(w,h,ifmt,fmt,type,filter){
   var t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
@@ -878,7 +948,7 @@ var vaoHair=gl.createVertexArray();gl.bindVertexArray(vaoHair);
   for(var s=0;s<NTOT;s++){for(var j=0;j<T;j++){var b=(s*T+j)*2;idx[o++]=b;idx[o++]=b+1}idx[o++]=0xFFFFFFFF}
   var ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW);
 })();
-var vaoHead=gl.createVertexArray(), headIdxCount=0;
+var vaoHead=gl.createVertexArray(), headIdxCount=0, LOBE=[72.8,-41.2,2.2];
 (function(){
   var ps=b64(BU.pos,Int16Array), quad=b64(BU.quad,Uint16Array), att=b64(BU.att,Uint8Array), nv=BM.nv, nq=BM.nq, sc=1/BM.ps;
   var P=new Float32Array(nv*3), N=new Float32Array(nv*3), I=new Uint16Array(nq*6), i;
@@ -904,6 +974,9 @@ var vaoHead=gl.createVertexArray(), headIdxCount=0;
   var ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I,gl.STATIC_DRAW);
   headIdxCount=I.length;
   gl.bindVertexArray(null);
+  /* the lowest point of the right ear, for earrings */
+  var by=1e9;
+  for(i=0;i<nv;i++){var x=P[i*3],y=P[i*3+1],z=P[i*3+2];if(x>66&&y>-80&&y<40&&z>-40&&z<30&&y<by){by=y;LOBE=[x,y,z]}}
 })();
 var vaoEye=gl.createVertexArray(), eyeIdxCount=0;
 (function(){
@@ -963,7 +1036,198 @@ function lookAt(e,c){
 function mul(a,b){var o=new Float32Array(16);for(var c=0;c<4;c++)for(var r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
 
 var bgS=[0.92,0.875,0.84], bgLin=bgS.map(function(v){return Math.pow(v,2.2)});
-var CLIENT=null;  /* the person in the chair: skin, eyes, brows, cape */
+var CLIENT=null;  /* the person in the chair: skin, eyes, brows, cape, make-up, accessories */
+var DEF_LOOK={skin:[.6,.385,.29],cape:[.12,.1,.13],iris:[.11,.065,.03],brow:[.1,.058,.035],scale:[1,1,1],make:[.15,0,0,0],lip:[.5,.2,.22],shadow:[.3,.2,.2],browW:1,glasses:null,earrings:null,smile:.15};
+
+/* ---------- life: the client breathes, blinks, looks about and reacts ----------
+   Adapted from the hair lab's idle-life system. A few numbers (head turn, gaze, lids, brows, jaw, smile, blush, breath)
+   each follow a target like a damped spring; behaviour only moves the targets, and the vertex shaders do the rest.
+   Angles: yaw toward the client's left, pitch downward, roll toward the right shoulder. */
+var HEADP=[0,-128,-38], EYEC=[0,BM.eyes[0][1],BM.eyes[0][2]-8], LIP_REST=-0.4;
+var life={t:0,ph:0,breath:0,rate:1,h:[0,0,0],hv:[0,0,0],g:[0,0],sac:[0,0],sacAt:1,blinkT:-1,blinkAt:2,blink:0,
+  sur:0,surHold:0,wince:0,winceGoal:0,brow:0,browGoal:0,jaw:LIP_REST,smile:.15,smileGoal:.15,smileHold:0,blush:0,blushGoal:0,lid:0,
+  look:null,lookT:0,glanceT:0,glanceAt:3,glanceCam:false,glanceDir:[0,0],tool:null,toolT:0};
+var headM=new Float32Array([1,0,0,0,1,0,0,0,1]), gazeM=new Float32Array([1,0,0,0,1,0,0,0,1]), faceU=new Float32Array([0,0,LIP_REST,.15]);
+var I3=new Float32Array([1,0,0,0,1,0,0,0,1]), photoGaze=new Float32Array(9);
+function rot3(a,b,c,o){
+  var ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cc=Math.cos(c),sc=Math.sin(c);
+  o[0]=ca*cc+sa*sb*sc;o[3]=-ca*sc+sa*sb*cc;o[6]=sa*cb;
+  o[1]=cb*sc;o[4]=cb*cc;o[7]=-sb;
+  o[2]=-sa*cc+ca*sb*sc;o[5]=sa*sc+ca*sb*cc;o[8]=ca*cb;
+}
+/* where the head's turn and the client's proportions carry a point of the head or hair: the same blend the shaders use */
+var hxO=[0,0,0];
+function headXf(x,y,z){
+  var w=sstep(-205,-105,y), M=headM, sc=(CLIENT||DEF_LOOK).scale;
+  var ax=(x-HEADP[0])*(1+(sc[0]-1)*w), ay=(y-HEADP[1])*(1+(sc[1]-1)*w), az=(z-HEADP[2])*(1+(sc[2]-1)*w);
+  hxO[0]=x+w*(HEADP[0]+M[0]*ax+M[3]*ay+M[6]*az-x);hxO[1]=y+w*(HEADP[1]+M[1]*ax+M[4]*ay+M[7]*az-y);hxO[2]=z+w*(HEADP[2]+M[2]*ax+M[5]*ay+M[8]*az-z);
+  return hxO;
+}
+/* something happened: how startled (0-1), how much colour it brings to the face, and where to look (a point) for hold seconds */
+function react(startle,blush,look,hold){
+  var L=life;
+  if(startle>L.sur){L.sur=startle;L.surHold=0.3+0.5*startle}
+  if(blush)L.blushGoal=Math.min(1,L.blushGoal+blush);
+  if(look){L.look=look;L.lookT=hold||1.2}
+  L.rate=Math.min(2,L.rate+startle*0.8);
+}
+/* a feeling held for a while: smile (-1 to 1) and brows (-1 drawn together to 1 raised) */
+function mood(smile,brow,hold){life.smileGoal=smile;life.browGoal=brow;life.smileHold=hold||2}
+function lifeReset(){
+  var L=life;L.h=[0,0,0];L.hv=[0,0,0];L.g=[0,0];L.sur=L.wince=L.winceGoal=L.blush=L.blushGoal=0;L.brow=L.browGoal=0;
+  L.look=null;L.lookT=0;L.glanceT=0;L.glanceAt=2+Math.random()*3;L.tool=null;L.toolT=0;
+  L.smile=L.smileGoal=(CLIENT||DEF_LOOK).smile;L.smileHold=0;rot3(0,0,0,headM);scrOk=false;
+}
+function camAngles(){
+  var asp=canvas.clientWidth/Math.max(1,canvas.clientHeight), cp=Math.cos(cam.pitch), dist=cam.dist*(asp<0.8?0.8/asp:1);
+  var ex=Math.sin(cam.yaw)*cp*dist-EYEC[0], ey=cam.ty+Math.sin(cam.pitch)*dist-EYEC[1], ez=Math.cos(cam.yaw)*cp*dist-EYEC[2];
+  return [Math.atan2(ex,ez),Math.atan2(-ey,Math.hypot(ex,ez))];
+}
+function spring(x,v,g,w,dt,i){v[i]+=(w*w*(g-x[i])-2*w*v[i])*dt;x[i]+=v[i]*dt}
+function lifeStep(dt){
+  var L=life, R=Math.random;
+  L.t+=dt;
+  /* breath: in a little faster than out; quicker for a while after a start */
+  L.rate+=(1-L.rate)*Math.min(1,dt/4);
+  L.ph+=dt*L.rate/4.2;
+  var u=L.ph-Math.floor(L.ph);
+  L.breath=u<0.42?sstep(0,0.42,u):1-sstep(0.42,1,u);
+  if(L.surHold>0)L.surHold-=dt;else if(L.sur>0){L.sur=Math.max(0,L.sur-dt*2);if(L.sur===0&&L.blinkT<0)L.blinkAt=0}
+  L.wince+=(L.winceGoal-L.wince)*Math.min(1,dt*(L.winceGoal>L.wince?14:6));
+  /* where to look: mostly ahead into the mirror, now and then a glance at you or about the room, and the tools when they come near the face */
+  var ca=camAngles(), front=Math.abs(ca[0])<1.5;
+  if((L.glanceAt-=dt)<0){L.glanceT=0.9+R()*1.6;L.glanceAt=3.5+R()*6;L.glanceCam=front&&R()<0.65;L.glanceDir=[(R()-0.5)*0.9,(R()-0.5)*0.25-0.05]}
+  if(L.glanceT>0)L.glanceT-=dt;
+  var ty=0.045*Math.sin(L.t*0.23)+0.022*Math.sin(L.t*0.61+1), tp=0.04+0.02*Math.sin(L.t*0.31+2)-0.012*L.breath, tr=0.016*Math.sin(L.t*0.17+0.5);
+  var gy=0.03*Math.sin(L.t*0.4), gp=0.03, w=6;
+  if(L.glanceT>0){
+    if(L.glanceCam){gy=clamp(ca[0],-0.9,0.9);gp=clamp(ca[1],-0.35,0.35);ty+=gy*0.3;tp+=gp*0.2}
+    else{gy=L.glanceDir[0];gp=L.glanceDir[1];ty+=gy*0.35}
+  }
+  if(L.toolT>0&&L.tool){
+    L.toolT-=dt;
+    var tx=L.tool[0]-EYEC[0],tyy=L.tool[1]-EYEC[1],tz=L.tool[2]-EYEC[2];
+    if(tz>-10){gy=clamp(Math.atan2(tx,tz),-0.8,0.8);gp=clamp(Math.atan2(-tyy,Math.hypot(tx,tz)),-0.45,0.4)}
+  }
+  if(L.lookT>0&&L.look){
+    L.lookT-=dt;
+    var lx=L.look[0]-EYEC[0],ly=L.look[1]-EYEC[1],lz=L.look[2]-EYEC[2];
+    gy=clamp(Math.atan2(lx,lz),-1,1);gp=clamp(Math.atan2(-ly,Math.hypot(lx,lz)),-0.45,0.4);ty=clamp(gy*0.5,-0.45,0.45);tp=clamp(gp*0.4,-0.2,0.3);w=9;
+  }
+  /* the client keeps still while you work, but the eyes stay free */
+  if(!stroke){
+    spring(L.h,L.hv,ty,w,dt,0);spring(L.h,L.hv,tp,w,dt,1);spring(L.h,L.hv,tr,w,dt,2);
+    rot3(L.h[0],L.h[1],L.h[2],headM);scrOk=false;
+  }else{L.hv[0]=L.hv[1]=L.hv[2]=0}
+  if((L.sacAt-=dt)<0){L.sacAt=0.5+R()*2.2;L.sac[0]=(R()-0.5)*0.07;L.sac[1]=(R()-0.5)*0.04}
+  var egy=clamp(gy-L.h[0]+L.sac[0],-0.6,0.6), egp=clamp(gp-L.h[1]+L.sac[1],-0.3,0.42), ek=Math.min(1,dt*24);
+  L.g[0]+=(egy-L.g[0])*ek;L.g[1]+=(egp-L.g[1])*ek;
+  rot3(L.g[0],L.g[1],0,gazeM);
+  /* lids: a blink every few seconds, now and then two together */
+  if(L.blinkT<0){if((L.blinkAt-=dt)<=0){L.blinkT=0;L.blinkAt=R()<0.18?0.32:2+R()*4}}
+  else{L.blinkT+=dt;if(L.blinkT>0.24)L.blinkT=-1}
+  var bt=L.blinkT;
+  L.blink=bt<0?0:bt<0.07?bt/0.07:bt<0.11?1:1-sstep(0.11,0.24,bt);
+  var sur=sstep(0,1,L.sur);
+  /* relaxed lids rest a little over the top of the iris: a wide-open stare is what reads as unnatural */
+  L.lid=Math.max(L.blink,L.wince*0.8,0.16+clamp(L.g[1],0,0.4)*0.45,0.16+Math.max(L.smile,0)*0.18)-sur*0.55*(1-L.blink);
+  var fk=Math.min(1,dt*10);
+  if(L.smileHold>0)L.smileHold-=dt;else{L.smileGoal+=((CLIENT||DEF_LOOK).smile-L.smileGoal)*Math.min(1,dt*0.8);L.browGoal*=1-Math.min(1,dt*0.8)}
+  L.brow+=((L.browGoal+sur*0.9-L.wince*0.5)-L.brow)*fk;
+  L.jaw+=((LIP_REST+sur*0.55)-L.jaw)*Math.min(1,dt*18);
+  L.smile+=(L.smileGoal*(1-sur*0.6)-L.smile)*fk;
+  L.blushGoal=Math.max(0,L.blushGoal-dt*0.05);
+  L.blush+=(L.blushGoal-L.blush)*Math.min(1,dt*(L.blushGoal>L.blush?1.5:0.5));
+  faceU[0]=L.lid;faceU[1]=L.brow;faceU[2]=L.jaw;faceU[3]=L.smile;
+}
+/* the uniforms every program that draws the head shares; a photo or a scoring picture uses a still, neutral pose */
+var stillFace=new Float32Array([0.16,0.1,LIP_REST,0.35]);
+function bindLife(U,still){
+  gl.uniformMatrix3fv(U.uHeadR,false,still?I3:headM);gl.uniform3fv(U.uHeadP,HEADP);gl.uniform3fv(U.uScale,(CLIENT||DEF_LOOK).scale);
+  gl.uniform4fv(U.uFace,still?stillFace:faceU);gl.uniform4fv(U.uEyeC,BM.eyes[0]);gl.uniform3fv(U.uMouthC,BM.mouth);
+}
+
+/* ---------- accessories: glasses frames fitted to this face, and earring studs ---------- */
+function tubeMesh(lines,rad){
+  var P=[],N=[],I=[],K=8;
+  lines.forEach(function(L){
+    var n=L.length/3, base=P.length/3, px=0,py=1,pz=0;
+    for(var i=0;i<n;i++){
+      var a=Math.max(i-1,0),b=Math.min(i+1,n-1), tx=L[b*3]-L[a*3],ty=L[b*3+1]-L[a*3+1],tz=L[b*3+2]-L[a*3+2],tl=Math.hypot(tx,ty,tz)||1;tx/=tl;ty/=tl;tz/=tl;
+      var dd=px*tx+py*ty+pz*tz;px-=dd*tx;py-=dd*ty;pz-=dd*tz;var pl=Math.hypot(px,py,pz);
+      if(pl<1e-3){px=tz;py=0;pz=-tx;pl=Math.hypot(px,py,pz)||1}
+      px/=pl;py/=pl;pz/=pl;
+      var bx=ty*pz-tz*py,by=tz*px-tx*pz,bz=tx*py-ty*px;
+      for(var k=0;k<K;k++){
+        var an=k/K*Math.PI*2,c=Math.cos(an),sn=Math.sin(an), nx=px*c+bx*sn,ny=py*c+by*sn,nz=pz*c+bz*sn;
+        P.push(L[i*3]+nx*rad,L[i*3+1]+ny*rad,L[i*3+2]+nz*rad);N.push(nx,ny,nz);
+      }
+      if(i<n-1)for(k=0;k<K;k++){var k1=(k+1)%K,r0=base+i*K,r1=base+(i+1)*K;I.push(r0+k,r1+k,r0+k1,r0+k1,r1+k,r1+k1)}
+    }
+  });
+  return {P:P,N:N,I:I};
+}
+/* lift a point clear of the skin, along the distance field's slope */
+function clearSkin(x,y,z,gap){
+  for(var it=0;it<40;it++){var d=sdf(x,y,z);if(d>=gap)break;var gl2=Math.hypot(sgx,sgy,sgz)||1;x+=sgx/gl2*(gap-d+0.3);y+=sgy/gl2*(gap-d+0.3);z+=sgz/gl2*(gap-d+0.3)}
+  return [x,y,z];
+}
+function glassesLines(shape){
+  var ex=BM.eyes[0][0], ey=BM.eyes[0][1]+1, rx=shape==='round'?19:shape==='cat'?23:22, ry=shape==='round'?17:shape==='cat'?15:14.5, lines=[];
+  [-1,1].forEach(function(sd){
+    var rim=[], zf=BM.eyes[0][2]+BM.eyes[0][3]+15;
+    for(var i=0;i<=48;i++){
+      var a=i/48*Math.PI*2, c=Math.cos(a), sn=Math.sin(a), k=shape==='round'?2:4;
+      var sx=Math.sign(c)*Math.pow(Math.abs(c),2/k), sy=Math.sign(sn)*Math.pow(Math.abs(sn),2/k);
+      var x=sd*(ex+2+rx*sx), y=ey+ry*sy+(shape==='cat'?Math.max(0,sx*sd*sd)*sy*0+Math.max(0,sy)*Math.max(0,sx)*4:0);
+      var z=zf-0.012*Math.pow(Math.abs(x)-ex,2);
+      var q=clearSkin(x,y,z,7);rim.push(q[0],q[1],q[2]);
+    }
+    lines.push(rim);
+    var ox=sd*(ex+2+rx), o0=clearSkin(ox,ey+3,zf-0.012*Math.pow(rx+2,2),7), temple=[o0[0],o0[1],o0[2]];
+    for(var t=1;t<=10;t++){
+      var f=t/10, z=o0[2]+(-12-o0[2])*f, y=ey+3-4*f-(f>0.85?(f-0.85)*60:0), x=sd*(Math.abs(o0[0])+12*f);
+      var q=clearSkin(x,y,z,3);temple.push(q[0],q[1],q[2]);
+    }
+    lines.push(temple);
+  });
+  var bridge=[];
+  for(var i=0;i<=8;i++){var f=i/8, x=-(BM.eyes[0][0]-rx+2)+(2*(BM.eyes[0][0]-rx+2))*f, y=ey+4+3*Math.sin(f*Math.PI), q=clearSkin(x,y,BM.eyes[0][2]+20,5);bridge.push(q[0],q[1],q[2])}
+  lines.push(bridge);
+  return lines;
+}
+function meshVao(m){
+  var vao=gl.createVertexArray();gl.bindVertexArray(vao);
+  var V=new Float32Array(m.P.length*2);for(var i=0;i<m.P.length/3;i++){V.set(m.P.slice(i*3,i*3+3),i*6);V.set(m.N.slice(i*3,i*3+3),i*6+3)}
+  var vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,V,gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);
+  gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12);
+  var ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(m.I),gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  return {vao:vao,n:m.I.length};
+}
+var GLASSES={};
+['round','square','cat'].forEach(function(sh){GLASSES[sh]=meshVao(tubeMesh(glassesLines(sh),1.25))});
+var STUD=(function(){
+  var P=[],N=[],I=[],nu=10,nw=14;
+  for(var a=0;a<=nu;a++)for(var b=0;b<=nw;b++){var th=a/nu*Math.PI,ph=b/nw*Math.PI*2,x=Math.sin(th)*Math.cos(ph),y=Math.cos(th),z=Math.sin(th)*Math.sin(ph);P.push(x,y,z);N.push(x,y,z)}
+  for(a=0;a<nu;a++)for(b=0;b<nw;b++){var i=a*(nw+1)+b;I.push(i,i+1,i+nw+1,i+1,i+nw+2,i+nw+1)}
+  return meshVao({P:P,N:N,I:I});
+})();
+function drawAccessories(VP,HM,L,eye,still){
+  var cl=CLIENT||DEF_LOOK;if(!cl.glasses&&!cl.earrings)return;
+  gl.useProgram(pAcc);
+  gl.uniformMatrix4fv(uA.uVP,false,VP);gl.uniformMatrix4fv(uA.uHead,false,HM);gl.uniform3fv(uA.uL,L);gl.uniform3fv(uA.uEye,eye);bindLife(uA,still);
+  if(cl.glasses){
+    var g=GLASSES[cl.glasses.shape];gl.uniform4f(uA.uXf,0,0,0,1);gl.uniform3fv(uA.uCol,cl.glasses.col);gl.uniform1f(uA.uMetal,cl.glasses.metal);
+    gl.bindVertexArray(g.vao);gl.drawElements(gl.TRIANGLES,g.n,gl.UNSIGNED_SHORT,0);
+  }
+  if(cl.earrings){
+    gl.uniform3fv(uA.uCol,cl.earrings.col);gl.uniform1f(uA.uMetal,1);gl.bindVertexArray(STUD.vao);
+    [-1,1].forEach(function(sd){gl.uniform4f(uA.uXf,sd*(LOBE[0]+1.6),LOBE[1]+7,LOBE[2]+0.5,cl.earrings.size);gl.drawElements(gl.TRIANGLES,STUD.n,gl.UNSIGNED_SHORT,0)});
+  }
+  gl.bindVertexArray(null);
+}
 var view={VP:null,eye:[0,0,1],x:[1,0,0],y:[0,1,0],cw:1,ch:1};
 var dpr=1;
 function resize(){
@@ -983,18 +1247,21 @@ function draw(o){
   var asp=W/H, fov=0.5, cp=Math.cos(o.pitch), dist=o.dist*(asp<0.8?0.8/asp:1);
   var eye=[Math.sin(o.yaw)*cp*dist,cam.ty+Math.sin(o.pitch)*dist,Math.cos(o.yaw)*cp*dist];
   var P=persp(fov,asp,dist*0.25,dist*3), Vw=lookAt(eye,[0,cam.ty,0]), VP=mul(P,Vw.m);
-  if(!o.fb){view.VP=VP;view.eye=eye;view.x=Vw.x;view.y=Vw.y;view.cw=canvas.clientWidth;view.ch=canvas.clientHeight}
+  if(!o.fb){view.VP=VP;view.eye=eye;view.x=Vw.x;view.y=Vw.y;view.z=Vw.z;view.asp=asp;view.cw=canvas.clientWidth;view.ch=canvas.clientHeight}
   var L=[-0.38*Vw.x[0]+0.72*Vw.y[0]+0.58*Vw.z[0],-0.38*Vw.x[1]+0.72*Vw.y[1]+0.58*Vw.z[1],-0.38*Vw.x[2]+0.72*Vw.y[2]+0.58*Vw.z[2]];
   var ll=Math.hypot(L[0],L[1],L[2]);L=[L[0]/ll,L[1]/ll,L[2]/ll];
   var hy=o.fb?0:headYaw, c=Math.cos(hy),s=Math.sin(hy), HM=new Float32Array([c,0,-s,0,0,1,0,0,s,0,c,0,0,0,0,1]);
   var Ll=[c*L[0]-s*L[2],L[1],s*L[0]+c*L[2]], HI=new Float32Array([c,0,s,0,0,1,0,0,-s,0,c,0,0,0,0,1]);
-  var cl=CLIENT||{skin:[.6,.385,.29],cape:[.12,.1,.13],iris:[.11,.065,.03],brow:[.1,.058,.035]};
+  var cl=CLIENT||DEF_LOOK, still=!!o.fb&&!o.live;
+  if(still){var py=Math.abs(o.yaw)<0.9?o.yaw*0.6:0;rot3(py,-o.pitch*0.3,0,photoGaze)}
   gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_3D,texDens);
 
   gl.useProgram(pHead);
   gl.uniformMatrix4fv(uB.uVP,false,VP);gl.uniformMatrix4fv(uB.uHead,false,HM);
   gl.uniform3fv(uB.uL,L);gl.uniform3fv(uB.uEye,eye);gl.uniform3fv(uB.uNose,BM.nose);gl.uniform4fv(uB.uEyeL,BM.eyes[0]);
   gl.uniform3fv(uB.uBg,bgLin);gl.uniform3fv(uB.uSkin,cl.skin);gl.uniform3fv(uB.uCape,cl.cape);gl.uniform1i(uB.uMode,mode);gl.uniform1f(uB.uCapeY,CAPE_Y);
+  gl.uniform3fv(uB.uMouthC2,BM.mouth);gl.uniform3fv(uB.uLip,cl.lip);gl.uniform3fv(uB.uShadow,cl.shadow);gl.uniform4fv(uB.uMake,cl.make);
+  gl.uniform1f(uB.uBlush,still?0:life.blush);gl.uniform1f(uB.uBreath,still?0:life.breath);bindLife(uB,still);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texMask);gl.uniform1i(uB.uMask,0);
   gl.uniform1i(uB.uDens,3);gl.uniform3fv(uB.uLl,Ll);
   gl.bindVertexArray(vaoHead);gl.drawElements(gl.TRIANGLES,headIdxCount,gl.UNSIGNED_SHORT,0);
@@ -1003,8 +1270,10 @@ function draw(o){
     gl.useProgram(pEye);
     gl.uniformMatrix4fv(uE.uVP,false,VP);gl.uniformMatrix4fv(uE.uHead,false,HM);
     gl.uniform3fv(uE.uL,L);gl.uniform3fv(uE.uEye,eye);gl.uniform3fv(uE.uIris,cl.iris);
+    gl.uniformMatrix3fv(uE.uGaze,false,still?photoGaze:gazeM);gl.uniform1f(uE.uLid,still?stillFace[0]:faceU[0]);bindLife(uE,still);
     gl.bindVertexArray(vaoEye);
     for(var ei=0;ei<2;ei++){gl.uniform4fv(uE.uC,BM.eyes[ei]);gl.drawElements(gl.TRIANGLES,eyeIdxCount,gl.UNSIGNED_SHORT,0)}
+    drawAccessories(VP,HM,L,eye,still);
   }
 
   gl.useProgram(pHair);
@@ -1017,6 +1286,7 @@ function draw(o){
   gl.uniform1f(uH.uWidth,clamp(0.6*Math.sqrt(24000/NMAX),0.5,1.6));gl.uniform1f(uH.uMinPx,o.minPx||1.15);
   gl.uniform1i(uH.uMode,mode);gl.uniform3fv(uH.uL,L);gl.uniform3fv(uH.uEye,eye);gl.uniform3f(uH.uC,0,-25,0);gl.uniform3fv(uH.uBrow,cl.brow);
   gl.uniform1i(uH.uDens,3);gl.uniform3fv(uH.uLl,Ll);gl.uniformMatrix4fv(uH.uInv,false,HI);
+  gl.uniform1f(uH.uBrowW,cl.browW);bindLife(uH,still);
   gl.bindVertexArray(vaoHair);gl.drawElements(gl.TRIANGLE_STRIP,NMAX*(2*T+1),gl.UNSIGNED_INT,0);
   gl.drawElements(gl.TRIANGLE_STRIP,NF*(2*T+1),gl.UNSIGNED_INT,NMAX*(2*T+1)*4);
   gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);
@@ -1031,8 +1301,11 @@ function renderPixels(t,v,mode){
   return buf;
 }
 var tmpC=document.createElement('canvas');tmpC.width=PW;tmpC.height=PH;var tmpX=tmpC.getContext('2d');
-function photoTo(canvasEl,v){
-  var buf=renderPixels(photoFB,v,0), img=tmpX.createImageData(PW,PH), row=PW*4;
+function photoTo(canvasEl,v,live){
+  var buf;
+  if(live){draw({fb:photoFB.fb,w:PW,h:PH,yaw:v[0],pitch:v[1],dist:v[2]||1000,mode:0,live:true,minPx:1.6});buf=new Uint8Array(PW*PH*4);gl.bindFramebuffer(gl.FRAMEBUFFER,photoFB.fb);gl.readPixels(0,0,PW,PH,gl.RGBA,gl.UNSIGNED_BYTE,buf);gl.bindFramebuffer(gl.FRAMEBUFFER,null)}
+  else buf=renderPixels(photoFB,v,0);
+  var img=tmpX.createImageData(PW,PH), row=PW*4;
   for(var y=0;y<PH;y++)img.data.set(buf.subarray((PH-1-y)*row,(PH-y)*row),y*row);
   tmpX.putImageData(img,0,0);
   var x=canvasEl.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(tmpC,0,0,canvasEl.width,canvasEl.height);
@@ -1217,6 +1490,21 @@ var OPS=[
     apply:function(h){eachCell(h,function(t,dx,dy,dz){var w=sstep(0.25,0.6,dy);h.eLift[t]=0.75*w;h.eHold[t]=1*w})}}
 ];
 function pick(a,R){return a[(R()*a.length)|0]}
+var LIPS=[[0.5,0.2,0.22],[0.55,0.12,0.18],[0.32,0.06,0.12],[0.7,0.28,0.2],[0.48,0.28,0.24]];
+var SHADOWS=[[0.3,0.22,0.2],[0.32,0.18,0.3],[0.42,0.28,0.15],[0.2,0.28,0.3]];
+var FRAMES=[[[0.02,0.02,0.02],0],[[0.22,0.1,0.04],0.1],[[0.55,0.4,0.15],1],[[0.5,0.06,0.08],0.15],[[0.62,0.63,0.66],1]];
+/* each client is their own person: face proportions, freckles, make-up, brows, glasses, earrings and how ready a smile they have */
+function makeLook(natural,R){
+  var fr=pick(FRAMES,R);
+  return {skin:pick(SKINS,R),iris:pick(IRIS,R),cape:pick(CAPES,R),
+    brow:natural[0]>0.4&&Math.abs(natural[0]-natural[2])<0.03?[0.12,0.105,0.095]:[natural[0]*0.6+0.01,natural[1]*0.6+0.008,natural[2]*0.6+0.006],
+    scale:[0.94+R()*0.12,0.96+R()*0.08,0.97+R()*0.06],
+    make:[0.05+R()*0.35,R()<0.3?0.5+R()*0.5:0,R()<0.55?0.15+R()*0.5:0,R()<0.4?0.25+R()*0.3:0],
+    lip:pick(LIPS,R),shadow:pick(SHADOWS,R),browW:0.75+R()*0.6,
+    glasses:R()<0.3?{shape:pick(['round','square','cat'],R),col:fr[0],metal:fr[1]}:null,
+    earrings:R()<0.45?{col:R()<0.5?[0.75,0.55,0.2]:[0.7,0.71,0.74],size:2+R()*1.3}:null,
+    smile:0.05+R()*0.25};
+}
 function makeClient(day,idx,R){
   var tier=clamp(day+(idx>=3?1:0),1,3), nOps=tier===1?1:tier===2?2:(R()<0.5?2:3);
   for(var tries=0;tries<200;tries++){
@@ -1245,7 +1533,7 @@ function makeClient(day,idx,R){
     var text=opener+(bits.length>1?bits.slice(0,-1).join(', ')+' and '+bits[bits.length-1]:bits[0])+(opener==='Could I get '?'?':'.');
     return {name:pick(NAMES,R),style:style,natural:natural,len:0.92+R()*0.14,ops:ops,params:params,text:text,
       price:20+ops.length*15,
-      look:{skin:pick(SKINS,R),iris:pick(IRIS,R),cape:pick(CAPES,R),brow:[natural[0]*0.6+0.01,natural[1]*0.6+0.008,natural[2]*0.6+0.006]}};
+      look:makeLook(natural,R)};
   }
 }
 function buildTarget(cl){
@@ -1311,6 +1599,7 @@ function newClient(){
     cam.yaw=-0.35;cam.pitch=0.08;cam.dist=1000;
     redraw();busy(false);
     shakeT=performance.now()/1000+0.2;startSim();
+    lifeReset();mood(0.65,0.25,2.6);life.glanceT=1.6;life.glanceCam=true;life.glanceAt=4;
   },30);
 }
 function syncStats(){$('sDay').textContent=game.day;$('sClient').textContent=game.idx+1;$('sPer').textContent=game.per;$('sCash').textContent=game.cash}
@@ -1347,6 +1636,8 @@ function finish(){
     $('ovResult').classList.add('on');
     shakeT=performance.now()/1000;startSim();
     sfx('ding');
+    var MOOD={5:[1,0.35,0.35],4:[0.75,0.2,0.2],3:[0.3,0.05,0],2:[-0.15,-0.45,0],1:[-0.35,-0.75,0]}[stars];
+    mood(MOOD[0],MOOD[1],7);if(MOOD[2])react(0,MOOD[2],null,0);life.glanceT=2.5;life.glanceCam=true;life.glanceAt=6;
     lastResult={raw:raw,base:baseRaw,grade:gr,pct:pct};
   },30);
 }
@@ -1469,7 +1760,7 @@ function projectStrand(n){
   var vx=e[0],vy=e[1]+60,vz=e[2],vl=Math.hypot(vx,vy,vz);vx/=vl;vy/=vl;vz/=vl;
   if(pts[o+3]<0.5){face[b]=2;return}
   for(var j=0;j<T;j++){
-    var x=pts[o+j*4],y=pts[o+j*4+1],z=pts[o+j*4+2];
+    var hp=headXf(pts[o+j*4],pts[o+j*4+1],pts[o+j*4+2]), x=hp[0],y=hp[1],z=hp[2];
     var w=m[3]*x+m[7]*y+m[11]*z+m[15];
     scr[(b+j)*2]=((m[0]*x+m[4]*y+m[8]*z+m[12])/w*0.5+0.5)*cw;
     scr[(b+j)*2+1]=(0.5-(m[1]*x+m[5]*y+m[9]*z+m[13])/w*0.5)*ch;
@@ -1510,14 +1801,27 @@ function hits(ax,ay,bx,by,r,cb,occl){
 /* ---------- strokes ---------- */
 var stroke=null, strokeId=0, touched=new Int32Array(NMAX), cellAcc=new Float32Array(G*G), cellMark=new Uint8Array(G*G), pointer={x:-999,y:-999,in:false};
 var HOLD={spray:1,curler:1,flat:1};
+/* the point on (or nearest) the head under the pointer, for the client's eyes to follow */
+function pointerOnHead(px,py){
+  if(!view.z)return null;
+  var nx=px/view.cw*2-1, ny=1-py/view.ch*2, t=Math.tan(0.25), X=view.x,Y=view.y,Z=view.z;
+  var dx=-Z[0]+X[0]*nx*t*view.asp+Y[0]*ny*t, dy=-Z[1]+X[1]*nx*t*view.asp+Y[1]*ny*t, dz=-Z[2]+X[2]*nx*t*view.asp+Y[2]*ny*t, dl=Math.hypot(dx,dy,dz);
+  dx/=dl;dy/=dl;dz/=dl;
+  var e=view.eye, ox=e[0],oy=e[1]+40,oz=e[2], b=ox*dx+oy*dy+oz*dz, c=ox*ox+oy*oy+oz*oz-150*150, h=b*b-c, k=h>0?-b-Math.sqrt(h):-b;
+  return [e[0]+dx*k,e[1]+dy*k,e[2]+dz*k];
+}
 function beginStroke(x,y){
   pushUndo();strokeId++;
   stroke={x:x,y:y,lx:x,ly:y,changed:false,regrow:[],cut:0};
+  var hp=pointerOnHead(x,y), nearFace=hp&&hp[2]>20&&hp[1]>-110;
+  if(tool==='clippers')react(0.35,0.04,hp,1.0);
+  else if(tool==='scissors'&&nearFace)react(0.12,0,null,0);
+  if(tool==='spray'&&nearFace)life.winceGoal=0.9;
   applyAt(x,y,x,y,1/60,true);
 }
 function endStroke(){
   if(!stroke)return;
-  var s=stroke;stroke=null;
+  var s=stroke;stroke=null;life.winceGoal=0;
   if(!s.changed){undoStack.pop();syncUndo()}
   else{needDecode=true;kick()}
   sfxStop();
@@ -1721,9 +2025,11 @@ function frame(now){
   if(needDecode&&HAIR){needDecode=false;decode(HAIR);needDraw=true}
   flushRows();
   if(simActive&&(shakeT<0||time>=shakeT)){simStep(dt,time);needDraw=true}
+  /* the client is always alive, so the picture is redrawn every frame */
+  lifeStep(dt);needDraw=true;
   if(needDraw){needDraw=false;drawMain()}
-  var more=drawFx(dt);
-  if(simActive||needDecode||needDraw||more||stroke)kick();
+  drawFx(dt);
+  kick();
 }
 
 /* ---------- input ---------- */
@@ -1747,6 +2053,7 @@ canvas.addEventListener('pointerdown',function(e){
 function simBusy(){return shakeT>=0}
 canvas.addEventListener('pointermove',function(e){
   var p=local(e);pointer.x=p.x;pointer.y=p.y;pointer.in=true;
+  if(tool!=='turn'&&!orbitBtn){var hp=pointerOnHead(p.x,p.y);if(hp){life.tool=hp;life.toolT=1.2}}
   var q=ptrs[e.pointerId];
   if(!q){kick();return}
   var k=Object.keys(ptrs);
@@ -1815,6 +2122,13 @@ if(TEST){
     setBrush:function(o){if(o.size)brushSize=o.size;if(o.dye!=null)dyeIdx=o.dye;if(o.mode)colorMode=o.mode;if(o.guard!=null)guard=o.guard;if(o.spray)sprayLevel=o.spray;if(o.curl)curlLevel=o.curl},
     setTarget:function(h){var keep=HAIR;target=h;targetSet=capture(h);startSet=capture(start);baseRaw=compareSets(targetSet,startSet);HAIR=keep;decode(HAIR)},
     setStart:function(h){start=h},
+    setLook:function(l){CLIENT=l},get LOBE(){return LOBE},setLobe:function(v){LOBE=v},life:life,lifeStep:lifeStep,mood:mood,react:react,
+    drawLive:function(n){for(var i=0;i<(n||1);i++)lifeStep(1/60);drawMain()},
+    probe:function(pts){var w=Math.round(view.cw),h=Math.round(view.ch);if(!window.__pfb||__pfb.w!==w||__pfb.h!==h)window.__pfb=makeTarget(w,h);
+      draw({fb:__pfb.fb,w:w,h:h,yaw:cam.yaw,pitch:cam.pitch,dist:cam.dist,mode:1,live:true,minPx:1});
+      var b=new Uint8Array(4);gl.bindFramebuffer(gl.FRAMEBUFFER,__pfb.fb);
+      var out=pts.map(function(p){gl.readPixels(Math.round(p[0]),h-1-Math.round(p[1]),1,1,gl.RGBA,gl.UNSIGNED_BYTE,b);return Array.from(b)});
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);return out},
     get sim(){return {active:simActive,shakeT:shakeT,energy:lastEnergy,steps:simSteps}},
     stepSim:function(n,shake){var t=0,trace=[];if(shake){shakeT=0;simActive=true}for(var i=0;i<n&&simActive;i++){t+=1/60;simStep(1/60,t);if(i%30===0)trace.push(+lastEnergy.toFixed(3))}trace.push(simActive?'still active after '+n:'stopped at '+i);return trace},
     score:function(h){var keep=HAIR,raw=compareSets(targetSet,capture(h||HAIR),startSet);HAIR=keep;decode(HAIR);return grade(raw,baseRaw)}
