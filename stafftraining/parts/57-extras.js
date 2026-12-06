@@ -56,7 +56,7 @@ function hackUpdate(dt) {
       else {
         if (H.t > HACK.wind) {
           H.beat -= dt;
-          if (H.beat <= 0) { const k = clamp((H.t - HACK.wind) / (HACK.max - HACK.wind), 0, 1); H.beat = 0.52 - 0.16 * k; AU.hack(k); c.meowT = 0.2; pop(pick(['hk', 'HKK', 'hrk', 'hk-hk', 'HURK']), c.x, c.y + 0.5, c.z, 'cat'); hackCall(); }
+          if (H.beat <= 0) { const k = clamp((H.t - HACK.wind) / (HACK.max - HACK.wind), 0, 1); H.beat = 0.95 - 0.15 * k + rr(-0.04, 0.08); AU.hack(k); c.meowT = 0.2; pop(pick(['hk', 'HKK', 'hrk', 'hk-hk', 'HURK']), c.x, c.y + 0.5, c.z, 'cat'); hackCall(); }
         }
         if (H.t >= HACK.max) hackEnd(true);
       }

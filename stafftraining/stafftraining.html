@@ -2315,7 +2315,7 @@ function hackUpdate(dt) {
       else {
         if (H.t > HACK.wind) {
           H.beat -= dt;
-          if (H.beat <= 0) { const k = clamp((H.t - HACK.wind) / (HACK.max - HACK.wind), 0, 1); H.beat = 0.52 - 0.16 * k; AU.hack(k); c.meowT = 0.2; pop(pick(['hk', 'HKK', 'hrk', 'hk-hk', 'HURK']), c.x, c.y + 0.5, c.z, 'cat'); hackCall(); }
+          if (H.beat <= 0) { const k = clamp((H.t - HACK.wind) / (HACK.max - HACK.wind), 0, 1); H.beat = 0.95 - 0.15 * k + rr(-0.04, 0.08); AU.hack(k); c.meowT = 0.2; pop(pick(['hk', 'HKK', 'hrk', 'hk-hk', 'HURK']), c.x, c.y + 0.5, c.z, 'cat'); hackCall(); }
         }
         if (H.t >= HACK.max) hackEnd(true);
       }
@@ -3920,10 +3920,53 @@ const AU = {
     for (const [m, a, ty, dt] of [[1, 1, 'triangle', 0], [1, 0.45, 'sine', 3], [2, 0.32, 'sine', -2], [3, 0.12, 'sine', 1], [4, 0.05, 'sine', 0]]) { const o = c.createOscillator(); o.type = ty; o.frequency.value = f * m; o.detune.value = dt; const og = c.createGain(); og.gain.value = a; o.connect(og); og.connect(lp); o.start(t); o.stop(t + 1.9); }
     lp.connect(g); g.connect(this.sfx); this.noise(0.035, 1800, 900, 1.2, 0.025 * v);
   },
-  // hairball: a throaty retch that gets more desperate, then the finale
-  hackStart() { if (!this.ctx) return; this.noise(0.2, 300, 500, 2, 0.06); },
-  hack(k) { if (!this.ctx) return; const v = 0.6 + k * 0.6; this.noise(0.16, 380 + k * 150, 260, 3, 0.18 * v); this.tone(190 + k * 50, 0.14, 'sawtooth', 0.035 * v, 120); this.noise(0.1, 2200, 1400, 2, 0.05 * v, 'bandpass', 0.05); if (k > 0.5) this.noise(0.14, 420, 280, 3, 0.15 * v, 'bandpass', 0.2); },
-  blech() { if (!this.ctx) return; this.tone(150, 0.4, 'sawtooth', 0.06, 70); this.noise(0.45, 900, 200, 1, 0.3); this.noise(0.3, 400, 150, 2, 0.25, 'bandpass', 0.25); },
+  // ---- hairball. A cat's hack is not a voice: it is bursts of two or three short, crackly retches ("hk-hk-hk": slow, irregular
+  // glottal pulses through an open throat, each with a hard onset and a couple of catches), a wheezy gasp before each burst,
+  // and a wet gurgle that grows as it gets close. k (0..1) is how far along it is. ----
+  nb() {
+    if (!this.noiseBuf) { const c = this.ctx, len = c.sampleRate * 2; this.noiseBuf = c.createBuffer(1, len, c.sampleRate); const d = this.noiseBuf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; }
+    return this.noiseBuf;
+  },
+  env(g, t, pts) { g.gain.setValueAtTime(0.0001, t); for (const [dt, v] of pts) g.gain.exponentialRampToValueAtTime(Math.max(0.0001, v), t + dt); },
+  heave(k, at, v) {
+    const c = this.ctx, t = c.currentTime + at, dur = 0.085 + k * 0.035, f0 = 38 + Math.random() * 22 + k * 14;
+    const mix = c.createGain(), out = c.createGain(); mix.connect(out); out.connect(this.sfx);
+    // glottal crackle: a low, wandering pulse train, so it rattles instead of humming
+    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0 * 1.3, t); o.frequency.linearRampToValueAtTime(f0 * (0.7 + Math.random() * 0.3), t + dur);
+    for (const [f, q, a] of [[480 + k * 140 + Math.random() * 80, 3, 1.5], [1150 + Math.random() * 300, 4.5, 0.8], [2500, 4, 0.12]]) { const b = c.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; const g = c.createGain(); g.gain.value = a; o.connect(b); b.connect(g); g.connect(mix); }
+    // air forced through the throat, shaped by the same mouth
+    const n = c.createBufferSource(); n.buffer = this.nb(); const nf = c.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 700 + k * 400; nf.Q.value = 1.5; const ng = c.createGain(); ng.gain.value = 1.1 + k * 0.6; n.connect(nf); nf.connect(ng); ng.connect(mix);
+    // a hard onset, two catches, a quick release
+    this.env(out, t, [[0.01, v], [0.032, v * 0.3], [0.046, v * 0.85], [0.07, v * 0.25], [0.086, v * 0.55], [dur + 0.025, 0.0001]]);
+    o.start(t); o.stop(t + dur + 0.08); n.start(t, Math.random() * 1.5); n.stop(t + dur + 0.08);
+  },
+  gasp(at, v) {   // the wheezy in-breath before a burst
+    const c = this.ctx, t = c.currentTime + at, n = c.createBufferSource(); n.buffer = this.nb();
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(1900, t); f.frequency.linearRampToValueAtTime(3000, t + 0.13); f.Q.value = 2.2;
+    const g = c.createGain(); this.env(g, t, [[0.09, v], [0.15, 0.0001]]); n.connect(f); f.connect(g); g.connect(this.sfx); n.start(t, Math.random() * 1.5); n.stop(t + 0.2);
+  },
+  gurgle(at, dur, v) {   // wet throat: resonant low noise chopped at an uneven rate
+    const c = this.ctx, t = c.currentTime + at, n = c.createBufferSource(); n.buffer = this.nb();
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 7; f.frequency.setValueAtTime(420, t);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); let u = 0;
+    while (u < dur) { const step = 0.022 + Math.random() * 0.03; f.frequency.setValueAtTime(320 + Math.random() * 650, t + u); g.gain.setTargetAtTime(Math.random() < 0.55 ? v * (0.4 + Math.random() * 0.6) : 0.0001, t + u, 0.006); u += step; }
+    g.gain.setTargetAtTime(0.0001, t + dur, 0.02);
+    n.connect(f); f.connect(g); g.connect(this.sfx); n.start(t, Math.random() * 1.5); n.stop(t + dur + 0.15);
+  },
+  hackStart() { if (!this.ctx) return; this.gasp(0, 0.05); },
+  hack(k) {   // one burst: gasp, then two or three heaves, wetter toward the end
+    if (!this.ctx) return; const v = 0.32 + k * 0.28, n = k < 0.3 ? 2 : 3, gap = 0.21 - k * 0.05;
+    this.gasp(0, 0.035 + k * 0.025);
+    for (let i = 0; i < n; i++) { const at = 0.13 + i * gap + Math.random() * 0.02; this.heave(k, at, v * (i === n - 1 ? 1 : 0.75 + Math.random() * 0.1)); if (k > 0.3) this.gurgle(at + 0.01, 0.09 + k * 0.04, 0.04 + k * 0.14); }
+  },
+  blech() {   // the finale: two big wet heaves, a long gurgle, then it lands
+    if (!this.ctx) return; const c = this.ctx;
+    this.gasp(0, 0.07); this.heave(1, 0.14, 0.75); this.heave(1, 0.3, 0.85); this.gurgle(0.14, 0.55, 0.32);
+    const t = c.currentTime + 0.62, n = c.createBufferSource(); n.buffer = this.nb(); const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 3;
+    f.frequency.setValueAtTime(1600, t); f.frequency.exponentialRampToValueAtTime(220, t + 0.3); const g = c.createGain(); this.env(g, t, [[0.008, 0.5], [0.35, 0.0001]]);
+    n.connect(f); f.connect(g); g.connect(this.sfx); n.start(t, Math.random() * 1.5); n.stop(t + 0.4);
+    this.tone(110, 0.12, 'sine', 0.16, 60, 0.64);   // plop
+  },
   ding() { this.tone(1318, 0.25, 'sine', 0.08); this.tone(1760, 0.4, 'sine', 0.07, null, 0.09); },
   objective() { [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, 0.4, 'triangle', 0.09, null, i * 0.09)); },
   keys() { for (let i = 0; i < 9; i++) this.noise(0.025, 2500, 2000, 4, 0.07, 'bandpass', i * 0.05 + Math.random() * 0.02); },

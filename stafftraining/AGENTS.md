@@ -152,7 +152,12 @@ Progress is by lesson id (`PROG.open`, migrated once from the old index-based `u
     `pri >= 3`, not pinned) into a pri-3 `hairball` plan: rush to 1 m, watch in the `bend` pose until it stops. Let go before 3.4 s: "false alarm" and
     they go back to their routine; after three false alarms in a row they stop coming. Hold to 3.4 s: a hairball on the floor (or furniture), -14 dignity,
     a 15-patience hit (can trigger retaliation) for everyone watching, and the nearest watcher, or later any free staffer, cleans it (`cleanup`).
-    7 s cooldown; a hold that outlasts the cooldown does not restart until released. The button fills green, amber, red. `python test/shot.py hairball`.
+    7 s cooldown; a hold that outlasts the cooldown does not restart until released. Sound (`AU.hack(k)`, second pass after the user sent a
+    real hairball clip): each beat is a wheezy gasp (`gasp`), then two (early) or three short retches (`heave`: a 38-75 Hz sawtooth pulse train,
+    so it rattles rather than hums, plus air noise, through throat formants near 500, 1200 and 2500 Hz, with a hard onset, two catches and a
+    quick release) about 0.2 s apart with silence between, each followed by a wet `gurgle` (resonant lowpassed noise chopped unevenly) once
+    k > 0.3. Bursts come every 0.95-0.8 s. `blech` is two big heaves, a long gurgle, a sweeping wet splat and a plop.
+    `python test/shot.py meow` also renders a full hairball to `test/out/hairball.wav`. The button fills green, amber, red. `python test/shot.py hairball`.
   - Toilet: tank with lid and chrome lever, neck, narrow foot and flange, elongated bowl, rim, seat ring showing the bowl and water, lid up against the
     tank, hinges, supply line. The tank is a platform (`toiletTank`, 0.845).
 - Stick steering, second pass (2026-12-06, user: "The screen doesn't turn as the cat moves. User should always be focused behind the cat.
