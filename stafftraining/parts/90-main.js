@@ -36,7 +36,7 @@ function showMenu() {
 function menuScene() {
   LESSON = LESSONS[2]; resetHumans(); propsReset(); for (const k in DOORS) { DOORS[k].open = DOORS[k].tgt = k === 'front' ? 0 : 1; DOORS[k].propped = false; }
   placeHuman(HUM[0], { spot: 'chair', kind: 'seat', pose: 'type' }); placeHuman(HUM[1], { spot: 'sofaD', kind: 'seat', pose: 'read', carry: 'book' });
-  catReset(-3.2, 2.0, 0.6, 0.42); catSit('loaf', null); CAT.pose.loaf = 1; CAT.coat = SETTINGS.coat; G.clock = 600; G.tod = TOD.day; G.lamps = {}; G.tvOn = false; G.laptopOpen = true; G.narr = []; G.pops = []; BOWL.food = 1;
+  catReset(hk(-3.2), hk(2.0), 0.6, 0.42); catSit('loaf', null); CAT.pose.loaf = 1; CAT.coat = SETTINGS.coat; G.clock = 600; G.tod = TOD.day; G.lamps = {}; G.tvOn = false; G.laptopOpen = true; G.narr = []; G.pops = []; BOWL.food = 1;
 }
 function gradeRank(g) { return ['', 'C', 'B', 'A', 'A+'].indexOf(g || ''); }
 function finishLesson(win, why) {
@@ -164,7 +164,7 @@ function camSnap() { CAMS.snap = true; CAMS.h = CAT.h; }
 function camUpdate(dt) {
   if (G.phase === 'menu' || G.phase === 'brief') {
     const t = performance.now() / 1000 * (TEST ? 0 : 1), a = 0.55 + Math.sin(t * 0.07) * 0.5, wide = innerWidth > innerHeight;
-    CAM.pos = [Math.sin(a) * (wide ? 7.5 : 10) + (wide ? -5.5 : 0), wide ? 11.5 : 12.5, Math.cos(a) * (wide ? 11 : 13)]; CAM.tgt = [wide ? -5.2 : 0, 0.2, 0.6]; return;
+    CAM.pos = [hk(Math.sin(a) * (wide ? 7.5 : 10) + (wide ? -5.5 : 0)), (wide ? 11.5 : 12.5) * HK, hk(Math.cos(a) * (wide ? 11 : 13))]; CAM.tgt = [hk(wide ? -5.2 : 0), 0.2, hk(0.6)]; return;
   }
   const c = CAT, port = innerHeight > innerWidth * 1.1;
   CAMS.h += angWrap(c.h - CAMS.h) * (CAMS.snap ? 1 : 1 - Math.exp(-(c.mode === 'held' ? 2 : 5.5) * dt));
@@ -190,29 +190,35 @@ function buildScene() {
   PARENT = null; msp = 0;
   const tod = G.tod || TOD.day;
   TGT = SET.dynN; drawWindows(tod);
+  pushPlan();   // hand-placed world details below are in plan coordinates
   if (CAM.pos[1] < APT.H - 0.05) box(0, APT.H + 0.05, 0, 12.3, 0.1, 9.3, C('#f4efe4'));
   put('quad', -4.4, 0.95, -0.365, 0, 0, 0, 1.14, 0.68, 1, G.tvOn ? C('#ffffff', 0.85) : C('#15171c'), G.tvOn ? ATLAS.rects.tvon : undefined);
-  TGT = SET.dyn; drawDoors(); drawProps();
+  popXf(); TGT = SET.dyn; drawDoors(); drawProps(); pushPlan();
   // laptop
   box(5.5, 0.762, 1.3, 0.26, 0.02, 0.36, C('#c9ced6'));
   if (G.laptopOpen) { put('box', 5.64, 0.89, 1.3, 0, 0, -0.18, 0.016, 0.25, 0.36, C('#c9ced6')); TGT = SET.dynN; put('quad', 5.628, 0.892, 1.3, -Math.PI / 2, -0.18, 0, 0.33, 0.22, 1, C('#ffffff', 0.8), ATLAS.rects[G.laptop]); TGT = SET.dyn; }
   else box(5.5, 0.782, 1.3, 0.26, 0.016, 0.36, C('#b9c0c6'));
+  popXf();
   // bowls, spray bottle, box
   put('cyl', BOWL.x, 0.03, BOWL.z, 0, 0, 0, 0.24, 0.06, 0.24, C('#d9442e')); if (BOWL.food > 0) put('cyl', BOWL.x, 0.055, BOWL.z, 0, 0, 0, 0.19, 0.03, 0.19, C('#8a5a34'));
   put('cyl', BOWL.water.x, 0.03, BOWL.water.z, 0, 0, 0, 0.24, 0.06, 0.24, C('#3f7fc4')); put('cyl', BOWL.water.x, 0.052, BOWL.water.z, 0, 0, 0, 0.19, 0.02, 0.19, C('#9fd0f0'));
+  pushPlan();
   if (!HUM.some(h => h.carry === 'spray')) { cyl(2.05, 0.99, -4.15, 0.035, 0.14, C('#4fb0d8')); box(2.05, 1.08, -4.12, 0.04, 0.05, 0.09, C('#e04040')); }
+  popXf();
   { const b = G.boxAt, cc = COLS.card; box(b.x, 0.015, b.z, 0.56, 0.03, 0.46, shade(cc, 0.9)); box(b.x - 0.28, 0.15, b.z, 0.02, 0.3, 0.46, cc); box(b.x + 0.28, 0.15, b.z, 0.02, 0.3, 0.46, cc); box(b.x, 0.15, b.z - 0.23, 0.56, 0.3, 0.02, cc); box(b.x, 0.15, b.z + 0.23, 0.56, 0.3, 0.02, cc); }
+  pushPlan();
   // cat bed nobody uses, by the desk
   put('cyl', 4.35, 0.04, 2.55, 0, 0, 0, 0.6, 0.08, 0.5, C('#7f9ac4')); put('cyl', 4.35, 0.07, 2.55, 0, 0, 0, 0.44, 0.06, 0.36, C('#e9eef5'));
   for (const [k, x] of [['nsW', -5.43], ['nsE', -2.57]]) put('cyl', x, 0.86, -4.28, 0, 0, 0, 0.17, 0.13, 0.17, G.lamps[k] ? C('#ffe2a0', 1) : C('#d8c9a8'));
+  popXf();
   if (IN.auto) { const a = IN.auto, k = (G.time - a.t0) % 1.2 / 1.2, r = 0.16 + 0.12 * k; TGT = SET.dynN; put('cyl', a.x, a.y + 0.012, a.z, 0, 0, 0, r * 2, 0.008, r * 2, C('#ffd36b', 1.2 - k)); put('cyl', a.x, a.y + 0.014, a.z, 0, 0, 0, 0.07, 0.008, 0.07, C('#fff3c4', 1)); TGT = SET.dyn; }
   if (CAT.mode !== 'hidden') drawCat(CAT);
   for (const h of HUM) drawHuman(h);
-  if (HUM.some(h => h.seat === 'shower')) { TGT = SET.glass; box(4.7, 1.2, -3.7, 2.36, 1.9, 0.02, C('#cfe9f2')); TGT = SET.dyn; }
+  if (HUM.some(h => h.seat === 'shower')) { TGT = SET.glass; pushPlan(); box(4.7, 1.2, -3.7, 2.36, 1.9, 0.02, C('#cfe9f2')); popXf(); TGT = SET.dyn; }
   // lights
   LIGHT.key = tod.key; LIGHT.sky = tod.sky; LIGHT.gnd = tod.gnd; LIGHT.fog = tod.fog; setLightDir(tod.dir[0], tod.dir[1], tod.dir[2]);
   NPL = 0; G.lamps.tv = G.tvOn; for (const k in LAMPS) if (G.lamps[k]) for (const l of LAMPS[k]) addPL(l[0], l[1], l[2], l[3], l[4], l[5], l[6]);
-  if (G.laptopOpen && tod.dark) addPL(5.3, 1.0, 1.3, 1.8, 0.3, 0.4, 0.6);
+  if (G.laptopOpen && tod.dark) addPL(hk(5.3), 1.0, hk(1.3), 1.8, 0.3, 0.4, 0.6);
 }
 
 // ---------- loop ----------
@@ -255,7 +261,8 @@ window.ST = {
   step(sec) { const n = Math.round(sec * 60); for (let i = 0; i < n && G.phase === 'play'; i++) { stepSim(1 / 60); camUpdate(1 / 60); } },
   render() { camUpdate(0.0001); buildScene(); renderFrame(SETTINGS.quality); hudUpdate(0.016); },
   input(o) { IN.override = o; }, press(n) { IN.press(n); },
-  tp(x, z, h, y) { CAT.x = x; CAT.z = z; if (h !== undefined) CAT.h = h; CAT.y = y !== undefined ? y : topAt(x, z).y; CAT.vy = 0; CAT.vx = CAT.vz = 0; CAT.mode = 'free'; CAT.sit = null; CAT.act = null; CAT.jump = null; camSnap(); },
+  tp(x, z, h, y) { x = hk(x); z = hk(z); CAT.x = x; CAT.z = z;   // test API takes plan coordinates
+ if (h !== undefined) CAT.h = h; CAT.y = y !== undefined ? y : topAt(x, z).y; CAT.vy = 0; CAT.vx = CAT.vz = 0; CAT.mode = 'free'; CAT.sit = null; CAT.act = null; CAT.jump = null; camSnap(); },
   setQuality(q) { SETTINGS.quality = q; }, navFree, navPath, supportAt, topAt, humanSees, finish(w) { finishLesson(w !== false, 'done'); },
   state() { return { phase: G.phase, clock: fmtClock(G.clock), cat: { x: +CAT.x.toFixed(2), z: +CAT.z.toFixed(2), y: +CAT.y.toFixed(2), h: +CAT.h.toFixed(2), mode: CAT.mode, sit: CAT.sit && CAT.sit.kind, dignity: Math.round(CAT.dignity), meals: CAT.meals }, mis: CTX.mis && CTX.mis.label, charm: CTX.charm && CTX.charm.label,
     staff: HUM.map(h => ({ n: h.name, x: +h.x.toFixed(2), z: +h.z.toFixed(2), plan: h.planName, pose: h.pose, awake: h.awake, sleep: Math.round(h.sleep), pat: Math.round(h.patience), guilt: Math.round(h.guilt), will: h.demand ? Math.round(h.demand.will) : null, say: h.bubble && h.bubble.text, seat: h.seat })),

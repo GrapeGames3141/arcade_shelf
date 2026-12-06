@@ -629,7 +629,10 @@ function project(x, y, z, out) {
 
 // ===== 20-world.js =====
 // ---------- the apartment: walls, doors, furniture (platforms), props, spots, nav grid ----------
-const APT = { x0: -6, x1: 6, z0: -4.5, z1: 4.5, H: 2.7 };
+// HK: the floor plan is written in "plan" metres and built HK times larger across the floor (heights, furniture tops, the cat and the staff keep
+// their real size). Raised 2026-12-05 so the staff bump into each other less. Wrap any new world x/z literal in hk().
+const HK = 1.25, hk = v => v * HK;
+const APT = { x0: hk(-6), x1: hk(6), z0: hk(-4.5), z1: hk(4.5), H: 2.7 };
 const WALLS = [];   // {x0,x1,z0,z1} full-height colliders (cat, sight lines, camera)
 const FURN = [];    // {id,x0,x1,z0,z1,base,top,name} colliders that are also platforms for the cat
 const FBY = {};
@@ -645,15 +648,15 @@ const COLS = {
   dark: C('#2a2c33'), carpet: C('#cdb89a'), sisal: C('#b9935a'), card: C('#c79a62'), leaf: C('#3f8f4f'), terra: C('#c7673f'), white: C('#ffffff')
 };
 function wallBox(x0, z0, x1, z1, col, mat, y0 = 0, y1 = APT.H, collide = true) {
-  TGT = SET.room; box((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, col, 0, [mat, 0, 0, 0]);
-  if (collide && y0 < 0.5) WALLS.push({ x0, x1, z0, z1 });
+  TGT = SET.room; box((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, col, 0, [mat, 0, 0, 0]);   // drawn under the plan-scale parent
+  if (collide && y0 < 0.5) WALLS.push({ x0: hk(x0), x1: hk(x1), z0: hk(z0), z1: hk(z1) });
 }
-function F(id, x0, z0, x1, z1, top, base = 0, name) { const f = { id, x0, x1, z0, z1, top, base, name: name || id }; FURN.push(f); FBY[id] = f; return f; }
+function F(id, x0, z0, x1, z1, top, base = 0, name) { const f = { id, x0: hk(x0), x1: hk(x1), z0: hk(z0), z1: hk(z1), top, base, name: name || id }; FURN.push(f); FBY[id] = f; return f; }
 function BX(x0, z0, x1, z1, y0, y1, col, uv) { box((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, col, 0, uv); }
 
 // named places humans use: stand point (x,z) and facing h (0 = +z/south, PI = north, PI/2 = +x/east)
 const SPOT = {
-  bedM: { x: -4.45, z: -2.5, ax: -5.35, az: -3.1 }, bedD: { x: -3.55, z: -2.5, ax: -2.65, az: -3.0 },
+  bedM: { x: -4.45, z: -2.8, ax: -5.35, az: -3.1 }, bedD: { x: -3.55, z: -2.8, ax: -2.65, az: -3.0 },   // z puts a 1.55 m sleeper's head on the (scaled) pillows
   sofaD: { x: -4.0, z: 3.66, ax: -4.0, az: 2.85, h: Math.PI }, sofaM: { x: -3.0, z: 3.66, ax: -3.0, az: 2.85, h: Math.PI },
   chair: { x: 4.72, z: 1.3, ax: 4.2, az: 1.3, h: Math.PI / 2 },
   cabinet: { x: -1.0, z: -3.45, h: Math.PI }, bowl: { x: -0.72, z: -2.9, h: -Math.PI / 2 }, coffee: { x: 1.3, z: -3.45, h: Math.PI }, stove: { x: -0.1, z: -3.45, h: Math.PI },
@@ -661,11 +664,16 @@ const SPOT = {
   shower: { x: 4.7, z: -4.05, ax: 4.7, az: -3.3, h: 0 }, vanity: { x: 5.0, z: -2.9, h: Math.PI / 2 },
   frontDoor: { x: 2.9, z: 3.9, h: 0 }, living: { x: -0.5, z: 0.6, h: 0 }, hall: { x: 0.2, z: -1.2, h: 0 }, timeout: { x: -3.4, z: -1.6, h: 0 }
 };
-const BOWL = { x: -1.22, z: -2.9, food: 0, water: { x: -1.22, z: -2.45 } };
+const BOWL = { x: hk(-1.22), z: hk(-2.9), food: 0, water: { x: hk(-1.22), z: hk(-2.45) } };
+for (const k in SPOT) { const s = SPOT[k]; for (const n of ['x', 'z', 'ax', 'az']) if (s[n] !== undefined) s[n] = hk(s[n]); }
+for (const k in DOORS) { const d = DOORS[k]; for (const n of ['x0', 'x1', 'z', 'hinge', 'inX', 'inZ', 'outX', 'outZ']) d[n] = hk(d[n]); }
+// a 4x4 parent that stretches plan coordinates across the floor; static world drawing happens under it
+const PLANXF = new Float32Array(16); compose(PLANXF, 0, 0, 0, 0, 0, 0, HK, 1, HK);
+function pushPlan() { const m = MSTACK[msp++]; if (PARENT) M4.mul(m, PARENT, PLANXF); else m.set(PLANXF); PARENT = m; }
 
 function buildWorld() {
   const T = 0.12, H = APT.H, L = COLS;
-  TGT = SET.room;
+  TGT = SET.room; pushPlan();
   // floors
   box(0, -0.05, 0, 12.3, 0.1, 9.3, L.wood, 0, [1, 0, 0, 0]);
   box(4.63, 0.004, -3.15, 2.74, 0.008, 2.7, L.tile, 0, [2, 0, 0, 0]);        // bathroom tile
@@ -679,13 +687,13 @@ function buildWorld() {
   const skin = (x0, z0, x1, z1, cA, cB, alongX, y0 = 0, col = true) => {
     if (alongX) { wallBox(x0, z0, x1, (z0 + z1) / 2, cA, 4, y0, H, col); wallBox(x0, (z0 + z1) / 2, x1, z1, cB, 4, y0, H, false); }
     else { wallBox(x0, z0, (x0 + x1) / 2, z1, cA, 4, y0, H, col); wallBox((x0 + x1) / 2, z0, x1, z1, cB, 4, y0, H, false); }
-    if (col && y0 < 0.5) { const w = WALLS[WALLS.length - 1]; w.x0 = x0; w.x1 = x1; w.z0 = z0; w.z1 = z1; }
+    if (col && y0 < 0.5) { const w = WALLS[WALLS.length - 1]; w.x0 = hk(x0); w.x1 = hk(x1); w.z0 = hk(z0); w.z1 = hk(z1); }
   };
   skin(-6, -0.66, -3.0, -0.54, L.wallB, L.wallL, true); skin(-2.0, -0.66, -1.54, -0.54, L.wallB, L.wallL, true); skin(-3.0, -0.66, -2.0, -0.54, L.wallB, L.wallL, true, 2.05, false);
   skin(-1.66, -4.5, -1.54, -0.66, L.wallB, L.wallL, false); wallBox(-1.54, -0.675, -1.522, -0.525, L.trim, 0, 0, H, false);   // stops at the south wall; a trim post hides that wall's two-colour end
   // bathroom west + south walls (door gap 3.6..4.5)
   skin(3.14, -4.5, 3.26, -1.86, L.wallL, L.wallT, false); wallBox(3.122, -1.875, 3.14, -1.725, L.trim, 0, 0, H, false);
-  const skinT = (x0, x1, y0, col) => { wallBox(x0, -1.86, x1, -1.8, L.wallT, 6, y0, H, col); wallBox(x0, -1.8, x1, -1.74, L.wallL, 4, y0, H, false); if (col) { const w = WALLS[WALLS.length - 1]; w.z1 = -1.74; } };
+  const skinT = (x0, x1, y0, col) => { wallBox(x0, -1.86, x1, -1.8, L.wallT, 6, y0, H, col); wallBox(x0, -1.8, x1, -1.74, L.wallL, 4, y0, H, false); if (col) { const w = WALLS[WALLS.length - 1]; w.z1 = hk(-1.74); } };
   skinT(3.14, 3.6, 0, true); skinT(4.5, 6, 0, true); skinT(3.6, 4.5, 2.05, false);
 
   TGT = SET.stat;
@@ -766,7 +774,7 @@ function buildWorld() {
   frame(-0.5, 1.55, 4.47, 0.5, 0.62, 'z', ATLAS.rects.portrait); frame(0.9, 1.55, 4.47, 0.42, 0.42, 'z', ATLAS.rects.fish);
   frame(-4.4, 1.98, -0.525, 0.72, 0.54, 'z', ATLAS.rects.mount); frame(5.97, 1.5, 3.6, 0.5, 0.62, 'x', ATLAS.rects.poster);
   put('cyl', 0.4, 2.42, -4.47, 0, Math.PI / 2, 0, 0.34, 0.03, 0.34, L.dark); put('quad', 0.4, 2.42, -4.45, 0, 0, 0, 0.3, 0.3, 1, C('#ffffff'), ATLAS.rects.clock);
-  TGT = SET.dyn;
+  popXf(); TGT = SET.dyn;
 }
 
 // windows: emissive panes whose picture follows the time of day (drawn every frame)
@@ -774,6 +782,7 @@ const WINDOWS = [
   { ax: 'x', x: -5.995, z: -2.6, y: 1.55, w: 1.9, h: 1.15 }, { ax: 'z', x: -3.5, z: 4.495, y: 1.7, w: 2.5, h: 1.0 },
   { ax: 'z', x: -1.2, z: 4.495, y: 1.45, w: 1.1, h: 1.9 }, { ax: 'x', x: 5.995, z: 1.3, y: 1.6, w: 1.7, h: 1.1 }
 ];
+for (const w of WINDOWS) { w.x = hk(w.x); w.z = hk(w.z); w.w = hk(w.w); }
 function drawWindows(tod) {
   const r = ATLAS.rects['win' + tod.win], glow = C('#ffffff', tod.winGlow);
   for (const w of WINDOWS) {
@@ -798,7 +807,7 @@ function drawDoors() {
     box(sx * w / 2, 1.02, 0, w - 0.02, 2.04, 0.05, k === 'front' ? C('#7b4a3a') : C('#f3ead8'));
     sph(sx * (w - 0.12), 1.0, 0.05, 0.035, COLS.steel); sph(sx * (w - 0.12), 1.0, -0.05, 0.035, COLS.steel);
     popXf();
-    if (k === 'front' && d.open > 0.02) { TGT = SET.dynN; put('quad', 2.9, 1.02, 4.62, Math.PI, 0, 0, 1.0, 2.04, 1, C('#f3d9a0', 0.9)); TGT = SET.dyn; }
+    if (k === 'front' && d.open > 0.02) { TGT = SET.dynN; put('quad', hk(2.9), 1.02, hk(4.5) + 0.12, Math.PI, 0, 0, hk(1.0), 2.04, 1, C('#f3d9a0', 0.9)); TGT = SET.dyn; }
   }
 }
 function doorBlocks(d) { return d.id === 'front' || d.open < 0.45; }
@@ -871,7 +880,7 @@ function pathClear(ax, az, bx, bz) {
   for (const k in DOORS) { const d = DOORS[k]; if (doorBlocks(d) && segBox(ax, az, bx, bz, d.x0, d.x1, d.z - 0.06 - m, d.z + 0.06 + m)) return false; }
   return bx > APT.x0 && bx < APT.x1 && bz > APT.z0 && bz < APT.z1;
 }
-function roomOf(x, z) { if (x < -1.6 && z < -0.6) return 'bed'; if (x > 3.2 && z < -1.8) return 'bath'; return 'main'; }
+function roomOf(x, z) { if (x < hk(-1.6) && z < hk(-0.6)) return 'bed'; if (x > hk(3.2) && z < hk(-1.8)) return 'bath'; return 'main'; }
 // 3D ray vs boxes for the chase camera: returns the nearest hit fraction (0..1)
 function camRay(ox, oy, oz, tx, ty, tz, skip) {
   let best = 1; const dx = tx - ox, dy = ty - oy, dz = tz - oz;
@@ -891,7 +900,7 @@ function camRay(ox, oy, oz, tx, ty, tz, skip) {
 }
 
 // ---------- nav grid for humans ----------
-const NAV = { cs: 0.2, w: 60, h: 45, blk: null };
+const NAV = { cs: 0.2, w: Math.ceil((APT.x1 - APT.x0) / 0.2), h: Math.ceil((APT.z1 - APT.z0) / 0.2), blk: null };
 function navBuild() {
   NAV.blk = new Uint8Array(NAV.w * NAV.h); const R = 0.23;
   for (let j = 0; j < NAV.h; j++) for (let i = 0; i < NAV.w; i++) {
@@ -1393,7 +1402,7 @@ function humanUpdate(h, dt) {
 
 // ===== 50-sim.js =====
 // ---------- simulation: game state, props, stimuli, staff reactions, cat actions ----------
-const G = { later: [], phase: 'menu', time: 0, li: 0, clock: 300, tod: null, lamps: {}, flags: {}, narr: [], pops: [], result: null, stats: {}, meowN: 0, meowT: -9, groomT: 0, groomAmt: 0, zoomAcc: 0, slow: 0, tvOn: false, laptop: 'call', laptopOpen: true, boxAt: { x: -0.3, z: 1.3 }, seen: {}, objFlash: 0 };
+const G = { later: [], phase: 'menu', time: 0, li: 0, clock: 300, tod: null, lamps: {}, flags: {}, narr: [], pops: [], result: null, stats: {}, meowN: 0, meowT: -9, groomT: 0, groomAmt: 0, zoomAcc: 0, slow: 0, tvOn: false, laptop: 'call', laptopOpen: true, boxAt: { x: hk(-0.3), z: hk(1.3) }, seen: {}, objFlash: 0 };
 let LESSON = null;
 const TOD = {
   night: { dark: true, win: 'night', winGlow: 0.55, key: [0.25, 0.33, 0.66], sky: [0.16, 0.2, 0.37], gnd: [0.08, 0.09, 0.18], fog: [0.04, 0.05, 0.12, 0.014], dir: [-0.4, 0.85, 0.15] },
@@ -1404,6 +1413,7 @@ const TOD = {
 };
 function todMix(a, b, k) { const A = TOD[a], B = TOD[b], m = (x, y) => x.map((v, i) => lerp(v, y[i], k)); return { dark: k < 0.5 ? A.dark : B.dark, win: k < 0.5 ? A.win : B.win, winGlow: lerp(A.winGlow, B.winGlow, k), key: m(A.key, B.key), sky: m(A.sky, B.sky), gnd: m(A.gnd, B.gnd), fog: m(A.fog, B.fog), dir: m(A.dir, B.dir) }; }
 const LAMPS = { pend: [[-0.1, 1.75, -2.4, 4.6, 1.0, 0.78, 0.45], [0.7, 1.75, -2.4, 4.6, 1.0, 0.78, 0.45]], floor: [[-5.3, 1.5, 3.5, 5.2, 1.0, 0.75, 0.42]], nsW: [[-5.4, 0.95, -4.2, 3.4, 0.9, 0.6, 0.3]], nsE: [[-2.6, 0.95, -4.2, 3.4, 0.9, 0.6, 0.3]], bath: [[4.6, 2.2, -3.1, 4.2, 0.8, 0.85, 0.8]], tv: [[-4.4, 0.95, 0.5, 3.6, 0.3, 0.5, 0.75]], desk: [[5.3, 1.2, 1.3, 2.8, 0.55, 0.65, 0.8]], hall: [[2.9, 1.6, 4.2, 3.0, 0.9, 0.7, 0.4]] };
+for (const k in LAMPS) for (const l of LAMPS[k]) { l[0] = hk(l[0]); l[2] = hk(l[2]); l[3] = hk(l[3]); }
 
 function narr(text, key, dur) { if (key) { if (G.seen[key]) return; G.seen[key] = 1; } if (TEST) (G.log = G.log || []).push(fmtClock(G.clock) + ' # ' + text); G.narr.push({ text, t: dur || clamp(2.6 + text.length * 0.045, 3, 7) }); if (G.narr.length > 3) G.narr.splice(1, 1); }
 function later(sec, f) { G.later.push({ t: sec, f }); }
@@ -1495,7 +1505,7 @@ const PROPDEFS = [
   ['dmug', 'DESK MUG', 'desk', 5.36, 0.66, 'mug', 1, 12, 0.9], ['cactus', 'CACTUS', 'desk', 5.72, 0.6, 'pot', 1, 12, 0.9], ['pens', 'PEN CUP', 'desk', 5.7, 1.98, 'pens', 0, 6, 0.6], ['stapler', 'STAPLER', 'desk', 5.32, 2.02, 'stapler', 0, 5, 0.6],
   ['papers', 'PAPERS', 'filing', 5.66, 2.6, 'papers', 0, 6, 0.3], ['shoe1', 'SHOE', 'shoes', 3.95, 4.24, 'shoe', 0, 3, 0.3], ['shoe2', 'SHOE', 'shoes', 4.42, 4.24, 'shoe', 0, 3, 0.3],
   ['cup', 'TOOTHBRUSHES', 'vanity', 5.52, -2.66, 'pens', 0, 7, 0.6], ['soap', 'SOAP', 'vanity', 5.5, -3.14, 'tube', 0, 4, 0.4]
-].map(a => ({ id: a[0], name: a[1], surf: a[2], x: a[3], z: a[4], shape: a[5], frag: !!a[6], annoy: a[7], loud: a[8] }));
+].map(a => ({ id: a[0], name: a[1], surf: a[2], x: hk(a[3]), z: hk(a[4]), shape: a[5], frag: !!a[6], annoy: a[7], loud: a[8] }));
 const PROPS = [];
 const PLANT = { st: 'home', t: 0 };
 function propsReset() { PROPS.length = 0; for (const def of PROPDEFS) PROPS.push({ def, x: def.x, y: FBY[def.surf].top, z: def.z, st: 'home', vx: 0, vy: 0, vz: 0, rot: (def.x * 7 + def.z * 3) % 6.28, tilt: 0, t: 0, shards: null, fetcher: null, by: 0 }); PLANT.st = 'home'; PLANT.fetcher = null; }
@@ -1542,11 +1552,11 @@ function drawProps() {
   }
   // monstera
   const tip = PLANT.st === 'home' ? 0 : 1.35;
-  pushXf(1.32, 0, 4.02, 2.4, tip, 0);
+  pushXf(hk(1.32), 0, hk(4.02), 2.4, tip, 0);
   cyl(0, 0.2, 0, 0.2, 0.4, COLS.terra); cyl(0, 0.4, 0, 0.18, 0.02, C('#5a4030')); cyl(0, 0.7, 0, 0.02, 0.6, C('#4f7a3a'));
   for (let i = 0; i < 6; i++) { const a = i * 1.05, r = 0.22 + (i % 2) * 0.1, y = 0.75 + i * 0.09; limb(0, y - 0.15, 0, Math.sin(a) * r, y, Math.cos(a) * r, 0.01, C('#4f7a3a')); put('sph', Math.sin(a) * (r + 0.06), y + 0.02, Math.cos(a) * (r + 0.06), a, 0.5, 0, 0.3, 0.03, 0.22, COLS.leaf); }
   popXf();
-  if (PLANT.st === 'tipped') put('cyl', 1.5, 0.006, 3.5, 0, 0, 0, 0.8, 0.012, 0.6, C('#5a4030'));
+  if (PLANT.st === 'tipped') put('cyl', hk(1.32) + 0.18, 0.006, hk(4.02) - 0.52, 0, 0, 0, 0.8, 0.012, 0.6, C('#5a4030'));
 }
 function openEdgeDir(p, cx, cz) {
   const f = FBY[p.def.surf] || supportAt(p.x, p.z, p.y).f; if (!f) return [Math.sin(CAT.h), Math.cos(CAT.h), 0.3];
@@ -1606,7 +1616,7 @@ function propLanded(p) {
 function canFetch(h) { return h.awake && !h.hidden && !h.pinned && !h.lying && h.pri < 2 && h.planName !== 'shower' && h.planName !== 'feed'; }
 function assignFetch(p) {
   if (LESSON.noFetch) return;
-  const isPlant = p === PLANT, px = isPlant ? 1.5 : p.x, pz = isPlant ? 3.5 : p.z;
+  const isPlant = p === PLANT, px = isPlant ? hk(1.32) + 0.18 : p.x, pz = isPlant ? hk(4.02) - 0.52 : p.z;
   let best = null, bd = 1e9; for (const h of HUM) { if (!canFetch(h)) continue; if (LESSON.fetchOk && !LESSON.fetchOk(h, p)) continue; const d = d2(h.x, h.z, px, pz) * (humanHears(h, px, pz) < 1 ? 1.5 : 1); if (d < bd) { bd = d; best = h; } }
   if (!best) return; const h = best; p.fetcher = h;
   const tr = (SAVE.get('train', {}).fetch || [0, 0])[h.id] > 0.5;
@@ -1736,9 +1746,9 @@ function buildContext() {
   if (!CTX.mis) { let sl = null, sd = 0.62; for (const h of HUM) if (h.lying && !h.awake && c.y > 0.4) { const hd = humanHead(h), d = d2(hd[0], hd[2], c.x, c.z); if (d < sd) { sd = d; sl = h; } } if (sl) CTX.mis = { label: 'TAP FACE', fn: () => doTap(sl) }; }
   if (!CTX.mis && c.y < 0.1) {
     for (const k in DOORS) { const d = DOORS[k]; if (d.open < 0.3 && Math.abs(c.z - d.z) < 0.8 && c.x > d.x0 - 0.25 && c.x < d.x1 + 0.25) { CTX.mis = { label: 'PAW AT DOOR', fn: () => doPawDoor(d) }; break; } }
-    if (!CTX.mis && PLANT.st === 'home' && d2(c.x, c.z, 1.32, 4.02) < 0.62) CTX.mis = { label: 'TIP THE PLANT', fn: doPlant };
-    if (!CTX.mis && c.x > -4.95 && c.x < -2.05 && c.z > 2.85 && c.z < 4.2 && (c.z < 3.25 || c.x < -4.75 || c.x > -2.25)) CTX.mis = { label: 'SCRATCH SOFA', fn: () => doScratch('sofa') };
-    if (!CTX.mis && d2(c.x, c.z, -1.35, 3.72) < 0.5) CTX.mis = { label: 'SCRATCH POST', fn: () => doScratch('post') };
+    if (!CTX.mis && PLANT.st === 'home' && d2(c.x, c.z, hk(1.32), hk(4.02)) < 0.62) CTX.mis = { label: 'TIP THE PLANT', fn: doPlant };
+    if (!CTX.mis && c.x > hk(-4.78) - 0.17 && c.x < hk(-2.22) + 0.17 && c.z > hk(3.25) - 0.4 && c.z < hk(4.38) && (c.z < hk(3.25) || c.x < hk(-4.6) || c.x > hk(-2.4))) CTX.mis = { label: 'SCRATCH SOFA', fn: () => doScratch('sofa') };
+    if (!CTX.mis && d2(c.x, c.z, hk(-1.35), hk(3.72)) < 0.5) CTX.mis = { label: 'SCRATCH POST', fn: () => doScratch('post') };
   }
   if (!CTX.mis) { const h = nearestHuman(h => (h.awake ? humanSees(h) || d2(h.x, h.z, c.x, c.z) < 2 : d2(h.x, h.z, c.x, c.z) < 3.2 && roomOf(h.x, h.z) === roomOf(c.x, c.z)), 6.5); if (h && losClear(h.x, h.z, c.x, c.z)) CTX.mis = { label: 'STARE', fn: () => doStare(h) }; }
   // --- charm ---
@@ -1782,7 +1792,7 @@ function doScratch(what) {
     else { let seen = false; for (const h of HUM) if (humanSees(h)) { seen = true; sayCd(h, 'post', 5); h.patience = Math.min(100, h.patience + 6); } if (seen) { CAT.dignity = Math.max(0, CAT.dignity - 6); pop('-DIGNITY', c.x, 0.7, c.z, 'bad'); narr('MANUAL: WARNING. Using the post in front of staff is what THEY want. This is how staff train YOU.', 'post'); } }
   });
 }
-function doPlant() { const c = CAT; c.h = angTo(c.x, c.z, 1.32, 4.02); catAct('push', 0.9, 0.5, () => { PLANT.st = 'tipped'; PLANT.t = 0.8; AU.shatter(1.4, 3.8); pop('TIMBER!', 1.4, 0.8, 3.7, 'bad'); for (const h of HUM) { const k = clamp(1.3 - d2(h.x, h.z, 1.4, 3.8) / 14, 0, 1) * humanHears(h, 1.4, 3.8); if (k > 0) { applyStim(h, 'knock', k, { annoy: 24, press: 18, wake: 40 }); if (h.awake) sayCd(h, 'plant', 3, 'kn'); } } LESSON.onEvent('knock', { p: PLANT, broken: true }); }); }
+function doPlant() { const c = CAT; c.h = angTo(c.x, c.z, hk(1.32), hk(4.02)); catAct('push', 0.9, 0.5, () => { const px = hk(1.32) + 0.08, pz = hk(4.02) - 0.22; PLANT.st = 'tipped'; PLANT.t = 0.8; AU.shatter(px, pz); pop('TIMBER!', px, 0.8, pz - 0.1, 'bad'); for (const h of HUM) { const k = clamp(1.3 - d2(h.x, h.z, px, pz) / 14, 0, 1) * humanHears(h, px, pz); if (k > 0) { applyStim(h, 'knock', k, { annoy: 24, press: 18, wake: 40 }); if (h.awake) sayCd(h, 'plant', 3, 'kn'); } } LESSON.onEvent('knock', { p: PLANT, broken: true }); }); }
 function doEat() { const c = CAT; c.h = angTo(c.x, c.z, BOWL.x, BOWL.z); catAct('eat', 2.4, 2.3, () => { BOWL.food = 0; c.meals++; pop('NOM', BOWL.x, 0.4, BOWL.z, 'good'); LESSON.onEvent('ate', {}); }); AU.crunch(); }
 function doGroom() { catAct('groom', 1.5, 1.4, () => { CAT.dignity = Math.min(100, CAT.dignity + G.groomAmt); G.groomT = 0; pop('+DIGNITY', CAT.x, CAT.y + 0.6, CAT.z, 'good'); narr('You meant to do that.', null, 2.5); }); }
 function doRub(h) {
@@ -1888,7 +1898,7 @@ const LESSONS = [
     tod(c) { return todMix('night', 'dawn', clamp((c - 335) / 55, 0, 1) * 0.9); },
     setup() {
       placeHuman(HUM[0], { spot: 'bedM', kind: 'lie', pose: 'lie', awake: false, outfit: 'pj' }); placeHuman(HUM[1], { spot: 'bedD', kind: 'lie', pose: 'lie', awake: false, outfit: 'pj' });
-      catReset(-4.0, -1.7, Math.PI); this.S = { first: null };
+      catReset(hk(-4.0), hk(-1.7), Math.PI); this.S = { first: null };
       this.obj = [{ id: 'fed', text: 'Get a staff member to fill your bowl' }, { id: 'ate', text: 'Eat breakfast' }];
       this.extra = [{ id: 'one', text: 'First breakfast with only one of them woken' }, { id: 'early', text: 'Bowl filled before 5:45' }, { id: 'second', text: 'Get the other one to feed you too' }];
       narr('MANUAL: Staff are asleep. Jump on the bed and choose one.', null, 6);
@@ -1926,7 +1936,7 @@ const LESSONS = [
     tod(c) { return todMix('dawn', 'day', clamp((c - 420) / 50, 0, 1)); },
     setup() {
       placeHuman(HUM[0], { spot: 'coffee', pose: 'cook', outfit: 'day' }); placeHuman(HUM[1], { spot: 'shower', kind: 'seat', pose: 'shower', outfit: 'towel' });
-      catReset(0.4, -0.9, Math.PI); DOORS.bath.keepClosed = true;
+      catReset(hk(0.4), hk(-0.9), Math.PI); DOORS.bath.keepClosed = true;
       this.S = { ri: [0, 0], talkCd: 4, compared: false, played: false };
       this.obj = [{ id: 'm1', text: 'Eat breakfast number one' }, { id: 'm2', text: 'Eat breakfast number two' }];
       this.extra = [{ id: 'm3', text: 'A third breakfast' }, { id: 'quiet', text: 'They never compare notes in time' }, { id: 'calm', text: 'Nobody loses their patience' }];
@@ -1938,7 +1948,7 @@ const LESSONS = [
       ], [
         h => ['shower', [stepSeat('shower', 'shower'), stepWait(22, 'shower')]],
         h => ['routine', [stepSpot('vanity'), stepPose('reach', 5)]],
-        h => ['routine', [stepGo(-2.65, -2.3, { face: Math.PI / 2 }), stepPose('reachHi', 6), stepDo(() => { h.outfit = 'day'; }), stepPose('reach', 2)]],
+        h => ['routine', [stepGo(hk(-2.65), hk(-2.3), { face: Math.PI / 2 }), stepPose('reachHi', 6), stepDo(() => { h.outfit = 'day'; }), stepPose('reach', 2)]],
         h => ['routine', [stepSpot('coffee'), stepDo(() => { if (!h.knowsFed) narr('MANUAL: The other one is in the kitchen now, and has no idea you have eaten. Go.', 'danaKitchen', 5); }), stepPose('cook', 18)]],
         h => ['routine', [stepSeat('sofaD', 'phone'), stepDo(() => { h.carry = 'phone'; }), stepWait(36, 'phone'), stepDo(() => { h.carry = null; })]],
         h => ['routine', [stepSpot('sink'), stepPose('reach', 7)]]
@@ -1976,7 +1986,7 @@ const LESSONS = [
     failText: 'The meeting ended and the laptop was put away. It was never a bed.', winText: 'The laptop is a bed. It was always a bed. He simply needed to be shown.',
     setup() {
       placeHuman(HUM[0], { spot: 'chair', kind: 'seat', pose: 'type' }); placeHuman(HUM[1], { spot: 'sofaD', kind: 'seat', pose: 'read', carry: 'book' });
-      catReset(1.0, 2.6, Math.PI / 2); G.laptop = 'call'; G.laptopOpen = true; DOORS.bath.open = DOORS.bath.tgt = 1;
+      catReset(hk(1.0), hk(2.6), Math.PI / 2); G.laptop = 'call'; G.laptopOpen = true; DOORS.bath.open = DOORS.bath.tgt = 1;
       this.S = { sitN: 0, removed: 0, surrender: false, lapOk: [false, false], lapT: 0, callCd: 6, meeting: false, email: false, carried: false };
       this.obj = [{ id: 'laptop', text: 'Make the laptop a bed (wear down Marcus)' }, { id: 'lap', text: 'Hold a lap for 8 seconds', n: 0, of: 8 }];
       this.extra = [{ id: 'meeting', text: 'Attend the meeting' }, { id: 'email', text: 'Send an email' }, { id: 'noCarry', text: 'Never get carried out of the room' }];
@@ -1987,7 +1997,7 @@ const LESSONS = [
       else setPlan(h, 'read', [stepSeat('sofaD', 'read'), stepDo(() => { h.carry = 'book'; }), stepUntil(NEVER, 'read')]);
     },
     context() {
-      const c = CAT, S = this.S; if (!(c.y > 0.7 && c.x > 5.1 && d2(c.x, c.z, 5.5, 1.3) < 0.8) || (c.sit && c.sit.kind === 'laptop')) return null;
+      const c = CAT, S = this.S; if (!(c.y > 0.7 && c.x > hk(5.15) - 0.05 && d2(c.x, c.z, hk(5.5), hk(1.3)) < 0.8) || (c.sit && c.sit.kind === 'laptop')) return null;
       return { mis: { label: 'SIT ON LAPTOP', fn: () => this.sitLaptop() }, charm: !S.meeting && !S.surrender ? { label: 'JOIN THE MEETING', fn: () => this.meeting() } : null };
     },
     sitLaptop() {
@@ -2038,7 +2048,7 @@ const LESSONS = [
     failText: 'The doors stayed closed. Somewhere, a dog laughed.', winText: 'They now open doors on request and expect nothing in return. This is the foundation of civilization.',
     setup() {
       placeHuman(HUM[0], { spot: 'sofaM', kind: 'seat', pose: 'tv' }); placeHuman(HUM[1], { spot: 'shower', kind: 'seat', pose: 'shower', outfit: 'towel' });
-      catReset(-0.6, 0.9, Math.PI); G.tvOn = true;
+      catReset(hk(-0.6), hk(0.9), Math.PI); G.tvOn = true;
       for (const k of ['bed', 'bath']) { DOORS[k].open = DOORS[k].tgt = 0; DOORS[k].keepClosed = true; }
       this.S = { reps: [0, 0], doorReps: { bed: 0, bath: 0, front: 0 }, total: 0, bathT: 75, side: 1, crossed: false };
       this.obj = [{ id: 'reps', text: 'Door reps (opened, then declined)', n: 0, of: 5 }, { id: 'both', text: 'At least one rep from each of them' }];
@@ -2086,7 +2096,7 @@ const LESSONS = [
     tod(c) { return todMix('dusk', 'eve', clamp((c - 1080) / 40, 0, 1)); },
     setup() {
       placeHuman(HUM[0], { spot: 'stove', pose: 'cook', carry: 'pan' }); placeHuman(HUM[1], { spot: 'sofaD', kind: 'seat', pose: 'tv' });
-      catReset(0.3, 1.2, Math.PI); G.tvOn = true; DOORS.bath.open = DOORS.bath.tgt = 1;
+      catReset(hk(0.3), hk(1.2), Math.PI); G.tvOn = true; DOORS.bath.open = DOORS.bath.tgt = 1;
       this.S = { f: [0, 0], broke: 0, total: 0 };
       this.obj = [{ id: 'f0', text: 'Marcus fetches', n: 0, of: 3 }, { id: 'f1', text: 'Dana fetches', n: 0, of: 3 }];
       this.extra = [{ id: 'eye', text: 'Knock something over with full eye contact' }, { id: 'clean', text: 'Nothing gets broken' }, { id: 'ten', text: 'Ten fetches in total' }];
@@ -2110,7 +2120,7 @@ const LESSONS = [
     tod(c) { return this.S && !this.S.lights ? TOD.night : TOD.eve; },
     setup() {
       placeHuman(HUM[0], { spot: 'bedM', kind: 'lie', pose: 'lieRead', outfit: 'pj', carry: 'phone' }); placeHuman(HUM[1], { spot: 'bedD', kind: 'lie', pose: 'lieRead', outfit: 'pj', carry: 'book' });
-      catReset(-4.0, -1.7, Math.PI); G.lamps.nsW = G.lamps.nsE = true;
+      catReset(hk(-4.0), hk(-1.7), Math.PI); G.lamps.nsW = G.lamps.nsE = true;
       this.S = { lights: true, hold: 0, share: 25, wokeAfter: false, left: [false, false], face: false };
       this.obj = [{ id: 'share', text: 'Own 70% of the bed' }, { id: 'settle', text: 'Loaf in the middle while they both sleep' }];
       this.extra = [{ id: 'couch', text: 'Send one of them to the couch' }, { id: 'nowake', text: 'Never wake a sleeper' }, { id: 'face', text: 'Loaf on a pillow that is in use' }];
@@ -2137,7 +2147,7 @@ const LESSONS = [
         for (const h of HUM) {
           if (!h.lying || Math.abs(c.x - h.x) > 0.9 || c.z > h.z + 0.25) continue;
           const side = h.id ? 1 : -1; if ((c.x - h.x) * side > 0.05) continue;
-          h.bedOff = Math.min(0.33, h.bedOff + (between ? 0.045 : 0.06) * (h.awake ? 1 : 0.6)); pop('scoot', h.x, 1.0, c.z, 'cat');
+          h.bedOff = Math.min(hk(0.33), h.bedOff + hk(between ? 0.045 : 0.06) * (h.awake ? 1 : 0.6)); pop('scoot', h.x, 1.0, c.z, 'cat');
           if (h.awake) { applyStim(h, 'tap', 1, { annoy: 5, press: 0, wake: 0 }); sayCd(h, 'bedPush', 5); } else applyStim(h, 'stepOn', 0.3);
         }
       });
@@ -2150,10 +2160,10 @@ const LESSONS = [
     update(dt) {
       const S = this.S, M = HUM[0], D = HUM[1], c = CAT;
       if (S.lights && (G.clock >= 1380 || S.early > 3)) { S.lights = false; G.lamps.nsW = G.lamps.nsE = false; AU.click(); if (G.clock < 1380) humanSay(M.awake && !S.left[0] ? M : D, 'Okay. He wins. Lights out.'); narr('Lights out. Hold the middle until they are both asleep.', null, 4); }
-      const mx = S.left[0] ? -4.95 : M.x, dx = S.left[1] ? -3.05 : D.x;
-      const inGap = c.mode === 'sit' && (c.sit.kind === 'bed' || c.sit.kind === 'loaf') && c.y > 0.45 && c.x > mx && c.x < dx && c.z < -2.45 && c.z > -4.3;
-      for (const h of HUM) if (h.lying && h.seat === bedSpot(h) && !(h.cur && h.cur.k === 'slide')) { if (!inGap) h.bedOff = Math.max(0, h.bedOff - (h.awake ? 0.012 : 0.006) * dt); h.x = SPOT[bedSpot(h)].x + (h.id ? 1 : -1) * h.bedOff; }
-      const k = clamp((dx - mx - 0.9) / 0.66, 0, 1.2); S.share = Math.min(95, Math.round(25 + 60 * k));
+      const mx = S.left[0] ? hk(-4.95) : M.x, dx = S.left[1] ? hk(-3.05) : D.x;
+      const inGap = c.mode === 'sit' && (c.sit.kind === 'bed' || c.sit.kind === 'loaf') && c.y > 0.45 && c.x > mx && c.x < dx && c.z < hk(-2.3) - 0.15 && c.z > hk(-4.4) + 0.1;
+      for (const h of HUM) if (h.lying && h.seat === bedSpot(h) && !(h.cur && h.cur.k === 'slide')) { if (!inGap) h.bedOff = Math.max(0, h.bedOff - hk(h.awake ? 0.012 : 0.006) * dt); h.x = SPOT[bedSpot(h)].x + (h.id ? 1 : -1) * h.bedOff; }
+      const k = clamp((dx - mx - hk(0.9)) / hk(0.66), 0, 1.2); S.share = Math.min(95, Math.round(25 + 60 * k));
       if (S.share >= 70) objDone('share');
       S.early = S.lights && inGap && S.share >= 70 ? (S.early || 0) + dt : 0;
       if (inGap && S.share >= 70 && !M.awake && !D.awake) { S.hold += dt; if (S.hold > 4) objDone('settle'); } else S.hold = 0;
@@ -2516,7 +2526,7 @@ function showMenu() {
 function menuScene() {
   LESSON = LESSONS[2]; resetHumans(); propsReset(); for (const k in DOORS) { DOORS[k].open = DOORS[k].tgt = k === 'front' ? 0 : 1; DOORS[k].propped = false; }
   placeHuman(HUM[0], { spot: 'chair', kind: 'seat', pose: 'type' }); placeHuman(HUM[1], { spot: 'sofaD', kind: 'seat', pose: 'read', carry: 'book' });
-  catReset(-3.2, 2.0, 0.6, 0.42); catSit('loaf', null); CAT.pose.loaf = 1; CAT.coat = SETTINGS.coat; G.clock = 600; G.tod = TOD.day; G.lamps = {}; G.tvOn = false; G.laptopOpen = true; G.narr = []; G.pops = []; BOWL.food = 1;
+  catReset(hk(-3.2), hk(2.0), 0.6, 0.42); catSit('loaf', null); CAT.pose.loaf = 1; CAT.coat = SETTINGS.coat; G.clock = 600; G.tod = TOD.day; G.lamps = {}; G.tvOn = false; G.laptopOpen = true; G.narr = []; G.pops = []; BOWL.food = 1;
 }
 function gradeRank(g) { return ['', 'C', 'B', 'A', 'A+'].indexOf(g || ''); }
 function finishLesson(win, why) {
@@ -2644,7 +2654,7 @@ function camSnap() { CAMS.snap = true; CAMS.h = CAT.h; }
 function camUpdate(dt) {
   if (G.phase === 'menu' || G.phase === 'brief') {
     const t = performance.now() / 1000 * (TEST ? 0 : 1), a = 0.55 + Math.sin(t * 0.07) * 0.5, wide = innerWidth > innerHeight;
-    CAM.pos = [Math.sin(a) * (wide ? 7.5 : 10) + (wide ? -5.5 : 0), wide ? 11.5 : 12.5, Math.cos(a) * (wide ? 11 : 13)]; CAM.tgt = [wide ? -5.2 : 0, 0.2, 0.6]; return;
+    CAM.pos = [hk(Math.sin(a) * (wide ? 7.5 : 10) + (wide ? -5.5 : 0)), (wide ? 11.5 : 12.5) * HK, hk(Math.cos(a) * (wide ? 11 : 13))]; CAM.tgt = [hk(wide ? -5.2 : 0), 0.2, hk(0.6)]; return;
   }
   const c = CAT, port = innerHeight > innerWidth * 1.1;
   CAMS.h += angWrap(c.h - CAMS.h) * (CAMS.snap ? 1 : 1 - Math.exp(-(c.mode === 'held' ? 2 : 5.5) * dt));
@@ -2670,29 +2680,35 @@ function buildScene() {
   PARENT = null; msp = 0;
   const tod = G.tod || TOD.day;
   TGT = SET.dynN; drawWindows(tod);
+  pushPlan();   // hand-placed world details below are in plan coordinates
   if (CAM.pos[1] < APT.H - 0.05) box(0, APT.H + 0.05, 0, 12.3, 0.1, 9.3, C('#f4efe4'));
   put('quad', -4.4, 0.95, -0.365, 0, 0, 0, 1.14, 0.68, 1, G.tvOn ? C('#ffffff', 0.85) : C('#15171c'), G.tvOn ? ATLAS.rects.tvon : undefined);
-  TGT = SET.dyn; drawDoors(); drawProps();
+  popXf(); TGT = SET.dyn; drawDoors(); drawProps(); pushPlan();
   // laptop
   box(5.5, 0.762, 1.3, 0.26, 0.02, 0.36, C('#c9ced6'));
   if (G.laptopOpen) { put('box', 5.64, 0.89, 1.3, 0, 0, -0.18, 0.016, 0.25, 0.36, C('#c9ced6')); TGT = SET.dynN; put('quad', 5.628, 0.892, 1.3, -Math.PI / 2, -0.18, 0, 0.33, 0.22, 1, C('#ffffff', 0.8), ATLAS.rects[G.laptop]); TGT = SET.dyn; }
   else box(5.5, 0.782, 1.3, 0.26, 0.016, 0.36, C('#b9c0c6'));
+  popXf();
   // bowls, spray bottle, box
   put('cyl', BOWL.x, 0.03, BOWL.z, 0, 0, 0, 0.24, 0.06, 0.24, C('#d9442e')); if (BOWL.food > 0) put('cyl', BOWL.x, 0.055, BOWL.z, 0, 0, 0, 0.19, 0.03, 0.19, C('#8a5a34'));
   put('cyl', BOWL.water.x, 0.03, BOWL.water.z, 0, 0, 0, 0.24, 0.06, 0.24, C('#3f7fc4')); put('cyl', BOWL.water.x, 0.052, BOWL.water.z, 0, 0, 0, 0.19, 0.02, 0.19, C('#9fd0f0'));
+  pushPlan();
   if (!HUM.some(h => h.carry === 'spray')) { cyl(2.05, 0.99, -4.15, 0.035, 0.14, C('#4fb0d8')); box(2.05, 1.08, -4.12, 0.04, 0.05, 0.09, C('#e04040')); }
+  popXf();
   { const b = G.boxAt, cc = COLS.card; box(b.x, 0.015, b.z, 0.56, 0.03, 0.46, shade(cc, 0.9)); box(b.x - 0.28, 0.15, b.z, 0.02, 0.3, 0.46, cc); box(b.x + 0.28, 0.15, b.z, 0.02, 0.3, 0.46, cc); box(b.x, 0.15, b.z - 0.23, 0.56, 0.3, 0.02, cc); box(b.x, 0.15, b.z + 0.23, 0.56, 0.3, 0.02, cc); }
+  pushPlan();
   // cat bed nobody uses, by the desk
   put('cyl', 4.35, 0.04, 2.55, 0, 0, 0, 0.6, 0.08, 0.5, C('#7f9ac4')); put('cyl', 4.35, 0.07, 2.55, 0, 0, 0, 0.44, 0.06, 0.36, C('#e9eef5'));
   for (const [k, x] of [['nsW', -5.43], ['nsE', -2.57]]) put('cyl', x, 0.86, -4.28, 0, 0, 0, 0.17, 0.13, 0.17, G.lamps[k] ? C('#ffe2a0', 1) : C('#d8c9a8'));
+  popXf();
   if (IN.auto) { const a = IN.auto, k = (G.time - a.t0) % 1.2 / 1.2, r = 0.16 + 0.12 * k; TGT = SET.dynN; put('cyl', a.x, a.y + 0.012, a.z, 0, 0, 0, r * 2, 0.008, r * 2, C('#ffd36b', 1.2 - k)); put('cyl', a.x, a.y + 0.014, a.z, 0, 0, 0, 0.07, 0.008, 0.07, C('#fff3c4', 1)); TGT = SET.dyn; }
   if (CAT.mode !== 'hidden') drawCat(CAT);
   for (const h of HUM) drawHuman(h);
-  if (HUM.some(h => h.seat === 'shower')) { TGT = SET.glass; box(4.7, 1.2, -3.7, 2.36, 1.9, 0.02, C('#cfe9f2')); TGT = SET.dyn; }
+  if (HUM.some(h => h.seat === 'shower')) { TGT = SET.glass; pushPlan(); box(4.7, 1.2, -3.7, 2.36, 1.9, 0.02, C('#cfe9f2')); popXf(); TGT = SET.dyn; }
   // lights
   LIGHT.key = tod.key; LIGHT.sky = tod.sky; LIGHT.gnd = tod.gnd; LIGHT.fog = tod.fog; setLightDir(tod.dir[0], tod.dir[1], tod.dir[2]);
   NPL = 0; G.lamps.tv = G.tvOn; for (const k in LAMPS) if (G.lamps[k]) for (const l of LAMPS[k]) addPL(l[0], l[1], l[2], l[3], l[4], l[5], l[6]);
-  if (G.laptopOpen && tod.dark) addPL(5.3, 1.0, 1.3, 1.8, 0.3, 0.4, 0.6);
+  if (G.laptopOpen && tod.dark) addPL(hk(5.3), 1.0, hk(1.3), 1.8, 0.3, 0.4, 0.6);
 }
 
 // ---------- loop ----------
@@ -2735,7 +2751,8 @@ window.ST = {
   step(sec) { const n = Math.round(sec * 60); for (let i = 0; i < n && G.phase === 'play'; i++) { stepSim(1 / 60); camUpdate(1 / 60); } },
   render() { camUpdate(0.0001); buildScene(); renderFrame(SETTINGS.quality); hudUpdate(0.016); },
   input(o) { IN.override = o; }, press(n) { IN.press(n); },
-  tp(x, z, h, y) { CAT.x = x; CAT.z = z; if (h !== undefined) CAT.h = h; CAT.y = y !== undefined ? y : topAt(x, z).y; CAT.vy = 0; CAT.vx = CAT.vz = 0; CAT.mode = 'free'; CAT.sit = null; CAT.act = null; CAT.jump = null; camSnap(); },
+  tp(x, z, h, y) { x = hk(x); z = hk(z); CAT.x = x; CAT.z = z;   // test API takes plan coordinates
+ if (h !== undefined) CAT.h = h; CAT.y = y !== undefined ? y : topAt(x, z).y; CAT.vy = 0; CAT.vx = CAT.vz = 0; CAT.mode = 'free'; CAT.sit = null; CAT.act = null; CAT.jump = null; camSnap(); },
   setQuality(q) { SETTINGS.quality = q; }, navFree, navPath, supportAt, topAt, humanSees, finish(w) { finishLesson(w !== false, 'done'); },
   state() { return { phase: G.phase, clock: fmtClock(G.clock), cat: { x: +CAT.x.toFixed(2), z: +CAT.z.toFixed(2), y: +CAT.y.toFixed(2), h: +CAT.h.toFixed(2), mode: CAT.mode, sit: CAT.sit && CAT.sit.kind, dignity: Math.round(CAT.dignity), meals: CAT.meals }, mis: CTX.mis && CTX.mis.label, charm: CTX.charm && CTX.charm.label,
     staff: HUM.map(h => ({ n: h.name, x: +h.x.toFixed(2), z: +h.z.toFixed(2), plan: h.planName, pose: h.pose, awake: h.awake, sleep: Math.round(h.sleep), pat: Math.round(h.patience), guilt: Math.round(h.guilt), will: h.demand ? Math.round(h.demand.will) : null, say: h.bubble && h.bubble.text, seat: h.seat })),

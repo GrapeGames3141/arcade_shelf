@@ -1,5 +1,8 @@
 // ---------- the apartment: walls, doors, furniture (platforms), props, spots, nav grid ----------
-const APT = { x0: -6, x1: 6, z0: -4.5, z1: 4.5, H: 2.7 };
+// HK: the floor plan is written in "plan" metres and built HK times larger across the floor (heights, furniture tops, the cat and the staff keep
+// their real size). Raised 2026-12-05 so the staff bump into each other less. Wrap any new world x/z literal in hk().
+const HK = 1.25, hk = v => v * HK;
+const APT = { x0: hk(-6), x1: hk(6), z0: hk(-4.5), z1: hk(4.5), H: 2.7 };
 const WALLS = [];   // {x0,x1,z0,z1} full-height colliders (cat, sight lines, camera)
 const FURN = [];    // {id,x0,x1,z0,z1,base,top,name} colliders that are also platforms for the cat
 const FBY = {};
@@ -15,15 +18,15 @@ const COLS = {
   dark: C('#2a2c33'), carpet: C('#cdb89a'), sisal: C('#b9935a'), card: C('#c79a62'), leaf: C('#3f8f4f'), terra: C('#c7673f'), white: C('#ffffff')
 };
 function wallBox(x0, z0, x1, z1, col, mat, y0 = 0, y1 = APT.H, collide = true) {
-  TGT = SET.room; box((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, col, 0, [mat, 0, 0, 0]);
-  if (collide && y0 < 0.5) WALLS.push({ x0, x1, z0, z1 });
+  TGT = SET.room; box((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, col, 0, [mat, 0, 0, 0]);   // drawn under the plan-scale parent
+  if (collide && y0 < 0.5) WALLS.push({ x0: hk(x0), x1: hk(x1), z0: hk(z0), z1: hk(z1) });
 }
-function F(id, x0, z0, x1, z1, top, base = 0, name) { const f = { id, x0, x1, z0, z1, top, base, name: name || id }; FURN.push(f); FBY[id] = f; return f; }
+function F(id, x0, z0, x1, z1, top, base = 0, name) { const f = { id, x0: hk(x0), x1: hk(x1), z0: hk(z0), z1: hk(z1), top, base, name: name || id }; FURN.push(f); FBY[id] = f; return f; }
 function BX(x0, z0, x1, z1, y0, y1, col, uv) { box((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, col, 0, uv); }
 
 // named places humans use: stand point (x,z) and facing h (0 = +z/south, PI = north, PI/2 = +x/east)
 const SPOT = {
-  bedM: { x: -4.45, z: -2.5, ax: -5.35, az: -3.1 }, bedD: { x: -3.55, z: -2.5, ax: -2.65, az: -3.0 },
+  bedM: { x: -4.45, z: -2.8, ax: -5.35, az: -3.1 }, bedD: { x: -3.55, z: -2.8, ax: -2.65, az: -3.0 },   // z puts a 1.55 m sleeper's head on the (scaled) pillows
   sofaD: { x: -4.0, z: 3.66, ax: -4.0, az: 2.85, h: Math.PI }, sofaM: { x: -3.0, z: 3.66, ax: -3.0, az: 2.85, h: Math.PI },
   chair: { x: 4.72, z: 1.3, ax: 4.2, az: 1.3, h: Math.PI / 2 },
   cabinet: { x: -1.0, z: -3.45, h: Math.PI }, bowl: { x: -0.72, z: -2.9, h: -Math.PI / 2 }, coffee: { x: 1.3, z: -3.45, h: Math.PI }, stove: { x: -0.1, z: -3.45, h: Math.PI },
@@ -31,11 +34,16 @@ const SPOT = {
   shower: { x: 4.7, z: -4.05, ax: 4.7, az: -3.3, h: 0 }, vanity: { x: 5.0, z: -2.9, h: Math.PI / 2 },
   frontDoor: { x: 2.9, z: 3.9, h: 0 }, living: { x: -0.5, z: 0.6, h: 0 }, hall: { x: 0.2, z: -1.2, h: 0 }, timeout: { x: -3.4, z: -1.6, h: 0 }
 };
-const BOWL = { x: -1.22, z: -2.9, food: 0, water: { x: -1.22, z: -2.45 } };
+const BOWL = { x: hk(-1.22), z: hk(-2.9), food: 0, water: { x: hk(-1.22), z: hk(-2.45) } };
+for (const k in SPOT) { const s = SPOT[k]; for (const n of ['x', 'z', 'ax', 'az']) if (s[n] !== undefined) s[n] = hk(s[n]); }
+for (const k in DOORS) { const d = DOORS[k]; for (const n of ['x0', 'x1', 'z', 'hinge', 'inX', 'inZ', 'outX', 'outZ']) d[n] = hk(d[n]); }
+// a 4x4 parent that stretches plan coordinates across the floor; static world drawing happens under it
+const PLANXF = new Float32Array(16); compose(PLANXF, 0, 0, 0, 0, 0, 0, HK, 1, HK);
+function pushPlan() { const m = MSTACK[msp++]; if (PARENT) M4.mul(m, PARENT, PLANXF); else m.set(PLANXF); PARENT = m; }
 
 function buildWorld() {
   const T = 0.12, H = APT.H, L = COLS;
-  TGT = SET.room;
+  TGT = SET.room; pushPlan();
   // floors
   box(0, -0.05, 0, 12.3, 0.1, 9.3, L.wood, 0, [1, 0, 0, 0]);
   box(4.63, 0.004, -3.15, 2.74, 0.008, 2.7, L.tile, 0, [2, 0, 0, 0]);        // bathroom tile
@@ -49,13 +57,13 @@ function buildWorld() {
   const skin = (x0, z0, x1, z1, cA, cB, alongX, y0 = 0, col = true) => {
     if (alongX) { wallBox(x0, z0, x1, (z0 + z1) / 2, cA, 4, y0, H, col); wallBox(x0, (z0 + z1) / 2, x1, z1, cB, 4, y0, H, false); }
     else { wallBox(x0, z0, (x0 + x1) / 2, z1, cA, 4, y0, H, col); wallBox((x0 + x1) / 2, z0, x1, z1, cB, 4, y0, H, false); }
-    if (col && y0 < 0.5) { const w = WALLS[WALLS.length - 1]; w.x0 = x0; w.x1 = x1; w.z0 = z0; w.z1 = z1; }
+    if (col && y0 < 0.5) { const w = WALLS[WALLS.length - 1]; w.x0 = hk(x0); w.x1 = hk(x1); w.z0 = hk(z0); w.z1 = hk(z1); }
   };
   skin(-6, -0.66, -3.0, -0.54, L.wallB, L.wallL, true); skin(-2.0, -0.66, -1.54, -0.54, L.wallB, L.wallL, true); skin(-3.0, -0.66, -2.0, -0.54, L.wallB, L.wallL, true, 2.05, false);
   skin(-1.66, -4.5, -1.54, -0.66, L.wallB, L.wallL, false); wallBox(-1.54, -0.675, -1.522, -0.525, L.trim, 0, 0, H, false);   // stops at the south wall; a trim post hides that wall's two-colour end
   // bathroom west + south walls (door gap 3.6..4.5)
   skin(3.14, -4.5, 3.26, -1.86, L.wallL, L.wallT, false); wallBox(3.122, -1.875, 3.14, -1.725, L.trim, 0, 0, H, false);
-  const skinT = (x0, x1, y0, col) => { wallBox(x0, -1.86, x1, -1.8, L.wallT, 6, y0, H, col); wallBox(x0, -1.8, x1, -1.74, L.wallL, 4, y0, H, false); if (col) { const w = WALLS[WALLS.length - 1]; w.z1 = -1.74; } };
+  const skinT = (x0, x1, y0, col) => { wallBox(x0, -1.86, x1, -1.8, L.wallT, 6, y0, H, col); wallBox(x0, -1.8, x1, -1.74, L.wallL, 4, y0, H, false); if (col) { const w = WALLS[WALLS.length - 1]; w.z1 = hk(-1.74); } };
   skinT(3.14, 3.6, 0, true); skinT(4.5, 6, 0, true); skinT(3.6, 4.5, 2.05, false);
 
   TGT = SET.stat;
@@ -136,7 +144,7 @@ function buildWorld() {
   frame(-0.5, 1.55, 4.47, 0.5, 0.62, 'z', ATLAS.rects.portrait); frame(0.9, 1.55, 4.47, 0.42, 0.42, 'z', ATLAS.rects.fish);
   frame(-4.4, 1.98, -0.525, 0.72, 0.54, 'z', ATLAS.rects.mount); frame(5.97, 1.5, 3.6, 0.5, 0.62, 'x', ATLAS.rects.poster);
   put('cyl', 0.4, 2.42, -4.47, 0, Math.PI / 2, 0, 0.34, 0.03, 0.34, L.dark); put('quad', 0.4, 2.42, -4.45, 0, 0, 0, 0.3, 0.3, 1, C('#ffffff'), ATLAS.rects.clock);
-  TGT = SET.dyn;
+  popXf(); TGT = SET.dyn;
 }
 
 // windows: emissive panes whose picture follows the time of day (drawn every frame)
@@ -144,6 +152,7 @@ const WINDOWS = [
   { ax: 'x', x: -5.995, z: -2.6, y: 1.55, w: 1.9, h: 1.15 }, { ax: 'z', x: -3.5, z: 4.495, y: 1.7, w: 2.5, h: 1.0 },
   { ax: 'z', x: -1.2, z: 4.495, y: 1.45, w: 1.1, h: 1.9 }, { ax: 'x', x: 5.995, z: 1.3, y: 1.6, w: 1.7, h: 1.1 }
 ];
+for (const w of WINDOWS) { w.x = hk(w.x); w.z = hk(w.z); w.w = hk(w.w); }
 function drawWindows(tod) {
   const r = ATLAS.rects['win' + tod.win], glow = C('#ffffff', tod.winGlow);
   for (const w of WINDOWS) {
@@ -168,7 +177,7 @@ function drawDoors() {
     box(sx * w / 2, 1.02, 0, w - 0.02, 2.04, 0.05, k === 'front' ? C('#7b4a3a') : C('#f3ead8'));
     sph(sx * (w - 0.12), 1.0, 0.05, 0.035, COLS.steel); sph(sx * (w - 0.12), 1.0, -0.05, 0.035, COLS.steel);
     popXf();
-    if (k === 'front' && d.open > 0.02) { TGT = SET.dynN; put('quad', 2.9, 1.02, 4.62, Math.PI, 0, 0, 1.0, 2.04, 1, C('#f3d9a0', 0.9)); TGT = SET.dyn; }
+    if (k === 'front' && d.open > 0.02) { TGT = SET.dynN; put('quad', hk(2.9), 1.02, hk(4.5) + 0.12, Math.PI, 0, 0, hk(1.0), 2.04, 1, C('#f3d9a0', 0.9)); TGT = SET.dyn; }
   }
 }
 function doorBlocks(d) { return d.id === 'front' || d.open < 0.45; }
@@ -241,7 +250,7 @@ function pathClear(ax, az, bx, bz) {
   for (const k in DOORS) { const d = DOORS[k]; if (doorBlocks(d) && segBox(ax, az, bx, bz, d.x0, d.x1, d.z - 0.06 - m, d.z + 0.06 + m)) return false; }
   return bx > APT.x0 && bx < APT.x1 && bz > APT.z0 && bz < APT.z1;
 }
-function roomOf(x, z) { if (x < -1.6 && z < -0.6) return 'bed'; if (x > 3.2 && z < -1.8) return 'bath'; return 'main'; }
+function roomOf(x, z) { if (x < hk(-1.6) && z < hk(-0.6)) return 'bed'; if (x > hk(3.2) && z < hk(-1.8)) return 'bath'; return 'main'; }
 // 3D ray vs boxes for the chase camera: returns the nearest hit fraction (0..1)
 function camRay(ox, oy, oz, tx, ty, tz, skip) {
   let best = 1; const dx = tx - ox, dy = ty - oy, dz = tz - oz;
@@ -261,7 +270,7 @@ function camRay(ox, oy, oz, tx, ty, tz, skip) {
 }
 
 // ---------- nav grid for humans ----------
-const NAV = { cs: 0.2, w: 60, h: 45, blk: null };
+const NAV = { cs: 0.2, w: Math.ceil((APT.x1 - APT.x0) / 0.2), h: Math.ceil((APT.z1 - APT.z0) / 0.2), blk: null };
 function navBuild() {
   NAV.blk = new Uint8Array(NAV.w * NAV.h); const R = 0.23;
   for (let j = 0; j < NAV.h; j++) for (let i = 0; i < NAV.w; i++) {

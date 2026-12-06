@@ -9,6 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 OUT = os.path.join(HERE, 'out'); os.makedirs(OUT, exist_ok=True)
 scen = sys.argv[1] if len(sys.argv) > 1 else 'menu'
 PORT = 8771
+HK = 1.25   # the game's floor-plan scale (parts/20-world.js); ST.tp takes plan coordinates, ST.state() reports world ones
 
 def serve():
     class Q(http.server.SimpleHTTPRequestHandler):
@@ -45,19 +46,19 @@ CARD_JS = r'''() => {
   // stage: both staff in the kitchen aisle behind the island, facing the cat
   const M = HUM[0], D = HUM[1];
   const stand = (h, x, z, pose) => { h.seat = null; h.pinned = false; h.x = x; h.z = z; h.y = 0; h.h = 0; h.carry = null; setPlan(h, 'photo', [stepUntil(() => false, pose)], 9); h.pose = pose; humanPoseUpdate(h, 0, true); };
-  stand(M, 0.5, -3.4, 'shrug'); stand(D, -1.12, -3.36, 'facepalm');
+  stand(M, hk(0.5), hk(-3.4), 'shrug'); stand(D, hk(-1.12), hk(-3.36), 'facepalm');
   ST.tp(-0.25, -2.5, 0, 0.92); ST.step(0.4);
   const mug = PROPS.find(p => p.def.id === 'cmug');
   doKnock(mug); ST.step(0.2);
-  const camPos = [-0.52, 1.24, -0.86];
+  const camPos = [hk(-0.52), 1.24, hk(-0.86)];
   CAT.lookAt = { x: camPos[0], z: camPos[2], y: camPos[1] + 0.25 };
   ST.step(0.7);
   M.lookCat = 9; D.lookCat = 0; M.headYaw = -0.5; M.patience = 20; M.talkT = 9;
   // the mug, caught just past the edge
-  mug.st = 'fall'; mug.x = -0.2; mug.z = -1.98; mug.y = 0.88; mug.tilt = 1.0; mug.rot = 2.4; mug.vx = mug.vz = mug.vy = 0; mug.spin = 0;
+  mug.st = 'fall'; mug.x = hk(-0.2); mug.z = hk(-2.05) + 0.07; mug.y = 0.88; mug.tilt = 1.0; mug.rot = 2.4; mug.vx = mug.vz = mug.vy = 0; mug.spin = 0;
   CAT.pose.paw = 1; CAT.pose.pupil = 0.7; CAT.pose.eye = 1.1; CAT.blink = 3;
   window.camUpdate = () => {};
-  CAM.pos = camPos; CAM.tgt = [-0.18, 1.06, -2.5]; CAM.fov = 42 * Math.PI / 180;
+  CAM.pos = camPos; CAM.tgt = [hk(-0.18), 1.06, hk(-2.5)]; CAM.fov = 42 * Math.PI / 180;
   document.getElementById('hud').classList.add('hidden'); document.getElementById('labels').style.display = 'none';
   G.pops = []; buildScene(); renderFrame(3);
 }'''
@@ -209,13 +210,13 @@ with sync_playwright() as p:
         def check(name, cond):
             global_ok = bool(cond); print(('PASS ' if global_ok else 'FAIL ') + name); return global_ok
         ev('ST.start(0)')
-        r = ev("(() => { ST.tp(4.05, -1.35, Math.PI); for (let i = 0; i < 4; i++) { ST.press('jump'); ST.step(0.8); } return [ST.CAT.x, ST.CAT.z]; })()"); ok &= check(f'jump at closed bathroom door stays outside {r}', r[1] > -1.8)
-        r = ev("(() => { ST.tp(-1.2, -2.6, -Math.PI / 2); for (let i = 0; i < 4; i++) { ST.press('jump'); ST.step(0.8); } return [ST.CAT.x, ST.CAT.z, ST.CAT.y]; })()"); ok &= check(f'jump at bedroom wall (dresser behind it) stays in kitchen {r}', r[0] > -1.54)
-        r = ev("(() => { ST.tp(2.9, 4.0, 0); for (let i = 0; i < 4; i++) { ST.press('jump'); ST.step(0.8); } return [ST.CAT.x, ST.CAT.z]; })()"); ok &= check(f'jump at front door stays inside {r}', r[1] < 4.5)
-        r = ev("(() => { ST.tp(-1.95, -2.5, Math.PI / 2, 0.95); ST.input({ thr: 1, steer: 0 }); ST.step(2.5); ST.input(null); return [ST.CAT.x, ST.CAT.z, ST.CAT.y]; })()"); ok &= check(f'walking off the dresser toward the wall stays in the bedroom {r}', r[0] < -1.66)
-        r = ev("(() => { ST.tp(-0.2, -1.3, -Math.PI / 2); ST.input({ thr: 1, steer: 0 }); ST.press('zoom'); for (let i = 0; i < 50; i++) stepSim(0.05); ST.input(null); return [ST.CAT.x, ST.CAT.z]; })()"); ok &= check(f'zoomies at 20 fps into a wall do not tunnel {r}', r[0] > -1.54)
-        r = ev("(() => { ST.tp(-4.0, 0.3, Math.PI); ST.input({ thr: 1, steer: 0 }); ST.press('zoom'); for (let i = 0; i < 50; i++) stepSim(0.05); ST.input(null); return [ST.CAT.x, ST.CAT.z]; })()"); ok &= check(f'zoomies into the bedroom wall from the living room {r}', r[1] > -0.54)
-        r = ev("(() => { ST.tp(-4.0, 0.6, Math.PI); for (let i = 0; i < 3; i++) { ST.press('jump'); ST.step(0.9); } return [ST.CAT.x, ST.CAT.z, ST.CAT.y]; })()"); ok &= check(f'jumping from the living room does not reach the bedroom {r}', r[1] > -0.54)
+        r = ev("(() => { ST.tp(4.05, -1.35, Math.PI); for (let i = 0; i < 4; i++) { ST.press('jump'); ST.step(0.8); } return [ST.CAT.x, ST.CAT.z]; })()"); ok &= check(f'jump at closed bathroom door stays outside {r}', r[1] > -1.8 * HK)
+        r = ev("(() => { ST.tp(-1.2, -2.6, -Math.PI / 2); for (let i = 0; i < 4; i++) { ST.press('jump'); ST.step(0.8); } return [ST.CAT.x, ST.CAT.z, ST.CAT.y]; })()"); ok &= check(f'jump at bedroom wall (dresser behind it) stays in kitchen {r}', r[0] > -1.54 * HK)
+        r = ev("(() => { ST.tp(2.9, 4.0, 0); for (let i = 0; i < 4; i++) { ST.press('jump'); ST.step(0.8); } return [ST.CAT.x, ST.CAT.z]; })()"); ok &= check(f'jump at front door stays inside {r}', r[1] < 4.5 * HK)
+        r = ev("(() => { ST.tp(-1.95, -2.5, Math.PI / 2, 0.95); ST.input({ thr: 1, steer: 0 }); ST.step(2.5); ST.input(null); return [ST.CAT.x, ST.CAT.z, ST.CAT.y]; })()"); ok &= check(f'walking off the dresser toward the wall stays in the bedroom {r}', r[0] < -1.66 * HK)
+        r = ev("(() => { ST.tp(-0.2, -1.3, -Math.PI / 2); ST.input({ thr: 1, steer: 0 }); ST.press('zoom'); for (let i = 0; i < 50; i++) stepSim(0.05); ST.input(null); return [ST.CAT.x, ST.CAT.z]; })()"); ok &= check(f'zoomies at 20 fps into a wall do not tunnel {r}', r[0] > -1.54 * HK)
+        r = ev("(() => { ST.tp(-4.0, 0.3, Math.PI); ST.input({ thr: 1, steer: 0 }); ST.press('zoom'); for (let i = 0; i < 50; i++) stepSim(0.05); ST.input(null); return [ST.CAT.x, ST.CAT.z]; })()"); ok &= check(f'zoomies into the bedroom wall from the living room {r}', r[1] > -0.54 * HK)
+        r = ev("(() => { ST.tp(-4.0, 0.6, Math.PI); for (let i = 0; i < 3; i++) { ST.press('jump'); ST.step(0.9); } return [ST.CAT.x, ST.CAT.z, ST.CAT.y]; })()"); ok &= check(f'jumping from the living room does not reach the bedroom {r}', r[1] > -0.54 * HK)
         r = ev("(() => { ST.tp(0.3, -1.4, Math.PI); ST.press('jump'); ST.step(1.2); return ST.CAT.y; })()"); ok &= check(f'normal jump onto the island still works y={r}', abs(r - 0.92) < 0.01)
         r = ev("(() => { ST.tp(-0.6, -3.3, Math.PI); ST.press('jump'); ST.step(1.2); return ST.CAT.y; })()"); ok &= check(f'normal jump onto the counter (against a wall) still works y={r}', abs(r - 0.92) < 0.01)
         ev('ST.start(3)')
@@ -241,7 +242,7 @@ with sync_playwright() as p:
                 if not ev('!!IN.auto'): break
             c = ev('({x: CAT.x, z: CAT.z, y: CAT.y})'); return a, c, ((c['x'] - a['x']) ** 2 + (c['z'] - a['z']) ** 2) ** .5 if a else 9
         ev('ST.setQuality(1)'); ev('ST.start(0)'); ev('ST.step(0.5)')
-        s = ev('(() => { ST.render(); const o = [0, 0, 0]; project(-4.0, 0.56, -3.0, o); return o; })()')
+        s = ev('(() => { ST.render(); const o = [0, 0, 0]; project(hk(-4.0), 0.56, hk(-3.0), o); return o; })()')
         a, c, d = walk(None, s[0], s[1]); ok &= check(f'tap the bed: cat jumps onto it {a} {c}', a and a['f'] == 'bed' and abs(c['y'] - 0.56) < 0.02 and d < 0.25)
         a, c, d = walk('ST.tp(-0.5, 1.0, 0)', 300, 450); ok &= check(f'tap the living-room floor: walks there ({d:.2f} m off)', a and c['y'] < 0.02 and d < 0.25)
         a, c, d = walk('ST.tp(0.0, -1.2, 3.14)', 195, 380); ok &= check(f'tap the island side: jumps on top {a} y={c["y"]:.2f}', a and a['f'] == 'island' and c['y'] > 0.9 and d < 0.25)
@@ -257,7 +258,7 @@ with sync_playwright() as p:
         # desktop: a mouse click walks there too, and a mouse drag on the left half is still the stick
         pg2, logs2 = page_for(b, 1280, 720); e2 = pg2.evaluate
         e2('ST.setQuality(1)'); e2('ST.start(0)'); e2('ST.step(0.5)')
-        s2 = e2('(() => { ST.render(); const o = [0, 0, 0]; project(-4.0, 0.56, -3.0, o); return o; })()')
+        s2 = e2('(() => { ST.render(); const o = [0, 0, 0]; project(hk(-4.0), 0.56, hk(-3.0), o); return o; })()')
         pg2.mouse.click(s2[0], s2[1])
         for i in range(30):
             e2('ST.step(0.5)')

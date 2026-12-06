@@ -78,6 +78,14 @@ Grade: 62 + 10 per extra credit + up to 4 for dignity + up to 4 for staff patien
   any band that stands off the body reads as a ridged loaf under the ink pass. Spheres are 14x22 and cylinders 20 sides (no measurable cost);
   the ink is softer and warmer, and normal-difference seams need a sharper crease, so joints between overlapping round parts stay clean.
 
+- House scale (2026-12-05, "make the house bigger so the people run into each other less"): every floor-plan coordinate is written in plan metres and
+  built `HK = 1.25` times larger across the floor (`20-world.js`); heights, furniture tops, the cat and the staff keep their real size, and so do
+  interaction distances (reach, hearing, "compare notes"). The static world is drawn under a plan-scale parent (`pushPlan()`), so its literals stay as
+  written; data tables (`F`, `WALLS`, `SPOT`, `DOORS`, `BOWL`, `WINDOWS`, `PROPDEFS`, `LAMPS`) are scaled where they are defined; logic and
+  per-frame drawing wrap world literals in `hk()`. The nav grid is sized from `APT`. `ST.tp(x, z)` takes plan coordinates (so the bots' positions
+  still read as before); `ST.state()` reports world ones. Bed sleepers moved to plan z -2.8 so a 1.55 m sleeper's head reaches the longer bed's pillows.
+  The staff still have no avoidance between them; the extra room is what keeps them apart.
+
 ## Test recipe
 ```
 python build.py
