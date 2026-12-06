@@ -289,7 +289,7 @@ OFFLINE_CDNS = ("fonts.googleapis.com", "cdnjs.cloudflare.com", "cdn.tailwindcss
 OFFLINE_SNIPPET = ("<script id=\"arcade-offline\">(function(){if(!('serviceWorker' in navigator))return;"
     "function pack(){navigator.serviceWorker.ready.then(function(r){if(r.active)r.active.postMessage({type:'arcade-offline-pack'})})}"
     "addEventListener('load',function(){navigator.serviceWorker.register('{prefix}sw.js').then(function(){"
-    "if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)pack()}).catch(function(){})});"
+    "if((matchMedia('(display-mode: standalone)').matches||navigator.standalone)&&!(navigator.connection&&navigator.connection.saveData))pack()}).catch(function(){})});"
     "addEventListener('appinstalled',pack)})();</script>")
 
 def add_offline(page, depth):

@@ -92,7 +92,6 @@
     const post = msg => navigator.serviceWorker.ready.then(r => r.active && r.active.postMessage(msg));
     function pack(quiet) {
       asked = quiet !== true; post({ type: 'arcade-offline-pack' });
-      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
       if (asked) say('Getting ready to save the games…', 0);
     }
     btn.addEventListener('click', () => { if (!btn.disabled) pack(); });
@@ -114,7 +113,8 @@
       }
     });
     navigator.serviceWorker.ready.then(() => {
-      if (installed) pack(true); else post({ type: 'arcade-offline-status' });
+      const saveData = navigator.connection && navigator.connection.saveData;
+      if (installed && !saveData) pack(true); else post({ type: 'arcade-offline-status' });
     });
     addEventListener('appinstalled', () => pack());
     // offline: say so, and grey out the games that are not saved on this device yet

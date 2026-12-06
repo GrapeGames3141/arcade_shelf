@@ -394,6 +394,8 @@ let VOICE = null, UTTER = null, speechHeard = false, speechTries = 0;
 function pickVoice() {
   if (!SPEECH) return;
   let vs = []; try { vs = SPEECH.getVoices(); } catch (e) { vs = []; }
+  // only voices that run on the device: online voices (such as Chrome's "Google" voices) would send the words to a server
+  vs = vs.filter(v => v.localService);
   const en = vs.filter(v => /^en([-_]|$)/i.test(v.lang || ''));
   const us = en.filter(v => /^en[-_]us$/i.test(v.lang || ''));
   const candidates = us.length ? us : en;
@@ -513,6 +515,7 @@ function ttsSpeak(text, { onend, onerror, token } = {}) {
   try {
     const u = new SpeechSynthesisUtterance(text); UTTER = u;
     if (!VOICE) pickVoice();
+    if (!VOICE && SPEECH.getVoices().length) { end(true); return; }   // voices are listed but none is on the device: stay quiet
     if (VOICE) { u.voice = VOICE; u.lang = (VOICE.lang || 'en-US').replace('_', '-'); } else u.lang = 'en-US';
     u.rate = 1; u.pitch = 1; u.volume = 1;
     u.onstart = () => { if (token !== voiceToken) return; speechHeard = true; $('say').classList.add('talk'); $('voiceHelp').hidden = true; };

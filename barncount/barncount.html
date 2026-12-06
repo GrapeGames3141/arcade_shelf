@@ -185,7 +185,10 @@ function speak(parts, then) {
 }
 function tts(text, then) {
   if (!window.speechSynthesis) { if (then) setTimeout(then, 800); return; }
-  try { const u = new SpeechSynthesisUtterance(text); u.rate = .9; u.pitch = 1.1; u.onend = () => then && then(); speechSynthesis.speak(u); } catch (e) { if (then) setTimeout(then, 800); }
+  // only voices that run on the device: online voices (such as Chrome's "Google" voices) would send the words to a server
+  const vs = speechSynthesis.getVoices(), local = vs.filter(v => v.localService);
+  if (vs.length && !local.length) { if (then) setTimeout(then, 800); return; }
+  try { const u = new SpeechSynthesisUtterance(text); const lv = local.find(v => /^en[-_]US/i.test(v.lang)) || local.find(v => /^en/i.test(v.lang)) || local.find(v => v.default); if (lv) u.voice = lv; u.rate = .9; u.pitch = 1.1; u.onend = () => then && then(); speechSynthesis.speak(u); } catch (e) { if (then) setTimeout(then, 800); }
 }
 const askText = (n, k) => `Put ${NUM[n]} ${n === 1 ? ANIMALS[k].one : ANIMALS[k].many} in the barn!`;
 const countText = n => NUM[n].charAt(0).toUpperCase() + NUM[n].slice(1) + '!';
