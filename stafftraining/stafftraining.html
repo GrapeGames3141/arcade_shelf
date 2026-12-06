@@ -1249,12 +1249,16 @@ function catUpdate(dt) {
     const zoom = c.zoomT > 0;
     let sp;
     if (IN.dir) {
-      // stick: turn quickly to face where it points (no reversing), speed from how far it is pushed
-      const diff = angWrap(IN.dir.a - c.h), m = IN.dir.m, rate = zoom ? 5 : 13;
-      c.h += Math.sign(diff) * Math.min(Math.abs(diff), Math.max(Math.abs(diff) * rate, 2.5) * dt);
-      const al = clamp(Math.cos(angWrap(IN.dir.a - c.h)) * 1.4 - 0.4, 0, 1);
-      sp = (zoom ? CATK.zoom : m < 0.6 ? CATK.walk * (0.35 + 0.65 * m / 0.6) : lerp(CATK.walk, CATK.trot, (m - 0.6) / 0.4)) * al;
+      // stick: lean it to curve (the turn eases in and out, like a cat leaning into it), pull it back to turn round once
+      const a = IN.dir.a, m = IN.dir.m, back = Math.abs(a) > 2.3; let want, k;
+      if (back) {
+        if (c.uTurn === null || c.uTurn === undefined) { c.uTurn = Math.PI; c.uDir = Math.sign(a) || 1; }   // radians still to turn
+        c.uTurn = Math.max(0, c.uTurn - Math.abs((c.yawV || 0) * dt)); want = c.uDir * Math.min(5.5, c.uTurn * 6); k = c.uTurn > 0.6 ? 0.3 : 1;
+      } else { c.uTurn = null; const u = clamp(a / (Math.PI / 2), -1, 1); want = Math.sign(u) * Math.pow(Math.abs(u), 1.3) * (zoom ? 2.4 : 3.2); k = 1 - 0.35 * Math.abs(u); }
+      c.yawV = damp(c.yawV || 0, want, zoom ? 6 : 9, dt); c.h -= c.yawV * dt;
+      sp = (zoom ? CATK.zoom : m < 0.6 ? CATK.walk * (0.35 + 0.65 * m / 0.6) : lerp(CATK.walk, CATK.trot, (m - 0.6) / 0.4)) * k;
     } else {
+      c.yawV = 0; c.uTurn = null;
       c.h -= steer * (zoom ? 2.6 : CATK.turn * (0.55 + 0.45 * (1 - Math.min(1, Math.abs(c.speed) / 3)))) * dt;
       sp = zoom ? CATK.zoom : thr > 0 ? lerp(CATK.walk, CATK.trot, clamp((thr - 0.3) / 0.6, 0, 1)) * Math.min(1, thr * 3) : thr * CATK.back;
     }
@@ -3186,8 +3190,8 @@ const L_VET = story({
   onEscape(h) { humanSay(h, pick(['He went LIQUID.', 'OW. He is out. He is OUT.'])); h.patience -= 10; },
   inputHook(IN) {
     const S = this.S, d = S.luring; if (!d || S.hid || CAT.mode !== 'free') return;
-    const a = angWrap(angTo(CAT.x, CAT.z, d.x, d.z) - CAT.h), dist = d2(CAT.x, CAT.z, d.x, d.z); if (dist > 7 || !losClear(CAT.x, CAT.z, d.x, d.z)) return;
-    if (IN.dir) { const t = angTo(CAT.x, CAT.z, d.x, d.z), vx = Math.sin(IN.dir.a) * IN.dir.m + Math.sin(t) * 0.55, vz = Math.cos(IN.dir.a) * IN.dir.m + Math.cos(t) * 0.55; IN.dir = { a: Math.atan2(vx, vz), m: Math.min(1, hyp(vx, vz)) }; IN.thr = IN.dir.m; }
+    const a = angWrap(angTo(CAT.x, CAT.z, d.x, d.z) - CAT.h), a0 = a, dist = d2(CAT.x, CAT.z, d.x, d.z); if (dist > 7 || !losClear(CAT.x, CAT.z, d.x, d.z)) return;
+    if (IN.dir) { const a = clamp(IN.dir.a - clamp(a0, -1, 1) * 0.9, -Math.PI, Math.PI); IN.dir = { a, m: Math.min(1, IN.dir.m + 0.4) }; IN.thr = IN.dir.m; }
     else { IN.steer = clamp(IN.steer - clamp(a, -1, 1) * 0.6, -1, 1); IN.thr = clamp(IN.thr + 0.55, -1, 1); }
     narr('MANUAL: The treat bag. Your legs are walking toward it. Push the other way.', 'lure');
   },
@@ -3951,7 +3955,7 @@ const AU = {
 // ===== 80-input.js =====
 // ---------- input: keyboard, gamepad, mouse (click to walk, floating stick), touch (fixed joystick + buttons) ----------
 const IN = {
-  k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, auto: null, click: null, fixed: false, dir: null, direct: false, look: null, hk: {}, hackHeld: false, hackLatch: false,
+  k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, auto: null, click: null, fixed: false, dir: null, look: null, hk: {}, hackHeld: false, hackLatch: false,
   press(n) { this.q[n] = true; },
   take(n) { const v = this.q[n]; this.q[n] = false; return v; },
   update() {
@@ -3966,7 +3970,7 @@ const IN = {
     let pads = []; if (this.padOk !== false && navigator.getGamepads) { try { pads = navigator.getGamepads() || []; } catch (e) { this.padOk = false; } }
     for (const p of pads) {
       if (!p) continue; const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
-      if (Math.abs(ax) > 0.18) s += ax; if (Math.abs(ay) > 0.2) t -= ay; if (Math.abs(ax) > 0.3 || Math.abs(ay) > 0.3) this.direct = false;
+      if (Math.abs(ax) > 0.18) s += ax; if (Math.abs(ay) > 0.2) t -= ay;
       const map = { 0: 'jump', 2: 'mis', 1: 'charm', 3: 'meow', 5: 'zoom', 7: 'zoom' };
       for (const b in map) { const on = !!(p.buttons[b] && p.buttons[b].pressed); if (on && !this.pad[b]) this.press(map[b]); this.pad[b] = on; }
       this.hk.pad = !!(p.buttons[4] && p.buttons[4].pressed);   // left bumper: hairball (held)
@@ -3975,11 +3979,10 @@ const IN = {
     if (this.auto) { const r = autoDrive(this.auto); t += r[0]; s += r[1]; }
     if (this.joy.id !== null) {
       const R = 52; let dx = (this.joy.x - this.joy.ox) / R, dy = (this.joy.y - this.joy.oy) / R; const l = hyp(dx, dy); if (l > 1) { dx /= l; dy /= l; }
-      // mobile style: the cat runs the way the stick points on screen, as fast as it is pushed. "Up" is fixed to the view at the
-      // moment the push starts (the chase camera then swings round behind the cat without bending the cat's path).
+      // analog steering: how far the stick leans off "up" sets how hard the cat curves (a = 0 straight on, +-PI/2 a tight turn,
+      // pulled back = turn around); how far it is pushed sets the speed. The camera stays behind the cat (camUpdate).
       const dz = 0.16, l2 = hyp(dx, dy), m = l2 < dz ? 0 : (l2 - dz) / (1 - dz);
-      if (m > 0) { if (this.joy.ref === null || this.joy.ref === undefined) this.joy.ref = camYaw(); this.dir = { a: this.joy.ref - Math.atan2(dx, -dy), m }; this.direct = true; t = Math.max(t, m); }
-      else this.joy.ref = null;   // back in the middle: the next push uses the view as it is then
+      if (m > 0) { this.dir = { a: Math.atan2(dx, -dy), m }; t = Math.max(t, m); }
     }
     this.thr = clamp(t, -1, 1); this.steer = clamp(s, -1, 1);
   }
@@ -3988,7 +3991,7 @@ addEventListener('keydown', e => {
   const map = { KeyE: 'mis', KeyF: 'charm', KeyR: 'charm', KeyQ: 'meow', KeyM: 'meow', Space: 'jump', ShiftLeft: 'zoom', ShiftRight: 'zoom', KeyZ: 'zoom', Enter: 'finish' };
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
-  IN.k[e.code] = true; IN.auto = null; IN.direct = false; if (e.code === 'KeyH') IN.hk.key = true; if (map[e.code]) IN.press(map[e.code]);
+  IN.k[e.code] = true; IN.auto = null; if (e.code === 'KeyH') IN.hk.key = true; if (map[e.code]) IN.press(map[e.code]);
   if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
   AU.init();
 });
@@ -4014,23 +4017,23 @@ addEventListener('blur', () => { IN.k = {}; IN.hk.key = IN.hk.btn = false; });
       if (e.button !== 0) return;
       IN.click = { id: e.pointerId, x: e.clientX, y: e.clientY, t0: performance.now(), moved: false };
       if (IN.joy.id === null && e.clientX <= innerWidth * 0.55 && !IN.touch) {
-        IN.joy.id = e.pointerId; IN.joy.fixed = false; IN.joy.ref = null; IN.joy.ox = IN.joy.x = e.clientX; IN.joy.oy = IN.joy.y = e.clientY;
+        IN.joy.id = e.pointerId; IN.joy.fixed = false; IN.joy.ox = IN.joy.x = e.clientX; IN.joy.oy = IN.joy.y = e.clientY;
         base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; knob.style.transform = '';
       }
     } else {
       const [cx, cy] = fixedCentre();
       if (IN.joy.id !== null || hyp(e.clientX - cx, e.clientY - cy) > R * 2.1) {
-        // anywhere else: drag sideways to look around (the buttons stop their own touches)
+        // anywhere else: drag sideways to peek around; the view swings back behind the cat on release (the buttons stop their own touches)
         if (!IN.look) { IN.look = { id: e.pointerId, x: e.clientX }; try { T.setPointerCapture(e.pointerId); } catch (err) { } }
         return;
       }
-      IN.joy.id = e.pointerId; IN.joy.fixed = true; IN.joy.ref = null; IN.joy.ox = cx; IN.joy.oy = cy; IN.auto = null; base.classList.add('held'); joyMove(e.clientX, e.clientY);
+      IN.joy.id = e.pointerId; IN.joy.fixed = true; IN.joy.ox = cx; IN.joy.oy = cy; IN.auto = null; base.classList.add('held'); joyMove(e.clientX, e.clientY);
     }
     try { T.setPointerCapture(e.pointerId); } catch (err) { }
   });
   T.addEventListener('pointermove', e => {
     const ck = IN.click; if (ck && e.pointerId === ck.id && !ck.moved && hyp(e.clientX - ck.x, e.clientY - ck.y) > 6) { ck.moved = true; if (IN.joy.id === ck.id) { IN.auto = null; base.style.display = 'block'; } }
-    if (IN.look && e.pointerId === IN.look.id) { const d = (e.clientX - IN.look.x) * 0.0085; IN.look.x = e.clientX; CAMS.h -= d; if (IN.joy.ref !== null && IN.joy.ref !== undefined) IN.joy.ref -= d; IN.direct = true; e.preventDefault(); return; }
+    if (IN.look && e.pointerId === IN.look.id) { const d = (e.clientX - IN.look.x) * 0.0085; IN.look.x = e.clientX; CAMS.h -= d; e.preventDefault(); return; }
     if (e.pointerId !== IN.joy.id) return; e.preventDefault(); joyMove(e.clientX, e.clientY);
   });
   const end = e => {
@@ -4236,7 +4239,7 @@ function buildMenu() {
   $('sndBtn').onclick = snd; $('pSnd').onclick = snd; $('qBtn').onclick = q; $('pQ').onclick = q;
   $('howBtn').onclick = () => $('how').classList.toggle('hidden');
   $('unlockBtn').onclick = () => { PROG.all = true; SAVE.set('prog', PROG); buildMenu(); };
-  $('how').innerHTML = '<b>MOVE</b> W/S walk, A/D turn. Or click a spot and the cat walks there; click furniture to jump onto it. On a phone, push the joystick in the bottom-left corner the way you want to go, and drag anywhere else to look around.<br><b>JUMP</b> (Space) hops onto whatever is in front of you. At the edge of furniture, keep pushing to hop down.<br><b>MEOW</b> (Q) gets louder if you repeat it. <b>ZOOM</b> (Shift) is zoomies.<br><b>HAIRBALL</b> (hold H) starts the hacking, and everyone drops what they are doing to watch. Let go in time. Hold it too long and it comes up for real: no dignity, no patience, and somebody has to clean it.<br>The <b>PIANO</b> by the desk plays when you walk on the keys. It is noise, and noise gets results.<br><b>MISCHIEF</b> (E) and <b>CHARM</b> (F) change with what is nearby. The buttons always say what they will do.<br><br>Each staff member has <b>PATIENCE</b> and <b>RESOLVE</b>. Mischief wears down both. Charm restores patience and builds guilt, and guilty staff give in faster. Break their resolve before you break their patience. If patience runs out there are consequences, and one of them is a spray bottle.';
+  $('how').innerHTML = '<b>MOVE</b> W/S walk, A/D turn. Or click a spot and the cat walks there; click furniture to jump onto it. On a phone, use the joystick in the bottom-left corner: push up to walk, lean it left or right to curve, pull it back to turn around. Drag anywhere else to peek around.<br><b>JUMP</b> (Space) hops onto whatever is in front of you. At the edge of furniture, keep pushing to hop down.<br><b>MEOW</b> (Q) gets louder if you repeat it. <b>ZOOM</b> (Shift) is zoomies.<br><b>HAIRBALL</b> (hold H) starts the hacking, and everyone drops what they are doing to watch. Let go in time. Hold it too long and it comes up for real: no dignity, no patience, and somebody has to clean it.<br>The <b>PIANO</b> by the desk plays when you walk on the keys. It is noise, and noise gets results.<br><b>MISCHIEF</b> (E) and <b>CHARM</b> (F) change with what is nearby. The buttons always say what they will do.<br><br>Each staff member has <b>PATIENCE</b> and <b>RESOLVE</b>. Mischief wears down both. Charm restores patience and builds guilt, and guilty staff give in faster. Break their resolve before you break their patience. If patience runs out there are consequences, and one of them is a spray bottle.';
   $('bBack').onclick = showMenu; $('pauseBtn').onclick = togglePause; $('pResume').onclick = togglePause;
   $('pRestart').onclick = () => startLesson(G.li); $('pQuit').onclick = showMenu; $('rRetry').onclick = () => startLesson(G.li); $('rMenu').onclick = showMenu;
   $('finishBtn').onclick = () => { if (G.canFinish) finishLesson(true, 'done'); };
@@ -4316,10 +4319,8 @@ function camUpdate(dt) {
     CAM.pos = [hk(Math.sin(a) * (wide ? 7.5 : 10) + (wide ? -5.5 : 0)), (wide ? 11.5 : 12.5) * HK, hk(Math.cos(a) * (wide ? 11 : 13))]; CAM.tgt = [hk(wide ? -5.2 : 0), 0.2, hk(0.6)]; return;
   }
   const c = CAT, port = innerHeight > innerWidth * 1.1;
-  // keys and pads steer the cat, so the view stays right behind it. With the touch stick the view eases round only while the cat
-  // runs away from it, never swings while it stands still or comes toward the camera, and a drag elsewhere turns it by hand.
-  let follow = c.mode === 'held' ? 2 : 5.5;
-  if (IN.direct && c.mode !== 'held') follow = Math.abs(c.speed) > 0.3 ? 2.2 * clamp(Math.cos(angWrap(c.h - CAMS.h)) + 0.15, 0, 1) : 0;
+  // the view always swings round behind the cat (a touch drag elsewhere holds it off while the finger is down: a peek)
+  const follow = IN.look ? 0 : c.mode === 'held' ? 2 : 5.5;
   CAMS.h += angWrap(c.h - CAMS.h) * (CAMS.snap ? 1 : 1 - Math.exp(-follow * dt));
   const dist = port ? 2.35 : 2.05, hgt = port ? 1.2 : 1.02, skip = supportAt(c.x, c.z, c.y + 0.05).f, ox = c.x, oy = c.y + 0.42, oz = c.z;
   const clear = a => camRay(ox, oy, oz, c.x - Math.sin(a) * dist, c.y + hgt, c.z - Math.cos(a) * dist, skip);

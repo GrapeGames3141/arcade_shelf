@@ -453,8 +453,8 @@ const L_VET = story({
   onEscape(h) { humanSay(h, pick(['He went LIQUID.', 'OW. He is out. He is OUT.'])); h.patience -= 10; },
   inputHook(IN) {
     const S = this.S, d = S.luring; if (!d || S.hid || CAT.mode !== 'free') return;
-    const a = angWrap(angTo(CAT.x, CAT.z, d.x, d.z) - CAT.h), dist = d2(CAT.x, CAT.z, d.x, d.z); if (dist > 7 || !losClear(CAT.x, CAT.z, d.x, d.z)) return;
-    if (IN.dir) { const t = angTo(CAT.x, CAT.z, d.x, d.z), vx = Math.sin(IN.dir.a) * IN.dir.m + Math.sin(t) * 0.55, vz = Math.cos(IN.dir.a) * IN.dir.m + Math.cos(t) * 0.55; IN.dir = { a: Math.atan2(vx, vz), m: Math.min(1, hyp(vx, vz)) }; IN.thr = IN.dir.m; }
+    const a = angWrap(angTo(CAT.x, CAT.z, d.x, d.z) - CAT.h), a0 = a, dist = d2(CAT.x, CAT.z, d.x, d.z); if (dist > 7 || !losClear(CAT.x, CAT.z, d.x, d.z)) return;
+    if (IN.dir) { const a = clamp(IN.dir.a - clamp(a0, -1, 1) * 0.9, -Math.PI, Math.PI); IN.dir = { a, m: Math.min(1, IN.dir.m + 0.4) }; IN.thr = IN.dir.m; }
     else { IN.steer = clamp(IN.steer - clamp(a, -1, 1) * 0.6, -1, 1); IN.thr = clamp(IN.thr + 0.55, -1, 1); }
     narr('MANUAL: The treat bag. Your legs are walking toward it. Push the other way.', 'lure');
   },

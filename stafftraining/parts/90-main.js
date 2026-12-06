@@ -110,7 +110,7 @@ function buildMenu() {
   $('sndBtn').onclick = snd; $('pSnd').onclick = snd; $('qBtn').onclick = q; $('pQ').onclick = q;
   $('howBtn').onclick = () => $('how').classList.toggle('hidden');
   $('unlockBtn').onclick = () => { PROG.all = true; SAVE.set('prog', PROG); buildMenu(); };
-  $('how').innerHTML = '<b>MOVE</b> W/S walk, A/D turn. Or click a spot and the cat walks there; click furniture to jump onto it. On a phone, push the joystick in the bottom-left corner the way you want to go, and drag anywhere else to look around.<br><b>JUMP</b> (Space) hops onto whatever is in front of you. At the edge of furniture, keep pushing to hop down.<br><b>MEOW</b> (Q) gets louder if you repeat it. <b>ZOOM</b> (Shift) is zoomies.<br><b>HAIRBALL</b> (hold H) starts the hacking, and everyone drops what they are doing to watch. Let go in time. Hold it too long and it comes up for real: no dignity, no patience, and somebody has to clean it.<br>The <b>PIANO</b> by the desk plays when you walk on the keys. It is noise, and noise gets results.<br><b>MISCHIEF</b> (E) and <b>CHARM</b> (F) change with what is nearby. The buttons always say what they will do.<br><br>Each staff member has <b>PATIENCE</b> and <b>RESOLVE</b>. Mischief wears down both. Charm restores patience and builds guilt, and guilty staff give in faster. Break their resolve before you break their patience. If patience runs out there are consequences, and one of them is a spray bottle.';
+  $('how').innerHTML = '<b>MOVE</b> W/S walk, A/D turn. Or click a spot and the cat walks there; click furniture to jump onto it. On a phone, use the joystick in the bottom-left corner: push up to walk, lean it left or right to curve, pull it back to turn around. Drag anywhere else to peek around.<br><b>JUMP</b> (Space) hops onto whatever is in front of you. At the edge of furniture, keep pushing to hop down.<br><b>MEOW</b> (Q) gets louder if you repeat it. <b>ZOOM</b> (Shift) is zoomies.<br><b>HAIRBALL</b> (hold H) starts the hacking, and everyone drops what they are doing to watch. Let go in time. Hold it too long and it comes up for real: no dignity, no patience, and somebody has to clean it.<br>The <b>PIANO</b> by the desk plays when you walk on the keys. It is noise, and noise gets results.<br><b>MISCHIEF</b> (E) and <b>CHARM</b> (F) change with what is nearby. The buttons always say what they will do.<br><br>Each staff member has <b>PATIENCE</b> and <b>RESOLVE</b>. Mischief wears down both. Charm restores patience and builds guilt, and guilty staff give in faster. Break their resolve before you break their patience. If patience runs out there are consequences, and one of them is a spray bottle.';
   $('bBack').onclick = showMenu; $('pauseBtn').onclick = togglePause; $('pResume').onclick = togglePause;
   $('pRestart').onclick = () => startLesson(G.li); $('pQuit').onclick = showMenu; $('rRetry').onclick = () => startLesson(G.li); $('rMenu').onclick = showMenu;
   $('finishBtn').onclick = () => { if (G.canFinish) finishLesson(true, 'done'); };
@@ -190,10 +190,8 @@ function camUpdate(dt) {
     CAM.pos = [hk(Math.sin(a) * (wide ? 7.5 : 10) + (wide ? -5.5 : 0)), (wide ? 11.5 : 12.5) * HK, hk(Math.cos(a) * (wide ? 11 : 13))]; CAM.tgt = [hk(wide ? -5.2 : 0), 0.2, hk(0.6)]; return;
   }
   const c = CAT, port = innerHeight > innerWidth * 1.1;
-  // keys and pads steer the cat, so the view stays right behind it. With the touch stick the view eases round only while the cat
-  // runs away from it, never swings while it stands still or comes toward the camera, and a drag elsewhere turns it by hand.
-  let follow = c.mode === 'held' ? 2 : 5.5;
-  if (IN.direct && c.mode !== 'held') follow = Math.abs(c.speed) > 0.3 ? 2.2 * clamp(Math.cos(angWrap(c.h - CAMS.h)) + 0.15, 0, 1) : 0;
+  // the view always swings round behind the cat (a touch drag elsewhere holds it off while the finger is down: a peek)
+  const follow = IN.look ? 0 : c.mode === 'held' ? 2 : 5.5;
   CAMS.h += angWrap(c.h - CAMS.h) * (CAMS.snap ? 1 : 1 - Math.exp(-follow * dt));
   const dist = port ? 2.35 : 2.05, hgt = port ? 1.2 : 1.02, skip = supportAt(c.x, c.z, c.y + 0.05).f, ox = c.x, oy = c.y + 0.42, oz = c.z;
   const clear = a => camRay(ox, oy, oz, c.x - Math.sin(a) * dist, c.y + hgt, c.z - Math.cos(a) * dist, skip);

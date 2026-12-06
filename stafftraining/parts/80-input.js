@@ -1,6 +1,6 @@
 // ---------- input: keyboard, gamepad, mouse (click to walk, floating stick), touch (fixed joystick + buttons) ----------
 const IN = {
-  k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, auto: null, click: null, fixed: false, dir: null, direct: false, look: null, hk: {}, hackHeld: false, hackLatch: false,
+  k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, auto: null, click: null, fixed: false, dir: null, look: null, hk: {}, hackHeld: false, hackLatch: false,
   press(n) { this.q[n] = true; },
   take(n) { const v = this.q[n]; this.q[n] = false; return v; },
   update() {
@@ -15,7 +15,7 @@ const IN = {
     let pads = []; if (this.padOk !== false && navigator.getGamepads) { try { pads = navigator.getGamepads() || []; } catch (e) { this.padOk = false; } }
     for (const p of pads) {
       if (!p) continue; const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
-      if (Math.abs(ax) > 0.18) s += ax; if (Math.abs(ay) > 0.2) t -= ay; if (Math.abs(ax) > 0.3 || Math.abs(ay) > 0.3) this.direct = false;
+      if (Math.abs(ax) > 0.18) s += ax; if (Math.abs(ay) > 0.2) t -= ay;
       const map = { 0: 'jump', 2: 'mis', 1: 'charm', 3: 'meow', 5: 'zoom', 7: 'zoom' };
       for (const b in map) { const on = !!(p.buttons[b] && p.buttons[b].pressed); if (on && !this.pad[b]) this.press(map[b]); this.pad[b] = on; }
       this.hk.pad = !!(p.buttons[4] && p.buttons[4].pressed);   // left bumper: hairball (held)
@@ -24,11 +24,10 @@ const IN = {
     if (this.auto) { const r = autoDrive(this.auto); t += r[0]; s += r[1]; }
     if (this.joy.id !== null) {
       const R = 52; let dx = (this.joy.x - this.joy.ox) / R, dy = (this.joy.y - this.joy.oy) / R; const l = hyp(dx, dy); if (l > 1) { dx /= l; dy /= l; }
-      // mobile style: the cat runs the way the stick points on screen, as fast as it is pushed. "Up" is fixed to the view at the
-      // moment the push starts (the chase camera then swings round behind the cat without bending the cat's path).
+      // analog steering: how far the stick leans off "up" sets how hard the cat curves (a = 0 straight on, +-PI/2 a tight turn,
+      // pulled back = turn around); how far it is pushed sets the speed. The camera stays behind the cat (camUpdate).
       const dz = 0.16, l2 = hyp(dx, dy), m = l2 < dz ? 0 : (l2 - dz) / (1 - dz);
-      if (m > 0) { if (this.joy.ref === null || this.joy.ref === undefined) this.joy.ref = camYaw(); this.dir = { a: this.joy.ref - Math.atan2(dx, -dy), m }; this.direct = true; t = Math.max(t, m); }
-      else this.joy.ref = null;   // back in the middle: the next push uses the view as it is then
+      if (m > 0) { this.dir = { a: Math.atan2(dx, -dy), m }; t = Math.max(t, m); }
     }
     this.thr = clamp(t, -1, 1); this.steer = clamp(s, -1, 1);
   }
@@ -37,7 +36,7 @@ addEventListener('keydown', e => {
   const map = { KeyE: 'mis', KeyF: 'charm', KeyR: 'charm', KeyQ: 'meow', KeyM: 'meow', Space: 'jump', ShiftLeft: 'zoom', ShiftRight: 'zoom', KeyZ: 'zoom', Enter: 'finish' };
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
-  IN.k[e.code] = true; IN.auto = null; IN.direct = false; if (e.code === 'KeyH') IN.hk.key = true; if (map[e.code]) IN.press(map[e.code]);
+  IN.k[e.code] = true; IN.auto = null; if (e.code === 'KeyH') IN.hk.key = true; if (map[e.code]) IN.press(map[e.code]);
   if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
   AU.init();
 });
@@ -63,23 +62,23 @@ addEventListener('blur', () => { IN.k = {}; IN.hk.key = IN.hk.btn = false; });
       if (e.button !== 0) return;
       IN.click = { id: e.pointerId, x: e.clientX, y: e.clientY, t0: performance.now(), moved: false };
       if (IN.joy.id === null && e.clientX <= innerWidth * 0.55 && !IN.touch) {
-        IN.joy.id = e.pointerId; IN.joy.fixed = false; IN.joy.ref = null; IN.joy.ox = IN.joy.x = e.clientX; IN.joy.oy = IN.joy.y = e.clientY;
+        IN.joy.id = e.pointerId; IN.joy.fixed = false; IN.joy.ox = IN.joy.x = e.clientX; IN.joy.oy = IN.joy.y = e.clientY;
         base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; knob.style.transform = '';
       }
     } else {
       const [cx, cy] = fixedCentre();
       if (IN.joy.id !== null || hyp(e.clientX - cx, e.clientY - cy) > R * 2.1) {
-        // anywhere else: drag sideways to look around (the buttons stop their own touches)
+        // anywhere else: drag sideways to peek around; the view swings back behind the cat on release (the buttons stop their own touches)
         if (!IN.look) { IN.look = { id: e.pointerId, x: e.clientX }; try { T.setPointerCapture(e.pointerId); } catch (err) { } }
         return;
       }
-      IN.joy.id = e.pointerId; IN.joy.fixed = true; IN.joy.ref = null; IN.joy.ox = cx; IN.joy.oy = cy; IN.auto = null; base.classList.add('held'); joyMove(e.clientX, e.clientY);
+      IN.joy.id = e.pointerId; IN.joy.fixed = true; IN.joy.ox = cx; IN.joy.oy = cy; IN.auto = null; base.classList.add('held'); joyMove(e.clientX, e.clientY);
     }
     try { T.setPointerCapture(e.pointerId); } catch (err) { }
   });
   T.addEventListener('pointermove', e => {
     const ck = IN.click; if (ck && e.pointerId === ck.id && !ck.moved && hyp(e.clientX - ck.x, e.clientY - ck.y) > 6) { ck.moved = true; if (IN.joy.id === ck.id) { IN.auto = null; base.style.display = 'block'; } }
-    if (IN.look && e.pointerId === IN.look.id) { const d = (e.clientX - IN.look.x) * 0.0085; IN.look.x = e.clientX; CAMS.h -= d; if (IN.joy.ref !== null && IN.joy.ref !== undefined) IN.joy.ref -= d; IN.direct = true; e.preventDefault(); return; }
+    if (IN.look && e.pointerId === IN.look.id) { const d = (e.clientX - IN.look.x) * 0.0085; IN.look.x = e.clientX; CAMS.h -= d; e.preventDefault(); return; }
     if (e.pointerId !== IN.joy.id) return; e.preventDefault(); joyMove(e.clientX, e.clientY);
   });
   const end = e => {

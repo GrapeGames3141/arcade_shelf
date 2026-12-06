@@ -28,7 +28,7 @@ Test API: `window.ST`. Headless harness: `python test/shot.py menu | js ... | le
 | `63-holidays.js` | lessons 16-18 (bird, tree, vacation) |
 | `64-chapters.js` | splices lessons 7-18 in after Basic Training (`ADV_START`, `CHAPTER_END`); lesson-only props (`LESSON.props`: ornaments, gravy boat) |
 | `70-audio.js` | procedural WebAudio: meow (three levels), purr, staff gibberish voices, crashes, music loop |
-| `80-input.js` | keyboard, gamepad, mouse, and touch with a fixed bottom-left joystick beside the button block (camera-relative), drag elsewhere to look; six buttons (HAIRBALL is held: `IN.hk`, `IN.hackHeld`) |
+| `80-input.js` | keyboard, gamepad, mouse, and touch with a fixed bottom-left joystick beside the button block (analog steering), drag elsewhere to peek; six buttons (HAIRBALL is held: `IN.hk`, `IN.hackHeld`) |
 | `90-main.js` | lesson flow, report card and grades, HUD and world labels, chase camera, per-frame scene, main loop, `window.ST` |
 
 ## How it plays
@@ -155,6 +155,12 @@ Progress is by lesson id (`PROG.open`, migrated once from the old index-based `u
     7 s cooldown; a hold that outlasts the cooldown does not restart until released. The button fills green, amber, red. `python test/shot.py hairball`.
   - Toilet: tank with lid and chrome lever, neck, narrow foot and flange, elongated bowl, rim, seat ring showing the bowl and water, lid up against the
     tank, hinges, supply line. The tank is a platform (`toiletTank`, 0.845).
+- Stick steering, second pass (2026-12-06, user: "The screen doesn't turn as the cat moves. User should always be focused behind the cat.
+  Turning is like straight lines. It doesn't turn like a normal cat."): the camera-relative stick above (cat snaps to face the stick, view only
+  eases round) is replaced. The view always follows behind the cat (`camUpdate`, rate 5.5; only a peek drag, `IN.look`, holds it). `IN.dir.a` is
+  now the stick's lean off "up" (+ = right): the cat's turn rate is proportional to it (`(a / 90deg)^1.3`, up to 3.2 rad/s, eased by `c.yawV`), so a
+  slight lean is a gentle curve and full sideways a tight circle, and speed drops a little in hard turns. Pulling the stick back (|a| > 2.3) makes
+  one 180-degree turn (`c.uTurn` counts the radians left), then walks straight. Keys, pads and bots keep tank steering.
 - Advanced Course (2026-12-06, user: "need 50 more levels, harder as you increase"): lessons 7-56 are generated at the end of `60-lessons.js` as
   `Object.create(basicLesson)` variants, cycling through the six Basic lessons in order (so `index % 6` is the base). `k = n/49` drives
   `willK` (resolve x1.1 -> x1.6, applied in `pressure`), `annoyK` (patience loss x1.05 -> x1.35, in `applyStim`), `rate` (clock 1% -> 7% faster),

@@ -84,12 +84,16 @@ function catUpdate(dt) {
     const zoom = c.zoomT > 0;
     let sp;
     if (IN.dir) {
-      // stick: turn quickly to face where it points (no reversing), speed from how far it is pushed
-      const diff = angWrap(IN.dir.a - c.h), m = IN.dir.m, rate = zoom ? 5 : 13;
-      c.h += Math.sign(diff) * Math.min(Math.abs(diff), Math.max(Math.abs(diff) * rate, 2.5) * dt);
-      const al = clamp(Math.cos(angWrap(IN.dir.a - c.h)) * 1.4 - 0.4, 0, 1);
-      sp = (zoom ? CATK.zoom : m < 0.6 ? CATK.walk * (0.35 + 0.65 * m / 0.6) : lerp(CATK.walk, CATK.trot, (m - 0.6) / 0.4)) * al;
+      // stick: lean it to curve (the turn eases in and out, like a cat leaning into it), pull it back to turn round once
+      const a = IN.dir.a, m = IN.dir.m, back = Math.abs(a) > 2.3; let want, k;
+      if (back) {
+        if (c.uTurn === null || c.uTurn === undefined) { c.uTurn = Math.PI; c.uDir = Math.sign(a) || 1; }   // radians still to turn
+        c.uTurn = Math.max(0, c.uTurn - Math.abs((c.yawV || 0) * dt)); want = c.uDir * Math.min(5.5, c.uTurn * 6); k = c.uTurn > 0.6 ? 0.3 : 1;
+      } else { c.uTurn = null; const u = clamp(a / (Math.PI / 2), -1, 1); want = Math.sign(u) * Math.pow(Math.abs(u), 1.3) * (zoom ? 2.4 : 3.2); k = 1 - 0.35 * Math.abs(u); }
+      c.yawV = damp(c.yawV || 0, want, zoom ? 6 : 9, dt); c.h -= c.yawV * dt;
+      sp = (zoom ? CATK.zoom : m < 0.6 ? CATK.walk * (0.35 + 0.65 * m / 0.6) : lerp(CATK.walk, CATK.trot, (m - 0.6) / 0.4)) * k;
     } else {
+      c.yawV = 0; c.uTurn = null;
       c.h -= steer * (zoom ? 2.6 : CATK.turn * (0.55 + 0.45 * (1 - Math.min(1, Math.abs(c.speed) / 3)))) * dt;
       sp = zoom ? CATK.zoom : thr > 0 ? lerp(CATK.walk, CATK.trot, clamp((thr - 0.3) / 0.6, 0, 1)) * Math.min(1, thr * 3) : thr * CATK.back;
     }
