@@ -366,7 +366,7 @@ function buildContext() {
   }
 }
 function doMeow() {
-  const c = CAT; if (c.mode === 'held' || c.mode === 'flee') return;
+  const c = CAT; if (c.mode === 'held' || c.mode === 'flee' || c.mode === 'hack') return;
   G.meowN = G.time - G.meowT < 2.6 ? Math.min(3, G.meowN + 1) : 1; G.meowT = G.time; c.meowT = G.meowN === 3 ? 0.9 : 0.45; AU.meow(G.meowN); G.stats.meows++;
   pop(['', 'meow', 'MEOW', 'MRRROWWW'][G.meowN], c.x, c.y + 0.55, c.z, 'cat'); stimArea('meow' + G.meowN);
   LESSON.onEvent('meow', { n: G.meowN });

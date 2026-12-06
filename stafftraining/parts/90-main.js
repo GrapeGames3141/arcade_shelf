@@ -21,7 +21,7 @@ function startLesson(i) {
   for (const k in DOORS) { const d = DOORS[k]; d.open = d.tgt = k === 'bed' ? 1 : 0; d.propped = false; d.keepClosed = false; d.hold = false; d.by = null; }
   G.time = 0; G.clock = LESSON.start; G.lamps = {}; for (const k of LESSON.lampsOn) G.lamps[k] = true; G.tvOn = false; G.laptop = 'call'; G.laptopOpen = true;
   G.narr = []; G.pops = []; G.later = []; G.canFinish = false; G.groomT = 0; G.meowN = 0; G.slow = 0; G.objFlash = 0; G.paused = false;
-  G.stats = { incidents: 0, indignities: 0, meows: 0, knocks: 0, zooms: 0, trips: 0, traps: 0 };
+  G.stats = { incidents: 0, indignities: 0, meows: 0, knocks: 0, zooms: 0, trips: 0, traps: 0 }; hackReset();
   LESSON.setup(); CAT.coat = SETTINGS.coat; G.tod = LESSON.tod(G.clock); buildChips();
   G.phase = 'play'; for (const id of ['menu', 'brief', 'pause', 'report']) $(id).classList.add('hidden'); $('hud').classList.remove('hidden');
   setText($('lessonTitle'), (i + 1) + '. ' + LESSON.title); _objKey = ''; AU.startMusic(); camSnap();
@@ -61,7 +61,7 @@ function finishLesson(win, why) {
   $('rObj').innerHTML = L.obj.map(o => '<li class="' + (o.done ? 'done' : 'miss') + '">' + esc(o.text) + (o.of ? ' (' + (o.n || 0) + '/' + o.of + ')' : '') + '</li>').join('');
   $('rExtra').innerHTML = L.extra.map(e => '<li class="' + (e.done ? 'done' : 'miss') + '">' + esc(e.text) + '</li>').join('');
   $('rStaff').innerHTML = HUM.map(h => '<div><b>' + h.name.toUpperCase() + ' (' + h.look.nick + ').</b> ' + esc(evalStaff(h)) + '</div>').join('');
-  $('rStats').textContent = 'Meows ' + G.stats.meows + '  ·  Things knocked ' + G.stats.knocks + '  ·  Zoomies ' + G.stats.zooms + '  ·  Staff meltdowns ' + G.stats.incidents + '  ·  Dignity ' + Math.round(CAT.dignity) + '%';
+  $('rStats').textContent = 'Meows ' + G.stats.meows + '  ·  Things knocked ' + G.stats.knocks + '  ·  Zoomies ' + G.stats.zooms + (G.stats.pukes ? '  ·  Hairballs ' + G.stats.pukes : '') + (G.stats.notes ? '  ·  Piano notes ' + G.stats.notes : '') + '  ·  Staff meltdowns ' + G.stats.incidents + '  ·  Dignity ' + Math.round(CAT.dignity) + '%';
   const ci = CHAPTER_END.indexOf(G.li), last = ci >= 0 || G.li === LESSONS.length - 1; $('rNext').classList.toggle('hidden', !win); $('rNext').textContent = last ? 'GRADUATE' : 'NEXT LESSON';
   $('rNext').onclick = () => last ? showDiploma(ci >= 0 ? ci : 'master') : showBrief(G.li + 1);
   $('hud').classList.add('hidden'); $('report').classList.remove('hidden'); AU.stopMusic(); if (win) AU.win(); else AU.lose();
@@ -110,7 +110,7 @@ function buildMenu() {
   $('sndBtn').onclick = snd; $('pSnd').onclick = snd; $('qBtn').onclick = q; $('pQ').onclick = q;
   $('howBtn').onclick = () => $('how').classList.toggle('hidden');
   $('unlockBtn').onclick = () => { PROG.all = true; SAVE.set('prog', PROG); buildMenu(); };
-  $('how').innerHTML = '<b>MOVE</b> W/S walk, A/D turn. Or click a spot and the cat walks there; click furniture to jump onto it. On a phone, use the joystick in the bottom-left corner: up walks, sideways turns.<br><b>JUMP</b> (Space) hops onto whatever is in front of you. At the edge of furniture, keep pushing to hop down.<br><b>MEOW</b> (Q) gets louder if you repeat it. <b>ZOOM</b> (Shift) is zoomies.<br><b>MISCHIEF</b> (E) and <b>CHARM</b> (F) change with what is nearby. The buttons always say what they will do.<br><br>Each staff member has <b>PATIENCE</b> and <b>RESOLVE</b>. Mischief wears down both. Charm restores patience and builds guilt, and guilty staff give in faster. Break their resolve before you break their patience. If patience runs out there are consequences, and one of them is a spray bottle.';
+  $('how').innerHTML = '<b>MOVE</b> W/S walk, A/D turn. Or click a spot and the cat walks there; click furniture to jump onto it. On a phone, push the joystick in the bottom-left corner the way you want to go, and drag anywhere else to look around.<br><b>JUMP</b> (Space) hops onto whatever is in front of you. At the edge of furniture, keep pushing to hop down.<br><b>MEOW</b> (Q) gets louder if you repeat it. <b>ZOOM</b> (Shift) is zoomies.<br><b>HAIRBALL</b> (hold H) starts the hacking, and everyone drops what they are doing to watch. Let go in time. Hold it too long and it comes up for real: no dignity, no patience, and somebody has to clean it.<br>The <b>PIANO</b> by the desk plays when you walk on the keys. It is noise, and noise gets results.<br><b>MISCHIEF</b> (E) and <b>CHARM</b> (F) change with what is nearby. The buttons always say what they will do.<br><br>Each staff member has <b>PATIENCE</b> and <b>RESOLVE</b>. Mischief wears down both. Charm restores patience and builds guilt, and guilty staff give in faster. Break their resolve before you break their patience. If patience runs out there are consequences, and one of them is a spray bottle.';
   $('bBack').onclick = showMenu; $('pauseBtn').onclick = togglePause; $('pResume').onclick = togglePause;
   $('pRestart').onclick = () => startLesson(G.li); $('pQuit').onclick = showMenu; $('rRetry').onclick = () => startLesson(G.li); $('rMenu').onclick = showMenu;
   $('finishBtn').onclick = () => { if (G.canFinish) finishLesson(true, 'done'); };
@@ -177,6 +177,7 @@ function hudUpdate(dt) {
   setCls($('finishBtn'), 'hidden', !G.canFinish);
   const bm = $('bMis'), bc = $('bCharm'); setText(bm.querySelector('span'), CTX.mis ? CTX.mis.label : '...'); setCls(bm, 'off', !CTX.mis || catBusy()); setText(bc.querySelector('span'), CTX.charm ? CTX.charm.label : '...'); setCls(bc, 'off', !CTX.charm || catBusy());
   setCls($('bZoom'), 'cd', CAT.zoomCd > 0);
+  { const b = $('bHack'), k = G.hack ? clamp(G.hack.t / HACK.max, 0, 1) : 0; b.style.setProperty('--k', k.toFixed(3)); b.style.setProperty('--hc', k < 0.55 ? '#8fd17f' : k < 0.8 ? '#f0b43c' : '#e5533d'); setCls(b, 'cd', !G.hack && (G.hackCd > 0 || !hackCan())); setCls(b, 'on', !!G.hack); }
   const nk = G.narr.map(n => n.text).join('\n'); if ($('narr')._k !== nk) { $('narr')._k = nk; $('narr').innerHTML = G.narr.slice(0, 2).map(n => '<div>' + esc(n.text) + '</div>').join(''); }
 }
 
@@ -219,7 +220,7 @@ function buildScene() {
   pushPlan();   // hand-placed world details below are in plan coordinates
   if (CAM.pos[1] < APT.H - 0.05) box(0, APT.H + 0.05, 0, 12.3, 0.1, 9.3, C('#f4efe4'));
   put('quad', -4.4, 0.95, -0.365, 0, 0, 0, 1.14, 0.68, 1, G.tvOn ? C('#ffffff', 0.85) : C('#15171c'), G.tvOn ? ATLAS.rects.tvon : undefined);
-  popXf(); TGT = SET.dyn; drawDoors(); drawProps(); pushPlan();
+  popXf(); TGT = SET.dyn; drawDoors(); drawProps(); drawPukes(); pushPlan();
   // laptop
   box(5.5, 0.762, 1.3, 0.26, 0.02, 0.36, C('#c9ced6'));
   if (G.laptopOpen) { put('box', 5.64, 0.89, 1.3, 0, 0, -0.18, 0.016, 0.25, 0.36, C('#c9ced6')); TGT = SET.dynN; put('quad', 5.628, 0.892, 1.3, -Math.PI / 2, -0.18, 0, 0.33, 0.22, 1, C('#ffffff', 0.8), ATLAS.rects[G.laptop]); TGT = SET.dyn; }
@@ -258,7 +259,7 @@ function stepSim(dt) {
   if (IN.take('mis') && CTX.mis && !catBusy()) CTX.mis.fn();
   if (IN.take('charm') && CTX.charm && !catBusy()) CTX.charm.fn();
   if (IN.take('finish') && G.canFinish) { finishLesson(true, 'done'); return; }
-  catUpdate(dt); simCat(dt); simHumans(dt); propsUpdate(dt); doorsUpdate(dt); LESSON.update(dt);
+  hackUpdate(dt); catUpdate(dt); pianoUpdate(dt); simCat(dt); simHumans(dt); propsUpdate(dt); doorsUpdate(dt); LESSON.update(dt);
   G.clock += LESSON.rate * dt; G.tod = LESSON.tod(G.clock);
   for (let i = G.narr.length - 1; i >= 0; i--) { if (i < 2) G.narr[i].t -= dt; if (G.narr[i].t <= 0) G.narr.splice(i, 1); }
   for (let i = G.pops.length - 1; i >= 0; i--) { G.pops[i].t -= dt; if (G.pops[i].t <= 0) G.pops.splice(i, 1); }
@@ -298,7 +299,7 @@ window.ST = {
   start(i) { startLesson(i); }, lesson: () => LESSON,
   step(sec) { const n = Math.round(sec * 60); for (let i = 0; i < n && G.phase === 'play'; i++) { stepSim(1 / 60); camUpdate(1 / 60); } },
   render() { camUpdate(0.0001); buildScene(); renderFrame(SETTINGS.quality); hudUpdate(0.016); },
-  input(o) { IN.override = o; }, press(n) { IN.press(n); },
+  input(o) { IN.override = o; }, press(n) { IN.press(n); }, hack(on) { IN.hk.test = !!on; },
   tp(x, z, h, y) { x = hk(x); z = hk(z); CAT.x = x; CAT.z = z;   // test API takes plan coordinates
  if (h !== undefined) CAT.h = h; CAT.y = y !== undefined ? y : topAt(x, z).y; CAT.vy = 0; CAT.vx = CAT.vz = 0; CAT.mode = 'free'; CAT.sit = null; CAT.act = null; CAT.jump = null; camSnap(); },
   setQuality(q) { SETTINGS.quality = q; }, navFree, navPath, supportAt, topAt, humanSees, finish(w) { finishLesson(w !== false, 'done'); },

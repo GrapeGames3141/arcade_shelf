@@ -130,6 +130,18 @@ const AU = {
   door() { this.tone(180, 0.35, 'sawtooth', 0.03, 260); this.noise(0.1, 900, 500, 2, 0.08); },
   doorShut() { this.tone(95, 0.12, 'sine', 0.25, 55); this.noise(0.07, 700, 300, 1, 0.14); },
   click() { this.noise(0.03, 3000, 2000, 2, 0.12); },
+  // a soft upright piano: a few partials through a closing lowpass, and a hammer knock
+  piano(s, v = 1, x, z) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime, f = 130.81 * Math.pow(2, s / 12), vol = 0.075 * v * this.vol(x, z);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(vol * 0.3, t + 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(Math.min(9000, f * 9), t); lp.frequency.exponentialRampToValueAtTime(Math.max(400, f * 2.2), t + 1.3);
+    for (const [m, a, ty, dt] of [[1, 1, 'triangle', 0], [1, 0.45, 'sine', 3], [2, 0.32, 'sine', -2], [3, 0.12, 'sine', 1], [4, 0.05, 'sine', 0]]) { const o = c.createOscillator(); o.type = ty; o.frequency.value = f * m; o.detune.value = dt; const og = c.createGain(); og.gain.value = a; o.connect(og); og.connect(lp); o.start(t); o.stop(t + 1.9); }
+    lp.connect(g); g.connect(this.sfx); this.noise(0.035, 1800, 900, 1.2, 0.025 * v);
+  },
+  // hairball: a throaty retch that gets more desperate, then the finale
+  hackStart() { if (!this.ctx) return; this.noise(0.2, 300, 500, 2, 0.06); },
+  hack(k) { if (!this.ctx) return; const v = 0.6 + k * 0.6; this.noise(0.16, 380 + k * 150, 260, 3, 0.18 * v); this.tone(190 + k * 50, 0.14, 'sawtooth', 0.035 * v, 120); this.noise(0.1, 2200, 1400, 2, 0.05 * v, 'bandpass', 0.05); if (k > 0.5) this.noise(0.14, 420, 280, 3, 0.15 * v, 'bandpass', 0.2); },
+  blech() { if (!this.ctx) return; this.tone(150, 0.4, 'sawtooth', 0.06, 70); this.noise(0.45, 900, 200, 1, 0.3); this.noise(0.3, 400, 150, 2, 0.25, 'bandpass', 0.25); },
   ding() { this.tone(1318, 0.25, 'sine', 0.08); this.tone(1760, 0.4, 'sine', 0.07, null, 0.09); },
   objective() { [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, 0.4, 'triangle', 0.09, null, i * 0.09)); },
   keys() { for (let i = 0; i < 9; i++) this.noise(0.025, 2500, 2000, 4, 0.07, 'bandpass', i * 0.05 + Math.random() * 0.02); },

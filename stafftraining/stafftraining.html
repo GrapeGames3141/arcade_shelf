@@ -128,6 +128,10 @@ body.touch #toast{bottom:calc(300px + var(--safe-b))}
 #bMeow{right:6px;bottom:96px}
 #bZoom{right:78px;bottom:124px}
 #bZoom.cd{opacity:.45}
+#bHack{right:9px;bottom:161px;width:52px;height:52px;font-size:10px;line-height:1.05;--k:0;--hc:#8fd17f;background:conic-gradient(var(--hc) calc(var(--k) * 360deg),#fffaf0 0);-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;touch-action:none}
+#bHack kbd{font-size:8px}
+#bHack.cd{opacity:.45}
+#bHack.on{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
 .act{left:0;width:166px;height:54px;border-radius:12px;padding:3px 10px;text-align:left;display:flex;flex-direction:column;justify-content:center;line-height:1.1}
 .act small{font-size:9px;letter-spacing:.14em;opacity:.85}
 .act span{font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -186,6 +190,7 @@ addEventListener('error', function () { if (window.ST_DRAWN) return; var d = doc
   <div id="btns">
     <button id="bMeow" class="rnd">MEOW<kbd>Q</kbd></button>
     <button id="bZoom" class="rnd">ZOOM<kbd>Shift</kbd></button>
+    <button id="bHack" class="rnd" aria-label="Hairball (hold)">HAIR<br>BALL<kbd>hold H</kbd></button>
     <button id="bMis" class="act mis"><small>MISCHIEF <kbd>E</kbd></small><span></span></button>
     <button id="bCharm" class="act charm"><small>CHARM <kbd>F</kbd></small><span></span></button>
     <button id="bJump" class="rnd big">JUMP<kbd>Space</kbd></button>
@@ -735,6 +740,10 @@ const SPOT = {
   shower: { x: 4.7, z: -4.05, ax: 4.7, az: -3.3, h: 0 }, vanity: { x: 5.0, z: -2.9, h: Math.PI / 2 },
   frontDoor: { x: 2.9, z: 3.9, h: 0 }, living: { x: -0.5, z: 0.6, h: 0 }, hall: { x: 0.2, z: -1.2, h: 0 }, timeout: { x: -3.4, z: -1.6, h: 0 }
 };
+const PIANO_PLAN = { x0: 5.12, z0: -1.36, z1: -0.04, n: 36 };   // white keys along z, low notes at the north end
+ATLAS_EXTRA.push(() => atlasRect('sheet', 128, 80, (g, w, h) => { g.fillStyle = '#fbf7ec'; g.fillRect(0, 0, w, h); g.fillStyle = '#d9d0bd'; g.fillRect(63, 0, 2, h); g.strokeStyle = '#3a3530'; g.lineWidth = 1;
+  for (const x0 of [6, 70]) for (let s = 0; s < 3; s++) { for (let l = 0; l < 5; l++) { g.beginPath(); g.moveTo(x0, 12 + s * 24 + l * 3); g.lineTo(x0 + 52, 12 + s * 24 + l * 3); g.stroke(); }
+    g.fillStyle = '#2a2622'; for (let n = 0; n < 6; n++) { const nx = x0 + 6 + n * 8, ny = 12 + s * 24 + ((n * 5 + s * 3 + x0) % 9) * 1.5; g.beginPath(); g.ellipse(nx, ny, 2.2, 1.6, -0.4, 0, TAU); g.fill(); g.fillRect(nx + 1.6, ny - 9, 1, 9); } } }));
 const BOWL = { x: hk(-1.22), z: hk(-2.9), food: 0, water: { x: hk(-1.22), z: hk(-2.45) } };
 for (const k in SPOT) { const s = SPOT[k]; for (const n of ['x', 'z', 'ax', 'az']) if (s[n] !== undefined) s[n] = hk(s[n]); }
 for (const k in DOORS) { const d = DOORS[k]; for (const n of ['x0', 'x1', 'z', 'hinge', 'inX', 'inZ', 'outX', 'outZ']) d[n] = hk(d[n]); }
@@ -840,12 +849,46 @@ function buildWorld() {
   F('tub', 3.5, -4.44, 5.9, -3.7, 0.56, 0, 'BATHTUB'); BX(3.5, -4.44, 5.9, -3.7, 0, 0.56, L.white); BX(3.58, -4.36, 5.82, -3.78, 0.5, 0.565, C('#cfe6ee'));
   F('vanity', 5.35, -3.3, 5.94, -2.5, 0.85, 0, 'SINK'); BX(5.35, -3.3, 5.94, -2.5, 0, 0.8, C('#f3ecdd')); BX(5.33, -3.32, 5.94, -2.48, 0.8, 0.85, L.white); put('cyl', 5.62, 0.86, -2.9, 0, 0, 0, 0.34, 0.02, 0.3, C('#cfd6da'));
   BX(5.93, -3.2, 5.94, -2.6, 1.15, 1.85, C('#bfe9f5', 0.25));
-  F('toilet', 3.3, -3.2, 3.86, -2.72, 0.42, 0, 'TOILET'); BX(3.3, -3.14, 3.5, -2.78, 0, 0.8, L.white); put('cyl', 3.66, 0.2, -2.96, 0, 0, 0, 0.38, 0.4, 0.42, L.white); put('cyl', 3.66, 0.41, -2.96, 0, 0, 0, 0.4, 0.03, 0.44, C('#e7e2d8'));
+  // toilet: tank against the wall with a lid and a chrome lever, a narrow foot, an elongated bowl with a rim, a seat ring that shows the water, lid up
+  F('toilet', 3.3, -3.2, 3.86, -2.72, 0.42, 0, 'TOILET'); F('toiletTank', 3.255, -3.19, 3.49, -2.73, 0.845, 0, 'TOILET TANK');
+  { const PW = C('#fbfbf8'), PS = C('#eceeed'), SEAT = C('#f7f5f0');
+    BX(3.27, -3.17, 3.47, -2.75, 0.44, 0.8, PW); BX(3.255, -3.19, 3.49, -2.73, 0.8, 0.845, PS);       // tank, lid
+    BX(3.47, -3.14, 3.495, -3.06, 0.745, 0.768, L.steel);                                            // flush lever
+    BX(3.33, -3.07, 3.52, -2.85, 0.24, 0.44, PW);                                                    // neck between tank and bowl
+    put('cyl', 3.6, 0.13, -2.96, 0, 0, 0, 0.21, 0.26, 0.17, PW); put('cyl', 3.6, 0.008, -2.96, 0, 0, 0, 0.27, 0.016, 0.22, PS);   // foot, flange
+    for (const sd of [-1, 1]) put('sph', 3.69, 0.025, -2.96 + sd * 0.09, 0, 0, 0, 0.032, 0.026, 0.032, PS);                       // bolt caps
+    put('sph', 3.645, 0.32, -2.96, 0, 0, 0, 0.44, 0.22, 0.35, PW);                                   // bowl
+    put('cyl', 3.645, 0.39, -2.96, 0, 0, 0, 0.45, 0.04, 0.36, PW);                                   // rim
+    put('cyl', 3.65, 0.418, -2.96, 0, 0, 0, 0.47, 0.018, 0.38, SEAT);                                // seat
+    put('cyl', 3.66, 0.4275, -2.96, 0, 0, 0, 0.3, 0.003, 0.22, C('#d6dde0'));                       // inside of the bowl, through the seat
+    put('cyl', 3.67, 0.429, -2.96, 0, 0, 0, 0.19, 0.003, 0.14, C('#9ccfdf'));                        // water
+    put('cyl', 3.5, 0.645, -2.96, 0, 0, Math.PI / 2 + 0.1, 0.44, 0.022, 0.37, SEAT);                // lid up against the tank
+    for (const sd of [-1, 1]) put('cyl', 3.49, 0.44, -2.96 + sd * 0.13, 0, 0, Math.PI / 2, 0.035, 0.03, 0.035, L.steel);       // hinges
+    cyl(3.285, 0.24, -3.1, 0.008, 0.36, L.steel); put('cyl', 3.3, 0.08, -3.1, 0, 0, Math.PI / 2, 0.05, 0.05, 0.05, L.steel);  // supply line, shutoff
+  }
   BX(4.0, -3.5, 4.9, -2.9, 0, 0.012, C('#6aa7b5'));
+  // ---- piano (east wall, between the bathroom and the desk): the keys are a platform the cat can walk along (57-extras.js plays them) ----
+  F('piano', 5.42, -1.48, 5.99, 0.08, 1.24, 0, 'PIANO'); F('pianoKeys', 5.1, -1.44, 5.42, 0.04, 0.76, 0.6, 'PIANO KEYS'); F('pianoBench', 4.6, -1.05, 4.92, -0.35, 0.52, 0, 'PIANO BENCH');
+  { const PB = C('#1d1b20'), PB2 = C('#2b2830'), IV = C('#f7f3e8'), BR = C('#c9a24a'), K = PIANO_PLAN, kw = (K.z1 - K.z0) / K.n;
+    BX(5.42, -1.48, 5.99, 0.08, 0, 1.2, PB); BX(5.4, -1.5, 6.0, 0.1, 1.2, 1.24, PB2);                       // case, top lid
+    BX(5.38, -1.38, 5.43, -0.02, 0.04, 0.6, PB2); BX(5.36, -1.36, 5.42, -0.04, 0.74, 1.16, PB2);              // kick board, fallboard and upper panel
+    BX(5.29, -1.12, 5.36, -0.28, 0.86, 0.88, PB);                                                              // music ledge
+    BX(5.1, -1.36, 5.42, -0.04, 0.6, 0.69, PB); BX(5.1, -1.36, 5.12, -0.04, 0.66, 0.735, PB);                 // keybed, key slip
+    for (const z0 of [-1.44, -0.04]) { BX(5.1, z0, 5.42, z0 + 0.08, 0.6, 0.8, PB); BX(5.12, z0 + 0.01, 5.18, z0 + 0.07, 0.04, 0.6, PB); BX(5.1, z0, 5.42, z0 + 0.08, 0, 0.04, PB); }   // cheeks, legs, toe blocks
+    BX(K.x0, K.z0, 5.36, K.z1, 0.69, 0.74, IV);                                                                // white keys
+    for (let i = 1; i < K.n; i++) { const z = K.z0 + i * kw; BX(K.x0, z - 0.002, 5.36, z + 0.002, 0.7, 0.7406, C('#8f8a80')); }
+    for (let i = 0; i < K.n - 1; i++) if ([0, 1, 3, 4, 5].includes(i % 7)) { const z = K.z0 + (i + 1) * kw; BX(5.22, z - 0.0105, 5.36, z + 0.0105, 0.74, 0.766, C('#131216')); }
+    for (const dz of [-0.08, 0, 0.08]) BX(5.34, -0.7 + dz - 0.018, 5.4, -0.7 + dz + 0.018, 0.05, 0.07, BR);   // pedals
+    BX(4.6, -1.05, 4.92, -0.35, 0.42, 0.47, PB); BX(4.61, -1.04, 4.91, -0.36, 0.47, 0.52, C('#7a2e3a'));      // bench and its cushion
+    for (const [x, z] of [[4.63, -1.02], [4.89, -1.02], [4.63, -0.38], [4.89, -0.38]]) BX(x - 0.022, z - 0.022, x + 0.022, z + 0.022, 0, 0.42, PB);
+    cyl(5.7, 1.32, -0.25, 0.06, 0.16, C('#3f7fc4')); put('sph', 5.7, 1.45, -0.25, 0, 0, 0, 0.2, 0.14, 0.2, C('#e86a8a'));   // a vase of flowers
+    BX(5.68, -1.25, 5.71, -0.95, 1.24, 1.46, L.walnut);                                                       // a photo frame
+  }
   buildSceneExtras(L);   // per-lesson static furniture (25-scenes.js)
   // wall art + clock (decor)
   TGT = SET.room;
   const frame = (x, y, z, w, h, ax, rect) => { if (ax === 'z') { box(x, y, z, w + 0.06, h + 0.06, 0.03, L.walnut); TGT = SET.room; put('quad', x, y, z + (z < 0 ? 0.02 : -0.02), z < 0 ? 0 : Math.PI, 0, 0, w, h, 1, C('#ffffff'), rect); } else { box(x, y, z, 0.03, h + 0.06, w + 0.06, L.walnut); put('quad', x + (x < 0 ? 0.02 : -0.02), y, z, x < 0 ? Math.PI / 2 : -Math.PI / 2, 0, 0, w, h, 1, C('#ffffff'), rect); } };
+  put('quad', 5.352, 1.0, -0.7, -Math.PI / 2, -0.12, 0, 0.5, 0.31, 1, C('#ffffff'), ATLAS.rects.sheet);   // sheet music on the piano
   frame(-0.5, 1.55, 4.47, 0.5, 0.62, 'z', ATLAS.rects.portrait); frame(0.9, 1.55, 4.47, 0.42, 0.42, 'z', ATLAS.rects.fish);
   frame(-4.4, 1.98, -0.525, 0.72, 0.54, 'z', ATLAS.rects.mount); frame(5.97, 1.5, 3.6, 0.5, 0.62, 'x', ATLAS.rects.poster);
   put('cyl', 0.4, 2.42, -4.47, 0, Math.PI / 2, 0, 0.34, 0.03, 0.34, L.dark); put('quad', 0.4, 2.42, -4.45, 0, 0, 0, 0.3, 0.3, 1, C('#ffffff'), ATLAS.rects.clock);
@@ -1132,7 +1175,7 @@ const CAT = {
   x: 0, z: 0, y: 0, vy: 0, h: 0, vx: 0, vz: 0, speed: 0, mode: 'free', coat: 0,
   zoomT: 0, zoomCd: 0, edgeT: 0, gait: 0, idleT: 0, bump: 0, headYaw: 0, headPitch: 0, blink: 0, lookAt: null,
   act: null, jump: null, sit: null, heldBy: null, flee: null, fur: null,
-  pose: { sit: 0, loaf: 0, crouch: 0, belly: 0, long: 0, arch: 0, ears: 0, tailUp: 0.5, puff: 0, eye: 1, pupil: 0.4, paw: 0, pawSide: 1, lean: 0, wig: 0 },
+  pose: { sit: 0, loaf: 0, crouch: 0, belly: 0, long: 0, arch: 0, ears: 0, tailUp: 0.5, puff: 0, eye: 1, pupil: 0.4, paw: 0, pawSide: 1, lean: 0, wig: 0, hack: 0 },
   dignity: 100, meals: 0, lastMove: 0
 };
 function catReset(x, z, h, y = 0) {
@@ -1140,7 +1183,7 @@ function catReset(x, z, h, y = 0) {
   for (const k in CAT.pose) CAT.pose[k] = 0; CAT.pose.tailUp = 0.5; CAT.pose.eye = 1; CAT.pose.pupil = 0.4; CAT.pose.pawSide = 1;
 }
 const catFwd = () => [Math.sin(CAT.h), Math.cos(CAT.h)];
-function catBusy() { return CAT.mode === 'jump' || CAT.mode === 'act' || CAT.mode === 'held' || CAT.mode === 'flee'; }
+function catBusy() { return CAT.mode === 'jump' || CAT.mode === 'act' || CAT.mode === 'held' || CAT.mode === 'flee' || CAT.mode === 'hack'; }
 
 function startJump(tx, ty, tz, wiggle) {
   const c = CAT, d = d2(c.x, c.z, tx, tz), rise = ty - c.y;
@@ -1250,7 +1293,7 @@ function catUpdate(dt) {
   }
   if (c.mode === 'held' && c.heldBy) { const hp = humanHand(c.heldBy, 0); c.x = hp[0]; c.y = hp[1] - 0.42; c.z = hp[2]; c.h = c.heldBy.h + Math.PI; c.vx = c.vz = 0; c.speed = 0; }
   // pose targets
-  const T = { sit: 0, loaf: 0, crouch: 0, belly: 0, long: 0, arch: 0, ears: 0, tailUp: 0.55, puff: 0, eye: 1, pupil: 0.35, paw: 0, lean: 0, wig: 0 };
+  const T = { sit: 0, loaf: 0, crouch: 0, belly: 0, long: 0, arch: 0, ears: 0, tailUp: 0.55, puff: 0, eye: 1, pupil: 0.35, paw: 0, lean: 0, wig: 0, hack: 0 };
   const night = G.tod && G.tod.dark;
   if (night) T.pupil = 0.8;
   if (c.mode === 'sit') {
@@ -1276,6 +1319,7 @@ function catUpdate(dt) {
   } else if (c.mode === 'jump') { T.wig = c.jump.t < 0 ? 1 : 0; T.crouch = c.jump.t < 0 ? 0.8 : 0; T.pupil = 0.9; T.tailUp = 0.3; }
   else if (c.mode === 'held') { T.long = 1; T.ears = 0.7; T.eye = 0.7; T.tailUp = -0.4; }
   else if (c.mode === 'flee') { T.puff = 1; T.ears = 1; T.pupil = 1; T.tailUp = 0.2; }
+  else if (c.mode === 'hack') { T.crouch = 1; T.hack = 1; T.ears = 0.45; T.eye = 0.45; T.tailUp = 0; T.puff = 0.25; }
   else {
     if (c.zoomT > 0) { T.puff = 0.7; T.pupil = 1; T.ears = 0.5; T.tailUp = 0.3; }
     else if (c.idleT > 2.5) { T.sit = 1; T.tailUp = 0.05; }
@@ -1295,7 +1339,9 @@ function drawCat(c) {
   const run = c.zoomT > 0 || c.mode === 'flee', sp = Math.abs(c.speed), mov = clamp(sp / 1.2, 0, 1) * (c.mode === 'free' || c.mode === 'flee' ? 1 : 0);
   const ph = c.gait, low = Math.max(P.loaf, P.belly);
   let by = lerp(0.2, 0.105, P.loaf); by = lerp(by, 0.1, P.belly); by += P.arch * 0.05 + (run ? Math.abs(Math.sin(ph)) * 0.035 : Math.sin(ph * 2) * 0.006 * mov);
-  let pitch = -P.sit * 0.62 + P.crouch * 0.3 - P.long * 1.45 + (run ? Math.sin(ph) * 0.2 : 0);
+  const heave = P.hack * Math.pow(Math.max(0, Math.sin(t * 12.5)), 3);   // hairball retching
+  by += heave * 0.035 + P.hack * 0.02;
+  let pitch = -P.sit * 0.62 + P.crouch * 0.3 - P.long * 1.45 + (run ? Math.sin(ph) * 0.2 : 0) + P.hack * 0.12 + heave * 0.1;
   if (c.mode === 'jump' && c.jump.t >= 0) { const k = c.jump.t / c.jump.dur; pitch = lerp(-0.7, 0.55, k) * clamp((c.jump.apex - Math.min(c.jump.y0, c.jump.y1)) * 2, 0.4, 1); }
   const wig = P.wig * Math.sin(t * 38) * 0.12;
   pushXf(c.x, c.y + c.bump, c.z, c.h + wig * 0.4, 0, P.lean * 0.3, S);
@@ -1338,7 +1384,7 @@ function drawCat(c) {
   put('sph', 0, -0.05, 0.13, 0, 0, 0, 0.15, 0.11, 0.32, co.chest);
   if (P.belly > 0.5 || P.long > 0.5) for (let i = 0; i < 4; i++) { const front = i < 2, sd = i % 2 ? 1 : -1, w = Math.sin(t * (P.belly > 0.5 ? 9 : 2) + i * 1.7) * (P.belly > 0.5 ? 0.05 : 0.015); const z0 = front ? 0.24 : 0.0; limb(sd * 0.06, -0.04, z0, sd * 0.07, -0.19 + (P.long > 0.5 ? 0 : 0.02), z0 + 0.03 + w, 0.03, co.body); put('sph', sd * 0.07, -0.2, z0 + 0.04 + w, 0, 0, 0, 0.07, 0.06, 0.07, co.paw); }
   // head: big and round (kitten proportions); counter-rotate so it stays roughly level
-  pushXf(0, 0.1, 0.33, c.headYaw, -pitch * 0.85 + c.headPitch + P.crouch * 0.35 - P.belly * 0.4, 0, 1);
+  pushXf(0, 0.1 - P.hack * 0.05, 0.33 + P.hack * 0.05 + heave * 0.03, c.headYaw, -pitch * 0.85 + c.headPitch + P.crouch * 0.35 - P.belly * 0.4 + P.hack * 0.35, 0, 1);
   put('sph', 0, 0, 0, 0, 0, 0, 0.232, 0.212, 0.2, co.head);
   for (const sd of [-1, 1]) put('sph', sd * 0.058, -0.03, 0.008, 0, 0, sd * 0.4, 0.11, 0.092, 0.12, co.head);   // cheek fluff
   for (const sd of [-1, 1]) put('sph', sd * 0.02, -0.034, 0.086, 0, 0, 0, 0.046, 0.036, 0.034, co.muzzle);    // muzzle puffs
@@ -2036,7 +2082,7 @@ function buildContext() {
   }
 }
 function doMeow() {
-  const c = CAT; if (c.mode === 'held' || c.mode === 'flee') return;
+  const c = CAT; if (c.mode === 'held' || c.mode === 'flee' || c.mode === 'hack') return;
   G.meowN = G.time - G.meowT < 2.6 ? Math.min(3, G.meowN + 1) : 1; G.meowT = G.time; c.meowT = G.meowN === 3 ? 0.9 : 0.45; AU.meow(G.meowN); G.stats.meows++;
   pop(['', 'meow', 'MEOW', 'MRRROWWW'][G.meowN], c.x, c.y + 0.55, c.z, 'cat'); stimArea('meow' + G.meowN);
   LESSON.onEvent('meow', { n: G.meowN });
@@ -2205,6 +2251,126 @@ function witnesses(x, z, r) { return HUM.concat(VIS).filter(h => h.awake && !h.h
 const everyone = () => HUM.concat(VIS);
 function catOn(id) { const f = supportAt(CAT.x, CAT.z, CAT.y + 0.05).f; return f && (Array.isArray(id) ? id.includes(f.id) : f.id === id) && CAT.mode !== 'jump'; }
 function catSitting(kinds) { return CAT.mode === 'sit' && (!kinds || kinds.includes(CAT.sit.kind)); }
+
+// ===== 57-extras.js =====
+// ---------- the piano and the hairball ----------
+
+// ---- piano: walking along the keys plays them, one note per paw; landing on them plays a cluster. It is noise: it wakes,
+// annoys a little and counts as asking (5 AM piano is a real breakfast tactic) ----
+const PIANO = { on: false, ph: 0, t: 0 };
+MOVES.piano = { press: 5, annoy: 2.2, wake: 9, loud: 12 };
+// semitone above the lowest C under a paw at (x,z), or -1 off the keys; the back of the keys reaches the black ones
+function pianoKeyAt(x, z) {
+  const K = PIANO_PLAN, z0 = hk(K.z0), z1 = hk(K.z1), x0 = hk(K.x0), x1 = hk(5.36);
+  if (x < x0 - 0.03 || x > x1 + 0.04 || z < z0 || z > z1) return -1;
+  const w = (z1 - z0) / K.n, u = (z - z0) / w, i = Math.min(K.n - 1, Math.floor(u)), f = u - i, m = i % 7;
+  const s = [0, 2, 4, 5, 7, 9, 11][m] + 12 * Math.floor(i / 7);
+  if (x > x0 + (x1 - x0) * 0.42) { if (f > 0.65 && [0, 1, 3, 4, 5].includes(m) && i < K.n - 1) return s + 1; if (f < 0.35 && [1, 2, 4, 5, 6].includes(m)) return s - 1; }
+  return s;
+}
+function pianoNote(s, v) {
+  AU.piano(s, v, CAT.x, CAT.z); G.stats.notes = (G.stats.notes || 0) + 1;
+  if (rnd() < 0.35) pop(pick(['♪', '♫', '♩']), CAT.x + rr(-0.15, 0.15), CAT.y + 0.5, CAT.z + rr(-0.15, 0.15), 'cat');
+  if (PIANO.t > 0) return;
+  PIANO.t = 0.8; stimArea('piano');
+  for (const h of HUM) if (h.awake && !h.hidden && humanHears(h, CAT.x, CAT.z) > 0.4 && d2(h.x, h.z, CAT.x, CAT.z) < 11) { h.lookCat = 2.5; say(h, ['Is he... playing the piano?', 'Off the KEYS, maestro.', 'Beethoven. At this hour.', 'That was almost a song.', 'Somebody record this. No. Get him OFF.'], 'piano', 14); }
+  LESSON.onEvent('piano', {});
+}
+function pianoUpdate(dt) {
+  const c = CAT, f = FBY.pianoKeys; PIANO.t = Math.max(0, PIANO.t - dt); if (!f) return;
+  const on = c.mode === 'free' && Math.abs(c.y - f.top) < 0.04 && inBox(f, c.x, c.z), ph = Math.floor(c.gait / Math.PI);
+  if (on && !PIANO.on) { const k = pianoKeyAt(c.x, c.z); if (k >= 0) for (const d of [-2, 0, 1, 3]) pianoNote(clamp(k + d, 0, 60), 0.9); }   // landed on the keys: a crash
+  else if (on && ph !== PIANO.ph && Math.abs(c.speed) > 0.15) {
+    // a paw lands every half stride: front and back pairs alternate, left and right too
+    const [fx, fz] = catFwd(), front = ph % 2 === 0, sd = (ph >> 1) % 2 ? 1 : -1, a = front ? 0.15 : -0.12, sx = -fz * sd * 0.06, sz = fx * sd * 0.06;
+    const k = pianoKeyAt(c.x + fx * a + sx, c.z + fz * a + sz); if (k >= 0) pianoNote(k, 0.55 + rnd() * 0.35);
+  }
+  PIANO.on = on; PIANO.ph = ph;
+}
+
+// ---- hairball: hold the button. The hacking is a show the staff cannot ignore (they drop what they are doing and come to
+// watch); let go in time and it was nothing. Hold too long and it comes up: dignity, patience and a mess someone must clean ----
+const HACK = { wind: 0.45, max: 3.4, cd: 7 };
+MOVES.hack = { press: 0, annoy: 0, wake: 7, loud: 11 };
+function hackReset() { G.hack = null; G.hackCd = 0; G.hackFalse = 0; G.pukes = []; PIANO.on = false; }
+function hackCan() { const c = CAT; return G.phase === 'play' && !(G.hackCd > 0) && (c.mode === 'free' || (c.mode === 'sit' && !(c.sit && c.sit.kind === 'lap'))) && !c.carry; }
+function hackUpdate(dt) {
+  const c = CAT; G.hackCd = Math.max(0, (G.hackCd || 0) - dt);
+  if (!G.hack) {
+    if (IN.hackHeld && !IN.hackLatch && hackCan()) {
+      IN.hackLatch = true; if (c.sit) catRelease(); c.mode = 'hack'; c.vx = c.vz = 0; c.speed = 0; c.zoomT = 0;
+      G.hack = { t: 0, beat: 0, called: new Set() }; AU.hackStart();
+    }
+    if (!IN.hackHeld) IN.hackLatch = false;
+  } else {
+    const H = G.hack;
+    if (c.mode !== 'hack') { G.hack = null; G.hackCd = HACK.cd * 0.5; }   // grabbed or sprayed mid-hack
+    else {
+      H.t += dt;
+      if (!IN.hackHeld) hackEnd(false);
+      else {
+        if (H.t > HACK.wind) {
+          H.beat -= dt;
+          if (H.beat <= 0) { const k = clamp((H.t - HACK.wind) / (HACK.max - HACK.wind), 0, 1); H.beat = 0.52 - 0.16 * k; AU.hack(k); c.meowT = 0.2; pop(pick(['hk', 'HKK', 'hrk', 'hk-hk', 'HURK']), c.x, c.y + 0.5, c.z, 'cat'); hackCall(); }
+        }
+        if (H.t >= HACK.max) hackEnd(true);
+      }
+    }
+  }
+  // a mess nobody has picked up yet: the nearest free staffer comes for it
+  for (const p of G.pukes) {
+    p.t += dt; if (p.cleaner || p.t < 2) continue;
+    let best = null, bd = 1e9; for (const h of HUM) { if (!h.awake || h.hidden || h.pri >= 2 || h.pinned || h.lying) continue; const d = d2(h.x, h.z, p.x, p.z); if (d < bd) { bd = d; best = h; } }
+    if (best) planCleanup(best, p);
+  }
+}
+// staff who hear it come over and hover, unless they have been fooled three times running
+function hackCall() {
+  const c = CAT, H = G.hack; stimArea('hack');
+  for (const h of HUM.concat(VIS)) {
+    if (H.called.has(h) || !h.awake || h.hidden || h.kind === 'dog' || h.pri >= 3 || h.pinned) continue;
+    if (d2(h.x, h.z, c.x, c.z) > 11 || humanHears(h, c.x, c.z) < 0.45) continue;
+    H.called.add(h); h.lookCat = 4;
+    if (G.hackFalse >= 3) { say(h, ['He is faking. He does this.', 'Nice try, buddy.', 'Again? I am not falling for it.'], 'hackNo', 8); continue; }
+    setPlan(h, 'hairball', [stepSay(pick(['Oh no. Oh no no no.', 'Is he gonna puke?!', 'NOT on the rug. Not on the rug!', 'Buddy? Buddy, are you okay?', 'Hairball! Hairball alert!'])),
+      stepChase(1.0, 6, 2.0), stepFaceCat(), stepUntil(() => !G.hack, 'bend', 10), stepDo(() => hackAfter(h))], 3);
+  }
+}
+function hackEnd(puke) {
+  const c = CAT, H = G.hack; G.hack = null; G.hackCd = HACK.cd; if (c.mode === 'hack') c.mode = 'free';
+  if (H.t < HACK.wind) { G.hackCd = 0.8; return; }
+  G.stats.hacks = (G.stats.hacks || 0) + 1;
+  if (!puke) { G.hackFalse++; pop('...nothing', c.x, c.y + 0.55, c.z, 'cat'); if (H.called.size) narr('MANUAL: The hack is the show. Stop before the finale and they will still come running. A few times.', 'hack'); LESSON.onEvent('hairball', { puke: false, watchers: H.called.size }); return; }
+  G.hackFalse = 0; G.stats.pukes = (G.stats.pukes || 0) + 1;
+  const [fx, fz] = catFwd(); let x = c.x + fx * 0.24, z = c.z + fz * 0.24; if (supportAt(x, z, c.y + 0.02).y < c.y - 0.05) { x = c.x; z = c.z; }
+  const p = { x, z, y: supportAt(x, z, c.y + 0.02).y, t: 0, rot: rr(0, TAU), cleaner: null }; G.pukes.push(p);
+  AU.blech(); pop('BLEGH', c.x, c.y + 0.6, c.z, 'bad'); indignity(14);
+  narr('MANUAL: Too far. The hack is the act. The hairball itself is a confession.', 'puke');
+  for (const h of HUM.concat(VIS)) if (h.awake && !h.hidden && (H.called.has(h) || humanSees(h))) { h.lookCat = 3; if (HUM.includes(h)) applyStim(h, 'tap', 1, { annoy: 15, press: 0, wake: 0 }); }
+  LESSON.onEvent('hairball', { puke: true });
+}
+// a watcher's verdict once the hacking stops
+function hackAfter(h) {
+  const p = G.pukes.find(q => !q.cleaner && q.t < 1);
+  if (p && HUM.includes(h)) { planCleanup(h, p, true); return; }
+  if (p) { humanSay(h, pick(['EW.', 'Oh, gross.'])); return; }
+  humanSay(h, G.hackFalse >= 2 ? pick(['Again?! Nothing. AGAIN.', 'You are doing this on purpose.']) : pick(['...false alarm.', 'Okay. You are fine. You are FINE?', 'Huh. Nothing. Okay.']));
+  if (G.hackFalse >= 2) h.patience -= 3;
+}
+function planCleanup(h, p, sayEw) {
+  p.cleaner = h; const st = fetchStand({ x: p.x, z: p.z });
+  setPlan(h, 'cleanup', [stepSay(pick(sayEw ? ['EW. Okay. Paper towels.', 'On the RUG. Why is it always the rug.', 'Gross. I got it. I GOT it.'] : ['Who left this? Ugh. Fine.', 'Is that... a hairball? Great.'])),
+    stepGo(st[0], st[1]), { k: 'faceTo', x: p.x, z: p.z }, stepPose(p.y > 0.3 ? 'reach' : 'kneel', 2.4),
+    stepDo(() => { const i = G.pukes.indexOf(p); if (i >= 0) G.pukes.splice(i, 1); humanSay(h, pick(['There. Like it never happened.', 'Done. Disgusting. Done.'])); })], 2);
+}
+function drawPukes() {
+  for (const p of G.pukes || []) {
+    const y = p.y + 0.004, cs = Math.cos(p.rot), sn = Math.sin(p.rot);
+    put('sph', p.x, y, p.z, p.rot, 0, 0, 0.2, 0.016, 0.15, C('#b7a06a'));
+    put('sph', p.x + cs * 0.06, y + 0.002, p.z - sn * 0.05, p.rot + 0.7, 0, 0, 0.1, 0.014, 0.08, C('#c9b47e'));
+    put('sph', p.x - cs * 0.02, y + 0.012, p.z + sn * 0.02, p.rot, 0, 0, 0.085, 0.032, 0.036, C('#6e5538'));   // the hairball itself
+  }
+}
 
 // ===== 60-lessons.js =====
 // ---------- lessons (the manual) ----------
@@ -3742,6 +3908,18 @@ const AU = {
   door() { this.tone(180, 0.35, 'sawtooth', 0.03, 260); this.noise(0.1, 900, 500, 2, 0.08); },
   doorShut() { this.tone(95, 0.12, 'sine', 0.25, 55); this.noise(0.07, 700, 300, 1, 0.14); },
   click() { this.noise(0.03, 3000, 2000, 2, 0.12); },
+  // a soft upright piano: a few partials through a closing lowpass, and a hammer knock
+  piano(s, v = 1, x, z) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime, f = 130.81 * Math.pow(2, s / 12), vol = 0.075 * v * this.vol(x, z);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(vol * 0.3, t + 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(Math.min(9000, f * 9), t); lp.frequency.exponentialRampToValueAtTime(Math.max(400, f * 2.2), t + 1.3);
+    for (const [m, a, ty, dt] of [[1, 1, 'triangle', 0], [1, 0.45, 'sine', 3], [2, 0.32, 'sine', -2], [3, 0.12, 'sine', 1], [4, 0.05, 'sine', 0]]) { const o = c.createOscillator(); o.type = ty; o.frequency.value = f * m; o.detune.value = dt; const og = c.createGain(); og.gain.value = a; o.connect(og); og.connect(lp); o.start(t); o.stop(t + 1.9); }
+    lp.connect(g); g.connect(this.sfx); this.noise(0.035, 1800, 900, 1.2, 0.025 * v);
+  },
+  // hairball: a throaty retch that gets more desperate, then the finale
+  hackStart() { if (!this.ctx) return; this.noise(0.2, 300, 500, 2, 0.06); },
+  hack(k) { if (!this.ctx) return; const v = 0.6 + k * 0.6; this.noise(0.16, 380 + k * 150, 260, 3, 0.18 * v); this.tone(190 + k * 50, 0.14, 'sawtooth', 0.035 * v, 120); this.noise(0.1, 2200, 1400, 2, 0.05 * v, 'bandpass', 0.05); if (k > 0.5) this.noise(0.14, 420, 280, 3, 0.15 * v, 'bandpass', 0.2); },
+  blech() { if (!this.ctx) return; this.tone(150, 0.4, 'sawtooth', 0.06, 70); this.noise(0.45, 900, 200, 1, 0.3); this.noise(0.3, 400, 150, 2, 0.25, 'bandpass', 0.25); },
   ding() { this.tone(1318, 0.25, 'sine', 0.08); this.tone(1760, 0.4, 'sine', 0.07, null, 0.09); },
   objective() { [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, 0.4, 'triangle', 0.09, null, i * 0.09)); },
   keys() { for (let i = 0; i < 9; i++) this.noise(0.025, 2500, 2000, 4, 0.07, 'bandpass', i * 0.05 + Math.random() * 0.02); },
@@ -3773,11 +3951,11 @@ const AU = {
 // ===== 80-input.js =====
 // ---------- input: keyboard, gamepad, mouse (click to walk, floating stick), touch (fixed joystick + buttons) ----------
 const IN = {
-  k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, auto: null, click: null, fixed: false, dir: null, direct: false, look: null,
+  k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, auto: null, click: null, fixed: false, dir: null, direct: false, look: null, hk: {}, hackHeld: false, hackLatch: false,
   press(n) { this.q[n] = true; },
   take(n) { const v = this.q[n]; this.q[n] = false; return v; },
   update() {
-    this.dir = null;
+    this.dir = null; this.hackHeld = !!(this.hk.key || this.hk.btn || this.hk.pad || this.hk.test);
     if (this.override) { this.thr = this.override.thr || 0; this.steer = this.override.steer || 0; return; }
     let t = 0, s = 0;
     if (G.phase !== 'play') { this.auto = null; }
@@ -3791,6 +3969,7 @@ const IN = {
       if (Math.abs(ax) > 0.18) s += ax; if (Math.abs(ay) > 0.2) t -= ay; if (Math.abs(ax) > 0.3 || Math.abs(ay) > 0.3) this.direct = false;
       const map = { 0: 'jump', 2: 'mis', 1: 'charm', 3: 'meow', 5: 'zoom', 7: 'zoom' };
       for (const b in map) { const on = !!(p.buttons[b] && p.buttons[b].pressed); if (on && !this.pad[b]) this.press(map[b]); this.pad[b] = on; }
+      this.hk.pad = !!(p.buttons[4] && p.buttons[4].pressed);   // left bumper: hairball (held)
       const st = !!(p.buttons[9] && p.buttons[9].pressed); if (st && !this.pad.st) togglePause(); this.pad.st = st;
     }
     if (this.auto) { const r = autoDrive(this.auto); t += r[0]; s += r[1]; }
@@ -3809,12 +3988,12 @@ addEventListener('keydown', e => {
   const map = { KeyE: 'mis', KeyF: 'charm', KeyR: 'charm', KeyQ: 'meow', KeyM: 'meow', Space: 'jump', ShiftLeft: 'zoom', ShiftRight: 'zoom', KeyZ: 'zoom', Enter: 'finish' };
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
-  IN.k[e.code] = true; IN.auto = null; IN.direct = false; if (map[e.code]) IN.press(map[e.code]);
+  IN.k[e.code] = true; IN.auto = null; IN.direct = false; if (e.code === 'KeyH') IN.hk.key = true; if (map[e.code]) IN.press(map[e.code]);
   if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
   AU.init();
 });
-addEventListener('keyup', e => { IN.k[e.code] = false; });
-addEventListener('blur', () => { IN.k = {}; });
+addEventListener('keyup', e => { IN.k[e.code] = false; if (e.code === 'KeyH') IN.hk.key = false; });
+addEventListener('blur', () => { IN.k = {}; IN.hk.key = IN.hk.btn = false; });
 {
   const T = document.getElementById('touch'), base = document.getElementById('joyBase'), knob = document.getElementById('joyKnob');
   const showTouch = () => { if (IN.touch) return; IN.touch = true; document.body.classList.add('touch'); };
@@ -3862,6 +4041,12 @@ addEventListener('blur', () => { IN.k = {}; });
     if (!IN.joy.fixed) { base.style.display = ''; base.style.left = base.style.top = ''; }
   };
   T.addEventListener('pointerup', end); T.addEventListener('pointercancel', end);
+  { // hairball: a hold button
+    const b = document.getElementById('bHack'), up = e => { IN.hk.btn = false; b.classList.remove('down'); };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); AU.init(); IN.hk.btn = true; b.classList.add('down'); try { b.setPointerCapture(e.pointerId); } catch (err) { } });
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  }
   for (const [id, n] of [['bMis', 'mis'], ['bCharm', 'charm'], ['bMeow', 'meow'], ['bZoom', 'zoom'], ['bJump', 'jump']]) {
     const b = document.getElementById(id);
     b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); AU.init(); IN.press(n); b.classList.add('down'); setTimeout(() => b.classList.remove('down'), 120); });
@@ -3962,7 +4147,7 @@ function startLesson(i) {
   for (const k in DOORS) { const d = DOORS[k]; d.open = d.tgt = k === 'bed' ? 1 : 0; d.propped = false; d.keepClosed = false; d.hold = false; d.by = null; }
   G.time = 0; G.clock = LESSON.start; G.lamps = {}; for (const k of LESSON.lampsOn) G.lamps[k] = true; G.tvOn = false; G.laptop = 'call'; G.laptopOpen = true;
   G.narr = []; G.pops = []; G.later = []; G.canFinish = false; G.groomT = 0; G.meowN = 0; G.slow = 0; G.objFlash = 0; G.paused = false;
-  G.stats = { incidents: 0, indignities: 0, meows: 0, knocks: 0, zooms: 0, trips: 0, traps: 0 };
+  G.stats = { incidents: 0, indignities: 0, meows: 0, knocks: 0, zooms: 0, trips: 0, traps: 0 }; hackReset();
   LESSON.setup(); CAT.coat = SETTINGS.coat; G.tod = LESSON.tod(G.clock); buildChips();
   G.phase = 'play'; for (const id of ['menu', 'brief', 'pause', 'report']) $(id).classList.add('hidden'); $('hud').classList.remove('hidden');
   setText($('lessonTitle'), (i + 1) + '. ' + LESSON.title); _objKey = ''; AU.startMusic(); camSnap();
@@ -4002,7 +4187,7 @@ function finishLesson(win, why) {
   $('rObj').innerHTML = L.obj.map(o => '<li class="' + (o.done ? 'done' : 'miss') + '">' + esc(o.text) + (o.of ? ' (' + (o.n || 0) + '/' + o.of + ')' : '') + '</li>').join('');
   $('rExtra').innerHTML = L.extra.map(e => '<li class="' + (e.done ? 'done' : 'miss') + '">' + esc(e.text) + '</li>').join('');
   $('rStaff').innerHTML = HUM.map(h => '<div><b>' + h.name.toUpperCase() + ' (' + h.look.nick + ').</b> ' + esc(evalStaff(h)) + '</div>').join('');
-  $('rStats').textContent = 'Meows ' + G.stats.meows + '  ·  Things knocked ' + G.stats.knocks + '  ·  Zoomies ' + G.stats.zooms + '  ·  Staff meltdowns ' + G.stats.incidents + '  ·  Dignity ' + Math.round(CAT.dignity) + '%';
+  $('rStats').textContent = 'Meows ' + G.stats.meows + '  ·  Things knocked ' + G.stats.knocks + '  ·  Zoomies ' + G.stats.zooms + (G.stats.pukes ? '  ·  Hairballs ' + G.stats.pukes : '') + (G.stats.notes ? '  ·  Piano notes ' + G.stats.notes : '') + '  ·  Staff meltdowns ' + G.stats.incidents + '  ·  Dignity ' + Math.round(CAT.dignity) + '%';
   const ci = CHAPTER_END.indexOf(G.li), last = ci >= 0 || G.li === LESSONS.length - 1; $('rNext').classList.toggle('hidden', !win); $('rNext').textContent = last ? 'GRADUATE' : 'NEXT LESSON';
   $('rNext').onclick = () => last ? showDiploma(ci >= 0 ? ci : 'master') : showBrief(G.li + 1);
   $('hud').classList.add('hidden'); $('report').classList.remove('hidden'); AU.stopMusic(); if (win) AU.win(); else AU.lose();
@@ -4051,7 +4236,7 @@ function buildMenu() {
   $('sndBtn').onclick = snd; $('pSnd').onclick = snd; $('qBtn').onclick = q; $('pQ').onclick = q;
   $('howBtn').onclick = () => $('how').classList.toggle('hidden');
   $('unlockBtn').onclick = () => { PROG.all = true; SAVE.set('prog', PROG); buildMenu(); };
-  $('how').innerHTML = '<b>MOVE</b> W/S walk, A/D turn. Or click a spot and the cat walks there; click furniture to jump onto it. On a phone, use the joystick in the bottom-left corner: up walks, sideways turns.<br><b>JUMP</b> (Space) hops onto whatever is in front of you. At the edge of furniture, keep pushing to hop down.<br><b>MEOW</b> (Q) gets louder if you repeat it. <b>ZOOM</b> (Shift) is zoomies.<br><b>MISCHIEF</b> (E) and <b>CHARM</b> (F) change with what is nearby. The buttons always say what they will do.<br><br>Each staff member has <b>PATIENCE</b> and <b>RESOLVE</b>. Mischief wears down both. Charm restores patience and builds guilt, and guilty staff give in faster. Break their resolve before you break their patience. If patience runs out there are consequences, and one of them is a spray bottle.';
+  $('how').innerHTML = '<b>MOVE</b> W/S walk, A/D turn. Or click a spot and the cat walks there; click furniture to jump onto it. On a phone, push the joystick in the bottom-left corner the way you want to go, and drag anywhere else to look around.<br><b>JUMP</b> (Space) hops onto whatever is in front of you. At the edge of furniture, keep pushing to hop down.<br><b>MEOW</b> (Q) gets louder if you repeat it. <b>ZOOM</b> (Shift) is zoomies.<br><b>HAIRBALL</b> (hold H) starts the hacking, and everyone drops what they are doing to watch. Let go in time. Hold it too long and it comes up for real: no dignity, no patience, and somebody has to clean it.<br>The <b>PIANO</b> by the desk plays when you walk on the keys. It is noise, and noise gets results.<br><b>MISCHIEF</b> (E) and <b>CHARM</b> (F) change with what is nearby. The buttons always say what they will do.<br><br>Each staff member has <b>PATIENCE</b> and <b>RESOLVE</b>. Mischief wears down both. Charm restores patience and builds guilt, and guilty staff give in faster. Break their resolve before you break their patience. If patience runs out there are consequences, and one of them is a spray bottle.';
   $('bBack').onclick = showMenu; $('pauseBtn').onclick = togglePause; $('pResume').onclick = togglePause;
   $('pRestart').onclick = () => startLesson(G.li); $('pQuit').onclick = showMenu; $('rRetry').onclick = () => startLesson(G.li); $('rMenu').onclick = showMenu;
   $('finishBtn').onclick = () => { if (G.canFinish) finishLesson(true, 'done'); };
@@ -4118,6 +4303,7 @@ function hudUpdate(dt) {
   setCls($('finishBtn'), 'hidden', !G.canFinish);
   const bm = $('bMis'), bc = $('bCharm'); setText(bm.querySelector('span'), CTX.mis ? CTX.mis.label : '...'); setCls(bm, 'off', !CTX.mis || catBusy()); setText(bc.querySelector('span'), CTX.charm ? CTX.charm.label : '...'); setCls(bc, 'off', !CTX.charm || catBusy());
   setCls($('bZoom'), 'cd', CAT.zoomCd > 0);
+  { const b = $('bHack'), k = G.hack ? clamp(G.hack.t / HACK.max, 0, 1) : 0; b.style.setProperty('--k', k.toFixed(3)); b.style.setProperty('--hc', k < 0.55 ? '#8fd17f' : k < 0.8 ? '#f0b43c' : '#e5533d'); setCls(b, 'cd', !G.hack && (G.hackCd > 0 || !hackCan())); setCls(b, 'on', !!G.hack); }
   const nk = G.narr.map(n => n.text).join('\n'); if ($('narr')._k !== nk) { $('narr')._k = nk; $('narr').innerHTML = G.narr.slice(0, 2).map(n => '<div>' + esc(n.text) + '</div>').join(''); }
 }
 
@@ -4160,7 +4346,7 @@ function buildScene() {
   pushPlan();   // hand-placed world details below are in plan coordinates
   if (CAM.pos[1] < APT.H - 0.05) box(0, APT.H + 0.05, 0, 12.3, 0.1, 9.3, C('#f4efe4'));
   put('quad', -4.4, 0.95, -0.365, 0, 0, 0, 1.14, 0.68, 1, G.tvOn ? C('#ffffff', 0.85) : C('#15171c'), G.tvOn ? ATLAS.rects.tvon : undefined);
-  popXf(); TGT = SET.dyn; drawDoors(); drawProps(); pushPlan();
+  popXf(); TGT = SET.dyn; drawDoors(); drawProps(); drawPukes(); pushPlan();
   // laptop
   box(5.5, 0.762, 1.3, 0.26, 0.02, 0.36, C('#c9ced6'));
   if (G.laptopOpen) { put('box', 5.64, 0.89, 1.3, 0, 0, -0.18, 0.016, 0.25, 0.36, C('#c9ced6')); TGT = SET.dynN; put('quad', 5.628, 0.892, 1.3, -Math.PI / 2, -0.18, 0, 0.33, 0.22, 1, C('#ffffff', 0.8), ATLAS.rects[G.laptop]); TGT = SET.dyn; }
@@ -4199,7 +4385,7 @@ function stepSim(dt) {
   if (IN.take('mis') && CTX.mis && !catBusy()) CTX.mis.fn();
   if (IN.take('charm') && CTX.charm && !catBusy()) CTX.charm.fn();
   if (IN.take('finish') && G.canFinish) { finishLesson(true, 'done'); return; }
-  catUpdate(dt); simCat(dt); simHumans(dt); propsUpdate(dt); doorsUpdate(dt); LESSON.update(dt);
+  hackUpdate(dt); catUpdate(dt); pianoUpdate(dt); simCat(dt); simHumans(dt); propsUpdate(dt); doorsUpdate(dt); LESSON.update(dt);
   G.clock += LESSON.rate * dt; G.tod = LESSON.tod(G.clock);
   for (let i = G.narr.length - 1; i >= 0; i--) { if (i < 2) G.narr[i].t -= dt; if (G.narr[i].t <= 0) G.narr.splice(i, 1); }
   for (let i = G.pops.length - 1; i >= 0; i--) { G.pops[i].t -= dt; if (G.pops[i].t <= 0) G.pops.splice(i, 1); }
@@ -4239,7 +4425,7 @@ window.ST = {
   start(i) { startLesson(i); }, lesson: () => LESSON,
   step(sec) { const n = Math.round(sec * 60); for (let i = 0; i < n && G.phase === 'play'; i++) { stepSim(1 / 60); camUpdate(1 / 60); } },
   render() { camUpdate(0.0001); buildScene(); renderFrame(SETTINGS.quality); hudUpdate(0.016); },
-  input(o) { IN.override = o; }, press(n) { IN.press(n); },
+  input(o) { IN.override = o; }, press(n) { IN.press(n); }, hack(on) { IN.hk.test = !!on; },
   tp(x, z, h, y) { x = hk(x); z = hk(z); CAT.x = x; CAT.z = z;   // test API takes plan coordinates
  if (h !== undefined) CAT.h = h; CAT.y = y !== undefined ? y : topAt(x, z).y; CAT.vy = 0; CAT.vx = CAT.vz = 0; CAT.mode = 'free'; CAT.sit = null; CAT.act = null; CAT.jump = null; camSnap(); },
   setQuality(q) { SETTINGS.quality = q; }, navFree, navPath, supportAt, topAt, humanSees, finish(w) { finishLesson(w !== false, 'done'); },

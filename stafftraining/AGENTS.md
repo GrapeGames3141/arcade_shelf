@@ -21,18 +21,19 @@ Test API: `window.ST`. Headless harness: `python test/shot.py menu | js ... | le
 | `45-actors.js` | visitors (`VIS`, separate from `HUM` so the staff systems stay two-person): Junie, Greg, Rose, Lou, Priya, and Waffles the dog (own model, `drawDog`); `addVisitor(key, o)` |
 | `50-sim.js` | game state `G`, time-of-day presets, all the staff lines (`LINES`), props (knock, fall, shatter, fetch), stimuli and resolve (`MOVES`, `applyStim`, `pressure`), retaliation (spray, time-out), doors, context actions (`buildContext`, `do*`) |
 | `55-systems.js` | `CHAPTERS` (titles, certificates), `story(o)` (lesson base with clock events, carried items, wriggle escape), carrying in the mouth (`makeItem`, `catPick`, `catDrop`, `carryContext`), `planCarryCat`, `catEscape`, `witnesses`, `catOn`, `catSitting` |
+| `57-extras.js` | the piano (paw-by-paw notes on `pianoKeys`, `MOVES.piano` noise) and the hairball hold (`hackUpdate`, staff `hairball` and `cleanup` plans, `G.pukes`) |
 | `60-lessons.js` | the six Basic lessons: setup, staff schedule, what they can be talked into (`demandFor`), objectives, extra credit; the Advanced Course generator |
 | `61-everyday.js` | lessons 7-12 (gifts, bathroom, wfh, couch, disc, vet) |
 | `62-company.js` | lessons 13-15 (dog, niece, greg) |
 | `63-holidays.js` | lessons 16-18 (bird, tree, vacation) |
 | `64-chapters.js` | splices lessons 7-18 in after Basic Training (`ADV_START`, `CHAPTER_END`); lesson-only props (`LESSON.props`: ornaments, gravy boat) |
 | `70-audio.js` | procedural WebAudio: meow (three levels), purr, staff gibberish voices, crashes, music loop |
-| `80-input.js` | keyboard, gamepad, mouse, and touch with a fixed bottom-left joystick beside the button block (camera-relative), drag elsewhere to look; five buttons |
+| `80-input.js` | keyboard, gamepad, mouse, and touch with a fixed bottom-left joystick beside the button block (camera-relative), drag elsewhere to look; six buttons (HAIRBALL is held: `IN.hk`, `IN.hackHeld`) |
 | `90-main.js` | lesson flow, report card and grades, HUD and world labels, chase camera, per-frame scene, main loop, `window.ST` |
 
 ## How it plays
 - Controls: W/S walk, A/D turn, Space JUMP (hops onto the nearest furniture ahead, rise up to 1.36 m), Q MEOW (escalates over three presses),
-  Shift ZOOM, E MISCHIEF, F CHARM. Mischief and Charm are context buttons; `buildContext()` decides what each does and the HUD shows the label.
+  Shift ZOOM, E MISCHIEF, F CHARM, hold H (left bumper, the HAIRBALL button) to hack. Mischief and Charm are context buttons; `buildContext()` decides what each does and the HUD shows the label.
 - Each staff member has **patience** (0-100) and, while you are demanding something, **resolve** (`h.demand.will`). Mischief lowers both.
   Charm restores patience and adds **guilt**, which multiplies pressure by `1 + guilt/100`. Resolve at 0 = they give in (`demand.def.comply`).
   Patience at 0 = retaliation: Dana fetches the spray bottle, Marcus carries you to time-out and shuts the door (lessons can override).
@@ -141,6 +142,19 @@ Progress is by lesson id (`PROG.open`, migrated once from the old index-based `u
   refuses any push that ends across a wall (`wallBetween`): the cat could drop into the 7 cm gap behind the fridge and get pushed into the bathroom.
   Set-down spots go through `catSpotBy(h, d)`. `python test/shot.py crossing` steps every lesson with random input and flags any step by staff,
   visitors or the cat across a wall, closed doorway or panel; the old build failed 5 of the first 16 lessons, the new one passes all 68.
+- Piano, hairball, toilet (2026-12-06, user: "a piano for the cat to walk on", "a hairball option... hold the button... if you hold it too long
+  then it throws up and it's actually a negative, but while you're coughing up the hairball it's a good distraction", "the toilet needs to look more realistic"):
+  - Piano: an upright on the east wall between the bathroom and the desk (the south-wall spot is the Christmas tree's), with a bench (0.52) as a step up to
+    the keys (`pianoKeys`, top 0.76, base 0.6 so the cat can walk under the keybed) and the lid (1.24). `PIANO_PLAN` holds the 36 white keys (plan units,
+    low C at the north end). A note plays each time a paw lands (every half `gait` cycle) on the key under that paw; the back of the keys reaches the
+    black ones; landing on the keys is a crash. At most every 0.8 s the playing is `stimArea('piano')` (press 5, so it can earn breakfast like a meow).
+  - Hairball: holding starts `CAT.mode = 'hack'` (counts as busy). After a 0.45 s wind-up each retch calls staff who can hear it (not the dog, not
+    `pri >= 3`, not pinned) into a pri-3 `hairball` plan: rush to 1 m, watch in the `bend` pose until it stops. Let go before 3.4 s: "false alarm" and
+    they go back to their routine; after three false alarms in a row they stop coming. Hold to 3.4 s: a hairball on the floor (or furniture), -14 dignity,
+    a 15-patience hit (can trigger retaliation) for everyone watching, and the nearest watcher, or later any free staffer, cleans it (`cleanup`).
+    7 s cooldown; a hold that outlasts the cooldown does not restart until released. The button fills green, amber, red. `python test/shot.py hairball`.
+  - Toilet: tank with lid and chrome lever, neck, narrow foot and flange, elongated bowl, rim, seat ring showing the bowl and water, lid up against the
+    tank, hinges, supply line. The tank is a platform (`toiletTank`, 0.845).
 - Advanced Course (2026-12-06, user: "need 50 more levels, harder as you increase"): lessons 7-56 are generated at the end of `60-lessons.js` as
   `Object.create(basicLesson)` variants, cycling through the six Basic lessons in order (so `index % 6` is the base). `k = n/49` drives
   `willK` (resolve x1.1 -> x1.6, applied in `pressure`), `annoyK` (patience loss x1.05 -> x1.35, in `applyStim`), `rate` (clock 1% -> 7% faster),
@@ -162,6 +176,7 @@ python test/shot.py fuzz                 # 130 s of random input per lesson; fai
 python test/shot.py mobile               # 390x844, real loop, real taps and a real touch joystick drag; add `sandbox` to make the Gamepad API and localStorage throw
 python test/shot.py tap                  # phone: fixed stick bottom-left clear of the buttons, taps do not walk, stick points the cat and never moves; mouse click walks, mouse drag on the left is the stick
 python test/shot.py crossing             # all 68 lessons, random input: nobody steps through a wall, closed doorway or door panel (slow; pass lesson indexes)
+python test/shot.py hairball             # piano notes from walking the keys; hairball: staff come, false alarm, puke, cleanup, cooldown
 python test/shot.py walls                # jumps, hops, edge drops and 20 fps zoomies against walls and closed doors; front-door request opens the front door
 python test/shot.py meow                 # renders the meows offline, sanity-checks them, writes test/out/meows.wav
 python test/shot.py next                 # real taps: report card -> NEXT LESSON -> BEGIN for all 68 lessons and the four chapter certificates, in a locked-down frame

@@ -300,6 +300,28 @@ with sync_playwright() as p:
             if pg.evaluate('ST.G.phase') == 'play': pg.evaluate('ST.finish()')
         errs(logs); print('ALL PASS' if not bad else f'{bad} LESSONS WITH CROSSINGS')
 
+    elif scen == 'hairball':
+        pg, logs = page_for(b, 900, 600); ev = pg.evaluate; ok = True
+        def check(name, cond): print(('PASS ' if cond else 'FAIL ') + name); return bool(cond)
+        ev('ST.setQuality(0)'); ev('ST.start(1)'); ev('ST.step(2)')
+        ev('ST.tp(5.24, -1.3, 0, 0.76)'); ev('ST.step(0.3)'); n0 = ev('ST.G.stats.notes || 0'); ev('ST.input({ thr: 0.5, steer: 0 })'); ev('ST.step(1.6)'); ev('ST.input(null)')
+        ok &= check('walking along the piano keys plays notes', ev('ST.G.stats.notes') - n0 >= 4)
+        ev('ST.tp(4.76, -0.7, Math.PI / 2, 0.52)'); ev('ST.step(0.3)'); n0 = ev('ST.G.stats.notes'); ev("ST.press('jump')"); ev('ST.step(1.0)')
+        ok &= check('bench -> keys: a landing crash', abs(ev('ST.CAT.y') - 0.76) < 0.01 and ev('ST.G.stats.notes') - n0 >= 3)
+        ev('ST.tp(0.3, 0.6, 0)'); ev('ST.step(0.5)')
+        ev('ST.hack(true)'); ev('ST.step(2.4)')
+        ok &= check('hacking draws Marcus over', ev("ST.CAT.mode === 'hack' && ST.HUM[0].planName === 'hairball' && Math.hypot(ST.HUM[0].x - ST.CAT.x, ST.HUM[0].z - ST.CAT.z) < 2"))
+        ev('ST.hack(false)'); ev('ST.step(2.5)')
+        ok &= check('let go in time: no mess, he goes back to his routine', ev("ST.CAT.mode === 'free' && ST.G.pukes.length === 0 && ST.G.hackFalse === 1 && ST.HUM[0].planName !== 'hairball'"))
+        ev('ST.step(8)'); d0 = ev('ST.CAT.dignity'); ev('ST.hack(true)'); ev('ST.step(3.8)')
+        ok &= check('held too long: it comes up, dignity drops', ev('ST.G.pukes.length') == 1 and ev('ST.CAT.dignity') <= d0 - 14)
+        ev('ST.step(0.3)'); ok &= check('a held button does not start another', ev("ST.CAT.mode") != 'hack'); ev('ST.hack(false)')
+        for i in range(15):
+            ev('ST.step(1)')
+            if not ev('ST.G.pukes.length'): break
+        ok &= check(f'somebody cleans it up ({i + 1} s)', ev('ST.G.pukes.length') == 0)
+        errs(logs); print('ALL PASS' if ok else 'SOME FAILED')
+
     elif scen == 'tap':
         # phone touch: one fixed joystick bottom-left; taps elsewhere do not walk; the stick never moves
         pg, logs = page_for(b, 390, 844, mobile=True); ev = pg.evaluate; ok = True

@@ -1,10 +1,10 @@
 // ---------- input: keyboard, gamepad, mouse (click to walk, floating stick), touch (fixed joystick + buttons) ----------
 const IN = {
-  k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, auto: null, click: null, fixed: false, dir: null, direct: false, look: null,
+  k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, auto: null, click: null, fixed: false, dir: null, direct: false, look: null, hk: {}, hackHeld: false, hackLatch: false,
   press(n) { this.q[n] = true; },
   take(n) { const v = this.q[n]; this.q[n] = false; return v; },
   update() {
-    this.dir = null;
+    this.dir = null; this.hackHeld = !!(this.hk.key || this.hk.btn || this.hk.pad || this.hk.test);
     if (this.override) { this.thr = this.override.thr || 0; this.steer = this.override.steer || 0; return; }
     let t = 0, s = 0;
     if (G.phase !== 'play') { this.auto = null; }
@@ -18,6 +18,7 @@ const IN = {
       if (Math.abs(ax) > 0.18) s += ax; if (Math.abs(ay) > 0.2) t -= ay; if (Math.abs(ax) > 0.3 || Math.abs(ay) > 0.3) this.direct = false;
       const map = { 0: 'jump', 2: 'mis', 1: 'charm', 3: 'meow', 5: 'zoom', 7: 'zoom' };
       for (const b in map) { const on = !!(p.buttons[b] && p.buttons[b].pressed); if (on && !this.pad[b]) this.press(map[b]); this.pad[b] = on; }
+      this.hk.pad = !!(p.buttons[4] && p.buttons[4].pressed);   // left bumper: hairball (held)
       const st = !!(p.buttons[9] && p.buttons[9].pressed); if (st && !this.pad.st) togglePause(); this.pad.st = st;
     }
     if (this.auto) { const r = autoDrive(this.auto); t += r[0]; s += r[1]; }
@@ -36,12 +37,12 @@ addEventListener('keydown', e => {
   const map = { KeyE: 'mis', KeyF: 'charm', KeyR: 'charm', KeyQ: 'meow', KeyM: 'meow', Space: 'jump', ShiftLeft: 'zoom', ShiftRight: 'zoom', KeyZ: 'zoom', Enter: 'finish' };
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
-  IN.k[e.code] = true; IN.auto = null; IN.direct = false; if (map[e.code]) IN.press(map[e.code]);
+  IN.k[e.code] = true; IN.auto = null; IN.direct = false; if (e.code === 'KeyH') IN.hk.key = true; if (map[e.code]) IN.press(map[e.code]);
   if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
   AU.init();
 });
-addEventListener('keyup', e => { IN.k[e.code] = false; });
-addEventListener('blur', () => { IN.k = {}; });
+addEventListener('keyup', e => { IN.k[e.code] = false; if (e.code === 'KeyH') IN.hk.key = false; });
+addEventListener('blur', () => { IN.k = {}; IN.hk.key = IN.hk.btn = false; });
 {
   const T = document.getElementById('touch'), base = document.getElementById('joyBase'), knob = document.getElementById('joyKnob');
   const showTouch = () => { if (IN.touch) return; IN.touch = true; document.body.classList.add('touch'); };
@@ -89,6 +90,12 @@ addEventListener('blur', () => { IN.k = {}; });
     if (!IN.joy.fixed) { base.style.display = ''; base.style.left = base.style.top = ''; }
   };
   T.addEventListener('pointerup', end); T.addEventListener('pointercancel', end);
+  { // hairball: a hold button
+    const b = document.getElementById('bHack'), up = e => { IN.hk.btn = false; b.classList.remove('down'); };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); AU.init(); IN.hk.btn = true; b.classList.add('down'); try { b.setPointerCapture(e.pointerId); } catch (err) { } });
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  }
   for (const [id, n] of [['bMis', 'mis'], ['bCharm', 'charm'], ['bMeow', 'meow'], ['bZoom', 'zoom'], ['bJump', 'jump']]) {
     const b = document.getElementById(id);
     b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); AU.init(); IN.press(n); b.classList.add('down'); setTimeout(() => b.classList.remove('down'), 120); });

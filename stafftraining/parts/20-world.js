@@ -37,6 +37,10 @@ const SPOT = {
   shower: { x: 4.7, z: -4.05, ax: 4.7, az: -3.3, h: 0 }, vanity: { x: 5.0, z: -2.9, h: Math.PI / 2 },
   frontDoor: { x: 2.9, z: 3.9, h: 0 }, living: { x: -0.5, z: 0.6, h: 0 }, hall: { x: 0.2, z: -1.2, h: 0 }, timeout: { x: -3.4, z: -1.6, h: 0 }
 };
+const PIANO_PLAN = { x0: 5.12, z0: -1.36, z1: -0.04, n: 36 };   // white keys along z, low notes at the north end
+ATLAS_EXTRA.push(() => atlasRect('sheet', 128, 80, (g, w, h) => { g.fillStyle = '#fbf7ec'; g.fillRect(0, 0, w, h); g.fillStyle = '#d9d0bd'; g.fillRect(63, 0, 2, h); g.strokeStyle = '#3a3530'; g.lineWidth = 1;
+  for (const x0 of [6, 70]) for (let s = 0; s < 3; s++) { for (let l = 0; l < 5; l++) { g.beginPath(); g.moveTo(x0, 12 + s * 24 + l * 3); g.lineTo(x0 + 52, 12 + s * 24 + l * 3); g.stroke(); }
+    g.fillStyle = '#2a2622'; for (let n = 0; n < 6; n++) { const nx = x0 + 6 + n * 8, ny = 12 + s * 24 + ((n * 5 + s * 3 + x0) % 9) * 1.5; g.beginPath(); g.ellipse(nx, ny, 2.2, 1.6, -0.4, 0, TAU); g.fill(); g.fillRect(nx + 1.6, ny - 9, 1, 9); } } }));
 const BOWL = { x: hk(-1.22), z: hk(-2.9), food: 0, water: { x: hk(-1.22), z: hk(-2.45) } };
 for (const k in SPOT) { const s = SPOT[k]; for (const n of ['x', 'z', 'ax', 'az']) if (s[n] !== undefined) s[n] = hk(s[n]); }
 for (const k in DOORS) { const d = DOORS[k]; for (const n of ['x0', 'x1', 'z', 'hinge', 'inX', 'inZ', 'outX', 'outZ']) d[n] = hk(d[n]); }
@@ -142,12 +146,46 @@ function buildWorld() {
   F('tub', 3.5, -4.44, 5.9, -3.7, 0.56, 0, 'BATHTUB'); BX(3.5, -4.44, 5.9, -3.7, 0, 0.56, L.white); BX(3.58, -4.36, 5.82, -3.78, 0.5, 0.565, C('#cfe6ee'));
   F('vanity', 5.35, -3.3, 5.94, -2.5, 0.85, 0, 'SINK'); BX(5.35, -3.3, 5.94, -2.5, 0, 0.8, C('#f3ecdd')); BX(5.33, -3.32, 5.94, -2.48, 0.8, 0.85, L.white); put('cyl', 5.62, 0.86, -2.9, 0, 0, 0, 0.34, 0.02, 0.3, C('#cfd6da'));
   BX(5.93, -3.2, 5.94, -2.6, 1.15, 1.85, C('#bfe9f5', 0.25));
-  F('toilet', 3.3, -3.2, 3.86, -2.72, 0.42, 0, 'TOILET'); BX(3.3, -3.14, 3.5, -2.78, 0, 0.8, L.white); put('cyl', 3.66, 0.2, -2.96, 0, 0, 0, 0.38, 0.4, 0.42, L.white); put('cyl', 3.66, 0.41, -2.96, 0, 0, 0, 0.4, 0.03, 0.44, C('#e7e2d8'));
+  // toilet: tank against the wall with a lid and a chrome lever, a narrow foot, an elongated bowl with a rim, a seat ring that shows the water, lid up
+  F('toilet', 3.3, -3.2, 3.86, -2.72, 0.42, 0, 'TOILET'); F('toiletTank', 3.255, -3.19, 3.49, -2.73, 0.845, 0, 'TOILET TANK');
+  { const PW = C('#fbfbf8'), PS = C('#eceeed'), SEAT = C('#f7f5f0');
+    BX(3.27, -3.17, 3.47, -2.75, 0.44, 0.8, PW); BX(3.255, -3.19, 3.49, -2.73, 0.8, 0.845, PS);       // tank, lid
+    BX(3.47, -3.14, 3.495, -3.06, 0.745, 0.768, L.steel);                                            // flush lever
+    BX(3.33, -3.07, 3.52, -2.85, 0.24, 0.44, PW);                                                    // neck between tank and bowl
+    put('cyl', 3.6, 0.13, -2.96, 0, 0, 0, 0.21, 0.26, 0.17, PW); put('cyl', 3.6, 0.008, -2.96, 0, 0, 0, 0.27, 0.016, 0.22, PS);   // foot, flange
+    for (const sd of [-1, 1]) put('sph', 3.69, 0.025, -2.96 + sd * 0.09, 0, 0, 0, 0.032, 0.026, 0.032, PS);                       // bolt caps
+    put('sph', 3.645, 0.32, -2.96, 0, 0, 0, 0.44, 0.22, 0.35, PW);                                   // bowl
+    put('cyl', 3.645, 0.39, -2.96, 0, 0, 0, 0.45, 0.04, 0.36, PW);                                   // rim
+    put('cyl', 3.65, 0.418, -2.96, 0, 0, 0, 0.47, 0.018, 0.38, SEAT);                                // seat
+    put('cyl', 3.66, 0.4275, -2.96, 0, 0, 0, 0.3, 0.003, 0.22, C('#d6dde0'));                       // inside of the bowl, through the seat
+    put('cyl', 3.67, 0.429, -2.96, 0, 0, 0, 0.19, 0.003, 0.14, C('#9ccfdf'));                        // water
+    put('cyl', 3.5, 0.645, -2.96, 0, 0, Math.PI / 2 + 0.1, 0.44, 0.022, 0.37, SEAT);                // lid up against the tank
+    for (const sd of [-1, 1]) put('cyl', 3.49, 0.44, -2.96 + sd * 0.13, 0, 0, Math.PI / 2, 0.035, 0.03, 0.035, L.steel);       // hinges
+    cyl(3.285, 0.24, -3.1, 0.008, 0.36, L.steel); put('cyl', 3.3, 0.08, -3.1, 0, 0, Math.PI / 2, 0.05, 0.05, 0.05, L.steel);  // supply line, shutoff
+  }
   BX(4.0, -3.5, 4.9, -2.9, 0, 0.012, C('#6aa7b5'));
+  // ---- piano (east wall, between the bathroom and the desk): the keys are a platform the cat can walk along (57-extras.js plays them) ----
+  F('piano', 5.42, -1.48, 5.99, 0.08, 1.24, 0, 'PIANO'); F('pianoKeys', 5.1, -1.44, 5.42, 0.04, 0.76, 0.6, 'PIANO KEYS'); F('pianoBench', 4.6, -1.05, 4.92, -0.35, 0.52, 0, 'PIANO BENCH');
+  { const PB = C('#1d1b20'), PB2 = C('#2b2830'), IV = C('#f7f3e8'), BR = C('#c9a24a'), K = PIANO_PLAN, kw = (K.z1 - K.z0) / K.n;
+    BX(5.42, -1.48, 5.99, 0.08, 0, 1.2, PB); BX(5.4, -1.5, 6.0, 0.1, 1.2, 1.24, PB2);                       // case, top lid
+    BX(5.38, -1.38, 5.43, -0.02, 0.04, 0.6, PB2); BX(5.36, -1.36, 5.42, -0.04, 0.74, 1.16, PB2);              // kick board, fallboard and upper panel
+    BX(5.29, -1.12, 5.36, -0.28, 0.86, 0.88, PB);                                                              // music ledge
+    BX(5.1, -1.36, 5.42, -0.04, 0.6, 0.69, PB); BX(5.1, -1.36, 5.12, -0.04, 0.66, 0.735, PB);                 // keybed, key slip
+    for (const z0 of [-1.44, -0.04]) { BX(5.1, z0, 5.42, z0 + 0.08, 0.6, 0.8, PB); BX(5.12, z0 + 0.01, 5.18, z0 + 0.07, 0.04, 0.6, PB); BX(5.1, z0, 5.42, z0 + 0.08, 0, 0.04, PB); }   // cheeks, legs, toe blocks
+    BX(K.x0, K.z0, 5.36, K.z1, 0.69, 0.74, IV);                                                                // white keys
+    for (let i = 1; i < K.n; i++) { const z = K.z0 + i * kw; BX(K.x0, z - 0.002, 5.36, z + 0.002, 0.7, 0.7406, C('#8f8a80')); }
+    for (let i = 0; i < K.n - 1; i++) if ([0, 1, 3, 4, 5].includes(i % 7)) { const z = K.z0 + (i + 1) * kw; BX(5.22, z - 0.0105, 5.36, z + 0.0105, 0.74, 0.766, C('#131216')); }
+    for (const dz of [-0.08, 0, 0.08]) BX(5.34, -0.7 + dz - 0.018, 5.4, -0.7 + dz + 0.018, 0.05, 0.07, BR);   // pedals
+    BX(4.6, -1.05, 4.92, -0.35, 0.42, 0.47, PB); BX(4.61, -1.04, 4.91, -0.36, 0.47, 0.52, C('#7a2e3a'));      // bench and its cushion
+    for (const [x, z] of [[4.63, -1.02], [4.89, -1.02], [4.63, -0.38], [4.89, -0.38]]) BX(x - 0.022, z - 0.022, x + 0.022, z + 0.022, 0, 0.42, PB);
+    cyl(5.7, 1.32, -0.25, 0.06, 0.16, C('#3f7fc4')); put('sph', 5.7, 1.45, -0.25, 0, 0, 0, 0.2, 0.14, 0.2, C('#e86a8a'));   // a vase of flowers
+    BX(5.68, -1.25, 5.71, -0.95, 1.24, 1.46, L.walnut);                                                       // a photo frame
+  }
   buildSceneExtras(L);   // per-lesson static furniture (25-scenes.js)
   // wall art + clock (decor)
   TGT = SET.room;
   const frame = (x, y, z, w, h, ax, rect) => { if (ax === 'z') { box(x, y, z, w + 0.06, h + 0.06, 0.03, L.walnut); TGT = SET.room; put('quad', x, y, z + (z < 0 ? 0.02 : -0.02), z < 0 ? 0 : Math.PI, 0, 0, w, h, 1, C('#ffffff'), rect); } else { box(x, y, z, 0.03, h + 0.06, w + 0.06, L.walnut); put('quad', x + (x < 0 ? 0.02 : -0.02), y, z, x < 0 ? Math.PI / 2 : -Math.PI / 2, 0, 0, w, h, 1, C('#ffffff'), rect); } };
+  put('quad', 5.352, 1.0, -0.7, -Math.PI / 2, -0.12, 0, 0.5, 0.31, 1, C('#ffffff'), ATLAS.rects.sheet);   // sheet music on the piano
   frame(-0.5, 1.55, 4.47, 0.5, 0.62, 'z', ATLAS.rects.portrait); frame(0.9, 1.55, 4.47, 0.42, 0.42, 'z', ATLAS.rects.fish);
   frame(-4.4, 1.98, -0.525, 0.72, 0.54, 'z', ATLAS.rects.mount); frame(5.97, 1.5, 3.6, 0.5, 0.62, 'x', ATLAS.rects.poster);
   put('cyl', 0.4, 2.42, -4.47, 0, Math.PI / 2, 0, 0.34, 0.03, 0.34, L.dark); put('quad', 0.4, 2.42, -4.45, 0, 0, 0, 0.3, 0.3, 1, C('#ffffff'), ATLAS.rects.clock);

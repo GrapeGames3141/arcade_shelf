@@ -10,7 +10,7 @@ const CAT = {
   x: 0, z: 0, y: 0, vy: 0, h: 0, vx: 0, vz: 0, speed: 0, mode: 'free', coat: 0,
   zoomT: 0, zoomCd: 0, edgeT: 0, gait: 0, idleT: 0, bump: 0, headYaw: 0, headPitch: 0, blink: 0, lookAt: null,
   act: null, jump: null, sit: null, heldBy: null, flee: null, fur: null,
-  pose: { sit: 0, loaf: 0, crouch: 0, belly: 0, long: 0, arch: 0, ears: 0, tailUp: 0.5, puff: 0, eye: 1, pupil: 0.4, paw: 0, pawSide: 1, lean: 0, wig: 0 },
+  pose: { sit: 0, loaf: 0, crouch: 0, belly: 0, long: 0, arch: 0, ears: 0, tailUp: 0.5, puff: 0, eye: 1, pupil: 0.4, paw: 0, pawSide: 1, lean: 0, wig: 0, hack: 0 },
   dignity: 100, meals: 0, lastMove: 0
 };
 function catReset(x, z, h, y = 0) {
@@ -18,7 +18,7 @@ function catReset(x, z, h, y = 0) {
   for (const k in CAT.pose) CAT.pose[k] = 0; CAT.pose.tailUp = 0.5; CAT.pose.eye = 1; CAT.pose.pupil = 0.4; CAT.pose.pawSide = 1;
 }
 const catFwd = () => [Math.sin(CAT.h), Math.cos(CAT.h)];
-function catBusy() { return CAT.mode === 'jump' || CAT.mode === 'act' || CAT.mode === 'held' || CAT.mode === 'flee'; }
+function catBusy() { return CAT.mode === 'jump' || CAT.mode === 'act' || CAT.mode === 'held' || CAT.mode === 'flee' || CAT.mode === 'hack'; }
 
 function startJump(tx, ty, tz, wiggle) {
   const c = CAT, d = d2(c.x, c.z, tx, tz), rise = ty - c.y;
@@ -128,7 +128,7 @@ function catUpdate(dt) {
   }
   if (c.mode === 'held' && c.heldBy) { const hp = humanHand(c.heldBy, 0); c.x = hp[0]; c.y = hp[1] - 0.42; c.z = hp[2]; c.h = c.heldBy.h + Math.PI; c.vx = c.vz = 0; c.speed = 0; }
   // pose targets
-  const T = { sit: 0, loaf: 0, crouch: 0, belly: 0, long: 0, arch: 0, ears: 0, tailUp: 0.55, puff: 0, eye: 1, pupil: 0.35, paw: 0, lean: 0, wig: 0 };
+  const T = { sit: 0, loaf: 0, crouch: 0, belly: 0, long: 0, arch: 0, ears: 0, tailUp: 0.55, puff: 0, eye: 1, pupil: 0.35, paw: 0, lean: 0, wig: 0, hack: 0 };
   const night = G.tod && G.tod.dark;
   if (night) T.pupil = 0.8;
   if (c.mode === 'sit') {
@@ -154,6 +154,7 @@ function catUpdate(dt) {
   } else if (c.mode === 'jump') { T.wig = c.jump.t < 0 ? 1 : 0; T.crouch = c.jump.t < 0 ? 0.8 : 0; T.pupil = 0.9; T.tailUp = 0.3; }
   else if (c.mode === 'held') { T.long = 1; T.ears = 0.7; T.eye = 0.7; T.tailUp = -0.4; }
   else if (c.mode === 'flee') { T.puff = 1; T.ears = 1; T.pupil = 1; T.tailUp = 0.2; }
+  else if (c.mode === 'hack') { T.crouch = 1; T.hack = 1; T.ears = 0.45; T.eye = 0.45; T.tailUp = 0; T.puff = 0.25; }
   else {
     if (c.zoomT > 0) { T.puff = 0.7; T.pupil = 1; T.ears = 0.5; T.tailUp = 0.3; }
     else if (c.idleT > 2.5) { T.sit = 1; T.tailUp = 0.05; }
@@ -173,7 +174,9 @@ function drawCat(c) {
   const run = c.zoomT > 0 || c.mode === 'flee', sp = Math.abs(c.speed), mov = clamp(sp / 1.2, 0, 1) * (c.mode === 'free' || c.mode === 'flee' ? 1 : 0);
   const ph = c.gait, low = Math.max(P.loaf, P.belly);
   let by = lerp(0.2, 0.105, P.loaf); by = lerp(by, 0.1, P.belly); by += P.arch * 0.05 + (run ? Math.abs(Math.sin(ph)) * 0.035 : Math.sin(ph * 2) * 0.006 * mov);
-  let pitch = -P.sit * 0.62 + P.crouch * 0.3 - P.long * 1.45 + (run ? Math.sin(ph) * 0.2 : 0);
+  const heave = P.hack * Math.pow(Math.max(0, Math.sin(t * 12.5)), 3);   // hairball retching
+  by += heave * 0.035 + P.hack * 0.02;
+  let pitch = -P.sit * 0.62 + P.crouch * 0.3 - P.long * 1.45 + (run ? Math.sin(ph) * 0.2 : 0) + P.hack * 0.12 + heave * 0.1;
   if (c.mode === 'jump' && c.jump.t >= 0) { const k = c.jump.t / c.jump.dur; pitch = lerp(-0.7, 0.55, k) * clamp((c.jump.apex - Math.min(c.jump.y0, c.jump.y1)) * 2, 0.4, 1); }
   const wig = P.wig * Math.sin(t * 38) * 0.12;
   pushXf(c.x, c.y + c.bump, c.z, c.h + wig * 0.4, 0, P.lean * 0.3, S);
@@ -216,7 +219,7 @@ function drawCat(c) {
   put('sph', 0, -0.05, 0.13, 0, 0, 0, 0.15, 0.11, 0.32, co.chest);
   if (P.belly > 0.5 || P.long > 0.5) for (let i = 0; i < 4; i++) { const front = i < 2, sd = i % 2 ? 1 : -1, w = Math.sin(t * (P.belly > 0.5 ? 9 : 2) + i * 1.7) * (P.belly > 0.5 ? 0.05 : 0.015); const z0 = front ? 0.24 : 0.0; limb(sd * 0.06, -0.04, z0, sd * 0.07, -0.19 + (P.long > 0.5 ? 0 : 0.02), z0 + 0.03 + w, 0.03, co.body); put('sph', sd * 0.07, -0.2, z0 + 0.04 + w, 0, 0, 0, 0.07, 0.06, 0.07, co.paw); }
   // head: big and round (kitten proportions); counter-rotate so it stays roughly level
-  pushXf(0, 0.1, 0.33, c.headYaw, -pitch * 0.85 + c.headPitch + P.crouch * 0.35 - P.belly * 0.4, 0, 1);
+  pushXf(0, 0.1 - P.hack * 0.05, 0.33 + P.hack * 0.05 + heave * 0.03, c.headYaw, -pitch * 0.85 + c.headPitch + P.crouch * 0.35 - P.belly * 0.4 + P.hack * 0.35, 0, 1);
   put('sph', 0, 0, 0, 0, 0, 0, 0.232, 0.212, 0.2, co.head);
   for (const sd of [-1, 1]) put('sph', sd * 0.058, -0.03, 0.008, 0, 0, sd * 0.4, 0.11, 0.092, 0.12, co.head);   // cheek fluff
   for (const sd of [-1, 1]) put('sph', sd * 0.02, -0.034, 0.086, 0, 0, 0, 0.046, 0.036, 0.034, co.muzzle);    // muzzle puffs
