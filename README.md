@@ -76,6 +76,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Shatter | `shatter/shatter.html` | `http://127.0.0.1:8000/shatter/shatter.html` |
 | Chimera Counter | `chimera-counter/chimera-counter.html` | `http://127.0.0.1:8000/chimera-counter/chimera-counter.html` |
 | Emberwatch | `emberwatch/emberwatch.html` | `http://127.0.0.1:8000/emberwatch/emberwatch.html` |
+| Shear Genius | `sheargenius/sheargenius.html` | `http://127.0.0.1:8000/sheargenius/sheargenius.html` |
 | Redline 1K | `redline/redline.html` | `http://127.0.0.1:8000/redline/redline.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.

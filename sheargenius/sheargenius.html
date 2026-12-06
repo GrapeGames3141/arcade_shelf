@@ -1,0 +1,1826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shear Genius</title>
+<style>
+:root{
+  --bg:#f6eee8; --panel:#fffaf6; --ink:#2b1f26; --muted:#7c6871; --rule:#eadbd1; --accent:#c23b6e; --accent-ink:#fff;
+  --teal:#2f8f8a; --stage:#eadfd6; --shadow:0 8px 28px rgba(90,40,55,.14);
+  --display:Georgia,"Times New Roman",serif;
+  --body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.4;overflow:hidden;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit}
+#app{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"top top" "stage ticket" "tools ticket"}
+header.top{grid-area:top;display:flex;align-items:center;gap:14px;padding:8px 14px;border-bottom:1px solid var(--rule);background:var(--panel)}
+.brand{font-family:var(--display);font-style:italic;font-size:22px;white-space:nowrap}
+.brand b{color:var(--accent);font-weight:400}
+.stats{display:flex;gap:14px;margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.stats b{color:var(--ink);font-weight:600}
+.iconbtn{border:1px solid var(--rule);background:transparent;border-radius:8px;padding:5px 9px;cursor:pointer}
+.iconbtn:hover{border-color:var(--accent)}
+.stage{grid-area:stage;position:relative;background:radial-gradient(ellipse at 50% 30%,#f7efe9 0%,var(--stage) 75%);overflow:hidden}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#gl{cursor:crosshair}
+#fx{pointer-events:none}
+.views{position:absolute;left:10px;top:10px;display:flex;gap:4px;flex-wrap:wrap;max-width:calc(100% - 150px)}
+.chip{border:1px solid var(--rule);background:rgba(255,250,246,.88);border-radius:999px;padding:4px 10px;cursor:pointer;font-size:12.5px}
+.chip:hover{border-color:var(--accent)}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.zoom{position:absolute;left:10px;bottom:10px;display:flex;gap:4px}
+.zoom .chip{min-width:34px;font-size:15px;padding:3px 8px}
+.pip{position:absolute;right:10px;top:10px;width:140px;border-radius:10px;overflow:hidden;box-shadow:var(--shadow);background:var(--panel);display:none;cursor:pointer}
+.pip.on{display:block}
+.pip canvas{position:static;width:100%;height:auto;display:block}
+.pip span{position:absolute;left:6px;top:4px;font-size:11px;color:var(--muted);background:rgba(255,250,246,.85);padding:1px 6px;border-radius:6px}
+.toast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:6px 12px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
+.toast.on{opacity:.92}
+.fail{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--muted)}
+.ticket{grid-area:ticket;background:var(--panel);border-left:1px solid var(--rule);display:flex;flex-direction:column;gap:12px;padding:14px;overflow:auto}
+.who{display:flex;align-items:baseline;gap:8px}
+.who h2{font-family:var(--display);font-weight:400;font-size:24px;margin:0}
+.who small{color:var(--muted)}
+.quote{background:#fff;border:1px solid var(--rule);border-radius:14px;padding:10px 12px;position:relative;font-size:14.5px}
+.quote:before{content:"";position:absolute;left:18px;top:-7px;width:12px;height:12px;background:#fff;border-left:1px solid var(--rule);border-top:1px solid var(--rule);transform:rotate(45deg)}
+.photos{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.photo{position:relative;border-radius:10px;overflow:hidden;cursor:pointer;border:2px solid transparent;background:var(--stage)}
+.photo[aria-pressed="true"]{border-color:var(--accent)}
+.photo canvas{display:block;width:100%;height:auto}
+.photo span{position:absolute;left:5px;bottom:4px;font-size:11px;background:rgba(255,250,246,.85);padding:0 6px;border-radius:6px;color:var(--muted)}
+.label{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.actions{display:flex;flex-direction:column;gap:6px;margin-top:auto}
+.btn{border:1px solid var(--ink);background:transparent;border-radius:10px;padding:9px 12px;cursor:pointer;font-weight:600}
+.btn:hover{background:var(--ink);color:var(--panel)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.07)}
+.btn:disabled{opacity:.45;cursor:default}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.tools{grid-area:tools;background:var(--panel);border-top:1px solid var(--rule);padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.toolrow{display:flex;gap:4px;overflow-x:auto;scrollbar-width:thin}
+.tool{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:64px;padding:6px 6px 4px;border:1px solid transparent;border-radius:10px;background:transparent;cursor:pointer;font-size:11.5px}
+.tool svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tool:hover{border-color:var(--rule)}
+.tool[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.tool kbd{font:10px/1 var(--body);opacity:.5}
+.opts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:30px}
+.opts label{color:var(--muted);font-size:12.5px;display:flex;align-items:center;gap:6px}
+.opts input[type=range]{width:110px;accent-color:var(--accent)}
+.sw{width:24px;height:24px;border-radius:50%;border:1px solid rgba(0,0,0,.15);cursor:pointer;padding:0}
+.sw[aria-pressed="true"]{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--accent)}
+.swatches{display:flex;gap:6px;flex-wrap:wrap}
+.hintline{color:var(--muted);font-size:12.5px}
+.overlay{position:fixed;inset:0;background:rgba(43,31,38,.42);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.overlay.on{display:flex}
+.card{background:var(--panel);border-radius:18px;box-shadow:var(--shadow);max-width:560px;width:100%;max-height:100%;overflow:auto;padding:22px}
+.card h1{font-family:var(--display);font-style:italic;font-weight:400;font-size:40px;margin:0 0 4px}
+.card h1 b{color:var(--accent);font-weight:400}
+.card h3{font-family:var(--display);font-weight:400;font-size:26px;margin:0 0 6px}
+.card p{margin:6px 0;color:var(--muted)}
+.card ul{margin:8px 0 14px;padding-left:18px;color:var(--muted)}
+.card li{margin:3px 0}
+.card .btn{margin-top:8px}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.cmp figure{margin:0;text-align:center}
+.cmp canvas{width:100%;height:auto;border-radius:10px;display:block;background:var(--stage)}
+.cmp figcaption{font-size:12px;color:var(--muted);margin-top:2px}
+.bars{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.bar{display:grid;grid-template-columns:62px minmax(0,1fr) 42px;gap:8px;align-items:center;font-size:13px}
+.bar i{display:block;height:10px;border-radius:5px;background:var(--rule);overflow:hidden}
+.bar i b{display:block;height:100%;background:var(--teal);width:0;transition:width .8s}
+.bar span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.stars{font-size:30px;letter-spacing:4px;color:var(--accent)}
+.stars s{text-decoration:none;color:var(--rule)}
+.big{font-family:var(--display);font-size:20px;color:var(--ink)}
+.busy{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:20;pointer-events:none}
+.busy.on{display:flex}
+.busy span{background:var(--ink);color:var(--panel);padding:8px 14px;border-radius:999px}
+@media (max-width:820px){
+  #app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"top" "ticket" "stage" "tools"}
+  .ticket{border-left:0;border-bottom:1px solid var(--rule);padding:8px 12px;gap:6px;flex-direction:row;flex-wrap:wrap;align-items:flex-start;max-height:none;overflow:visible}
+  .ticket .label{display:none}
+  .who{width:100%}
+  .who h2{font-size:19px}
+  .quote{flex:1 1 200px;font-size:13px;padding:6px 10px}
+  .quote:before{display:none}
+  .photos{grid-template-columns:repeat(4,46px);gap:4px}
+  .photo span{display:none}
+  .actions{margin-top:0;flex-direction:row;width:100%}
+  .actions .btn{flex:1;padding:7px 8px}
+  .row2{display:contents}
+  .stats{gap:10px;font-size:13px}
+  .brand{font-size:19px}
+  .pip{width:96px}
+  .tool{min-width:56px}
+}
+@media (pointer:coarse){.tool kbd{display:none}}
+@media (max-width:420px){
+  .stats .hide-s{display:none}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand">Shear <b>Genius</b></div>
+    <div class="stats">
+      <span>Day <b id="sDay">1</b></span>
+      <span class="hide-s">Client <b id="sClient">1</b>/<b id="sPer">5</b></span>
+      <span>$<b id="sCash">0</b></span>
+    </div>
+    <button class="iconbtn" id="mute" aria-pressed="false" title="Sound on or off">Sound: on</button>
+  </header>
+
+  <div class="stage" id="stage">
+    <canvas id="gl" tabindex="0" aria-label="The client in the salon chair. Use the selected tool by dragging over the hair."></canvas>
+    <canvas id="fx"></canvas>
+    <div class="views" id="views">
+      <button class="chip" data-v="front">Front</button>
+      <button class="chip" data-v="left">Left</button>
+      <button class="chip" data-v="right">Right</button>
+      <button class="chip" data-v="back">Back</button>
+      <button class="chip" data-v="top">Top</button>
+    </div>
+    <div class="zoom">
+      <button class="chip" id="zin" aria-label="Zoom in">+</button>
+      <button class="chip" id="zout" aria-label="Zoom out">−</button>
+    </div>
+    <div class="pip" id="pip" title="Reference photo. Click to hide."><span id="pipL">Front</span><canvas id="pipC" width="300" height="375"></canvas></div>
+    <div class="toast" id="toast"></div>
+    <div class="fail" id="fail">Shear Genius needs WebGL 2, and this browser did not provide it. Try a current Chrome, Edge, Safari or Firefox.</div>
+  </div>
+
+  <aside class="ticket" id="ticket">
+    <div class="who"><h2 id="cName">…</h2><small id="cPrice"></small></div>
+    <div class="quote" id="cQuote">…</div>
+    <div class="label">What they want</div>
+    <div class="photos" id="photos"></div>
+    <div class="actions">
+      <div class="row2">
+        <button class="btn" id="undo" disabled>Undo</button>
+        <button class="btn" id="restart">Start over</button>
+      </div>
+      <button class="btn primary" id="finish">All done!</button>
+    </div>
+  </aside>
+
+  <div class="tools">
+    <div class="toolrow" id="toolrow"></div>
+    <div class="opts" id="opts"></div>
+  </div>
+</div>
+
+<div class="overlay on" id="ovStart">
+  <div class="card">
+    <h1>Shear <b>Genius</b></h1>
+    <p>Your salon opens today. Each client shows you photos of the look they want. Cut, comb, curl, colour and spray until their hair matches.</p>
+    <ul>
+      <li><b>Scissors</b> cut where you drag. <b>Clippers</b> buzz hair to the guard length.</li>
+      <li><b>Comb</b> in the direction you want the hair to lie. <b>Spray</b> lifts it and holds it there.</li>
+      <li><b>Curl</b> adds curl. <b>Straighten</b> takes it out.</li>
+      <li><b>Dye</b> can only darken. To go lighter or brighter, <b>Bleach</b> first.</li>
+      <li>Turn the chair to work on the back. Hair can't grow back, but Undo can save you.</li>
+    </ul>
+    <p>You're scored on how it looks, not strand by strand.</p>
+    <button class="btn primary" id="startBtn">Open the salon</button>
+  </div>
+</div>
+
+<div class="overlay" id="ovResult">
+  <div class="card">
+    <h3 id="rTitle">All done</h3>
+    <div class="stars" id="rStars"></div>
+    <p class="big" id="rSay"></p>
+    <div class="cmp">
+      <figure><canvas id="rWant" width="300" height="375"></canvas><figcaption>What they wanted</figcaption></figure>
+      <figure><canvas id="rGot" width="300" height="375"></canvas><figcaption>What you did</figcaption></figure>
+    </div>
+    <div class="bars" id="rBars"></div>
+    <p id="rPay"></p>
+    <button class="btn primary" id="nextBtn">Next client</button>
+  </div>
+</div>
+
+<div class="overlay" id="ovDay">
+  <div class="card">
+    <h3 id="dTitle">End of the day</h3>
+    <p class="big" id="dSum"></p>
+    <p id="dBest"></p>
+    <button class="btn primary" id="dayBtn">Open tomorrow</button>
+  </div>
+</div>
+
+<div class="busy" id="busy"><span id="busyT">Next client is sitting down…</span></div>
+
+<script src="bust.js"></script>
+<script>
+(function(){
+'use strict';
+/* ======================================================================
+   Shear Genius. The hair is the scalp-field strand renderer from the hair lab:
+   every strand grows from a fixed follicle, steered by an 11-channel map of the scalp.
+   The game adds per-follicle cut lengths and colours, and brushable edits to the map.
+   ====================================================================== */
+var TEST=/[?&]test\b/.test(location.search);
+var T=32, COLS=64, CH=11, G=64, GN=192, FR=6;
+var small=Math.min(window.innerWidth,window.innerHeight)<700||(window.matchMedia&&matchMedia('(pointer:coarse)').matches);
+var NMAX=small?6144:10240;
+var THMAX=2.35;
+
+function clamp(x,a,b){return x<a?a:x>b?b:x}
+function sstep(a,b,x){x=(x-a)/(b-a);x=x<0?0:x>1?1:x;return x*x*(3-2*x)}
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function lum(c){return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2]}
+function mix3(a,b,t){return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]}
+function css(c){return 'rgb('+c.map(function(v){return Math.round(255*Math.pow(clamp(v,0,1),1/2.2))}).join(',')+')'}
+
+/* ---------- head: baked bust (MakeHuman CC0 mesh): radial table and distance grid ---------- */
+var BU=window.BUST, BM=BU.meta;
+function b64(str,Type){var b=atob(str),n=b.length,u=new Uint8Array(n);for(var i=0;i<n;i++)u[i]=b.charCodeAt(i);return Type===Uint8Array?u:new Type(u.buffer)}
+var radT=b64(BU.rad,Uint16Array), RW=BM.rad.w, RH=BM.rad.h;
+function headR(dx,dy,dz){
+  var th=Math.acos(dy<-1?-1:dy>1?1:dy)/Math.PI*RH-0.5, ph=Math.atan2(dx,dz)/(2*Math.PI);
+  if(ph<0)ph+=1;ph*=RW;
+  if(th<0)th=0;else if(th>RH-1.001)th=RH-1.001;
+  var i=th|0,fi=th-i,j=Math.floor(ph),fj=ph-j;j%=RW;var j1=(j+1)%RW;
+  var a=radT[i*RW+j],b=radT[i*RW+j1],c=radT[(i+1)*RW+j],d=radT[(i+1)*RW+j1];
+  return ((a+(b-a)*fj)*(1-fi)+(c+(d-c)*fj)*fi)/256;
+}
+function surfN(dx,dy,dz,o,i){
+  var ax=Math.abs(dy)<0.9?0:1, ay=1-ax, e=0.04;
+  var t1x=-dz*ay,t1y=dz*ax,t1z=dx*ay-dy*ax,l=Math.hypot(t1x,t1y,t1z);t1x/=l;t1y/=l;t1z/=l;
+  var t2x=dy*t1z-dz*t1y,t2y=dz*t1x-dx*t1z,t2z=dx*t1y-dy*t1x;
+  var r0=headR(dx,dy,dz),p0x=dx*r0,p0y=dy*r0,p0z=dz*r0;
+  var ux=dx+e*t1x,uy=dy+e*t1y,uz=dz+e*t1z;l=Math.hypot(ux,uy,uz);ux/=l;uy/=l;uz/=l;var r1=headR(ux,uy,uz);
+  var vx=dx+e*t2x,vy=dy+e*t2y,vz=dz+e*t2z;l=Math.hypot(vx,vy,vz);vx/=l;vy/=l;vz/=l;var r2=headR(vx,vy,vz);
+  var ax1=ux*r1-p0x,ay1=uy*r1-p0y,az1=uz*r1-p0z,bx1=vx*r2-p0x,by1=vy*r2-p0y,bz1=vz*r2-p0z;
+  var nx=ay1*bz1-az1*by1,ny=az1*bx1-ax1*bz1,nz=ax1*by1-ay1*bx1;l=Math.hypot(nx,ny,nz)||1;
+  if(nx*dx+ny*dy+nz*dz<0)l=-l;
+  nx/=l;ny/=l;nz/=l;
+  nx=nx*0.8+dx*0.2;ny=ny*0.8+dy*0.2;nz=nz*0.8+dz*0.2;l=Math.hypot(nx,ny,nz);
+  o[i]=nx/l;o[i+1]=ny/l;o[i+2]=nz/l;
+}
+var sdfT=b64(BU.sdf,Uint8Array), SO=BM.sdf.o, SN=BM.sdf.n, SV=BM.sdf.vox, SD0=BM.sdf.d0, SDS=BM.sdf.ds, SNX=SN[0], SNXY=SN[0]*SN[1];
+var sgx=0,sgy=0,sgz=0;
+function sdf(x,y,z){
+  var fx=(x-SO[0])/SV, fy=(y-SO[1])/SV, fz=(z-SO[2])/SV;
+  if(fx<0||fy<0||fz<0||fx>=SN[0]-1||fy>=SN[1]-1||fz>=SN[2]-1)return 99;
+  var ix=fx|0,iy=fy|0,iz=fz|0;fx-=ix;fy-=iy;fz-=iz;
+  var i=iz*SNXY+iy*SNX+ix;
+  var c000=sdfT[i],c100=sdfT[i+1],c010=sdfT[i+SNX],c110=sdfT[i+SNX+1],c001=sdfT[i+SNXY],c101=sdfT[i+SNXY+1],c011=sdfT[i+SNXY+SNX],c111=sdfT[i+SNXY+SNX+1];
+  var c00=c000+(c100-c000)*fx,c10=c010+(c110-c010)*fx,c01=c001+(c101-c001)*fx,c11=c011+(c111-c011)*fx;
+  var c0=c00+(c10-c00)*fy,c1=c01+(c11-c01)*fy;
+  sgx=((c100-c000)*(1-fy)+(c110-c010)*fy)*(1-fz)+((c101-c001)*(1-fy)+(c111-c011)*fy)*fz;
+  sgy=(c10-c00)*(1-fz)+(c11-c01)*fz;
+  sgz=c1-c0;
+  return (c0+(c1-c0)*fz)/SDS+SD0;
+}
+var HL=[[0,0.60],[30,0.58],[50,0.50],[62,0.34],[72,0.28],[85,0.33],[100,0.30],[115,0.05],[135,-0.40],[160,-0.58],[180,-0.62]];
+function hairline(dx,dy,dz){
+  var az=Math.abs(Math.atan2(dx,dz))*57.29578, i=1;
+  while(i<HL.length-1&&az>HL[i][0])i++;
+  var a=HL[i-1],b=HL[i],f=(az-a[0])/(b[0]-a[0]);
+  return dy-(a[1]+(b[1]-a[1])*f);
+}
+function dirToUV(dx,dy,dz,o,i){
+  var th=Math.acos(clamp(dy,-1,1)), az=Math.atan2(dx,dz), r=th/THMAX*0.5;
+  o[i]=0.5+r*Math.sin(az); o[i+1]=0.5+r*Math.cos(az);
+}
+
+/* ---------- follicles: fixed roots, shuffled so any prefix is an even subset ---------- */
+var fpos=new Float32Array(NMAX*3), fnrm=new Float32Array(NMAX*3), fdir=new Float32Array(NMAX*3), fuv=new Float32Array(NMAX*2), frand=new Float32Array(NMAX*FR);
+var fnear=new Int16Array(NMAX*3), fnearD=new Float32Array(NMAX*3), fguide=new Uint8Array(NMAX), fcell=new Int32Array(NMAX);
+var guideFol=new Int32Array(GN);
+(function(){
+  var GA=Math.PI*(3-Math.sqrt(5));
+  function collect(M){
+    var out=[];
+    for(var i=0;i<M;i++){
+      var y=1-2*(i+0.5)/M, r=Math.sqrt(1-y*y), ph=i*GA, x=Math.cos(ph)*r, z=Math.sin(ph)*r;
+      if(hairline(x,y,z)>0.045*(((Math.imul(i,2654435761)>>>0)%1000)/1000)) out.push(x,y,z);
+    }
+    return out;
+  }
+  var probe=collect(20000), frac=probe.length/3/20000, M=Math.ceil(NMAX/frac*1.03), dirs=collect(M);
+  while(dirs.length/3<NMAX){M=Math.ceil(M*1.05);dirs=collect(M)}
+  var n=dirs.length/3, order=new Int32Array(n), R=rng(7);
+  for(var i=0;i<n;i++)order[i]=i;
+  for(i=n-1;i>0;i--){var j=(R()*(i+1))|0,t=order[i];order[i]=order[j];order[j]=t}
+  for(i=0;i<NMAX;i++){
+    var k=order[i]*3, dx=dirs[k],dy=dirs[k+1],dz=dirs[k+2], rr=headR(dx,dy,dz);
+    fpos[i*3]=dx*rr;fpos[i*3+1]=dy*rr;fpos[i*3+2]=dz*rr;
+    fdir[i*3]=dx;fdir[i*3+1]=dy;fdir[i*3+2]=dz;
+    surfN(dx,dy,dz,fnrm,i*3);
+    dirToUV(dx,dy,dz,fuv,i*2);
+    fcell[i]=clamp(Math.floor(fuv[i*2+1]*G),0,G-1)*G+clamp(Math.floor(fuv[i*2]*G),0,G-1);
+    for(var q=0;q<FR;q++)frand[i*FR+q]=R();
+  }
+  var NC=2048, dmin=new Float32Array(NC).fill(1e30), cur=0;
+  for(var g=0;g<GN;g++){
+    guideFol[g]=cur;fguide[cur]=1;
+    var cx=fpos[cur*3],cy=fpos[cur*3+1],cz=fpos[cur*3+2],best=-1,bi=0;
+    for(i=0;i<NC;i++){
+      var ddx=fpos[i*3]-cx,ddy=fpos[i*3+1]-cy,ddz=fpos[i*3+2]-cz,d=ddx*ddx+ddy*ddy+ddz*ddz;
+      if(d<dmin[i])dmin[i]=d;
+      if(dmin[i]>best){best=dmin[i];bi=i}
+    }
+    cur=bi;
+  }
+  for(i=0;i<NMAX;i++){
+    var b0=1e30,b1=1e30,b2=1e30,i0=0,i1=0,i2=0,px=fpos[i*3],py=fpos[i*3+1],pz=fpos[i*3+2];
+    for(g=0;g<GN;g++){
+      var f=guideFol[g]*3;ddx=fpos[f]-px;ddy=fpos[f+1]-py;ddz=fpos[f+2]-pz;d=ddx*ddx+ddy*ddy+ddz*ddz;
+      if(d<b0){b2=b1;i2=i1;b1=b0;i1=i0;b0=d;i0=g}else if(d<b1){b2=b1;i2=i1;b1=d;i1=g}else if(d<b2){b2=d;i2=g}
+    }
+    fnear[i*3]=i0;fnear[i*3+1]=i1;fnear[i*3+2]=i2;
+    fnearD[i*3]=Math.sqrt(b0);fnearD[i*3+1]=Math.sqrt(b1);fnearD[i*3+2]=Math.sqrt(b2);
+  }
+})();
+
+/* ---------- base styles: the 11 channels of the scalp field at one scalp point ----------
+   0 occupancy · 1 length mm · 2-4 growth direction · 5 lift · 6 bend per mm · 7 curl radius · 8 curl freq · 9 clumping · 10 hem mm */
+var STYLES={
+  waves:{fn:function(p,d,o){var sx=Math.tanh((p[0]-24)/12),fr=Math.max(d[2],0)*(1-Math.abs(sx));
+    o[0]=1;o[1]=185+(p[1]+40)*0.85;o[2]=sx;o[3]=-0.4+0.6*fr;o[4]=-0.3-0.2*Math.max(d[2],0)-fr;o[5]=0.13;o[6]=1/48;o[7]=7;o[8]=0.057;o[9]=0.55;o[10]=-600}},
+  long:{fn:function(p,d,o){var sx=Math.tanh(p[0]/14),fr=Math.max(d[2],0)*(1-Math.abs(sx));
+    o[0]=1;o[1]=215+(p[1]+40)*0.9;o[2]=sx;o[3]=-0.4+0.6*fr;o[4]=-0.3-0.25*Math.max(d[2],0)-fr;o[5]=0.1;o[6]=1/40;o[7]=1.2;o[8]=0.03;o[9]=0.3;o[10]=-600}},
+  bob:{fn:function(p,d,o){var sx=Math.tanh((p[0]+26)/10),fr=Math.max(d[2],0)*(1-Math.abs(sx));
+    o[0]=1;o[1]=150+(p[1]+40)*1.1;o[2]=sx;o[3]=-0.5+0.6*fr;o[4]=-0.15-fr;o[5]=0.12;o[6]=1/34;o[7]=0.8;o[8]=0.03;o[9]=0.3;o[10]=-112}},
+  coils:{fn:function(p,d,o){var tp=sstep(0.3,0.9,d[1]);
+    o[0]=1;o[1]=135+40*tp;o[2]=d[0]*0.5;o[3]=-0.6;o[4]=d[2]*0.5;o[5]=0.7;o[6]=1/150;o[7]=10;o[8]=0.09;o[9]=0.7;o[10]=-600}},
+  crop:{fn:function(p,d,o){
+    o[0]=1;o[1]=7+26*sstep(0.15,0.7,d[1]);o[2]=0;o[3]=0.1;o[4]=1;o[5]=0.42;o[6]=1/5000;o[7]=0.6;o[8]=0.2;o[9]=0.1;o[10]=-600}},
+  swept:{fn:function(p,d,o){var tp=sstep(0.3,0.65,d[1]);
+    o[0]=1;o[1]=45+85*tp;o[2]=0;o[3]=0.35*tp-0.3*(1-tp);o[4]=-1;o[5]=0.07+0.1*tp;o[6]=1/(70+110*tp);o[7]=1.5;o[8]=0.04;o[9]=0.35;o[10]=-600}}
+};
+var KEYS=Object.keys(STYLES);
+var gridDir=new Float32Array(G*G*3), gridIn=new Uint8Array(G*G);
+(function(){
+  for(var gy=0;gy<G;gy++)for(var gx=0;gx<G;gx++){
+    var ux=((gx+0.5)/G-0.5)*2, vy=((gy+0.5)/G-0.5)*2, rr=Math.hypot(ux,vy);
+    var th=Math.min(rr,1.2)*THMAX, az=Math.atan2(ux,vy), i=(gy*G+gx)*3;
+    gridDir[i]=Math.sin(th)*Math.sin(az);gridDir[i+1]=Math.cos(th);gridDir[i+2]=Math.sin(th)*Math.cos(az);
+    gridIn[gy*G+gx]=(rr<=1.2&&hairline(gridDir[i],gridDir[i+1],gridDir[i+2])>0)?1:0;
+  }
+})();
+function bake(fn){
+  var F=new Float32Array(G*G*CH), o=new Float32Array(CH), p=[0,0,0], d=[0,0,0];
+  for(var t=0;t<G*G;t++){
+    d[0]=gridDir[t*3];d[1]=gridDir[t*3+1];d[2]=gridDir[t*3+2];
+    var r=headR(d[0],d[1],d[2]);p[0]=d[0]*r;p[1]=d[1]*r;p[2]=d[2]*r;
+    fn(p,d,o);F.set(o,t*CH);
+  }
+  return F;
+}
+var BAKED={};KEYS.forEach(function(k){BAKED[k]=bake(STYLES[k].fn)});
+
+/* ---------- a head of hair: base style plus everything the stylist has done to it ---------- */
+var NOCAP=1e5;
+function newHair(style,color,len){
+  var h={style:style,len:len||1,
+    eDir:new Float32Array(G*G*3), eDirW:new Float32Array(G*G), eLift:new Float32Array(G*G), eHold:new Float32Array(G*G),
+    eCurl:new Float32Array(G*G), eStr:new Float32Array(G*G),
+    cap:new Float32Array(NMAX).fill(NOCAP), root:new Float32Array(NMAX*3), tip:new Float32Array(NMAX*3), tipFrom:new Float32Array(NMAX).fill(NOCAP)};
+  for(var n=0;n<NMAX;n++){h.root[n*3]=h.tip[n*3]=color[0];h.root[n*3+1]=h.tip[n*3+1]=color[1];h.root[n*3+2]=h.tip[n*3+2]=color[2]}
+  return h;
+}
+function cloneHair(h){
+  var o={style:h.style,len:h.len};
+  for(var k in h)if(h[k] instanceof Float32Array)o[k]=new Float32Array(h[k]);
+  return o;
+}
+
+var F=new Float32Array(G*G*CH), HAIR=null;
+function mixField(h){
+  var A=BAKED[h.style];
+  for(var t=0;t<G*G;t++){
+    var i=t*CH;
+    for(var c=0;c<CH;c++)F[i+c]=A[i+c];
+    var w=h.eDirW[t];
+    if(w>0){
+      var bx=F[i+2],by=F[i+3],bz=F[i+4],bl=Math.hypot(bx,by,bz)||1;
+      F[i+2]=bx/bl*(1-w)+h.eDir[t*3]*w;F[i+3]=by/bl*(1-w)+h.eDir[t*3+1]*w;F[i+4]=bz/bl*(1-w)+h.eDir[t*3+2]*w;
+    }
+    F[i+5]=clamp(F[i+5]+h.eLift[t],0,1);
+    F[i+6]*=1-0.93*h.eHold[t];
+    var ec=h.eCurl[t], es=h.eStr[t];
+    F[i+8]=F[i+8]+(0.11-F[i+8])*clamp(ec/5,0,1);
+    F[i+7]=F[i+7]*(1-es)+ec;
+    F[i+9]=clamp(F[i+9]*(1-0.6*es)+0.35*clamp(ec/6,0,1),0,0.8);
+  }
+}
+
+/* ---------- decoding: grow each strand forward from its follicle ---------- */
+var NF=BM.fine.n, NTOT=NMAX+NF, ROWS=Math.ceil(NTOT/COLS), TW=COLS*T;
+var pts=new Float32Array(TW*ROWS*4), meta=new Float32Array(COLS*ROWS*4), colT=new Float32Array(COLS*2*ROWS*4);
+var gRest=new Float32Array(GN*T*3), gSeg=new Float32Array(GN*T), gDir=new Float32Array(GN*3), gLen=new Float32Array(GN), gFlex=new Float32Array(GN);
+var gX=new Float32Array(GN*T*3), gV=new Float32Array(GN*T*3), disp=new Float32Array((GN+1)*T*4);
+var lat=new Float32Array(CH), sp=new Float32Array(T*3), ss=new Float32Array(T);
+var aliveCount=0, decodeMs=0;
+var DN=[52,62,44], DV=8, DO=[-208,-340,-176], DNX=DN[0], DNXY=DN[0]*DN[1];
+var dens=new Float32Array(DNX*DN[1]*DN[2]), dtmp=new Float32Array(dens.length), dens8=new Uint8Array(dens.length);
+function buildDensity(){
+  dens.fill(0);
+  var wgt=24000/NMAX/(DV*DV*DV), n, j, i;
+  for(n=0;n<NMAX;n++){
+    var o=(((n/COLS)|0)*TW+(n%COLS)*T)*4;
+    if(pts[o+3]<0.5)continue;
+    var px=pts[o],py=pts[o+1],pz=pts[o+2];
+    for(j=1;j<T;j++){
+      var x=pts[o+j*4],y=pts[o+j*4+1],z=pts[o+j*4+2], l=Math.hypot(x-px,y-py,z-pz);
+      var ix=((x+px)*0.5-DO[0])/DV|0, iy=((y+py)*0.5-DO[1])/DV|0, iz=((z+pz)*0.5-DO[2])/DV|0;
+      if(ix>=0&&iy>=0&&iz>=0&&ix<DN[0]&&iy<DN[1]&&iz<DN[2])dens[iz*DNXY+iy*DNX+ix]+=l*wgt;
+      px=x;py=y;pz=z;
+    }
+  }
+  var strides=[1,DNX,DNXY], a=dens, b=dtmp, N=dens.length;
+  for(var ax=0;ax<3;ax++){
+    var st=strides[ax];
+    for(i=0;i<N;i++)b[i]=a[i]*0.5+((i>=st?a[i-st]:0)+(i+st<N?a[i+st]:0))*0.25;
+    var t=a;a=b;b=t;
+  }
+  for(i=0;i<N;i++){var v=a[i]*255/1.5;dens8[i]=v>255?255:v}
+  gl.bindTexture(gl.TEXTURE_3D,texDens);
+  gl.texSubImage3D(gl.TEXTURE_3D,0,0,0,0,DN[0],DN[1],DN[2],gl.RED,gl.UNSIGNED_BYTE,dens8);
+}
+function sampleF(u,v){
+  var x=clamp(u*G-0.5,0,G-1.001), y=clamp(v*G-0.5,0,G-1.001), x0=x|0, y0=y|0, fx=x-x0, fy=y-y0;
+  var i00=(y0*G+x0)*CH, i10=i00+CH, i01=i00+G*CH, i11=i01+CH;
+  var w00=(1-fx)*(1-fy), w10=fx*(1-fy), w01=(1-fx)*fy, w11=fx*fy;
+  for(var c=0;c<CH;c++)lat[c]=F[i00+c]*w00+F[i10+c]*w10+F[i01+c]*w01+F[i11+c]*w11;
+}
+var chosenGuide=0, chosenDot=1;
+function grow(i,asGuide){
+  sampleF(fuv[i*2],fuv[i*2+1]);
+  var r=i*FR, len=Math.min(lat[1]*HAIR.len*(0.86+0.28*frand[r]),HAIR.cap[i]);
+  if(asGuide<0){if(lat[0]<0.5||len<3)return -1}else if(len<3)len=3;
+  var px=fpos[i*3],py=fpos[i*3+1],pz=fpos[i*3+2], nx=fnrm[i*3],ny=fnrm[i*3+1],nz=fnrm[i*3+2];
+  var fx=lat[2],fy=lat[3],fz=lat[4], dn=fx*nx+fy*ny+fz*nz;
+  fx-=dn*nx;fy-=dn*ny;fz-=dn*nz;
+  var fl=Math.hypot(fx,fy,fz);
+  if(fl<1e-3){fx=ny*nx;fy=ny*ny-1;fz=ny*nz;fl=Math.hypot(fx,fy,fz);if(fl<1e-3){fx=0;fy=0;fz=-1;fl=1}}
+  fx/=fl;fy/=fl;fz/=fl;
+  var lift=clamp(lat[5],0,1);
+  var dx=fx*(1-lift)+nx*lift+(frand[r+3]-0.5)*0.12, dy=fy*(1-lift)+ny*lift+(frand[r+4]-0.5)*0.12, dz=fz*(1-lift)+nz*lift+(frand[r+5]-0.5)*0.12;
+  var l=Math.hypot(dx,dy,dz)||1;dx/=l;dy/=l;dz/=l;
+  var gi=-1;
+  if(asGuide<0){
+    var bs=-1e9;
+    for(var q=0;q<3;q++){var g=fnear[i*3+q], dt=dx*gDir[g*3]+dy*gDir[g*3+1]+dz*gDir[g*3+2], sc=dt-fnearD[i*3+q]/30;if(sc>bs){bs=sc;gi=g;chosenDot=dt}}
+    chosenGuide=gi;
+  }else{gDir[asGuide*3]=dx;gDir[asGuide*3+1]=dy;gDir[asGuide*3+2]=dz}
+  var seg=len/(T-1), bend=seg*Math.max(lat[6],0), hem=lat[10], margin=1+8*frand[r+1];
+  sp[0]=px;sp[1]=py;sp[2]=pz;ss[0]=0;
+  var s=0, cut=py<=hem, gs=0, adh=Math.max(0,1-lift*2.2);
+  for(var j=1;j<T;j++){
+    if(!cut){
+      dy-=bend;l=Math.hypot(dx,dy,dz)||1;dx/=l;dy/=l;dz/=l;
+      var qx=px+dx*seg,qy=py+dy*seg,qz=pz+dz*seg,hit=false;
+      var sd=sdf(qx,qy,qz), k;
+      if(sd<margin){
+        var gl2=Math.hypot(sgx,sgy,sgz);
+        if(gl2>1e-3){k=(margin-sd)/gl2;qx+=sgx*k;qy+=sgy*k;qz+=sgz*k}
+        else{var rr=Math.hypot(qx,qy,qz)||1e-6;k=(rr+12)/rr;qx*=k;qy*=k;qz*=k}
+        hit=true;
+      }
+      else if(adh>0&&sd<30&&s<150){
+        var gl3=Math.hypot(sgx,sgy,sgz);
+        if(gl3>1e-3){k=(sd-margin)*adh*0.6/gl3;qx-=sgx*k;qy-=sgy*k;qz-=sgz*k;hit=true}
+      }
+      if(qy<66&&qz>0){
+        var gw=52*sstep(66,28,qy)*sstep(0,35,qz)+margin*0.5;
+        if(Math.abs(qx)<gw){if(!gs)gs=(qx+fx*15)>=0?1:-1;qx=gs*gw;hit=true}
+      }
+      if(hit){var hx=qx-px,hy=qy-py,hz=qz-pz,hl=Math.hypot(hx,hy,hz);if(hl>1e-4){dx=hx/hl;dy=hy/hl;dz=hz/hl}}
+      if(qy<hem){
+        var f=clamp((py-hem)/Math.max(py-qy,1e-6),0,1);
+        qx=px+(qx-px)*f;qy=py+(qy-py)*f;qz=pz+(qz-pz)*f;s+=seg*f;cut=true;
+      }else s+=seg;
+      px=qx;py=qy;pz=qz;
+    }
+    sp[j*3]=px;sp[j*3+1]=py;sp[j*3+2]=pz;ss[j]=s;
+  }
+  var cR=lat[7], cF=lat[8];
+  if(cR>0.05){
+    var gph=(asGuide>=0?asGuide:gi)*2.399, phase=gph+frand[r+2]*0.9;
+    var tx=sp[3]-sp[0],ty=sp[4]-sp[1],tz=sp[5]-sp[2];l=Math.hypot(tx,ty,tz)||1;tx/=l;ty/=l;tz/=l;
+    var e1x=ty*nz-tz*ny,e1y=tz*nx-tx*nz,e1z=tx*ny-ty*nx;l=Math.hypot(e1x,e1y,e1z);
+    if(l<0.05){e1x=0;e1y=-tz;e1z=ty;l=Math.hypot(e1x,e1y,e1z);if(l<0.05){e1x=1;e1y=0;e1z=0;l=1}}
+    e1x/=l;e1y/=l;e1z/=l;
+    var ox=sp[0],oy=sp[1],oz=sp[2];
+    for(j=1;j<T;j++){
+      var jn=j<T-1?j+1:j, ax=sp[jn*3]-ox, ay=sp[jn*3+1]-oy, az=sp[jn*3+2]-oz;
+      l=Math.hypot(ax,ay,az);
+      if(l>1e-5){tx=ax/l;ty=ay/l;tz=az/l}
+      var dd=e1x*tx+e1y*ty+e1z*tz;e1x-=dd*tx;e1y-=dd*ty;e1z-=dd*tz;l=Math.hypot(e1x,e1y,e1z)||1;e1x/=l;e1y/=l;e1z/=l;
+      var e2x=ty*e1z-tz*e1y,e2y=tz*e1x-tx*e1z,e2z=tx*e1y-ty*e1x;
+      ox=sp[j*3];oy=sp[j*3+1];oz=sp[j*3+2];
+      var amp=cR*Math.min(1,ss[j]/45), an=phase+cF*ss[j], ca=Math.cos(an)*amp, sa=Math.sin(an)*amp;
+      sp[j*3]+=ca*e1x+sa*e2x;sp[j*3+1]+=ca*e1y+sa*e2y;sp[j*3+2]+=ca*e1z+sa*e2z;
+    }
+  }
+  var cl=lat[9];
+  if(asGuide<0&&cl>0.02){
+    var gL=gLen[gi], w=cl*clamp(1-Math.abs(len-gL)/(0.35*gL+1),0,1)*clamp((chosenDot-0.2)/0.6,0,1);
+    if(w>0.01){
+      var gf=guideFol[gi]*3, rx=(fpos[i*3]-fpos[gf])*0.3, ry=(fpos[i*3+1]-fpos[gf+1])*0.3, rz=(fpos[i*3+2]-fpos[gf+2])*0.3, gb=gi*T*3;
+      for(j=1;j<T;j++){
+        var kk=w*Math.min(1,j/(T-1)*1.6);
+        sp[j*3]+=(gRest[gb+j*3]+rx-sp[j*3])*kk;sp[j*3+1]+=(gRest[gb+j*3+1]+ry-sp[j*3+1])*kk;sp[j*3+2]+=(gRest[gb+j*3+2]+rz-sp[j*3+2])*kk;
+      }
+    }
+  }
+  return len;
+}
+function off(n){return (((n/COLS)|0)*TW+(n%COLS)*T)*4}
+var headYaw=0;
+function growGuides(only){
+  var c=Math.cos(headYaw), s=Math.sin(headYaw);
+  for(var g=0;g<GN;g++){
+    if(only&&!only[fcell[guideFol[g]]])continue;
+    var len=grow(guideFol[g],g), b=g*T*3;
+    gLen[g]=len;
+    gFlex[g]=clamp(Math.sqrt(Math.max(lat[6],0)*40),0.04,1)*clamp(len/140,0.08,1);
+    for(var j=0;j<T;j++){
+      var i=b+j*3;
+      var ox=gX[i]-(c*gRest[i]+s*gRest[i+2]), oy=gX[i+1]-gRest[i+1], oz=gX[i+2]-(-s*gRest[i]+c*gRest[i+2]);
+      gRest[i]=sp[j*3];gRest[i+1]=sp[j*3+1];gRest[i+2]=sp[j*3+2];
+      gX[i]=c*gRest[i]+s*gRest[i+2]+ox;gX[i+1]=gRest[i+1]+oy;gX[i+2]=-s*gRest[i]+c*gRest[i+2]+oz;
+      gSeg[g*T+j]=j?Math.hypot(sp[j*3]-sp[j*3-3],sp[j*3+1]-sp[j*3-2],sp[j*3+2]-sp[j*3-1]):0;
+    }
+  }
+}
+/* runs fn(n,len) for every strand of a head of hair, with its grown points in sp and arc lengths in ss */
+function eachStrand(h,fn){
+  HAIR=h;mixField(h);growGuides();
+  for(var n=0;n<NMAX;n++)fn(n,grow(n,-1));
+}
+function writeStrand(n,a){
+  var o=off(n);
+  if(a<0){pts[o+3]=0;return}
+  for(var j=0;j<T;j++){pts[o+j*4]=sp[j*3];pts[o+j*4+1]=sp[j*3+1];pts[o+j*4+2]=sp[j*3+2];pts[o+j*4+3]=1+ss[j]}
+  var m=n*4;meta[m]=chosenGuide;meta[m+1]=frand[n*FR+2];meta[m+2]=frand[n*FR+1];meta[m+3]=fguide[n];
+}
+function writeColor(n){
+  var h=HAIR, c=(((n/COLS)|0)*COLS*2+(n%COLS)*2)*4;
+  colT[c]=h.root[n*3];colT[c+1]=h.root[n*3+1];colT[c+2]=h.root[n*3+2];colT[c+3]=h.tipFrom[n];
+  colT[c+4]=h.tip[n*3];colT[c+5]=h.tip[n*3+1];colT[c+6]=h.tip[n*3+2];colT[c+7]=0;
+}
+function strandLen(n){var o=off(n);return pts[o+3]<0.5?0:pts[o+(T-1)*4+3]-1}
+function decode(h){
+  var t0=performance.now();
+  aliveCount=0;
+  eachStrand(h,function(n,a){writeStrand(n,a);writeColor(n);if(a>=0)aliveCount++});
+  decodeMs=performance.now()-t0;
+  uploadAll();
+  buildDensity();
+  buildMask();
+  scrOk=false;
+}
+
+/* ---------- guide simulation: only the guides move; strands follow through a texture ---------- */
+var shakeT=-1, simActive=false, lastEnergy=0, simSteps=0;
+function simStep(dt,time){
+  if(shakeT>=0){
+    var tau=time-shakeT;
+    if(tau<3.4)headYaw=0.3*Math.sin(tau*4.2)*Math.exp(-1.0*tau);else{headYaw=0;shakeT=-1}
+  }
+  var c=Math.cos(headYaw), s=Math.sin(headYaw), energy=0;
+  for(var g=0;g<GN;g++){
+    var flex=gFlex[g];
+    var b=g*T*3, px=c*gRest[b]+s*gRest[b+2], py=gRest[b+1], pz=-s*gRest[b]+c*gRest[b+2];
+    gX[b]=px;gX[b+1]=py;gX[b+2]=pz;
+    for(var j=1;j<T;j++){
+      var i=b+j*3, tx=c*gRest[i]+s*gRest[i+2], ty=gRest[i+1], tz=-s*gRest[i]+c*gRest[i+2];
+      var t=j/(T-1), k=520*(1-t)*(1-t)+26;
+      gV[i]+=(k*(tx-gX[i])-3*gV[i])*dt;
+      gV[i+1]+=(k*(ty-gX[i+1])-3*gV[i+1])*dt;
+      gV[i+2]+=(k*(tz-gX[i+2])-3*gV[i+2])*dt;
+      var x=gX[i]+gV[i]*dt, y=gX[i+1]+gV[i+1]*dt, z=gX[i+2]+gV[i+2]*dt;
+      var L=gSeg[g*T+j], ddx=x-px, ddy=y-py, ddz=z-pz, dl=Math.hypot(ddx,ddy,ddz);
+      if(L<1e-4||dl<1e-6){x=px;y=py;z=pz}else{var q=L/dl;x=px+ddx*q;y=py+ddy*q;z=pz+ddz*q}
+      /* push out of the head, but never further out than where this point rests: the grower already kept
+         the rest pose off the skin, and a stricter limit here fights the spring forever and the hair trembles */
+      var rr=Math.hypot(x,y,z)||1e-6, lx=(c*x-s*z)/rr, lz=(s*x+c*z)/rr, R=Math.min(headR(lx,y/rr,lz)+2,Math.hypot(tx,ty,tz));
+      if(rr<R){q=R/rr;x*=q;y*=q;z*=q}
+      gX[i]=x;gX[i+1]=y;gX[i+2]=z;px=x;py=y;pz=z;
+      var d=(g*T+j)*4;
+      disp[d]=(x-tx)*flex;disp[d+1]=(y-ty)*flex;disp[d+2]=(z-tz)*flex;
+      energy+=Math.abs(x-tx)+Math.abs(y-ty)+Math.abs(z-tz)+(Math.abs(gV[i])+Math.abs(gV[i+1])+Math.abs(gV[i+2]))*0.05;
+    }
+  }
+  lastEnergy=energy/(GN*T);simSteps++;
+  if(shakeT<0&&energy/(GN*T)<0.05)stopSim();
+  gl.bindTexture(gl.TEXTURE_2D,texDisp);
+  gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,T,GN,gl.RGBA,gl.FLOAT,disp);
+}
+function stopSim(){
+  simActive=false;shakeT=-1;headYaw=0;disp.fill(0);gV.fill(0);
+  for(var g=0;g<GN*T*3;g++)gX[g]=gRest[g];
+  gl.bindTexture(gl.TEXTURE_2D,texDisp);
+  gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,T,GN,gl.RGBA,gl.FLOAT,disp);
+}
+
+/* ---------- WebGL ---------- */
+var canvas=document.getElementById('gl'), stageEl=document.getElementById('stage'), fxC=document.getElementById('fx'), fx=fxC.getContext('2d');
+var gl=canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'});
+if(!gl){document.getElementById('fail').style.display='flex';return}
+function shader(type,src){var s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
+function program(vs,fs){var p=gl.createProgram();gl.attachShader(p,shader(gl.VERTEX_SHADER,vs));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));return p}
+function uni(p,names){var o={};names.forEach(function(n){o[n]=gl.getUniformLocation(p,n)});return o}
+
+/* uMode: 0 lit picture · 1 flat hair colour (for scoring) · 2 flat strand direction (for scoring) */
+var HAIR_VS=`#version 300 es
+precision highp float;precision highp int;precision highp sampler2D;
+uniform sampler2D uPts,uDisp,uMeta,uCol;
+uniform mat4 uVP,uHead;uniform vec2 uView;uniform float uProj,uWidth,uMinPx;
+out vec3 vTan;out vec3 vPos;out float vT;out float vRand;out float vAcross;out float vLayer;out float vKind;out vec3 vCol;out vec2 vDir;
+const int T=${T};const int COLS=${COLS};
+vec3 pt(int s,int j,int g){
+  vec3 p=texelFetch(uPts,ivec2((s%COLS)*T+j,s/COLS),0).xyz;
+  vec3 d=texelFetch(uDisp,ivec2(j,g),0).xyz;
+  return (uHead*vec4(p,1.)).xyz+d;
+}
+void main(){
+  int id=gl_VertexID;int side=id&1;int k=id>>1;int j=k%T;int s=k/T;
+  ivec2 sc=ivec2(s%COLS,s/COLS);
+  vec4 m=texelFetch(uMeta,sc,0);
+  float alive=texelFetch(uPts,ivec2(sc.x*T,sc.y),0).w;
+  vKind=m.w;vLayer=0.;vTan=vec3(0.,1.,0.);vPos=vec3(0.);vT=0.;vRand=0.;vAcross=0.;vCol=vec3(0.);vDir=vec2(1.,0.);
+  if(alive<.5){gl_Position=vec4(2.,2.,2.,1.);return;}
+  int g=int(m.x+.5);
+  vec3 p=pt(s,j,g);
+  vec3 a=pt(s,max(j-1,0),g),b=pt(s,min(j+1,T-1),g);
+  vec3 tn=b-a;float tl=length(tn);tn=tl>1e-5?tn/tl:vec3(0.,-1.,0.);
+  vec4 c0=uVP*vec4(p,1.);vec4 c1=uVP*vec4(p+tn*4.,1.);
+  vec2 d2=(c1.xy/c1.w-c0.xy/c0.w)*uView;float dl=length(d2);d2=dl>1e-6?d2/dl:vec2(1.,0.);
+  vec2 nr=vec2(-d2.y,d2.x);
+  float t=float(j)/float(T-1);
+  bool fine=m.w>1.5;
+  float w=fine?.34*mix(1.,.1,smoothstep(.25,1.,t)):uWidth*mix(1.,.35,smoothstep(.7,1.,t));
+  float px=max(w*uProj/c0.w,fine?uMinPx*.75*mix(1.,.45,t):uMinPx);
+  float sg=side==0?-1.:1.;
+  c0.xy+=nr*sg*px/uView*c0.w;
+  gl_Position=c0;
+  if(!fine){
+    float sl=texelFetch(uPts,ivec2(sc.x*T+j,sc.y),0).w-1.;
+    vec4 cr=texelFetch(uCol,ivec2(sc.x*2,sc.y),0), ct=texelFetch(uCol,ivec2(sc.x*2+1,sc.y),0);
+    vCol=mix(cr.rgb,ct.rgb,smoothstep(cr.a-9.,cr.a+9.,sl));
+  }
+  vLayer=m.z;vTan=tn;vPos=p;vT=t;vRand=m.y;vAcross=sg;vDir=d2;
+}`;
+var HAIR_FS=`#version 300 es
+precision highp float;precision highp int;
+in vec3 vTan;in vec3 vPos;in float vT;in float vRand;in float vAcross;in float vLayer;in float vKind;in vec3 vCol;in vec2 vDir;
+uniform vec3 uL,uEye,uC,uBrow;uniform int uMode;uniform mat4 uInv;
+uniform mediump sampler3D uDens;uniform vec3 uLl;
+float shade(vec3 pl,float start){
+  float tau=0.;
+  for(int i=0;i<6;i++){vec3 q=pl+uLl*(start+float(i)*11.);tau+=texture(uDens,(q-vec3(-208.,-340.,-176.))/vec3(416.,496.,352.)).r;}
+  return exp(-tau*1.5);
+}
+out vec4 o;
+void main(){
+  if(uMode==2){
+    if(vKind>1.5)discard;
+    vec2 d=normalize(vDir);float a2=atan(d.y,d.x)*2.;
+    o=vec4(.5+.5*cos(a2),.5+.5*sin(a2),0.,1.);return;
+  }
+  vec3 base=vCol*(.7+.6*vRand);
+  if(uMode==1){
+    if(vKind>1.5)discard;
+    o=vec4(pow(base,vec3(1./2.2)),1.);return;
+  }
+  vec3 Tn=normalize(vTan);vec3 V=normalize(uEye-vPos);vec3 H=normalize(uL+V);
+  vec3 Nv=normalize(vPos-uC);
+  float wrap=clamp(dot(Nv,uL)*.5+.62,0.,1.);
+  float TL=dot(Tn,uL);float diff=sqrt(max(0.,1.-TL*TL));
+  vec3 T1=normalize(Tn-Nv*.12),T2=normalize(Tn+Nv*.18);
+  float h1=dot(T1,H),h2=dot(T2,H);
+  float s1=pow(sqrt(max(0.,1.-h1*h1)),90.),s2=pow(sqrt(max(0.,1.-h2*h2)),14.);
+  if(vKind>1.5){
+    vec3 fc=(vKind>2.5?vec3(.012,.01,.01):uBrow*(.7+.6*vRand))*(.35+.65*diff*wrap);
+    o=vec4(pow(fc,vec3(1./2.2)),1.);return;
+  }
+  float sh=shade((uInv*vec4(vPos,1.)).xyz,7.);
+  float ao=mix(.45,1.,smoothstep(0.,.35,vT))*(.8+.2*vLayer)*mix(.2,1.,sh);
+  vec3 col=base*(.2+.8*diff*wrap)*ao+(vec3(.2)*s1+base*.9*s2)*wrap*ao;
+  col*=.86+.14*(1.-vAcross*vAcross);
+  o=vec4(pow(col,vec3(1./2.2)),1.);
+}`;
+var HEAD_VS=`#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;layout(location=1) in vec3 aNrm;layout(location=2) in vec3 aAtt;
+uniform mat4 uVP,uHead;
+out vec3 vN;out vec3 vP;out vec3 vL;out vec2 vUv;out vec3 vAtt;
+void main(){
+  vec4 w=uHead*vec4(aPos,1.);vP=w.xyz;vN=(uHead*vec4(aNrm,0.)).xyz;vL=aPos;vAtt=aAtt;
+  vec3 d=normalize(aPos);float th=acos(clamp(d.y,-1.,1.)),az=atan(d.x,d.z),r=th/${THMAX.toFixed(3)}*.5;
+  vUv=vec2(.5+r*sin(az),.5+r*cos(az));
+  gl_Position=uVP*w;
+}`;
+/* the client wears a salon cape from the neck down */
+var HEAD_FS=`#version 300 es
+precision highp float;
+in vec3 vN;in vec3 vP;in vec3 vL;in vec2 vUv;in vec3 vAtt;
+uniform vec3 uL,uEye,uBg,uNose,uSkin,uCape;uniform vec4 uEyeL;uniform sampler2D uMask;uniform int uMode;uniform float uCapeY;
+uniform mediump sampler3D uDens;uniform vec3 uLl;
+float shade(vec3 pl,float start){
+  float tau=0.;
+  for(int i=0;i<6;i++){vec3 q=pl+uLl*(start+float(i)*11.);tau+=texture(uDens,(q-vec3(-208.,-340.,-176.))/vec3(416.,496.,352.)).r;}
+  return exp(-tau*2.2);
+}
+out vec4 o;
+void main(){
+  float e=length(vec2(vL.x/235.,min(0.,vL.y+95.)/212.));
+  if(e>1.02||(!gl_FrontFacing&&vL.y<-140.))discard;
+  if(uMode>0){o=vec4(0.,0.,0.,.5);return;}
+  vec3 N=normalize(vN);vec3 V=normalize(uEye-vP);
+  float ao=vAtt.x,lip=smoothstep(.38,.75,vAtt.y);
+  vec3 q=vec3(abs(vL.x),vL.y,vL.z);
+  vec3 skin=uSkin;
+  vec3 cq=(q-vec3(47.,-24.,74.))*vec3(1.,1.15,.55);
+  float cheek=exp(-dot(cq,cq)/650.);
+  vec3 nq=vL-uNose;float nose=exp(-dot(nq,nq)/150.);
+  float ear=smoothstep(64.,74.,q.x)*smoothstep(-48.,-25.,vL.y)*smoothstep(38.,18.,vL.y)*smoothstep(45.,20.,vL.z);
+  skin=mix(skin,skin*vec3(1.1,.8,.86),clamp(cheek*.3+nose*.2+ear*.3,0.,1.));
+  vec3 eq=vec3(q.x-uEyeL.x,(vL.y-uEyeL.y)*1.25,(vL.z-uEyeL.z)*.45);
+  skin*=mix(vec3(.80,.77,.79),vec3(1.),smoothstep(11.,27.,length(eq)));
+  skin=mix(skin,skin*vec3(.72,.39,.53),lip*.8);
+  vec4 mk=texture(uMask,vUv);
+  skin=mix(skin,mk.rgb*mk.rgb*.5+skin*.08,mk.a*.85);
+  /* cape: a soft collar line round the neck, dipping a little at the front */
+  float cy=uCapeY+max(vL.z,0.)*.18-max(-vL.z,0.)*.05;
+  float cape=smoothstep(cy+2.,cy-2.,vL.y);
+  float collar=smoothstep(cy+2.,cy-1.,vL.y)*smoothstep(cy-9.,cy-6.,vL.y);
+  float fold=.9+.1*sin(atan(vL.x,vL.z)*14.+vL.y*.02);
+  float ndl=dot(N,uL);
+  vec3 wrapc=mix(vec3(.44,.22,.15),vec3(.3),cape);
+  vec3 dif=clamp((ndl+wrapc)/(1.+wrapc),0.,1.);
+  vec3 amb=mix(vec3(.21,.15,.125),vec3(.35,.33,.335),N.y*.5+.5);
+  vec3 H=normalize(uL+V);float nh=max(dot(N,H),0.);
+  float fres=pow(1.-max(dot(N,V),0.),4.);
+  float sh=shade(vL+N*2.,5.);
+  float cav=smoothstep(.3,.62,ao);
+  vec3 alb=mix(skin,mix(uCape*fold,vec3(.86,.84,.82),collar),cape);
+  cav=mix(cav,1.,cape);float aoc=mix(ao,.9,cape);
+  float spec=(pow(nh,22.)*.045+pow(nh,90.)*.05)*(1.+lip*2.5*(1.-cape))*max(ndl,0.)*cav*cav*sh;
+  vec3 col=alb*(amb*aoc*aoc*1.1*cav*mix(.6,1.,sh)+dif*.98*cav*mix(.22,1.,sh))+vec3(spec)+vec3(.04,.045,.055)*fres*aoc*cav;
+  col=mix(col,uBg,smoothstep(.80,1.02,e));
+  o=vec4(pow(col,vec3(1./2.2)),1.);
+}`;
+var EYE_VS=`#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+uniform mat4 uVP,uHead;uniform vec4 uC;
+out vec3 vE;out vec3 vN;out vec3 vP;
+void main(){vec4 w=uHead*vec4(aPos*uC.w+uC.xyz,1.);vP=w.xyz;vE=aPos;vN=(uHead*vec4(aPos,0.)).xyz;gl_Position=uVP*w;}`;
+var EYE_FS=`#version 300 es
+precision highp float;
+in vec3 vE;in vec3 vN;in vec3 vP;
+uniform vec3 uL,uEye,uIris;
+out vec4 o;
+void main(){
+  vec3 E=normalize(vE);vec3 N=normalize(vN);vec3 V=normalize(uEye-vP);
+  float a=acos(clamp(E.z,-1.,1.));
+  float ir=a/.365;
+  float ang=atan(E.y,E.x);
+  float fib=.5+.5*sin(ang*41.+sin(ang*9.)*2.3);fib=mix(fib,.5+.5*sin(ang*97.+1.3),.35);
+  vec3 iris=mix(uIris*.55,uIris*1.9+vec3(.05,.04,.0),fib*smoothstep(.3,.62,ir)*(1.-smoothstep(.72,1.,ir)));
+  iris=mix(iris,uIris*2.2+vec3(.09,.06,.01),(1.-smoothstep(.3,.5,ir))*.5);
+  iris*=mix(1.,.3,smoothstep(.74,1.,ir));
+  iris=mix(iris,vec3(.004),smoothstep(.36,.3,ir));
+  vec3 scl=mix(vec3(.80,.78,.77),vec3(.74,.46,.43),smoothstep(.6,1.25,a)*.55);
+  vec3 base=mix(iris,scl,smoothstep(.95,1.05,ir));
+  float lid=mix(.3,1.,smoothstep(.5,.02,E.y))*mix(.7,1.,smoothstep(-.62,-.3,E.y));
+  float ndl=clamp(dot(N,uL)*.55+.45,0.,1.);
+  vec3 col=base*(.22+.78*ndl)*lid;
+  vec3 H=normalize(uL+V);float nh=max(dot(N,H),0.);
+  col+=vec3(1.)*(pow(nh,520.)*1.6+pow(nh,60.)*.05)*lid;
+  o=vec4(pow(col,vec3(1./2.2)),1.);
+}`;
+var pHair,pHead,pEye,uH,uB,uE;
+try{pHair=program(HAIR_VS,HAIR_FS);pHead=program(HEAD_VS,HEAD_FS);pEye=program(EYE_VS,EYE_FS)}
+catch(e){var fl=document.getElementById('fail');fl.style.display='flex';fl.textContent='The hair shader did not compile on this device: '+e.message;return}
+uH=uni(pHair,['uPts','uDisp','uMeta','uCol','uVP','uHead','uView','uProj','uWidth','uMinPx','uMode','uL','uEye','uC','uBrow','uDens','uLl','uInv']);
+uB=uni(pHead,['uVP','uHead','uL','uEye','uBg','uMask','uNose','uEyeL','uDens','uLl','uSkin','uCape','uMode','uCapeY']);
+uE=uni(pEye,['uVP','uHead','uC','uL','uEye','uIris']);
+
+function tex(w,h,ifmt,fmt,type,filter){
+  var t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texImage2D(gl.TEXTURE_2D,0,ifmt,w,h,0,fmt,type,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filter);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filter);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  return t;
+}
+gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+var texPts=tex(TW,ROWS,gl.RGBA32F,gl.RGBA,gl.FLOAT,gl.NEAREST);
+var texMeta=tex(COLS,ROWS,gl.RGBA32F,gl.RGBA,gl.FLOAT,gl.NEAREST);
+var texCol=tex(COLS*2,ROWS,gl.RGBA32F,gl.RGBA,gl.FLOAT,gl.NEAREST);
+var texDisp=tex(T,GN+1,gl.RGBA32F,gl.RGBA,gl.FLOAT,gl.NEAREST);
+var texMask=tex(G,G,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.LINEAR);
+gl.bindTexture(gl.TEXTURE_2D,texDisp);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,T,GN+1,gl.RGBA,gl.FLOAT,disp);
+var texDens=gl.createTexture();gl.bindTexture(gl.TEXTURE_3D,texDens);
+gl.texImage3D(gl.TEXTURE_3D,0,gl.R8,DN[0],DN[1],DN[2],0,gl.RED,gl.UNSIGNED_BYTE,null);
+gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE);
+
+var SROWS=NMAX/COLS;
+function uploadAll(){
+  gl.bindTexture(gl.TEXTURE_2D,texPts);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,TW,SROWS,gl.RGBA,gl.FLOAT,pts.subarray(0,TW*SROWS*4));
+  gl.bindTexture(gl.TEXTURE_2D,texMeta);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,COLS,SROWS,gl.RGBA,gl.FLOAT,meta.subarray(0,COLS*SROWS*4));
+  gl.bindTexture(gl.TEXTURE_2D,texCol);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,COLS*2,SROWS,gl.RGBA,gl.FLOAT,colT.subarray(0,COLS*2*SROWS*4));
+  dirtyPts.fill(0);dirtyCol.fill(0);
+}
+var dirtyPts=new Uint8Array(SROWS), dirtyCol=new Uint8Array(SROWS);
+function flushRows(){
+  for(var r=0;r<SROWS;r++){
+    if(dirtyPts[r]){
+      gl.bindTexture(gl.TEXTURE_2D,texPts);gl.texSubImage2D(gl.TEXTURE_2D,0,0,r,TW,1,gl.RGBA,gl.FLOAT,pts.subarray(r*TW*4,(r+1)*TW*4));
+      gl.bindTexture(gl.TEXTURE_2D,texMeta);gl.texSubImage2D(gl.TEXTURE_2D,0,0,r,COLS,1,gl.RGBA,gl.FLOAT,meta.subarray(r*COLS*4,(r+1)*COLS*4));
+      dirtyPts[r]=0;needDraw=true;
+    }
+    if(dirtyCol[r]){
+      gl.bindTexture(gl.TEXTURE_2D,texCol);gl.texSubImage2D(gl.TEXTURE_2D,0,0,r,COLS*2,1,gl.RGBA,gl.FLOAT,colT.subarray(r*COLS*2*4,(r+1)*COLS*2*4));
+      dirtyCol[r]=0;needDraw=true;
+    }
+  }
+}
+/* scalp tint under the hair: average root colour and coverage per map cell */
+var maskData=new Uint8Array(G*G*4), mAcc=new Float32Array(G*G*5);
+function buildMask(){
+  mAcc.fill(0);
+  var h=HAIR;
+  for(var n=0;n<NMAX;n++){
+    var c=fcell[n]*5, L=strandLen(n), cov=pts[off(n)+3]<0.5?(h.cap[n]<3?0.15:0):Math.min(1,L/22);
+    mAcc[c]+=h.root[n*3]*cov;mAcc[c+1]+=h.root[n*3+1]*cov;mAcc[c+2]+=h.root[n*3+2]*cov;mAcc[c+3]+=cov;mAcc[c+4]+=1;
+  }
+  for(var gy=0;gy<G;gy++)for(var gx=0;gx<G;gx++){
+    var r=0,g=0,b=0,cv=0,cn=0;
+    for(var oy=-1;oy<=1;oy++)for(var ox=-1;ox<=1;ox++){
+      var x=gx+ox,y=gy+oy;if(x<0||y<0||x>=G||y>=G)continue;
+      var k=(y*G+x)*5;r+=mAcc[k];g+=mAcc[k+1];b+=mAcc[k+2];cv+=mAcc[k+3];cn+=mAcc[k+4];
+    }
+    var t=gy*G+gx, o=t*4;
+    if(!gridIn[t]||cn<0.5||cv<1e-4){maskData[o+3]=0;continue}
+    maskData[o]=Math.round(255*Math.sqrt(r/cv));maskData[o+1]=Math.round(255*Math.sqrt(g/cv));maskData[o+2]=Math.round(255*Math.sqrt(b/cv));
+    maskData[o+3]=Math.round(255*clamp(cv/cn,0,1));
+  }
+  gl.bindTexture(gl.TEXTURE_2D,texMask);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,G,G,gl.RGBA,gl.UNSIGNED_BYTE,maskData);
+}
+
+var vaoHair=gl.createVertexArray();gl.bindVertexArray(vaoHair);
+(function(){
+  var per=2*T+1, idx=new Uint32Array(NTOT*per), o=0;
+  for(var s=0;s<NTOT;s++){for(var j=0;j<T;j++){var b=(s*T+j)*2;idx[o++]=b;idx[o++]=b+1}idx[o++]=0xFFFFFFFF}
+  var ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW);
+})();
+var vaoHead=gl.createVertexArray(), headIdxCount=0;
+(function(){
+  var ps=b64(BU.pos,Int16Array), quad=b64(BU.quad,Uint16Array), att=b64(BU.att,Uint8Array), nv=BM.nv, nq=BM.nq, sc=1/BM.ps;
+  var P=new Float32Array(nv*3), N=new Float32Array(nv*3), I=new Uint16Array(nq*6), i;
+  for(i=0;i<nv*3;i++)P[i]=ps[i]*sc;
+  for(i=0;i<nq;i++){var a=quad[i*4],b=quad[i*4+1],c=quad[i*4+2],d=quad[i*4+3];I.set([a,b,c,a,c,d],i*6)}
+  for(i=0;i<nq*6;i+=3){
+    var i0=I[i]*3,i1=I[i+1]*3,i2=I[i+2]*3;
+    var ux=P[i1]-P[i0],uy=P[i1+1]-P[i0+1],uz=P[i1+2]-P[i0+2],vx=P[i2]-P[i0],vy=P[i2+1]-P[i0+1],vz=P[i2+2]-P[i0+2];
+    var nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+    N[i0]+=nx;N[i0+1]+=ny;N[i0+2]+=nz;N[i1]+=nx;N[i1+1]+=ny;N[i1+2]+=nz;N[i2]+=nx;N[i2+1]+=ny;N[i2+2]+=nz;
+  }
+  var V=new Float32Array(nv*9);
+  for(i=0;i<nv;i++){
+    var l=Math.hypot(N[i*3],N[i*3+1],N[i*3+2])||1;
+    V[i*9]=P[i*3];V[i*9+1]=P[i*3+1];V[i*9+2]=P[i*3+2];V[i*9+3]=N[i*3]/l;V[i*9+4]=N[i*3+1]/l;V[i*9+5]=N[i*3+2]/l;
+    V[i*9+6]=att[i*4]/255;V[i*9+7]=att[i*4+1]/255;V[i*9+8]=att[i*4+2]/255;
+  }
+  gl.bindVertexArray(vaoHead);
+  var vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,V,gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,36,0);
+  gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,36,12);
+  gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,3,gl.FLOAT,false,36,24);
+  var ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I,gl.STATIC_DRAW);
+  headIdxCount=I.length;
+  gl.bindVertexArray(null);
+})();
+var vaoEye=gl.createVertexArray(), eyeIdxCount=0;
+(function(){
+  var V=[],I=[],nu=28,nw=36;
+  for(var a=0;a<=nu;a++)for(var b=0;b<=nw;b++){var th=a/nu*Math.PI,ph=b/nw*Math.PI*2;V.push(Math.sin(th)*Math.cos(ph),Math.sin(th)*Math.sin(ph),Math.cos(th))}
+  for(a=0;a<nu;a++)for(b=0;b<nw;b++){var i=a*(nw+1)+b;I.push(i,i+1,i+nw+1,i+1,i+nw+2,i+nw+1)}
+  gl.bindVertexArray(vaoEye);
+  var vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,12,0);
+  var ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(I),gl.STATIC_DRAW);
+  eyeIdxCount=I.length;gl.bindVertexArray(null);
+})();
+/* eyebrows and eyelashes: short strands stored after the scalp hair */
+(function(){
+  var fp=b64(BU.fine,Int16Array), kind=b64(BU.kind,Uint8Array), K=BM.fine.k, sc=1/BM.ps, R=rng(11);
+  for(var n=0;n<NF;n++){
+    var s=NMAX+n, o=off(s), b=n*K*3;
+    for(var j=0;j<T;j++){
+      var u=j/(T-1)*(K-1), i1=Math.min(u|0,K-2), f=u-i1, i0=Math.max(i1-1,0), i2=i1+1, i3=Math.min(i1+2,K-1);
+      for(var c=0;c<3;c++){
+        var p0=fp[b+i0*3+c],p1=fp[b+i1*3+c],p2=fp[b+i2*3+c],p3=fp[b+i3*3+c];
+        pts[o+j*4+c]=0.5*((2*p1)+(-p0+p2)*f+(2*p0-5*p1+4*p2-p3)*f*f+(-p0+3*p1-3*p2+p3)*f*f*f)*sc;
+      }
+      pts[o+j*4+3]=1;
+    }
+    meta[s*4]=GN;meta[s*4+1]=R();meta[s*4+2]=1;meta[s*4+3]=kind[n]?3:2;
+  }
+  var r0=SROWS, nr=ROWS-r0;
+  gl.bindTexture(gl.TEXTURE_2D,texPts);
+  gl.texSubImage2D(gl.TEXTURE_2D,0,0,r0,TW,nr,gl.RGBA,gl.FLOAT,pts.subarray(r0*TW*4,(r0+nr)*TW*4));
+  gl.bindTexture(gl.TEXTURE_2D,texMeta);
+  gl.texSubImage2D(gl.TEXTURE_2D,0,0,r0,COLS,nr,gl.RGBA,gl.FLOAT,meta.subarray(r0*COLS*4,(r0+nr)*COLS*4));
+})();
+
+/* offscreen targets for reference photos and for scoring */
+function makeTarget(w,h){
+  var t=tex(w,h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.LINEAR), fb=gl.createFramebuffer(), rb=gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER,rb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,rb);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  return {fb:fb,w:w,h:h};
+}
+var PW=600, PH=750, CW=96, CHT=120;
+var photoFB=makeTarget(PW,PH), cmpFB=makeTarget(CW*4,CHT*4);
+
+/* camera */
+var cam={yaw:-0.35,pitch:0.08,dist:1000,ty:-70};
+function persp(fovy,asp,n,f){var t=1/Math.tan(fovy/2);return new Float32Array([t/asp,0,0,0,0,t,0,0,0,0,(f+n)/(n-f),-1,0,0,2*f*n/(n-f),0])}
+function lookAt(e,c){
+  var zx=e[0]-c[0],zy=e[1]-c[1],zz=e[2]-c[2],l=Math.hypot(zx,zy,zz);zx/=l;zy/=l;zz/=l;
+  var xx=zz,xy=0,xz=-zx;l=Math.hypot(xx,xz);xx/=l;xz/=l;
+  var yx=zy*xz-zz*xy,yy=zz*xx-zx*xz,yz=zx*xy-zy*xx;
+  return {m:new Float32Array([xx,yx,zx,0,xy,yy,zy,0,xz,yz,zz,0,-(xx*e[0]+xy*e[1]+xz*e[2]),-(yx*e[0]+yy*e[1]+yz*e[2]),-(zx*e[0]+zy*e[1]+zz*e[2]),1]),x:[xx,xy,xz],y:[yx,yy,yz],z:[zx,zy,zz]};
+}
+function mul(a,b){var o=new Float32Array(16);for(var c=0;c<4;c++)for(var r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
+
+var bgS=[0.92,0.875,0.84], bgLin=bgS.map(function(v){return Math.pow(v,2.2)});
+var CLIENT=null;  /* the person in the chair: skin, eyes, brows, cape */
+var view={VP:null,eye:[0,0,1],x:[1,0,0],y:[0,1,0],cw:1,ch:1};
+var dpr=1;
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  var cw=canvas.clientWidth, ch=canvas.clientHeight;
+  var w=Math.max(2,Math.round(cw*dpr)),h=Math.max(2,Math.round(ch*dpr));
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;scrOk=false}
+  if(fxC.width!==w||fxC.height!==h){fxC.width=w;fxC.height=h}
+}
+function draw(o){
+  var W=o.w,H=o.h,mode=o.mode||0;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,o.fb||null);
+  gl.viewport(0,0,W,H);
+  if(mode)gl.clearColor(0,0,0,0);else gl.clearColor(bgS[0],bgS[1],bgS[2],1);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
+  var asp=W/H, fov=0.5, cp=Math.cos(o.pitch), dist=o.dist*(asp<0.8?0.8/asp:1);
+  var eye=[Math.sin(o.yaw)*cp*dist,cam.ty+Math.sin(o.pitch)*dist,Math.cos(o.yaw)*cp*dist];
+  var P=persp(fov,asp,dist*0.25,dist*3), Vw=lookAt(eye,[0,cam.ty,0]), VP=mul(P,Vw.m);
+  if(!o.fb){view.VP=VP;view.eye=eye;view.x=Vw.x;view.y=Vw.y;view.cw=canvas.clientWidth;view.ch=canvas.clientHeight}
+  var L=[-0.38*Vw.x[0]+0.72*Vw.y[0]+0.58*Vw.z[0],-0.38*Vw.x[1]+0.72*Vw.y[1]+0.58*Vw.z[1],-0.38*Vw.x[2]+0.72*Vw.y[2]+0.58*Vw.z[2]];
+  var ll=Math.hypot(L[0],L[1],L[2]);L=[L[0]/ll,L[1]/ll,L[2]/ll];
+  var hy=o.fb?0:headYaw, c=Math.cos(hy),s=Math.sin(hy), HM=new Float32Array([c,0,-s,0,0,1,0,0,s,0,c,0,0,0,0,1]);
+  var Ll=[c*L[0]-s*L[2],L[1],s*L[0]+c*L[2]], HI=new Float32Array([c,0,s,0,0,1,0,0,-s,0,c,0,0,0,0,1]);
+  var cl=CLIENT||{skin:[.6,.385,.29],cape:[.12,.1,.13],iris:[.11,.065,.03],brow:[.1,.058,.035]};
+  gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_3D,texDens);
+
+  gl.useProgram(pHead);
+  gl.uniformMatrix4fv(uB.uVP,false,VP);gl.uniformMatrix4fv(uB.uHead,false,HM);
+  gl.uniform3fv(uB.uL,L);gl.uniform3fv(uB.uEye,eye);gl.uniform3fv(uB.uNose,BM.nose);gl.uniform4fv(uB.uEyeL,BM.eyes[0]);
+  gl.uniform3fv(uB.uBg,bgLin);gl.uniform3fv(uB.uSkin,cl.skin);gl.uniform3fv(uB.uCape,cl.cape);gl.uniform1i(uB.uMode,mode);gl.uniform1f(uB.uCapeY,CAPE_Y);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texMask);gl.uniform1i(uB.uMask,0);
+  gl.uniform1i(uB.uDens,3);gl.uniform3fv(uB.uLl,Ll);
+  gl.bindVertexArray(vaoHead);gl.drawElements(gl.TRIANGLES,headIdxCount,gl.UNSIGNED_SHORT,0);
+
+  if(!mode){
+    gl.useProgram(pEye);
+    gl.uniformMatrix4fv(uE.uVP,false,VP);gl.uniformMatrix4fv(uE.uHead,false,HM);
+    gl.uniform3fv(uE.uL,L);gl.uniform3fv(uE.uEye,eye);gl.uniform3fv(uE.uIris,cl.iris);
+    gl.bindVertexArray(vaoEye);
+    for(var ei=0;ei<2;ei++){gl.uniform4fv(uE.uC,BM.eyes[ei]);gl.drawElements(gl.TRIANGLES,eyeIdxCount,gl.UNSIGNED_SHORT,0)}
+  }
+
+  gl.useProgram(pHair);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texPts);gl.uniform1i(uH.uPts,0);
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,texDisp);gl.uniform1i(uH.uDisp,1);
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,texMeta);gl.uniform1i(uH.uMeta,2);
+  gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,texCol);gl.uniform1i(uH.uCol,4);
+  gl.uniformMatrix4fv(uH.uVP,false,VP);gl.uniformMatrix4fv(uH.uHead,false,HM);
+  gl.uniform2f(uH.uView,W,H);gl.uniform1f(uH.uProj,H*0.5*P[5]);
+  gl.uniform1f(uH.uWidth,clamp(0.6*Math.sqrt(24000/NMAX),0.5,1.6));gl.uniform1f(uH.uMinPx,o.minPx||1.15);
+  gl.uniform1i(uH.uMode,mode);gl.uniform3fv(uH.uL,L);gl.uniform3fv(uH.uEye,eye);gl.uniform3f(uH.uC,0,-25,0);gl.uniform3fv(uH.uBrow,cl.brow);
+  gl.uniform1i(uH.uDens,3);gl.uniform3fv(uH.uLl,Ll);gl.uniformMatrix4fv(uH.uInv,false,HI);
+  gl.bindVertexArray(vaoHair);gl.drawElements(gl.TRIANGLE_STRIP,NMAX*(2*T+1),gl.UNSIGNED_INT,0);
+  gl.drawElements(gl.TRIANGLE_STRIP,NF*(2*T+1),gl.UNSIGNED_INT,NMAX*(2*T+1)*4);
+  gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+}
+var CAPE_Y=-128;
+function drawMain(){resize();draw({w:canvas.width,h:canvas.height,yaw:cam.yaw,pitch:cam.pitch,dist:cam.dist,minPx:1.15*dpr})}
+function renderPixels(t,v,mode){
+  draw({fb:t.fb,w:t.w,h:t.h,yaw:v[0],pitch:v[1],dist:v[2]||1000,mode:mode,minPx:mode?1:1.6});
+  var buf=new Uint8Array(t.w*t.h*4);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,t.fb);gl.readPixels(0,0,t.w,t.h,gl.RGBA,gl.UNSIGNED_BYTE,buf);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  return buf;
+}
+var tmpC=document.createElement('canvas');tmpC.width=PW;tmpC.height=PH;var tmpX=tmpC.getContext('2d');
+function photoTo(canvasEl,v){
+  var buf=renderPixels(photoFB,v,0), img=tmpX.createImageData(PW,PH), row=PW*4;
+  for(var y=0;y<PH;y++)img.data.set(buf.subarray((PH-1-y)*row,(PH-y)*row),y*row);
+  tmpX.putImageData(img,0,0);
+  var x=canvasEl.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(tmpC,0,0,canvasEl.width,canvasEl.height);
+}
+
+/* ---------- scoring: compare what the client wanted with what you did, as pictures ---------- */
+var SCORE_VIEWS=[[0,0.05],[0.8,0.05],[-0.8,0.05],[1.5708,0.05],[-1.5708,0.05],[Math.PI,0.05],[0,0.9],[Math.PI,0.75]];
+function srgbLin(c){c/=255;return c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4)}
+var LIN8=new Float32Array(256);for(var li=0;li<256;li++)LIN8[li]=srgbLin(li);
+function labF(t){return t>0.008856?Math.cbrt(t):7.787*t+16/116}
+function blur(a,w,h,r){
+  var t=new Float32Array(a.length), x, y, k, s;
+  for(y=0;y<h;y++)for(x=0;x<w;x++){s=0;for(k=-r;k<=r;k++){var xx=clamp(x+k,0,w-1);s+=a[y*w+xx]}t[y*w+x]=s/(2*r+1)}
+  for(y=0;y<h;y++)for(x=0;x<w;x++){s=0;for(k=-r;k<=r;k++){var yy=clamp(y+k,0,h-1);s+=t[yy*w+x]}a[y*w+x]=s/(2*r+1)}
+}
+/* scoring pictures are drawn at SS times the size and averaged down, so strands keep their real thickness
+   and the colours mix the way they do in the photos */
+var SS=4;
+function analyse(flat,dir){
+  var n=CW*CHT, m=new Float32Array(n), L=new Float32Array(n), A=new Float32Array(n), B=new Float32Array(n), ox=new Float32Array(n), oy=new Float32Array(n);
+  var BW=CW*SS, inv=1/(SS*SS);
+  for(var y=0;y<CHT;y++)for(var x=0;x<CW;x++){
+    var i=y*CW+x, c=0, sl=0, sa=0, sb=0, sx=0, sy=0;
+    for(var yy=0;yy<SS;yy++)for(var xx=0;xx<SS;xx++){
+      var p=((y*SS+yy)*BW+x*SS+xx)*4;
+      if(flat[p+3]<200)continue;
+      c++;
+      var r=LIN8[flat[p]],g=LIN8[flat[p+1]],b=LIN8[flat[p+2]];
+      var fx=labF((0.4124*r+0.3576*g+0.1805*b)/0.95047), fy=labF(0.2126*r+0.7152*g+0.0722*b), fz=labF((0.0193*r+0.1192*g+0.9505*b)/1.08883);
+      sl+=116*fy-16;sa+=500*(fx-fy);sb+=200*(fy-fz);
+      if(dir[p+3]>200){sx+=dir[p]/127.5-1;sy+=dir[p+1]/127.5-1}
+    }
+    m[i]=c*inv;L[i]=sl*inv;A[i]=sa*inv;B[i]=sb*inv;ox[i]=sx*inv;oy[i]=sy*inv;
+  }
+  var reg=[];
+  REGIONS.forEach(function(rg){
+    var nx=rg[0],ny=rg[1],r=new Float32Array(nx*ny*4);
+    for(var y=0;y<CHT;y++)for(var x=0;x<CW;x++){
+      var i=y*CW+x;if(!m[i])continue;
+      var k=((y*ny/CHT|0)*nx+(x*nx/CW|0))*4;r[k]+=m[i];r[k+1]+=L[i];r[k+2]+=A[i];r[k+3]+=B[i];
+    }
+    reg.push(r);
+  });
+  var mf=new Float32Array(m);
+  [ox,oy,mf].forEach(function(a){blur(a,CW,CHT,4);blur(a,CW,CHT,3)});
+  blur(m,CW,CHT,2);blur(m,CW,CHT,1);
+  return {m:m,ox:ox,oy:oy,mf:mf,reg:reg};
+}
+var REGIONS=[[3,4],[6,8]];
+function capture(h){
+  decode(h);
+  return SCORE_VIEWS.map(function(v){return analyse(renderPixels(cmpFB,v,1),renderPixels(cmpFB,v,2))});
+}
+/* three errors between two sets of pictures:
+   shape: 1 - overlap of the blurred hair silhouettes
+   dE: mean colour difference (CIE Lab) where both have hair
+   flow: mean difference of blurred strand-direction vectors, which also tells straight from curly */
+function compareSets(S1,S2,S0){
+  var shape=0,dE=0,flow=0;
+  for(var v=0;v<S1.length;v++){
+    var a=S1[v],b=S2[v],inter=0,uni=0,cs=0,cw=0,os=0;
+    for(var i=0;i<a.m.length;i++){
+      var ma=a.m[i],mb=b.m[i];
+      inter+=Math.min(ma,mb);uni+=Math.max(ma,mb);
+      var w=Math.min(ma,mb);
+      if(w>0.08){
+        var fa=Math.max(a.mf[i],0.05),fb=Math.max(b.mf[i],0.05);
+        os+=w*Math.hypot(a.ox[i]/fa-b.ox[i]/fb,a.oy[i]/fa-b.oy[i]/fb)*0.5;
+        cw+=w;
+      }
+    }
+    for(var q=0;q<a.reg.length;q++){
+      var ra=a.reg[q],rb=b.reg[q],rs=0,rw=0;
+      for(var k=0;k<ra.length;k+=4){
+        var wk=Math.min(ra[k],rb[k]);if(wk<4)continue;
+        rs+=wk*Math.hypot(ra[k+1]/ra[k]-rb[k+1]/rb[k],ra[k+2]/ra[k]-rb[k+2]/rb[k],ra[k+3]/ra[k]-rb[k+3]/rb[k]);rw+=wk;
+      }
+      cs+=rw?rs/rw:(uni>1?40:0);
+    }
+    shape+=uni>1?1-inter/uni:0;
+    dE+=cs/a.reg.length;
+    flow+=cw>1?os/cw:(uni>1?1:0);
+  }
+  var out={shape:shape/S1.length,dE:dE/S1.length,flow:flow/S1.length};
+  if(S0)out.col=colorProgress(S1,S2,S0);
+  return out;
+}
+/* colour as progress: in each area of each picture, how far you moved from how they walked in (S0)
+   toward what they asked for (S1). Falling short costs in full, overshooting costs a little,
+   and colouring an area they wanted left alone costs by how much it changed. */
+function colorProgress(S1,S2,S0){
+  var sw=0,ss=0;
+  for(var v=0;v<S1.length;v++)for(var q=0;q<S1[v].reg.length;q++){
+    var rt=S1[v].reg[q],rm=S2[v].reg[q],rn=S0[v].reg[q];
+    for(var k=0;k<rt.length;k+=4){
+      if(Math.min(rt[k],rm[k],rn[k])<4)continue;
+      var tx=rt[k+1]/rt[k],ty=rt[k+2]/rt[k],tz=rt[k+3]/rt[k], nx=rn[k+1]/rn[k],ny=rn[k+2]/rn[k],nz=rn[k+3]/rn[k];
+      var mx=rm[k+1]/rm[k]-nx,my=rm[k+2]/rm[k]-ny,mz=rm[k+3]/rm[k]-nz, dx=tx-nx,dy=ty-ny,dz=tz-nz, dl=Math.hypot(dx,dy,dz), sc, w;
+      if(dl<4){
+        sc=clamp(1-Math.max(0,Math.hypot(mx-dx,my-dy,mz-dz)-3.5)/12,0,1);w=1;
+      }else{
+        var p=(mx*dx+my*dy+mz*dz)/(dl*dl), px=mx-p*dx,py=my-p*dy,pz=mz-p*dz, perp=Math.hypot(px,py,pz)/dl;
+        sc=clamp(1-(p<1?1-p:(p-1)*0.3)-Math.max(0,perp-0.15)*0.5,0,1);w=1+dl/5;
+      }
+      ss+=sc*w;sw+=w;
+    }
+  }
+  return sw?ss/sw:1;
+}
+/* tol: what strand-level noise costs · vis: a change anyone would notice */
+var METRIC={cut:{k:'shape',tol:0.04,vis:0.15},color:{k:'dE',tol:3.5,vis:10},style:{k:'flow',tol:0.03,vis:0.08}};
+function partScore(err,base,m){
+  var e=Math.max(0,err-m.tol), b=Math.max(0,base-m.tol);
+  return clamp(1-e/Math.max(b,m.vis),0,1);
+}
+function need(base){var o={};for(var k in METRIC){var m=METRIC[k];o[k]=clamp((base[m.k]-m.tol)/m.vis,0,1)}return o}
+function mapScores(base){return need(base)}
+function grade(raw,base){
+  var parts={}, nd=need(base), sw=0, s=0, lo=1;
+  for(var k in METRIC){
+    var m=METRIC[k];parts[k]=k==='color'&&raw.col!=null?raw.col:partScore(raw[m.k],base[m.k],m);
+    var w=0.4+2*nd[k];sw+=w;s+=w*parts[k];lo=Math.min(lo,parts[k]);
+  }
+  return {total:s/sw*(0.75+0.25*lo),parts:parts,need:nd};
+}
+
+/* ---------- colour chemistry: dye only deposits, bleach lifts ---------- */
+var LIFT=[[0.02,0.015,0.012],[0.09,0.04,0.02],[0.22,0.08,0.03],[0.42,0.2,0.06],[0.6,0.44,0.18],[0.76,0.66,0.42],[0.86,0.82,0.68]];
+function dyeOnto(c,d){
+  var lc=lum(c), ld=lum(d), cap=lc*1.15+0.01, k=ld>cap?cap/ld:1;
+  return mix3(c,[d[0]*k,d[1]*k,d[2]*k],0.82);
+}
+function bleachOnto(c){
+  var lc=lum(c), s=LIFT[LIFT.length-1];
+  for(var i=0;i<LIFT.length;i++)if(lum(LIFT[i])>lc*1.3+0.01){s=LIFT[i];break}
+  return mix3(c,s,0.8);
+}
+
+/* ---------- clients and what they ask for ---------- */
+var DYES=[['Jet black',[0.018,0.015,0.015]],['Chocolate',[0.09,0.045,0.025]],['Copper',[0.45,0.15,0.05]],['Cherry red',[0.42,0.03,0.05]],['Honey blonde',[0.6,0.4,0.16]],['Platinum',[0.82,0.78,0.66]],['Silver',[0.55,0.57,0.6]],['Rose pink',[0.75,0.32,0.42]],['Lilac',[0.45,0.3,0.65]],['Ocean blue',[0.06,0.18,0.55]],['Teal',[0.03,0.42,0.5]],['Mint',[0.35,0.7,0.5]]];
+var NATURAL=[[0.022,0.018,0.018],[0.07,0.04,0.025],[0.16,0.085,0.045],[0.36,0.11,0.05],[0.62,0.45,0.22],[0.42,0.42,0.43]];
+var SKINS=[[0.72,0.5,0.4],[0.6,0.385,0.29],[0.48,0.29,0.19],[0.32,0.18,0.11],[0.2,0.11,0.07]];
+var IRIS=[[0.11,0.065,0.03],[0.05,0.03,0.015],[0.06,0.1,0.13],[0.07,0.09,0.04]];
+var CAPES=[[0.1,0.09,0.12],[0.42,0.06,0.16],[0.04,0.2,0.22],[0.18,0.2,0.24]];
+var NAMES=['Avery','Jordan','Priya','Mei','Rosa','Imani','Lena','Sofia','Noor','Hana','Grace','Zoe','Maya','Aisha','Chloe','Ines','Keiko','Lucia','Nadia','Olivia','Ruth','Tess','Yara','Bea','Clara','Dana','Elif','Fran','Gwen','Ivy','Juno','Kit','Mila','Pia','Quinn','Sage'];
+
+function cellW(t,fn){return gridIn[t]?fn(gridDir[t*3],gridDir[t*3+1],gridDir[t*3+2]):0}
+function topW(dx,dy,dz){return sstep(0.4,0.7,dy)}
+function sideW(dx,dy,dz){return Math.max(sstep(0.48,0.66,Math.abs(dx))*(1-sstep(0.3,0.5,dy)),sstep(0.25,0.5,-dz)*(1-sstep(-0.1,0.2,dy)))}
+function cutWhere(h,pred){
+  eachStrand(h,function(n,len){
+    if(len<0)return;
+    for(var j=1;j<T;j++)if(pred(sp[j*3],sp[j*3+1],sp[j*3+2])){h.cap[n]=Math.min(h.cap[n],(ss[j-1]+ss[j])*0.5);break}
+  });
+}
+function capBy(h,fn){for(var n=0;n<NMAX;n++)h.cap[n]=Math.min(h.cap[n],fn(fdir[n*3],fdir[n*3+1],fdir[n*3+2]))}
+function colorAll(h,c,pred){for(var n=0;n<NMAX;n++)if(!pred||pred(fdir[n*3],fdir[n*3+1],fdir[n*3+2],n)){h.root.set(c,n*3);h.tip.set(c,n*3);h.tipFrom[n]=NOCAP}}
+function eachCell(h,fn){for(var t=0;t<G*G;t++)if(gridIn[t])fn(t,gridDir[t*3],gridDir[t*3+1],gridDir[t*3+2])}
+function setDir(h,t,d,w){var l=Math.hypot(d[0],d[1],d[2]);h.eDir[t*3]=d[0]/l;h.eDir[t*3+1]=d[1]/l;h.eDir[t*3+2]=d[2]/l;h.eDirW[t]=w}
+
+var OPS=[
+  {cat:'cut',id:'chin',ok:['long','waves','bob'],say:'a chin-length bob',apply:function(h){cutWhere(h,function(x,y,z){return y<-64})}},
+  {cat:'cut',id:'shoulder',ok:['long','waves'],say:'a trim up to my shoulders',apply:function(h){cutWhere(h,function(x,y,z){return y<-150})}},
+  {cat:'cut',id:'pixie',ok:['long','waves','bob'],short:true,say:'a short pixie cut',apply:function(h){capBy(h,function(dx,dy,dz){return 34+30*topW(dx,dy,dz)})}},
+  {cat:'cut',id:'undercut',ok:['swept','crop'],say:'the sides and back clipped right down',apply:function(h){capBy(h,function(dx,dy,dz){return sideW(dx,dy,dz)>0.5?4:NOCAP})}},
+  {cat:'cut',id:'buzz',ok:['crop','swept','coils'],short:true,nostyle:true,say:'a buzz cut all over',apply:function(h){capBy(h,function(){return 6})}},
+  {cat:'cut',id:'tapered',ok:['coils'],short:true,say:'my curls taken in nice and short',apply:function(h){capBy(h,function(dx,dy,dz){return 42+20*topW(dx,dy,dz)})}},
+  {cat:'color',id:'whole',say:function(c){return 'my colour changed to '+c.toLowerCase()},apply:function(h,c){colorAll(h,c)}},
+  {cat:'color',id:'tips',ok:['long','waves','bob','coils'],needLength:true,say:function(c){return 'the ends faded into '+c.toLowerCase()},
+    apply:function(h,c){eachStrand(h,function(n,len){if(len<0)return;var L=ss[T-1];if(L<50)return;h.tipFrom[n]=L*0.55;h.tip.set(c,n*3)})}},
+  {cat:'color',id:'streaks',ok:['long','waves','bob','swept','coils'],say:function(c){return 'bright '+c.toLowerCase()+' streaks on top'},
+    apply:function(h,c){colorAll(h,c,function(dx,dy,dz){var a=Math.atan2(dx,dz);return topW(dx,dy,dz)>0.3&&((a/Math.PI*4.5+20)%1)<0.28||dy>0.2&&dz>0.25&&((dx*6+20)%1)<0.22})}},
+  {cat:'style',id:'curls',ok:['long','waves','bob','swept'],say:'big bouncy curls',apply:function(h){eachCell(h,function(t){h.eCurl[t]=7;h.eStr[t]=0})}},
+  {cat:'style',id:'straight',ok:['waves','coils'],say:'it sleek and straight',apply:function(h){eachCell(h,function(t){h.eStr[t]=1;h.eCurl[t]=0})}},
+  {cat:'style',id:'sweep',ok:['bob','swept','long','waves'],say:'it swept over to one side',param:'side',
+    apply:function(h,s){eachCell(h,function(t,dx,dy,dz){var w=sstep(0.15,0.5,dy)*sstep(-0.7,-0.3,dz)*(1-0.75*sstep(0.35,0.75,dz));if(w>0.01)setDir(h,t,[s,0.05,-0.35],0.95*w)})}},
+  {cat:'style',id:'slick',ok:['swept','crop','bob'],say:'it slicked straight back',
+    apply:function(h){eachCell(h,function(t,dx,dy,dz){var w=sstep(-0.3,0.1,dy);setDir(h,t,[0,-0.15,-1],w);h.eLift[t]=-0.35*w})}},
+  {cat:'style',id:'volume',ok:['bob','waves','long','swept'],say:'lots of volume on top',
+    apply:function(h){eachCell(h,function(t,dx,dy,dz){var w=topW(dx,dy,dz);h.eLift[t]=0.32*w;h.eHold[t]=0.55*w})}},
+  {cat:'style',id:'spiky',ok:['crop','swept'],say:'it spiky on top',
+    apply:function(h){eachCell(h,function(t,dx,dy,dz){var w=sstep(0.25,0.6,dy);h.eLift[t]=0.75*w;h.eHold[t]=1*w})}}
+];
+function pick(a,R){return a[(R()*a.length)|0]}
+function makeClient(day,idx,R){
+  var tier=clamp(day+(idx>=3?1:0),1,3), nOps=tier===1?1:tier===2?2:(R()<0.5?2:3);
+  for(var tries=0;tries<200;tries++){
+    var style=pick(['long','waves','bob','coils','swept','crop','long','waves'],R);
+    var natural=pick(NATURAL,R), ops=[], cats=['cut','color','style'].sort(function(){return R()-0.5}).slice(0,nOps);
+    var good=true, cutOp=null;
+    for(var c=0;c<cats.length;c++){
+      var pool=OPS.filter(function(o){return o.cat===cats[c]&&(!o.ok||o.ok.indexOf(style)>=0)});
+      if(!pool.length){good=false;break}
+      ops.push(pick(pool,R));
+    }
+    if(!good)continue;
+    ops.forEach(function(o){if(o.cat==='cut')cutOp=o});
+    if(cutOp&&cutOp.nostyle&&ops.some(function(o){return o.cat==='style'}))continue;
+    if(cutOp&&cutOp.short&&ops.some(function(o){return o.needLength}))continue;
+    var params=ops.map(function(o){
+      if(o.cat==='color'){
+        var d;do{d=pick(DYES,R)}while(Math.hypot(d[1][0]-natural[0],d[1][1]-natural[1],d[1][2]-natural[2])<0.12);
+        return d;
+      }
+      if(o.param==='side')return R()<0.5?1:-1;
+      return null;
+    });
+    var bits=ops.map(function(o,i){return typeof o.say==='function'?o.say(params[i][0]):o.say});
+    var opener=pick(['Could I get ','I\'d like ','Today I\'d love ','Hi! I\'m hoping for '],R);
+    var text=opener+(bits.length>1?bits.slice(0,-1).join(', ')+' and '+bits[bits.length-1]:bits[0])+(opener==='Could I get '?'?':'.');
+    return {name:pick(NAMES,R),style:style,natural:natural,len:0.92+R()*0.14,ops:ops,params:params,text:text,
+      price:20+ops.length*15,
+      look:{skin:pick(SKINS,R),iris:pick(IRIS,R),cape:pick(CAPES,R),brow:[natural[0]*0.6+0.01,natural[1]*0.6+0.008,natural[2]*0.6+0.006]}};
+  }
+}
+function buildTarget(cl){
+  var h=newHair(cl.style,cl.natural,cl.len), order={style:0,cut:1,color:2};
+  var list=cl.ops.map(function(o,i){return {o:o,p:cl.params[i]}}).sort(function(a,b){return order[a.o.cat]-order[b.o.cat]});
+  list.forEach(function(x){x.o.apply(h,x.p&&x.p[1]?x.p[1]:x.p)});
+  return h;
+}
+
+/* ---------- game state ---------- */
+var game={day:1,idx:0,per:5,cash:0,dayCash:0,dayStars:[],seed:(Date.now()%100000)|0};
+var client=null, target=null, start=null, targetSet=null, startSet=null, baseRaw=null, undoStack=[];
+var PHOTO_VIEWS=[['Front',[0,0.08,900]],['Left',[1.5708,0.08,900]],['Right',[-1.5708,0.08,900]],['Back',[Math.PI,0.12,900]]];
+var photoCanvases=[];
+function $(id){return document.getElementById(id)}
+(function(){
+  PHOTO_VIEWS.forEach(function(pv,i){
+    var b=document.createElement('button');b.className='photo';b.setAttribute('aria-pressed','false');b.setAttribute('aria-label',pv[0]+' reference photo');
+    var c=document.createElement('canvas');c.width=300;c.height=375;b.appendChild(c);
+    var s=document.createElement('span');s.textContent=pv[0];b.appendChild(s);
+    b.addEventListener('click',function(){showRef(i)});
+    $('photos').appendChild(b);photoCanvases.push(c);
+  });
+})();
+var refShown=-1;
+function showRef(i){
+  refShown=i;
+  [].forEach.call($('photos').children,function(b,k){b.setAttribute('aria-pressed',k===i?'true':'false')});
+  if(i<0){$('pip').classList.remove('on');return}
+  var pc=$('pipC').getContext('2d');pc.clearRect(0,0,300,375);pc.drawImage(photoCanvases[i],0,0);
+  $('pipL').textContent=PHOTO_VIEWS[i][0];$('pip').classList.add('on');
+  goView(PHOTO_VIEWS[i][1][0],PHOTO_VIEWS[i][1][1]);
+}
+$('pip').addEventListener('click',function(){showRef(-1)});
+
+function busy(on,text){$('busy').classList.toggle('on',on);if(text)$('busyT').textContent=text}
+function newClient(){
+  busy(true,'Next client is sitting down…');
+  setTimeout(function(){
+    var R=rng(game.seed*131+game.day*977+game.idx*31);
+    stopSim();
+    /* a request has to change something you can see; otherwise ask the next client */
+    for(var tries=0;tries<6;tries++){
+      client=makeClient(game.day,game.idx,R);
+      CLIENT=client.look;
+      start=newHair(client.style,client.natural,client.len);
+      target=buildTarget(client);
+      targetSet=capture(target);
+      startSet=capture(start);
+      baseRaw=compareSets(targetSet,startSet);
+      var bm=need(baseRaw);
+      if(bm.cut+bm.color+bm.style>=0.6)break;
+    }
+    decode(target);
+    photoCanvases.forEach(function(c,i){photoTo(c,PHOTO_VIEWS[i][1])});
+    HAIR=cloneHair(start);
+    decode(HAIR);
+    undoStack=[];syncUndo();
+    $('cName').textContent=client.name;$('cPrice').textContent='$'+client.price;
+    $('cQuote').textContent=client.text;
+    syncStats();
+    showRef(-1);
+    cam.yaw=-0.35;cam.pitch=0.08;cam.dist=1000;
+    redraw();busy(false);
+    shakeT=performance.now()/1000+0.2;startSim();
+  },30);
+}
+function syncStats(){$('sDay').textContent=game.day;$('sClient').textContent=game.idx+1;$('sPer').textContent=game.per;$('sCash').textContent=game.cash}
+function finish(){
+  if(stroke)endStroke();
+  busy(true,'Holding up the mirror…');
+  setTimeout(function(){
+    stopSim();
+    var mine=cloneHair(HAIR), raw=compareSets(targetSet,capture(mine),startSet), gr=grade(raw,baseRaw);
+    photoTo($('rGot'),PHOTO_VIEWS[0][1]);
+    $('rWant').getContext('2d').drawImage(photoCanvases[0],0,0);
+    HAIR=mine;decode(HAIR);
+    var pct=Math.round(gr.total*100), stars=pct>=85?5:pct>=70?4:pct>=55?3:pct>=38?2:1;
+    var pay=Math.round(client.price*(stars>=3?1:0.5)), tip=stars>=4?Math.round(client.price*(stars===5?0.3:0.15)):0;
+    game.cash+=pay+tip;game.dayCash+=pay+tip;game.dayStars.push(stars);
+    var SAY={5:['I love it! It\'s exactly what I pictured!','Wow. You really are a genius with those shears!','Perfect! I\'m telling all my friends about you.'],
+      4:['That\'s really lovely, thank you!','Ooh, nice! Very close to what I wanted.'],
+      3:['Hmm, close enough. Thanks!','Not bad! It\'s grown on me already.'],
+      2:['That\'s… not quite what I asked for.','Well, it\'s certainly different!'],
+      1:['Oh dear. I think I\'ll wear a hat for a while.','Maybe we can try again next time?']};
+    $('rTitle').textContent=client.name+' looks in the mirror';
+    $('rStars').innerHTML='★★★★★'.slice(0,stars)+'<s>'+'★★★★★'.slice(stars)+'</s>';
+    $('rSay').textContent='“'+pick(SAY[stars],Math.random)+'”';
+    var bars=$('rBars');bars.innerHTML='';
+    [['Cut',gr.parts.cut],['Colour',gr.parts.color],['Style',gr.parts.style],['Overall',gr.total]].forEach(function(p){
+      var d=document.createElement('div');d.className='bar';
+      d.innerHTML='<span>'+p[0]+'</span><i><b></b></i><span>'+Math.round(p[1]*100)+'%</span>';
+      bars.appendChild(d);
+      setTimeout(function(){d.querySelector('b').style.width=Math.round(p[1]*100)+'%'},60);
+    });
+    $('rPay').textContent='Paid $'+pay+(tip?' plus a $'+tip+' tip':'')+'.';
+    $('nextBtn').textContent=game.idx+1>=game.per?'Close up for the day':'Next client';
+    syncStats();busy(false);
+    $('ovResult').classList.add('on');
+    shakeT=performance.now()/1000;startSim();
+    sfx('ding');
+    lastResult={raw:raw,base:baseRaw,grade:gr,pct:pct};
+  },30);
+}
+var lastResult=null;
+$('finish').addEventListener('click',finish);
+$('nextBtn').addEventListener('click',function(){
+  $('ovResult').classList.remove('on');
+  game.idx++;
+  if(game.idx>=game.per){
+    var avg=game.dayStars.reduce(function(a,b){return a+b},0)/game.dayStars.length;
+    var best=0;try{best=+localStorage.getItem('sheargenius.best')||0}catch(e){}
+    var isBest=game.dayCash>best;if(isBest){try{localStorage.setItem('sheargenius.best',game.dayCash)}catch(e){}}
+    $('dTitle').textContent='End of day '+game.day;
+    $('dSum').textContent='You earned $'+game.dayCash+' today, averaging '+avg.toFixed(1)+' stars.';
+    $('dBest').textContent=isBest?'That\'s your best day yet!':(best?'Your best day so far: $'+best+'.':'');
+    $('ovDay').classList.add('on');
+  }else newClient();
+});
+$('dayBtn').addEventListener('click',function(){
+  $('ovDay').classList.remove('on');
+  game.day++;game.idx=0;game.dayCash=0;game.dayStars=[];newClient();
+});
+$('startBtn').addEventListener('click',function(){$('ovStart').classList.remove('on');audioInit();newClient()});
+$('restart').addEventListener('click',function(){if(stroke)endStroke();pushUndo();HAIR=cloneHair(start);decode(HAIR);redraw();toast('Back to how they walked in')});
+function pushUndo(){undoStack.push(cloneHair(HAIR));if(undoStack.length>20)undoStack.shift();syncUndo()}
+function undo(){if(stroke||!undoStack.length)return;HAIR=undoStack.pop();decode(HAIR);redraw();syncUndo()}
+function syncUndo(){$('undo').disabled=!undoStack.length}
+$('undo').addEventListener('click',undo);
+
+/* ---------- tools ---------- */
+var ICON={
+  turn:'<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/>',
+  scissors:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.6 7.6 20 18M8.6 16.4 20 6"/>',
+  clippers:'<rect x="7" y="8" width="10" height="13" rx="3"/><path d="M7 4h10M8.5 4v4M11 4v4M13 4v4M15.5 4v4M10 14h4"/>',
+  comb:'<path d="M3 8h18v4H3z"/><path d="M5 12v7M8 12v7M11 12v7M14 12v7M17 12v7M20 12v7"/>',
+  spray:'<rect x="6" y="9" width="8" height="12" rx="2"/><path d="M8 9V6h4v3M12 6h2M18 4l2-1M18 7h3M18 10l2 1"/>',
+  curler:'<path d="M3 21l5-5"/><path d="M8 16c-1.5-2 .5-4 2.5-2.5S14 15 12.5 13s.5-4 2.5-2.5S18 12 16.5 10s.5-4 2.5-2.5"/>',
+  flat:'<path d="M4 20 15 5M8 21 19 6"/><path d="M15 5l2-2M19 6l2-2"/>',
+  dye:'<path d="M5 20c3 0 4.5-1 5.5-3L19 8.5 16.5 6 8 14.5C6 15.5 5 17 5 20z"/><path d="M14.5 8l2.5 2.5"/>',
+  bleach:'<path d="M9 3h6v3l2 3v11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V9l2-3z"/><path d="M7 13h10"/>'
+};
+var TOOLS=[
+  ['turn','Turn','Drag to turn the chair. Right-drag or two fingers also turn it.'],
+  ['scissors','Scissors','Drag across the hair to cut it where your brush passes.'],
+  ['clippers','Clippers','Brush over hair to buzz it to the guard length.'],
+  ['comb','Comb','Drag the way you want the hair to lie. Comb with the natural fall to smooth it back.'],
+  ['spray','Spray','Lifts the hair and holds it there: a little for volume, a lot for spikes.'],
+  ['curler','Curl','Brush over the hair to give it soft waves or full curls.'],
+  ['flat','Straighten','Brush over the hair to make it sleek and straight.'],
+  ['dye','Dye','Each stroke deposits colour. Dye can\'t make hair lighter.'],
+  ['bleach','Bleach','Each stroke lifts the hair a shade lighter.']
+];
+var tool='scissors', brushSize=small?26:30, guard=6, dyeIdx=2, colorMode='full', sprayLevel='volume', curlLevel='curls';
+var SPRAY={volume:[0.32,0.55],spikes:[0.75,1]}, CURL={waves:3.5,curls:7};
+var toolBtns={};
+TOOLS.forEach(function(t,i){
+  var b=document.createElement('button');b.className='tool';b.setAttribute('aria-pressed','false');b.title=t[2];
+  b.innerHTML='<svg viewBox="0 0 24 24">'+ICON[t[0]]+'</svg><span>'+t[1]+'</span><kbd>'+(i+1)+'</kbd>';
+  b.addEventListener('click',function(){setTool(t[0])});
+  $('toolrow').appendChild(b);toolBtns[t[0]]=b;
+});
+function setTool(k){
+  tool=k;
+  for(var key in toolBtns)toolBtns[key].setAttribute('aria-pressed',key===k?'true':'false');
+  canvas.style.cursor=k==='turn'?'grab':'none';
+  buildOpts();
+}
+function buildOpts(){
+  var o=$('opts');o.innerHTML='';
+  var t=TOOLS.filter(function(x){return x[0]===tool})[0];
+  if(tool!=='turn'){
+    var lab=document.createElement('label');lab.textContent='Size';
+    var r=document.createElement('input');r.type='range';r.min=10;r.max=80;r.value=brushSize;r.setAttribute('aria-label','Brush size');
+    r.addEventListener('input',function(){brushSize=+r.value;kick()});lab.appendChild(r);o.appendChild(lab);
+  }
+  if(tool==='clippers'){
+    var g=document.createElement('div');g.className='swatches';
+    [[0,'Shave'],[3,'#1'],[6,'#2'],[12,'#4'],[25,'#8']].forEach(function(gd){
+      var b=document.createElement('button');b.className='chip';b.textContent=gd[1];b.title='Guard length '+gd[0]+' mm';
+      b.setAttribute('aria-pressed',gd[0]===guard?'true':'false');
+      b.addEventListener('click',function(){guard=gd[0];buildOpts()});g.appendChild(b);
+    });
+    o.appendChild(g);
+  }
+  if(tool==='dye'){
+    var sw=document.createElement('div');sw.className='swatches';
+    DYES.forEach(function(d,i){
+      var b=document.createElement('button');b.className='sw';b.style.background=css(d[1]);b.title=d[0];b.setAttribute('aria-label',d[0]);
+      b.setAttribute('aria-pressed',i===dyeIdx?'true':'false');
+      b.addEventListener('click',function(){dyeIdx=i;buildOpts()});sw.appendChild(b);
+    });
+    o.appendChild(sw);
+  }
+  if(tool==='spray'||tool==='curler'){
+    var lvw=document.createElement('div');lvw.className='swatches';
+    (tool==='spray'?[['volume','Volume'],['spikes','Spikes']]:[['waves','Waves'],['curls','Curls']]).forEach(function(lv){
+      var b=document.createElement('button');b.className='chip';b.textContent=lv[1];
+      b.setAttribute('aria-pressed',(tool==='spray'?sprayLevel:curlLevel)===lv[0]?'true':'false');
+      b.addEventListener('click',function(){if(tool==='spray')sprayLevel=lv[0];else curlLevel=lv[0];buildOpts()});lvw.appendChild(b);
+    });
+    o.appendChild(lvw);
+  }
+  if(tool==='dye'||tool==='bleach'){
+    var m=document.createElement('div');m.className='swatches';
+    [['full','Whole strand'],['ends','Ends only']].forEach(function(md){
+      var b=document.createElement('button');b.className='chip';b.textContent=md[1];b.setAttribute('aria-pressed',md[0]===colorMode?'true':'false');
+      b.addEventListener('click',function(){colorMode=md[0];buildOpts()});m.appendChild(b);
+    });
+    o.appendChild(m);
+  }
+  var h=document.createElement('span');h.className='hintline';h.textContent=t[2];o.appendChild(h);
+}
+
+/* ---------- picking strands on screen ---------- */
+var scr=new Float32Array(NMAX*T*2), face=new Uint8Array(NMAX*T), pdep=new Float32Array(NMAX*T), scrOk=false;
+/* a coarse depth buffer of the hair, so colour reaches only the strands you can see under the brush */
+var ZC=6, zbW=1, zbH=1, zb=new Float32Array(1);
+function projectStrand(n){
+  var m=view.VP, cw=view.cw, ch=view.ch, e=view.eye, o=off(n), b=n*T;
+  var vx=e[0],vy=e[1]+60,vz=e[2],vl=Math.hypot(vx,vy,vz);vx/=vl;vy/=vl;vz/=vl;
+  if(pts[o+3]<0.5){face[b]=2;return}
+  for(var j=0;j<T;j++){
+    var x=pts[o+j*4],y=pts[o+j*4+1],z=pts[o+j*4+2];
+    var w=m[3]*x+m[7]*y+m[11]*z+m[15];
+    scr[(b+j)*2]=((m[0]*x+m[4]*y+m[8]*z+m[12])/w*0.5+0.5)*cw;
+    scr[(b+j)*2+1]=(0.5-(m[1]*x+m[5]*y+m[9]*z+m[13])/w*0.5)*ch;
+    pdep[b+j]=w;
+    face[b+j]=(x*vx+(y+60)*vy+z*vz>-28)?1:0;
+  }
+}
+function projectAll(){
+  if(!view.VP)return;
+  for(var n=0;n<NMAX;n++)projectStrand(n);
+  zbW=Math.ceil(view.cw/ZC)+2;zbH=Math.ceil(view.ch/ZC)+2;
+  if(zb.length<zbW*zbH)zb=new Float32Array(zbW*zbH);
+  zb.fill(1e9);
+  for(var i=0;i<NMAX*T;i++){
+    if(face[i]!==1)continue;
+    var cx=(scr[i*2]/ZC|0)+1, cy=(scr[i*2+1]/ZC|0)+1, d=pdep[i];
+    if(cx<1||cy<1||cx>zbW-2||cy>zbH-2)continue;
+    for(var oy=-1;oy<=1;oy++)for(var ox=-1;ox<=1;ox++){var k=(cy+oy)*zbW+cx+ox;if(d<zb[k])zb[k]=d}
+  }
+  scrOk=true;
+}
+function hits(ax,ay,bx,by,r,cb,occl){
+  if(!scrOk)projectAll();
+  var dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy,r2=r*r, minx=Math.min(ax,bx)-r,maxx=Math.max(ax,bx)+r,miny=Math.min(ay,by)-r,maxy=Math.max(ay,by)+r;
+  for(var n=0;n<NMAX;n++){
+    var b=n*T;if(face[b]===2)continue;
+    for(var j=0;j<T;j++){
+      if(!face[b+j])continue;
+      var px=scr[(b+j)*2],py=scr[(b+j)*2+1];
+      if(px<minx||px>maxx||py<miny||py>maxy)continue;
+      if(occl){var zc=(py/ZC|0)+1,zx=(px/ZC|0)+1;if(zc>=0&&zx>=0&&zc<zbH&&zx<zbW&&pdep[b+j]>zb[zc*zbW+zx]+12)continue}
+      var t=L2>0?clamp(((px-ax)*dx+(py-ay)*dy)/L2,0,1):0, qx=ax+t*dx-px, qy=ay+t*dy-py;
+      if(qx*qx+qy*qy<r2){cb(n,j);break}
+    }
+  }
+}
+
+/* ---------- strokes ---------- */
+var stroke=null, strokeId=0, touched=new Int32Array(NMAX), cellAcc=new Float32Array(G*G), cellMark=new Uint8Array(G*G), pointer={x:-999,y:-999,in:false};
+var HOLD={spray:1,curler:1,flat:1};
+function beginStroke(x,y){
+  pushUndo();strokeId++;
+  stroke={x:x,y:y,lx:x,ly:y,changed:false,regrow:[],cut:0};
+  applyAt(x,y,x,y,1/60,true);
+}
+function endStroke(){
+  if(!stroke)return;
+  var s=stroke;stroke=null;
+  if(!s.changed){undoStack.pop();syncUndo()}
+  else{needDecode=true;kick()}
+  sfxStop();
+}
+function regrow(list){
+  for(var k=0;k<list.length;k++){
+    var n=list[k];writeStrand(n,grow(n,-1));writeColor(n);projectStrand(n);dirtyPts[(n/COLS)|0]=1;
+  }
+}
+function applyAt(ax,ay,bx,by,dt,first){
+  var r=brushSize*0.5, list=[];
+  if(tool==='scissors'){
+    r=Math.max(5,brushSize*0.22);
+    hits(ax,ay,bx,by,r,function(n,j){
+      var o=off(n), s=pts[o+j*4+3]-1, L=strandLen(n);
+      if(s<L-1){spawnClip(n,j);HAIR.cap[n]=Math.min(HAIR.cap[n],s);list.push(n)}
+    });
+    if(list.length){regrow(list);stroke.changed=true;sfx('snip')}
+  }else if(tool==='clippers'){
+    hits(ax,ay,bx,by,r,function(n,j){
+      var L=strandLen(n);
+      if(L>guard+0.8){
+        var o=off(n), k=1;while(k<T-1&&pts[o+k*4+3]-1<guard)k++;
+        spawnClip(n,k);HAIR.cap[n]=guard;list.push(n);
+      }
+    });
+    if(list.length){regrow(list);stroke.changed=true}
+    sfx('buzz');
+  }else if(tool==='dye'||tool==='bleach'){
+    var d=DYES[dyeIdx][1];
+    hits(ax,ay,bx,by,r,function(n,j){
+      if(touched[n]===strokeId)return;touched[n]=strokeId;
+      var h=HAIR, root=[h.root[n*3],h.root[n*3+1],h.root[n*3+2]], tip=[h.tip[n*3],h.tip[n*3+1],h.tip[n*3+2]];
+      var f=tool==='dye'?function(c){return dyeOnto(c,d)}:bleachOnto;
+      if(colorMode==='full'){h.root.set(f(root),n*3);h.tip.set(f(tip),n*3)}
+      else{var s=Math.max(pts[off(n)+j*4+3]-1,8);if(h.tipFrom[n]>s){h.tipFrom[n]=s}h.tip.set(f(tip),n*3)}
+      writeColor(n);dirtyCol[(n/COLS)|0]=1;list.push(n);
+    },colorMode==='full');
+    if(list.length){stroke.changed=true;spawnMist(bx,by,tool==='dye'?d:[0.9,0.88,0.8],list.length)}
+    if(first||list.length)sfx(tool==='dye'?'brush':'brush');
+  }else if(tool==='comb'||HOLD[tool]){
+    cellAcc.fill(0);var any=false;
+    hits(ax,ay,bx,by,r,function(n,j){cellAcc[fcell[n]]+=1;any=true});
+    if(!any)return;
+    var h=HAIR, mdx=bx-ax, mdy=by-ay, ml=Math.hypot(mdx,mdy);
+    var dir=null;
+    if(tool==='comb'){
+      if(ml<0.5)return;
+      var wx=view.x, wy=view.y;
+      dir=[wx[0]*mdx-wy[0]*mdy,wx[1]*mdx-wy[1]*mdy,wx[2]*mdx-wy[2]*mdy];var dl=Math.hypot(dir[0],dir[1],dir[2]);dir=[dir[0]/dl,dir[1]/dl,dir[2]/dl];
+    }
+    var amt=0.4*Math.min(1,ml/10), base=BAKED[h.style], tg=target&&target!==h?target:null;
+    for(var gy=0;gy<G;gy++)for(var gx=0;gx<G;gx++){
+      var acc=0;
+      for(var oy=-1;oy<=1;oy++)for(var ox=-1;ox<=1;ox++){
+        var xx=gx+ox,yy=gy+oy;if(xx<0||yy<0||xx>=G||yy>=G)continue;
+        acc+=cellAcc[yy*G+xx]*(ox||oy?0.45:1);
+      }
+      if(acc<=0)continue;
+      var t=gy*G+gx;if(!gridIn[t])continue;
+      var wt=Math.min(1,acc/1.5);
+      if(tool==='comb'){
+        /* the comb lays hair along the drag, measured along the scalp under it.
+           Combing the way the client wants it snaps to their look; combing with the natural fall smooths your edits back out. */
+        var nx=gridDir[t*3],ny=gridDir[t*3+1],nz=gridDir[t*3+2], dn=dir[0]*nx+dir[1]*ny+dir[2]*nz;
+        var cx=dir[0]-dn*nx,cy=dir[1]-dn*ny,cz=dir[2]-dn*nz,cl=Math.hypot(cx,cy,cz);
+        if(cl<0.2)continue;
+        cx/=cl;cy/=cl;cz/=cl;
+        var a=amt*wt, capW=1, liftTo=-0.35, snapped=false;
+        if(tg&&tg.eDirW[t]>0.15){
+          var ux=tg.eDir[t*3],uy=tg.eDir[t*3+1],uz=tg.eDir[t*3+2],un=ux*nx+uy*ny+uz*nz;
+          ux-=un*nx;uy-=un*ny;uz-=un*nz;var ul=Math.hypot(ux,uy,uz)||1;ux/=ul;uy/=ul;uz/=ul;
+          if(cx*ux+cy*uy+cz*uz>0.3){cx=tg.eDir[t*3];cy=tg.eDir[t*3+1];cz=tg.eDir[t*3+2];a=Math.min(1,a*1.8);capW=Math.max(tg.eDirW[t],h.eDirW[t]);liftTo=tg.eLift[t];snapped=true}
+        }
+        if(!snapped){
+          var bi=t*CH,bx2=base[bi+2],by2=base[bi+3],bz2=base[bi+4],bn=bx2*nx+by2*ny+bz2*nz;
+          bx2-=bn*nx;by2-=bn*ny;bz2-=bn*nz;var bl=Math.hypot(bx2,by2,bz2);
+          if(bl>0.1&&(cx*bx2+cy*by2+cz*bz2)/bl>0.6){h.eDirW[t]*=1-a;h.eLift[t]*=1-a*0.5;continue}
+        }
+        if(h.eDirW[t]<=0.001){h.eDir[t*3]=cx;h.eDir[t*3+1]=cy;h.eDir[t*3+2]=cz}
+        else{var ex=h.eDir[t*3]*(1-a)+cx*a,ey=h.eDir[t*3+1]*(1-a)+cy*a,ez=h.eDir[t*3+2]*(1-a)+cz*a,el=Math.hypot(ex,ey,ez)||1;h.eDir[t*3]=ex/el;h.eDir[t*3+1]=ey/el;h.eDir[t*3+2]=ez/el}
+        h.eDirW[t]=Math.min(capW,h.eDirW[t]+a*1.5);
+        h.eLift[t]+=(liftTo-h.eLift[t])*Math.min(1,a*(snapped?1:0.25));
+        continue;
+      }
+      /* spray, curl and straighten move the hair toward a chosen level, so going over it again never overshoots */
+      if(tool==='spray'){
+        var lv=SPRAY[sprayLevel];h.eLift[t]+=(lv[0]-h.eLift[t])*wt;h.eHold[t]+=(lv[1]-h.eHold[t])*wt;
+      }else if(tool==='curler'){
+        h.eCurl[t]+=(CURL[curlLevel]-h.eCurl[t])*wt;h.eStr[t]-=h.eStr[t]*wt;
+      }else if(tool==='flat'){
+        h.eStr[t]+=(1-h.eStr[t])*wt;h.eCurl[t]-=h.eCurl[t]*wt;if(h.eLift[t]>0)h.eLift[t]-=h.eLift[t]*wt;
+      }
+    }
+    stroke.changed=true;
+    /* regrow only the strands whose roots sit in the touched part of the scalp map */
+    cellMark.fill(0);
+    for(t=0;t<G*G;t++)if(cellAcc[t]>0){var tx=t%G,ty=(t/G)|0;for(oy=-2;oy<=2;oy++)for(ox=-2;ox<=2;ox++){xx=tx+ox;yy=ty+oy;if(xx>=0&&yy>=0&&xx<G&&yy<G)cellMark[yy*G+xx]=1}}
+    mixField(h);growGuides(cellMark);
+    for(var n=0;n<NMAX;n++)if(cellMark[fcell[n]])list.push(n);
+    regrow(list);
+    if(tool==='spray')spawnMist(bx,by,[0.85,0.9,0.95],10);
+    if(HOLD[tool])sfx(tool==='spray'?'hiss':'warm');
+  }
+  kick();
+}
+
+/* ---------- clippings and mist on the overlay ---------- */
+var parts=[];
+function hairCss(n){var h=HAIR;return css([h.tip[n*3],h.tip[n*3+1],h.tip[n*3+2]].map(function(v){return v*1.15}))}
+function spawnClip(n,j){
+  if(parts.length>260||Math.random()>0.45)return;
+  var b=n*T, ptsL=[];
+  if(!scrOk)return;
+  for(var k=j;k<T;k+=3)ptsL.push(scr[(b+k)*2],scr[(b+k)*2+1]);
+  if(ptsL.length<4)ptsL.push(scr[(b+T-1)*2],scr[(b+T-1)*2+1]);
+  parts.push({k:'hair',p:ptsL,vx:(Math.random()-0.5)*40,vy:-20-Math.random()*40,c:hairCss(n),life:2.2,rot:(Math.random()-0.5)*1.5});
+}
+function spawnMist(x,y,col,n){
+  for(var i=0;i<Math.min(6,n);i++){
+    if(parts.length>320)return;
+    var a=Math.random()*Math.PI*2, r=Math.random()*brushSize*0.5;
+    parts.push({k:'dot',x:x+Math.cos(a)*r,y:y+Math.sin(a)*r,vx:(Math.random()-0.5)*20,vy:(Math.random()-0.5)*20,c:css(col),life:0.5+Math.random()*0.4,s:1+Math.random()*2});
+  }
+}
+function drawFx(dt){
+  var W=fxC.width,H=fxC.height,s=dpr;
+  fx.setTransform(1,0,0,1,0,0);fx.clearRect(0,0,W,H);fx.setTransform(s,0,0,s,0,0);
+  for(var i=parts.length-1;i>=0;i--){
+    var p=parts[i];p.life-=dt;
+    if(p.life<=0){parts.splice(i,1);continue}
+    p.vy+=(p.k==='hair'?520:30)*dt;
+    var dx=p.vx*dt,dy=p.vy*dt;
+    fx.globalAlpha=Math.min(1,p.life*2);
+    if(p.k==='hair'){
+      var cx=p.p[0],cy=p.p[1],ca=Math.cos(p.rot*dt),sa=Math.sin(p.rot*dt);
+      for(var k=0;k<p.p.length;k+=2){var rx=p.p[k]-cx,ry=p.p[k+1]-cy;p.p[k]=cx+rx*ca-ry*sa+dx;p.p[k+1]=cy+rx*sa+ry*ca+dy}
+      fx.strokeStyle=p.c;fx.lineWidth=1.3;fx.beginPath();fx.moveTo(p.p[0],p.p[1]);
+      for(k=2;k<p.p.length;k+=2)fx.lineTo(p.p[k],p.p[k+1]);
+      fx.stroke();
+    }else{
+      p.x+=dx;p.y+=dy;fx.fillStyle=p.c;fx.beginPath();fx.arc(p.x,p.y,p.s,0,Math.PI*2);fx.fill();
+    }
+  }
+  fx.globalAlpha=1;
+  if(pointer.in&&tool!=='turn'&&!$('ovStart').classList.contains('on')){
+    var r=tool==='scissors'?Math.max(5,brushSize*0.22):brushSize*0.5;
+    fx.lineWidth=1.5;fx.strokeStyle='rgba(43,31,38,.75)';fx.beginPath();fx.arc(pointer.x,pointer.y,r,0,Math.PI*2);fx.stroke();
+    fx.strokeStyle='rgba(255,255,255,.8)';fx.beginPath();fx.arc(pointer.x,pointer.y,r+1.5,0,Math.PI*2);fx.stroke();
+    if(tool==='dye'){fx.fillStyle=css(DYES[dyeIdx][1]);fx.globalAlpha=0.35;fx.beginPath();fx.arc(pointer.x,pointer.y,r,0,Math.PI*2);fx.fill();fx.globalAlpha=1}
+    if(tool==='scissors'){fx.strokeStyle='rgba(43,31,38,.75)';fx.beginPath();fx.moveTo(pointer.x-r-6,pointer.y);fx.lineTo(pointer.x+r+6,pointer.y);fx.stroke()}
+    if(tool==='clippers'){fx.fillStyle='rgba(43,31,38,.8)';fx.font='11px system-ui';fx.fillText(guard?guard+' mm':'shave',pointer.x+r+5,pointer.y-r)}
+  }
+  return parts.length>0;
+}
+
+/* ---------- sound ---------- */
+var AC=null, muted=false, noiseBuf=null, loop=null;
+try{muted=localStorage.getItem('sheargenius.mute')==='1'}catch(e){}
+function audioInit(){
+  if(AC)return;
+  try{AC=new (window.AudioContext||window.webkitAudioContext)();
+    noiseBuf=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);var d=noiseBuf.getChannelData(0);for(var i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  }catch(e){AC=null}
+}
+var lastSnip=0;
+function sfx(k){
+  if(muted||!AC)return;
+  if(AC.state==='suspended')AC.resume();
+  var t=AC.currentTime;
+  if(k==='snip'){
+    if(t-lastSnip<0.07)return;lastSnip=t;
+    var s=AC.createBufferSource();s.buffer=noiseBuf;var f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=3200;
+    var g=AC.createGain();g.gain.setValueAtTime(0.25,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.05);
+    s.connect(f).connect(g).connect(AC.destination);s.start(t,Math.random()*0.5,0.06);
+  }else if(k==='ding'){
+    [880,1320].forEach(function(fr,i){var o=AC.createOscillator(),g=AC.createGain();o.frequency.value=fr;g.gain.setValueAtTime(0.0001,t+i*0.12);g.gain.exponentialRampToValueAtTime(0.15,t+i*0.12+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+i*0.12+0.6);o.connect(g).connect(AC.destination);o.start(t+i*0.12);o.stop(t+i*0.12+0.7)});
+  }else{
+    if(loop&&loop.k===k)return;
+    sfxStop();
+    var g2=AC.createGain();g2.gain.value=0;g2.gain.linearRampToValueAtTime(k==='buzz'?0.06:0.05,t+0.05);g2.connect(AC.destination);
+    var src;
+    if(k==='buzz'){src=AC.createOscillator();src.type='sawtooth';src.frequency.value=118;var bf=AC.createBiquadFilter();bf.type='lowpass';bf.frequency.value=900;src.connect(bf).connect(g2)}
+    else{src=AC.createBufferSource();src.buffer=noiseBuf;src.loop=true;var nf=AC.createBiquadFilter();nf.type=k==='hiss'?'highpass':'bandpass';nf.frequency.value=k==='hiss'?4000:k==='brush'?1800:600;src.connect(nf).connect(g2)}
+    src.start();loop={k:k,src:src,g:g2};
+  }
+}
+function sfxStop(){if(loop&&AC){var l=loop;loop=null;l.g.gain.linearRampToValueAtTime(0,AC.currentTime+0.06);setTimeout(function(){try{l.src.stop()}catch(e){}},120)}}
+function syncMute(){$('mute').textContent='Sound: '+(muted?'off':'on');$('mute').setAttribute('aria-pressed',muted?'true':'false')}
+$('mute').addEventListener('click',function(){muted=!muted;if(muted)sfxStop();try{localStorage.setItem('sheargenius.mute',muted?'1':'0')}catch(e){}syncMute()});
+syncMute();
+
+/* ---------- frame loop ---------- */
+var needDecode=false, needDraw=true, rafOn=false, lastT=0;
+function kick(){if(!rafOn){rafOn=true;requestAnimationFrame(frame)}}
+function redraw(){needDraw=true;kick()}
+function startSim(){if(!simActive){simActive=true;lastT=performance.now()/1000}kick()}
+function frame(now){
+  rafOn=false;
+  var time=now/1000, dt=Math.min(1/30,Math.max(1/240,time-lastT));lastT=time;
+  if(needDecode&&HAIR){needDecode=false;decode(HAIR);needDraw=true}
+  flushRows();
+  if(simActive&&(shakeT<0||time>=shakeT)){simStep(dt,time);needDraw=true}
+  if(needDraw){needDraw=false;drawMain()}
+  var more=drawFx(dt);
+  if(simActive||needDecode||needDraw||more||stroke)kick();
+}
+
+/* ---------- input ---------- */
+var ptrs={}, pinch0=0, dist0=0, orbitBtn=false, cx0=0;
+function local(e){var r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
+canvas.addEventListener('contextmenu',function(e){e.preventDefault()});
+canvas.addEventListener('pointerdown',function(e){
+  audioInit();canvas.focus({preventScroll:true});
+  var p=local(e);ptrs[e.pointerId]={x:p.x,y:p.y};try{canvas.setPointerCapture(e.pointerId)}catch(_){}
+  var k=Object.keys(ptrs);
+  if(k.length===2){
+    if(stroke)endStroke();
+    pinch0=Math.hypot(ptrs[k[0]].x-ptrs[k[1]].x,ptrs[k[0]].y-ptrs[k[1]].y);dist0=cam.dist;cx0=(ptrs[k[0]].x+ptrs[k[1]].x)/2;
+    return;
+  }
+  orbitBtn=e.button===1||e.button===2||tool==='turn';
+  if(!orbitBtn&&HAIR&&!simBusy()){beginStroke(p.x,p.y)}
+  if(orbitBtn)canvas.style.cursor='grabbing';
+  e.preventDefault();
+});
+function simBusy(){return shakeT>=0}
+canvas.addEventListener('pointermove',function(e){
+  var p=local(e);pointer.x=p.x;pointer.y=p.y;pointer.in=true;
+  var q=ptrs[e.pointerId];
+  if(!q){kick();return}
+  var k=Object.keys(ptrs);
+  if(k.length===2&&pinch0>0){
+    q.x=p.x;q.y=p.y;
+    var d=Math.hypot(ptrs[k[0]].x-ptrs[k[1]].x,ptrs[k[0]].y-ptrs[k[1]].y), cx=(ptrs[k[0]].x+ptrs[k[1]].x)/2;
+    cam.dist=clamp(dist0*pinch0/Math.max(d,1),500,1900);cam.yaw-=(cx-cx0)*0.01;cx0=cx;scrOk=false;redraw();return;
+  }
+  if(stroke){
+    var lx=stroke.lx,ly=stroke.ly;stroke.lx=p.x;stroke.ly=p.y;
+    applyAt(lx,ly,p.x,p.y,1/60,false);
+  }else if(orbitBtn){
+    cam.yaw-=(p.x-q.x)*0.009;cam.pitch=clamp(cam.pitch+(p.y-q.y)*0.006,-0.45,1.25);scrOk=false;redraw();
+  }
+  q.x=p.x;q.y=p.y;kick();
+});
+function up(e){
+  delete ptrs[e.pointerId];pinch0=0;
+  if(!Object.keys(ptrs).length){if(stroke)endStroke();orbitBtn=false;canvas.style.cursor=tool==='turn'?'grab':'none'}
+}
+['pointerup','pointercancel'].forEach(function(n){canvas.addEventListener(n,up)});
+canvas.addEventListener('pointerleave',function(e){pointer.in=false;kick()});
+canvas.addEventListener('wheel',function(e){e.preventDefault();cam.dist=clamp(cam.dist*Math.exp(e.deltaY*0.0012),500,1900);scrOk=false;redraw()},{passive:false});
+document.addEventListener('keydown',function(e){
+  if($('ovStart').classList.contains('on')||$('ovResult').classList.contains('on')||$('ovDay').classList.contains('on'))return;
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){undo();e.preventDefault();return}
+  var n=parseInt(e.key,10);if(n>=1&&n<=TOOLS.length){setTool(TOOLS[n-1][0]);return}
+  if(e.key==='ArrowLeft'){cam.yaw-=0.2;scrOk=false;redraw();e.preventDefault()}
+  if(e.key==='ArrowRight'){cam.yaw+=0.2;scrOk=false;redraw();e.preventDefault()}
+  if(e.key==='ArrowUp'){cam.pitch=clamp(cam.pitch+0.12,-0.45,1.25);scrOk=false;redraw();e.preventDefault()}
+  if(e.key==='ArrowDown'){cam.pitch=clamp(cam.pitch-0.12,-0.45,1.25);scrOk=false;redraw();e.preventDefault()}
+  if(e.key==='['){brushSize=Math.max(10,brushSize-4);buildOpts();kick()}
+  if(e.key===']'){brushSize=Math.min(80,brushSize+4);buildOpts();kick()}
+});
+var VIEWS={front:[0,0.08],left:[1.5708,0.08],right:[-1.5708,0.08],back:[Math.PI,0.1],top:[0,1.05]};
+var anim=null;
+function goView(yaw,pitch){
+  var y0=cam.yaw,p0=cam.pitch,dy=((yaw-y0)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI,t0=performance.now();
+  anim=function(now){var t=clamp((now-t0)/350,0,1),e=t*t*(3-2*t);cam.yaw=y0+dy*e;cam.pitch=p0+(pitch-p0)*e;scrOk=false;needDraw=true;if(t<1)requestAnimationFrame(anim);kick()};
+  requestAnimationFrame(anim);
+}
+[].forEach.call($('views').children,function(b){b.addEventListener('click',function(){var v=VIEWS[b.dataset.v];goView(v[0],v[1])})});
+$('zin').addEventListener('click',function(){cam.dist=clamp(cam.dist*0.85,500,1900);scrOk=false;redraw()});
+$('zout').addEventListener('click',function(){cam.dist=clamp(cam.dist/0.85,500,1900);scrOk=false;redraw()});
+var toastT=0;
+function toast(t){var el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(function(){el.classList.remove('on')},1600)}
+
+if(window.ResizeObserver)new ResizeObserver(function(){scrOk=false;redraw()}).observe(canvas);else window.addEventListener('resize',redraw);
+
+setTool('scissors');
+/* the empty chair behind the start screen: a sample client */
+(function(){
+  var R=rng(4242);client=makeClient(1,0,R);CLIENT=client.look;HAIR=newHair('waves',NATURAL[2],1);decode(HAIR);redraw();
+})();
+
+if(TEST){
+  window.__salon={
+    game:game,get hair(){return HAIR},set hair(h){HAIR=h;decode(h);redraw()},get target(){return target},get start(){return start},
+    get client(){return client},get decodeMs(){return decodeMs},get last(){return lastResult},
+    newClient:newClient,finish:finish,makeClient:makeClient,mapScores:mapScores,rng:rng,NATURAL:NATURAL,dyeOnto:dyeOnto,bleachOnto:bleachOnto,
+    cutWhere:cutWhere,capBy:capBy,colorAll:colorAll,capture:capture,compareSets:compareSets,grade:grade,cloneHair:cloneHair,newHair:newHair,
+    get targetSet(){return targetSet},get baseRaw(){return baseRaw},OPS:OPS,DYES:DYES,buildTarget:buildTarget,decode:decode,
+    cam:cam,setTool:setTool,applyAt:function(ax,ay,bx,by){if(!stroke)beginStroke(ax,ay);applyAt(ax,ay,bx,by,1/60,false)},endStroke:endStroke,
+    drawNow:function(){drawMain()},photoTo:photoTo,PHOTO_VIEWS:PHOTO_VIEWS,setCapeY:function(y){CAPE_Y=y;redraw()},
+    project:function(){projectAll();return scrOk},view:view,
+    setBrush:function(o){if(o.size)brushSize=o.size;if(o.dye!=null)dyeIdx=o.dye;if(o.mode)colorMode=o.mode;if(o.guard!=null)guard=o.guard;if(o.spray)sprayLevel=o.spray;if(o.curl)curlLevel=o.curl},
+    setTarget:function(h){var keep=HAIR;target=h;targetSet=capture(h);startSet=capture(start);baseRaw=compareSets(targetSet,startSet);HAIR=keep;decode(HAIR)},
+    setStart:function(h){start=h},
+    get sim(){return {active:simActive,shakeT:shakeT,energy:lastEnergy,steps:simSteps}},
+    stepSim:function(n,shake){var t=0,trace=[];if(shake){shakeT=0;simActive=true}for(var i=0;i<n&&simActive;i++){t+=1/60;simStep(1/60,t);if(i%30===0)trace.push(+lastEnergy.toFixed(3))}trace.push(simActive?'still active after '+n:'stopped at '+i);return trace},
+    score:function(h){var keep=HAIR,raw=compareSets(targetSet,capture(h||HAIR),startSet);HAIR=keep;decode(HAIR);return grade(raw,baseRaw)}
+  };
+}
+})();
+</script>
+</body>
+</html>
