@@ -78,6 +78,7 @@ The root repository uses branch `main` and has origin `https://github.com/GrapeG
 | Shatter | `shatter\shatter.html` | none yet |
 | Chimera Counter | `chimera-counter\chimera-counter.html` | none yet |
 | Emberwatch | `emberwatch\emberwatch.html` | none yet |
+| Shear Genius | `sheargenius\sheargenius.html` | none yet |
 
 `experiments\Astra-demo\Astra-demo.html`, `experiments\demo\demo.html`, `experiments\procedural-demo\procedural-demo.html`, `experiments\art-demo\art-demo.html`, and `experiments\rain-dragon-express\fable.html` are explicitly curated nested arcade and Pages entrypoints. Rain Dragon Express is copied byte-for-byte and has no shared home tab. The other curated entries receive the standard home tab. Their evidence, plans, build notes, and sibling experiments stay excluded. `experiments\humanoid-model-experiment\humanoid-model-experiment.html` remains a development prototype, not an arcade entry. Its historical Drive export is `human.html`; do not update that copy unless the user asks.
 
