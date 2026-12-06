@@ -86,14 +86,27 @@ Grade: 62 + 10 per extra credit + up to 4 for dignity + up to 4 for staff patien
   still read as before); `ST.state()` reports world ones. Bed sleepers moved to plan z -2.8 so a 1.55 m sleeper's head reaches the longer bed's pillows.
   The staff still have no avoidance between them; the extra room is what keeps them apart.
 
+- Content and controls (2026-12-06, user: "looks like the person is naked... make sure this game doesn't do anything inappropriate"): the old
+  `towel` outfit (white top, skin-coloured legs and arms) read as nudity. It is now `robe`: a full-length coloured bathrobe with matching sleeves to
+  the wrist and slippers, and whoever is "in the shower" stands behind an opaque striped curtain (drawn in `buildScene` when a seat is `shower`).
+  Keep every outfit fully covering. Touch tap-to-walk and drag-anywhere are gone: phones get one visible joystick fixed bottom-left (beside the
+  button block, `body.touch.playing #joyBase`); only touches that start on or near it steer, and the stick never moves. Mouse click-to-walk and the
+  mouse floating stick on the left half are unchanged.
+- Advanced Course (2026-12-06, user: "need 50 more levels, harder as you increase"): lessons 7-56 are generated at the end of `60-lessons.js` as
+  `Object.create(basicLesson)` variants, cycling through the six Basic lessons in order (so `index % 6` is the base). `k = n/49` drives
+  `willK` (resolve x1.1 -> x1.9, applied in `pressure`), `annoyK` (patience loss x1.05 -> x1.65, in `applyStim`), `rate` (clock 3% -> 23% faster),
+  `sleepK` for breakfast (deeper sleepers), and the goals `lapGoal` 8->14 s, `repGoal` 5->8, `fetchGoal` 3->5 each, `shareGoal` 70->80%.
+  Ids are `<base>+<n>` so grades save separately; `train` keys are shared with the base. The menu shows Basic Training as a list and the Advanced
+  Course as a grid of numbered tiles; winning lesson 6 shows the Basic certificate with START THE ADVANCED COURSE; winning 56 shows the mastery one.
+
 ## Test recipe
 ```
 python build.py
 python test/shot.py menu                 # menu screenshot
-python test/shot.py lessons 0 1 2 3 4 5  # a scripted bot plays each lesson to completion and prints objectives (run two or three at a time: they are slow)
+python test/shot.py lessons 0 1 2 3 4 5  # a scripted bot plays each lesson (any index; index % 6 picks the bot) and prints RESULTS (slow: a few at a time)
 python test/shot.py fuzz                 # 130 s of random input per lesson; fails on NaN positions, prints the context actions it saw and any console errors
 python test/shot.py mobile               # 390x844, real loop, real taps and a real touch joystick drag; add `sandbox` to make the Gamepad API and localStorage throw
-python test/shot.py tap                  # phone taps: walk to floor, jump onto bed and island, hop down; drag is the joystick (sideways turns); mouse click walks, mouse drag on the left is the stick
+python test/shot.py tap                  # phone: fixed stick bottom-left clear of the buttons, taps do not walk, stick steers and never moves; mouse click walks, mouse drag on the left is the stick
 python test/shot.py walls                # jumps, hops, edge drops and 20 fps zoomies against walls and closed doors; front-door request opens the front door
 python test/shot.py meow                 # renders the meows offline, sanity-checks them, writes test/out/meows.wav
 python test/shot.py next                 # real taps: report card -> NEXT LESSON -> BEGIN for every lesson, in a locked-down frame

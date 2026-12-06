@@ -81,7 +81,7 @@ const LESSONS = [
     failText: 'One breakfast. ONE. Like a dog.', winText: 'Two breakfasts, two staff, zero suspicion until it was far too late.',
     tod(c) { return todMix('dawn', 'day', clamp((c - 420) / 50, 0, 1)); },
     setup() {
-      placeHuman(HUM[0], { spot: 'coffee', pose: 'cook', outfit: 'day' }); placeHuman(HUM[1], { spot: 'shower', kind: 'seat', pose: 'shower', outfit: 'towel' });
+      placeHuman(HUM[0], { spot: 'coffee', pose: 'cook', outfit: 'day' }); placeHuman(HUM[1], { spot: 'shower', kind: 'seat', pose: 'shower', outfit: 'robe' });
       catReset(hk(0.4), hk(-0.9), Math.PI); DOORS.bath.keepClosed = true;
       this.S = { ri: [0, 0], talkCd: 4, compared: false, played: false };
       this.obj = [{ id: 'm1', text: 'Eat breakfast number one' }, { id: 'm2', text: 'Eat breakfast number two' }];
@@ -134,7 +134,7 @@ const LESSONS = [
       placeHuman(HUM[0], { spot: 'chair', kind: 'seat', pose: 'type' }); placeHuman(HUM[1], { spot: 'sofaD', kind: 'seat', pose: 'read', carry: 'book' });
       catReset(hk(1.0), hk(2.6), Math.PI / 2); G.laptop = 'call'; G.laptopOpen = true; DOORS.bath.open = DOORS.bath.tgt = 1;
       this.S = { sitN: 0, removed: 0, surrender: false, lapOk: [false, false], lapT: 0, callCd: 6, meeting: false, email: false, carried: false };
-      this.obj = [{ id: 'laptop', text: 'Make the laptop a bed (wear down Marcus)' }, { id: 'lap', text: 'Hold a lap for 8 seconds', n: 0, of: 8 }];
+      this.obj = [{ id: 'laptop', text: 'Make the laptop a bed (wear down Marcus)' }, { id: 'lap', text: 'Hold a lap for ' + (this.lapGoal || 8) + ' seconds', n: 0, of: this.lapGoal || 8 }];
       this.extra = [{ id: 'meeting', text: 'Attend the meeting' }, { id: 'email', text: 'Send an email' }, { id: 'noCarry', text: 'Never get carried out of the room' }];
       narr('MANUAL: He is at the desk. Jump up and sit on the warm rectangle.', null, 6);
     },
@@ -193,11 +193,11 @@ const LESSONS = [
     tips: ['Stand by a closed door and PAW AT DOOR, or meow. Staff will come.', 'When it opens, do not go through. Sit. Look at it. This teaches patience. Theirs.', 'Every open-and-decline is one rep. Three reps on a door and they stop closing it.', 'The bathroom counts for extra credit when it is occupied.'],
     failText: 'The doors stayed closed. Somewhere, a dog laughed.', winText: 'They now open doors on request and expect nothing in return. This is the foundation of civilization.',
     setup() {
-      placeHuman(HUM[0], { spot: 'sofaM', kind: 'seat', pose: 'tv' }); placeHuman(HUM[1], { spot: 'shower', kind: 'seat', pose: 'shower', outfit: 'towel' });
+      placeHuman(HUM[0], { spot: 'sofaM', kind: 'seat', pose: 'tv' }); placeHuman(HUM[1], { spot: 'shower', kind: 'seat', pose: 'shower', outfit: 'robe' });
       catReset(hk(-0.6), hk(0.9), Math.PI); G.tvOn = true;
       for (const k of ['bed', 'bath']) { DOORS[k].open = DOORS[k].tgt = 0; DOORS[k].keepClosed = true; }
       this.S = { reps: [0, 0], doorReps: { bed: 0, bath: 0, front: 0 }, total: 0, bathT: 75, side: 1, crossed: false };
-      this.obj = [{ id: 'reps', text: 'Door reps (opened, then declined)', n: 0, of: 5 }, { id: 'both', text: 'At least one rep from each of them' }];
+      this.obj = [{ id: 'reps', text: 'Door reps (opened, then declined)', n: 0, of: this.repGoal || 5 }, { id: 'both', text: 'At least one rep from each of them' }];
       this.extra = [{ id: 'bath', text: 'Get the bathroom opened while occupied' }, { id: 'prop', text: 'Get a door left open for good' }, { id: 'front', text: 'Decline the front door' }];
       narr('MANUAL: Every door is closed. Choose one and complain.', null, 6);
     },
@@ -244,7 +244,7 @@ const LESSONS = [
       placeHuman(HUM[0], { spot: 'stove', pose: 'cook', carry: 'pan' }); placeHuman(HUM[1], { spot: 'sofaD', kind: 'seat', pose: 'tv' });
       catReset(hk(0.3), hk(1.2), Math.PI); G.tvOn = true; DOORS.bath.open = DOORS.bath.tgt = 1;
       this.S = { f: [0, 0], broke: 0, total: 0 };
-      this.obj = [{ id: 'f0', text: 'Marcus fetches', n: 0, of: 3 }, { id: 'f1', text: 'Dana fetches', n: 0, of: 3 }];
+      this.obj = [{ id: 'f0', text: 'Marcus fetches', n: 0, of: this.fetchGoal || 3 }, { id: 'f1', text: 'Dana fetches', n: 0, of: this.fetchGoal || 3 }];
       this.extra = [{ id: 'eye', text: 'Knock something over with full eye contact' }, { id: 'clean', text: 'Nothing gets broken' }, { id: 'ten', text: 'Ten fetches in total' }];
       narr('MANUAL: Find something on a high place. Introduce it to the floor.', null, 6);
     },
@@ -268,7 +268,7 @@ const LESSONS = [
       placeHuman(HUM[0], { spot: 'bedM', kind: 'lie', pose: 'lieRead', outfit: 'pj', carry: 'phone' }); placeHuman(HUM[1], { spot: 'bedD', kind: 'lie', pose: 'lieRead', outfit: 'pj', carry: 'book' });
       catReset(hk(-4.0), hk(-1.7), Math.PI); G.lamps.nsW = G.lamps.nsE = true;
       this.S = { lights: true, hold: 0, share: 25, wokeAfter: false, left: [false, false], face: false };
-      this.obj = [{ id: 'share', text: 'Own 70% of the bed' }, { id: 'settle', text: 'Loaf in the middle while they both sleep' }];
+      this.obj = [{ id: 'share', text: 'Own ' + (this.shareGoal || 70) + '% of the bed' }, { id: 'settle', text: 'Loaf in the middle while they both sleep' }];
       this.extra = [{ id: 'couch', text: 'Send one of them to the couch' }, { id: 'nowake', text: 'Never wake a sleeper' }, { id: 'face', text: 'Loaf on a pillow that is in use' }];
       narr('MANUAL: They are in YOUR bed. Lights out at 11:00. Get between them.', null, 6);
     },
@@ -310,12 +310,39 @@ const LESSONS = [
       const inGap = c.mode === 'sit' && (c.sit.kind === 'bed' || c.sit.kind === 'loaf') && c.y > 0.45 && c.x > mx && c.x < dx && c.z < hk(-2.3) - 0.15 && c.z > hk(-4.4) + 0.1;
       for (const h of HUM) if (h.lying && h.seat === bedSpot(h) && !(h.cur && h.cur.k === 'slide')) { if (!inGap) h.bedOff = Math.max(0, h.bedOff - hk(h.awake ? 0.012 : 0.006) * dt); h.x = SPOT[bedSpot(h)].x + (h.id ? 1 : -1) * h.bedOff; }
       const k = clamp((dx - mx - hk(0.9)) / hk(0.66), 0, 1.2); S.share = Math.min(95, Math.round(25 + 60 * k));
-      if (S.share >= 70) objDone('share');
-      S.early = S.lights && inGap && S.share >= 70 ? (S.early || 0) + dt : 0;
-      if (inGap && S.share >= 70 && !M.awake && !D.awake) { S.hold += dt; if (S.hold > 4) objDone('settle'); } else S.hold = 0;
+      if (S.share >= (this.shareGoal || 70)) objDone('share');
+      S.early = S.lights && inGap && S.share >= (this.shareGoal || 70) ? (S.early || 0) + dt : 0;
+      if (inGap && S.share >= (this.shareGoal || 70) && !M.awake && !D.awake) { S.hold += dt; if (S.hold > 4) objDone('settle'); } else S.hold = 0;
       if (!S.face && c.mode === 'sit' && c.y > 0.45) for (const h of HUM) if (h.lying) { const hd = humanHead(h); if (d2(hd[0], hd[2], c.x, c.z) < 0.32) { S.face = true; extraDone('face'); if (h.awake) { humanSay(h, 'Mmph. Cat. On my face.'); applyStim(h, 'tap', 1, { annoy: 8, press: 0, wake: 0 }); } } }
     },
     finishExtras() { if (!this.S.wokeAfter) extraDone('nowake'); },
     status() { return 'YOUR SHARE OF THE BED  ' + this.S.share + '%'; }
   })
 ];
+
+// ===== the Advanced Course: lessons 7-56 =====
+// Each one revisits a Basic lesson (in turn) with tougher staff: more resolve to wear down (willK), shorter tempers (annoyK),
+// a faster clock (less time) and bigger targets. Difficulty climbs steadily from level 7 to level 56.
+const ADV_TITLES = {
+  breakfast: ['BREAKFAST IS AT 4:30', 'THE SNOOZE BUTTON', 'HEAVY SLEEPERS', 'THE WEEKEND LIE-IN', 'EARPLUGS', 'THE CLOCKS WENT BACK', 'BLACKOUT CURTAINS', 'THE DAY OFF', 'BREAKFAST IS AT 3 AM'],
+  second: ['ELEVENSES', 'THE FRIDGE LIGHT', 'NO SNACKS BETWEEN MEALS', 'THE VET SAID "DIET"', 'BRUNCH', 'THIRD BREAKFAST', 'THE MEAL PLAN', 'STRICTLY ONE SCOOP', 'BOTTOMLESS BOWL'],
+  laptop: ['THE KEYBOARD IS WARM', 'CAMERA ON', 'THE BIG PRESENTATION', 'DEADLINE DAY', 'QUARTERLY REVIEW', 'THE CLIENT CALL', 'WORKING LATE', 'THE PROMOTION'],
+  doors: ['IN, OUT, IN', 'THE CLOSED DOOR POLICY', 'OPEN SEASON', 'THE DRAFT', 'KNOCK KNOCK', 'THE DOORMAN', 'REVOLVING DOOR', 'NO CLOSED DOORS'],
+  fetch: ['GRAVITY CHECK', 'THE SALT SHAKER', 'SHELF LIFE', 'BUTTERFINGERS', 'THE TIDY HOUSE', 'PUT IT BACK', 'THE FULL SHELF', 'ADVANCED FETCH'],
+  bed: ['THE BIG STRETCH', 'COLD FEET', 'THE NEW MATTRESS', 'KING-SIZED', 'MIDDLE OF THE NIGHT', 'THE DUVET', 'STARFISH', 'THE BED IS STILL YOURS']
+};
+const BASIC_COUNT = LESSONS.length;
+for (let n = 0; n < 50; n++) {
+  const base = LESSONS[n % BASIC_COUNT], k = n / 49, use = Math.floor(n / BASIC_COUNT);
+  const L = Object.create(base);
+  L.id = base.id + '+' + (n + 1); L.adv = n + 1; L.basic = n % BASIC_COUNT;
+  L.title = ADV_TITLES[base.id][use];
+  L.willK = 1.1 + 0.8 * k;                    // 10% more resolve at level 7, 90% more at level 56
+  L.annoyK = 1.05 + 0.6 * k;                  // patience runs out faster
+  L.rate = base.rate * (1.03 + 0.2 * k);      // the clock runs faster: less time
+  L.lapGoal = Math.round(8 + 6 * k); L.repGoal = Math.round(5 + 3 * k); L.fetchGoal = Math.round(3 + 2 * k); L.shareGoal = Math.round(70 + 10 * k);
+  if (base.id === 'breakfast') L.sleepK = 1 + 0.5 * k;   // and they sleep more deeply
+  const pct = v => Math.round((v - 1) * 100) + '%';
+  L.rule = base.rule + ' ADVANCED COURSE ' + (n + 1) + '/50: staff are ' + pct(L.willK) + ' more stubborn and ' + pct(L.annoyK) + ' shorter-tempered, and the clock runs ' + pct(L.rate / base.rate) + ' faster.';
+  LESSONS.push(L);
+}

@@ -246,7 +246,7 @@ function unitedFront(h) { const p = partner(h); return p.awake && !p.hidden && p
 function pressure(h, amt, type, m) {
   if (!h.awake || amt <= 0) return;
   const d = LESSON.demandFor(h, type, m); if (!d) return;
-  if (!h.demand || h.demand.id !== d.id) { const tr = (SAVE.get('train', {})[d.train || d.id] || [0, 0])[h.id] || 0; h.demand = { id: d.id, will: d.will * (1 - 0.45 * tr), max: d.will * (1 - 0.45 * tr), def: d }; }
+  if (!h.demand || h.demand.id !== d.id) { const tr = (SAVE.get('train', {})[d.train || d.id] || [0, 0])[h.id] || 0; const w = d.will * (1 - 0.45 * tr) * (LESSON.willK || 1); h.demand = { id: d.id, will: w, max: w, def: d }; }
   h.demand.def = d;   // always the newest request: what they do when they give in must match what was just asked
   const uni = unitedFront(h);
   h.demand.will -= amt * (1 + h.guilt / 100) * h.pers.push * (uni ? 0.5 : 1) * (d.mult || 1); h.demandIdle = 0; h.lookCat = 3;
@@ -258,11 +258,11 @@ function applyStim(h, type, k, o) {
   const m = Object.assign({}, MOVES[type] || {}, o || {});
   const night = G.tod && G.tod.dark && LESSON.sleepy;
   if (!h.awake) {
-    if (m.wake) { h.sleep -= m.wake * k * h.pers.sleepK * (h.pillow > 0 ? 0.15 : 1); h.patience -= (m.annoy || 0) * k * 0.5 * h.pers.annoy; h.zz = 0.6; if (h.sleep <= 0) wakeUp(h); }
+    if (m.wake) { h.sleep -= m.wake * k * h.pers.sleepK * (h.pillow > 0 ? 0.15 : 1) / (LESSON.sleepK || 1); h.patience -= (m.annoy || 0) * k * 0.5 * h.pers.annoy; h.zz = 0.6; if (h.sleep <= 0) wakeUp(h); }
     if (m.cute) h.guilt = Math.min(100, h.guilt + m.cute * 0.5);
     LESSON.onStim(h, type, m, k); return;
   }
-  if (m.annoy) { h.patience -= m.annoy * k * h.pers.annoy * (1 - h.guilt / 250) * (night && type === 'zoom' ? 4 : 1); h.charm = 0; h.calmT = 0; }
+  if (m.annoy) { h.patience -= m.annoy * k * h.pers.annoy * (LESSON.annoyK || 1) * (1 - h.guilt / 250) * (night && type === 'zoom' ? 4 : 1); h.charm = 0; h.calmT = 0; }
   if (m.cute) { const dim = 1 / (1 + 0.4 * (h.charm || 0)); h.guilt = Math.min(100, h.guilt + m.cute * h.pers.cute * dim * k); h.patience = Math.min(100, h.patience + (m.soothe || 0) * dim * k); if (type !== 'purr' && type !== 'boxCute') h.charm = (h.charm || 0) + 1; h.lookCat = 3; }
   if (m.press) pressure(h, m.press * k, type, m);
   LESSON.onStim(h, type, m, k);

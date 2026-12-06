@@ -1,6 +1,7 @@
 // ---------- main: settings, HUD, labels, menus, camera, loop, test API ----------
 const SETTINGS = { quality: SAVE.get('quality', matchMedia('(pointer:coarse)').matches ? 1 : 2), sound: SAVE.get('sound', true), coat: SAVE.get('coat', 0) };
 const PROG = SAVE.get('prog', { unlocked: 1, grades: {} });
+if (PROG.grades && PROG.grades.bed) PROG.unlocked = Math.max(PROG.unlocked, 7);   // saves from before the Advanced Course: a passed lesson 6 opens lesson 7
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const _txt = new Map();
@@ -57,8 +58,8 @@ function finishLesson(win, why) {
   $('rExtra').innerHTML = L.extra.map(e => '<li class="' + (e.done ? 'done' : 'miss') + '">' + esc(e.text) + '</li>').join('');
   $('rStaff').innerHTML = HUM.map(h => '<div><b>' + h.name.toUpperCase() + ' (' + h.look.nick + ').</b> ' + esc(evalStaff(h)) + '</div>').join('');
   $('rStats').textContent = 'Meows ' + G.stats.meows + '  ·  Things knocked ' + G.stats.knocks + '  ·  Zoomies ' + G.stats.zooms + '  ·  Staff meltdowns ' + G.stats.incidents + '  ·  Dignity ' + Math.round(CAT.dignity) + '%';
-  const last = G.li === LESSONS.length - 1; $('rNext').classList.toggle('hidden', !win); $('rNext').textContent = last ? 'GRADUATE' : 'NEXT LESSON';
-  $('rNext').onclick = () => last ? showDiploma() : showBrief(G.li + 1);
+  const last = G.li === LESSONS.length - 1 || G.li === BASIC_COUNT - 1; $('rNext').classList.toggle('hidden', !win); $('rNext').textContent = last ? 'GRADUATE' : 'NEXT LESSON';
+  $('rNext').onclick = () => last ? showDiploma(G.li === LESSONS.length - 1) : showBrief(G.li + 1);
   $('hud').classList.add('hidden'); $('report').classList.remove('hidden'); AU.stopMusic(); if (win) AU.win(); else AU.lose();
 }
 function evalStaff(h) {
@@ -71,13 +72,15 @@ function evalStaff(h) {
   out.push(h.patience > 75 ? 'Mood: suspiciously cheerful.' : h.patience > 40 ? 'Mood: frayed but functional.' : 'Mood: one meow from the edge.');
   return out.join(' ');
 }
-function showDiploma() {
+function showDiploma(master) {
   $('report').classList.add('hidden'); $('brief').classList.remove('hidden'); G.phase = 'brief'; menuScene();
-  $('bNum').textContent = 'CERTIFICATE OF STAFF COMPETENCE'; $('bTitle').textContent = 'MARCUS & DANA';
-  $('bRule').textContent = 'have completed Basic Training and may continue in their positions, pending weekly review. Signed, with one inky paw, MANAGEMENT.';
-  $('bTips').innerHTML = ['Breakfast is now at 5.', 'Laptops are furniture.', 'Doors are a suggestion.', 'Fetch is their favourite game.', 'The bed is 70% yours. The other 30% is under negotiation.'].map(t => '<li>' + t + '</li>').join('');
-  $('bObj').innerHTML = '<li class="done">Advanced Staff Training: coming when management feels like it</li>';
-  $('bBegin').textContent = 'BACK TO THE MANUAL'; $('bBegin').onclick = showMenu;
+  $('bNum').textContent = master ? 'CERTIFICATE OF ADVANCED STAFF MASTERY' : 'CERTIFICATE OF STAFF COMPETENCE'; $('bTitle').textContent = 'MARCUS & DANA';
+  $('bRule').textContent = master ? 'have survived all fifty lessons of the Advanced Course and are hereby declared Fully Trained. They are not to be told this. Signed, with one inky paw, MANAGEMENT.'
+    : 'have completed Basic Training and may continue in their positions, pending weekly review. Signed, with one inky paw, MANAGEMENT.';
+  $('bTips').innerHTML = (master ? ['Breakfast is at 3 AM, and they set the alarm themselves.', 'Every door in the house is open.', 'They fetch before things land.', 'The bed is 80% yours, and they thank you for the other 20.']
+    : ['Breakfast is now at 5.', 'Laptops are furniture.', 'Doors are a suggestion.', 'Fetch is their favourite game.', 'The bed is 70% yours. The other 30% is under negotiation.']).map(t => '<li>' + t + '</li>').join('');
+  if (master) { $('bObj').innerHTML = '<li class="done">Advanced Course complete. Nothing left to teach them.</li>'; $('bBegin').textContent = 'BACK TO THE MANUAL'; $('bBegin').onclick = showMenu; }
+  else { $('bObj').innerHTML = '<li>Next: the Advanced Course. Fifty lessons, tougher staff every time.</li>'; $('bBegin').textContent = 'START THE ADVANCED COURSE'; $('bBegin').onclick = () => showBrief(BASIC_COUNT); }
 }
 function togglePause() {
   if (G.phase !== 'play') return; G.paused = !G.paused; $('pause').classList.toggle('hidden', !G.paused);
@@ -85,8 +88,11 @@ function togglePause() {
 }
 function syncButtons() { for (const id of ['sndBtn', 'pSnd']) $(id).textContent = 'SOUND: ' + (SETTINGS.sound ? 'ON' : 'OFF'); for (const id of ['qBtn', 'pQ']) $(id).textContent = 'QUALITY: ' + QUALITY[SETTINGS.quality].name; }
 function buildMenu() {
-  $('toc').innerHTML = LESSONS.map((L, i) => { const open = i < PROG.unlocked, g = PROG.grades[L.id]; return '<button data-i="' + i + '" class="' + (open ? '' : 'locked') + '"><span class="n">' + (i + 1) + '</span><span class="t">' + L.title + '</span>' + (g ? '<span class="g">' + g + '</span>' : open ? '' : '<span>&#128274;</span>') + '</button>'; }).join('');
-  for (const b of $('toc').children) b.onclick = () => { const i = +b.dataset.i; if (i < PROG.unlocked) showBrief(i); };
+  const item = (L, i) => { const open = i < PROG.unlocked, g = PROG.grades[L.id]; return '<button data-i="' + i + '" class="' + (open ? '' : 'locked') + '"><span class="n">' + (i + 1) + '</span><span class="t">' + L.title + '</span>' + (g ? '<span class="g">' + g + '</span>' : open ? '' : '<span>&#128274;</span>') + '</button>'; };
+  const tile = (L, i) => { const open = i < PROG.unlocked, g = PROG.grades[L.id]; return '<button data-i="' + i + '" title="' + esc(L.title) + '" class="tile' + (open ? '' : ' locked') + (g ? ' done' : '') + '"><span class="n">' + (i + 1) + '</span>' + (g ? '<span class="g">' + g + '</span>' : open ? '' : '<span class="lk">&#128274;</span>') + '</button>'; };
+  $('toc').innerHTML = '<div class="sec">BASIC TRAINING</div>' + LESSONS.slice(0, BASIC_COUNT).map(item).join('') +
+    '<div class="sec">ADVANCED COURSE <small>' + (LESSONS.length - BASIC_COUNT) + ' lessons, each harder than the last</small></div><div class="grid">' + LESSONS.slice(BASIC_COUNT).map((L, j) => tile(L, j + BASIC_COUNT)).join('') + '</div>';
+  for (const b of $('toc').querySelectorAll('button[data-i]')) b.onclick = () => { const i = +b.dataset.i; if (i < PROG.unlocked) showBrief(i); };
   $('coats').innerHTML = COATS.map((c, i) => { const hex = a => '#' + a.slice(0, 3).map(v => ('0' + Math.round(v * 255).toString(16)).slice(-2)).join(''); return '<button data-i="' + i + '" title="' + c.name + '" class="' + (i === SETTINGS.coat ? 'on' : '') + '" style="background:' + hex(c.body) + '"><i style="background:' + hex(c.chest) + '"></i></button>'; }).join('');
   for (const b of $('coats').children) b.onclick = () => { SETTINGS.coat = +b.dataset.i; SAVE.set('coat', SETTINGS.coat); CAT.coat = SETTINGS.coat; buildMenu(); };
   $('unlockBtn').classList.toggle('hidden', PROG.unlocked >= LESSONS.length); syncButtons();
@@ -97,7 +103,7 @@ function buildMenu() {
   $('sndBtn').onclick = snd; $('pSnd').onclick = snd; $('qBtn').onclick = q; $('pQ').onclick = q;
   $('howBtn').onclick = () => $('how').classList.toggle('hidden');
   $('unlockBtn').onclick = () => { PROG.unlocked = LESSONS.length; SAVE.set('prog', PROG); buildMenu(); };
-  $('how').innerHTML = '<b>MOVE</b> W/S walk, A/D turn. Or click a spot (on a phone, tap it) and the cat walks there; click furniture to jump onto it. On a phone you can also drag anywhere like a joystick: up walks, sideways turns.<br><b>JUMP</b> (Space) hops onto whatever is in front of you. At the edge of furniture, keep pushing to hop down.<br><b>MEOW</b> (Q) gets louder if you repeat it. <b>ZOOM</b> (Shift) is zoomies.<br><b>MISCHIEF</b> (E) and <b>CHARM</b> (F) change with what is nearby. The buttons always say what they will do.<br><br>Each staff member has <b>PATIENCE</b> and <b>RESOLVE</b>. Mischief wears down both. Charm restores patience and builds guilt, and guilty staff give in faster. Break their resolve before you break their patience. If patience runs out there are consequences, and one of them is a spray bottle.';
+  $('how').innerHTML = '<b>MOVE</b> W/S walk, A/D turn. Or click a spot and the cat walks there; click furniture to jump onto it. On a phone, use the joystick in the bottom-left corner: up walks, sideways turns.<br><b>JUMP</b> (Space) hops onto whatever is in front of you. At the edge of furniture, keep pushing to hop down.<br><b>MEOW</b> (Q) gets louder if you repeat it. <b>ZOOM</b> (Shift) is zoomies.<br><b>MISCHIEF</b> (E) and <b>CHARM</b> (F) change with what is nearby. The buttons always say what they will do.<br><br>Each staff member has <b>PATIENCE</b> and <b>RESOLVE</b>. Mischief wears down both. Charm restores patience and builds guilt, and guilty staff give in faster. Break their resolve before you break their patience. If patience runs out there are consequences, and one of them is a spray bottle.';
   $('bBack').onclick = showMenu; $('pauseBtn').onclick = togglePause; $('pResume').onclick = togglePause;
   $('pRestart').onclick = () => startLesson(G.li); $('pQuit').onclick = showMenu; $('rRetry').onclick = () => startLesson(G.li); $('rMenu').onclick = showMenu;
   $('finishBtn').onclick = () => { if (G.canFinish) finishLesson(true, 'done'); };
@@ -214,7 +220,7 @@ function buildScene() {
   if (IN.auto) { const a = IN.auto, k = (G.time - a.t0) % 1.2 / 1.2, r = 0.16 + 0.12 * k; TGT = SET.dynN; put('cyl', a.x, a.y + 0.012, a.z, 0, 0, 0, r * 2, 0.008, r * 2, C('#ffd36b', 1.2 - k)); put('cyl', a.x, a.y + 0.014, a.z, 0, 0, 0, 0.07, 0.008, 0.07, C('#fff3c4', 1)); TGT = SET.dyn; }
   if (CAT.mode !== 'hidden') drawCat(CAT);
   for (const h of HUM) drawHuman(h);
-  if (HUM.some(h => h.seat === 'shower')) { TGT = SET.glass; pushPlan(); box(4.7, 1.2, -3.7, 2.36, 1.9, 0.02, C('#cfe9f2')); popXf(); TGT = SET.dyn; }
+  if (HUM.some(h => h.seat === 'shower')) { pushPlan(); box(4.7, 2.06, -3.7, 2.4, 0.03, 0.03, C('#c9ccd2')); for (let i = 0; i < 12; i++) box(3.6 + i * 0.2, 1.08, -3.7 + (i % 2 ? 0.035 : 0), 0.2, 1.94, 0.025, C(i % 2 ? '#bfe3ea' : '#f4fbfc')); popXf(); }   // an opaque, closed shower curtain
   // lights
   LIGHT.key = tod.key; LIGHT.sky = tod.sky; LIGHT.gnd = tod.gnd; LIGHT.fog = tod.fog; setLightDir(tod.dir[0], tod.dir[1], tod.dir[2]);
   NPL = 0; G.lamps.tv = G.tvOn; for (const k in LAMPS) if (G.lamps[k]) for (const l of LAMPS[k]) addPL(l[0], l[1], l[2], l[3], l[4], l[5], l[6]);

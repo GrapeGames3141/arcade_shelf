@@ -1,12 +1,13 @@
-// ---------- input: keyboard, gamepad, touch (floating left joystick + buttons) ----------
+// ---------- input: keyboard, gamepad, mouse (click to walk, floating stick), touch (fixed joystick + buttons) ----------
 const IN = {
-  k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, drag: null, auto: null, click: null,
+  k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, auto: null, click: null, fixed: false,
   press(n) { this.q[n] = true; },
   take(n) { const v = this.q[n]; this.q[n] = false; return v; },
   update() {
     if (this.override) { this.thr = this.override.thr || 0; this.steer = this.override.steer || 0; return; }
     let t = 0, s = 0;
-    if (G.phase !== 'play') { this.auto = null; this.drag = null; }
+    if (G.phase !== 'play') { this.auto = null; }
+    if (this.playing !== (G.phase === 'play')) { this.playing = G.phase === 'play'; document.body.classList.toggle('playing', this.playing); }
     if (this.k.KeyW || this.k.ArrowUp) t += 1; if (this.k.KeyS || this.k.ArrowDown) t -= 1;
     if (this.k.KeyA || this.k.ArrowLeft) s -= 1; if (this.k.KeyD || this.k.ArrowRight) s += 1;
     // sandboxed frames (previews, embeds) can forbid the Gamepad API: ask once, and never again after a refusal
@@ -18,13 +19,7 @@ const IN = {
       for (const b in map) { const on = !!(p.buttons[b] && p.buttons[b].pressed); if (on && !this.pad[b]) this.press(map[b]); this.pad[b] = on; }
       const st = !!(p.buttons[9] && p.buttons[9].pressed); if (st && !this.pad.st) togglePause(); this.pad.st = st;
     }
-    if (this.drag && this.drag.moved) {
-      // drag anywhere works like the old joystick, invisibly: up walks, down backs up, sideways turns the cat that way.
-      // (Camera-relative steering was tried and dropped: the chase camera swings after the cat, and off to the side at walls, so "right" drifted and could send the cat left.)
-      const d = this.drag, R = 52; let dx = (d.x - d.ox) / R, dy = (d.y - d.oy) / R; const l = hyp(dx, dy); if (l > 1) { dx /= l; dy /= l; }
-      const dz = 0.16, f = v => Math.abs(v) < dz ? 0 : Math.sign(v) * (Math.abs(v) - dz) / (1 - dz);
-      s += f(dx); t += f(-dy);
-    } else if (this.auto) { const r = autoDrive(this.auto); t += r[0]; s += r[1]; }
+    if (this.auto) { const r = autoDrive(this.auto); t += r[0]; s += r[1]; }
     if (this.joy.id !== null) {
       const R = 52; let dx = (this.joy.x - this.joy.ox) / R, dy = (this.joy.y - this.joy.oy) / R; const l = hyp(dx, dy); if (l > 1) { dx /= l; dy /= l; }
       const dz = 0.16, f = v => Math.abs(v) < dz ? 0 : Math.sign(v) * (Math.abs(v) - dz) / (1 - dz);
@@ -48,49 +43,40 @@ addEventListener('blur', () => { IN.k = {}; });
   const showTouch = () => { if (IN.touch) return; IN.touch = true; document.body.classList.add('touch'); };
   if (matchMedia('(pointer:coarse)').matches) showTouch();
   addEventListener('pointerdown', e => { if (e.pointerType === 'touch') showTouch(); }, true);
-  // a click or a tap walks to the spot; mouse drags on the left half work the floating stick, touch drags anywhere (invisibly)
+  // touch: one joystick that never moves (bottom left, beside the buttons); its knob follows the thumb. No tap-to-walk on touch.
+  // mouse: a click walks to the spot; on the left half, holding and dragging works a floating stick
+  const R = 52, fixedCentre = () => { const r = base.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const joyMove = (x, y) => {
+    IN.joy.x = x; IN.joy.y = y; let dx = x - IN.joy.ox, dy = y - IN.joy.oy; const l = hyp(dx, dy);
+    if (!IN.joy.fixed && l > R * 1.6) { IN.joy.ox += dx * (1 - R * 1.6 / l); IN.joy.oy += dy * (1 - R * 1.6 / l); base.style.left = IN.joy.ox + 'px'; base.style.top = IN.joy.oy + 'px'; dx = x - IN.joy.ox; dy = y - IN.joy.oy; }
+    const k = Math.min(1, R / (hyp(dx, dy) || 1)); knob.style.transform = `translate(${dx * k}px,${dy * k}px)`;
+  };
   T.addEventListener('pointerdown', e => {
     e.preventDefault(); AU.init();
     if (G.phase !== 'play') return;
     if (e.pointerType === 'mouse') {
       if (e.button !== 0) return;
-      // a click anywhere walks to the spot; on the left half, holding and dragging still works the floating stick
       IN.click = { id: e.pointerId, x: e.clientX, y: e.clientY, t0: performance.now(), moved: false };
-      if (IN.joy.id === null && e.clientX <= innerWidth * 0.55) {
-        IN.joy.id = e.pointerId; IN.joy.ox = IN.joy.x = e.clientX; IN.joy.oy = IN.joy.y = e.clientY;
-        base.classList.remove('mini'); base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; knob.style.transform = '';
+      if (IN.joy.id === null && e.clientX <= innerWidth * 0.55 && !IN.touch) {
+        IN.joy.id = e.pointerId; IN.joy.fixed = false; IN.joy.ox = IN.joy.x = e.clientX; IN.joy.oy = IN.joy.y = e.clientY;
+        base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; knob.style.transform = '';
       }
     } else {
-      if (IN.drag) return;
-      IN.drag = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), moved: false, yaw: camYaw() };
+      if (IN.joy.id !== null) return;
+      const [cx, cy] = fixedCentre(); if (hyp(e.clientX - cx, e.clientY - cy) > R * 2.1) return;   // only touches that start on or near the stick
+      IN.joy.id = e.pointerId; IN.joy.fixed = true; IN.joy.ox = cx; IN.joy.oy = cy; IN.auto = null; base.classList.add('held'); joyMove(e.clientX, e.clientY);
     }
     try { T.setPointerCapture(e.pointerId); } catch (err) { }
   });
   T.addEventListener('pointermove', e => {
-    const d = IN.drag;
-    if (d && e.pointerId === d.id) {
-      e.preventDefault(); d.x = e.clientX; d.y = e.clientY;
-      let dx = d.x - d.ox, dy = d.y - d.oy; const l = hyp(dx, dy);
-      if (!d.moved && l > 14) { d.moved = true; IN.auto = null; }   // touch drags draw nothing: no ring to wander about or cover the view
-      if (d.moved) { const M = 52 * 1.6; if (l > M) { d.ox += dx * (1 - M / l); d.oy += dy * (1 - M / l); base.style.left = d.ox + 'px'; base.style.top = d.oy + 'px'; dx = d.x - d.ox; dy = d.y - d.oy; } const k = Math.min(1, 26 / (hyp(dx, dy) || 1)); knob.style.transform = `translate(${dx * k}px,${dy * k}px)`; }
-      return;
-    }
     const ck = IN.click; if (ck && e.pointerId === ck.id && !ck.moved && hyp(e.clientX - ck.x, e.clientY - ck.y) > 6) { ck.moved = true; if (IN.joy.id === ck.id) { IN.auto = null; base.style.display = 'block'; } }
-    if (e.pointerId !== IN.joy.id) return; e.preventDefault(); IN.joy.x = e.clientX; IN.joy.y = e.clientY;
-    let dx = e.clientX - IN.joy.ox, dy = e.clientY - IN.joy.oy; const l = hyp(dx, dy), R = 52;
-    if (l > R * 1.6) { IN.joy.ox += dx * (1 - R * 1.6 / l); IN.joy.oy += dy * (1 - R * 1.6 / l); base.style.left = IN.joy.ox + 'px'; base.style.top = IN.joy.oy + 'px'; dx = e.clientX - IN.joy.ox; dy = e.clientY - IN.joy.oy; }
-    const k = Math.min(1, R / (hyp(dx, dy) || 1)); knob.style.transform = `translate(${dx * k}px,${dy * k}px)`;
+    if (e.pointerId !== IN.joy.id) return; e.preventDefault(); joyMove(e.clientX, e.clientY);
   });
   const end = e => {
-    const d = IN.drag;
-    if (d && e.pointerId === d.id) {
-      IN.drag = null; base.style.display = 'none';
-      if (!d.moved && e.type === 'pointerup' && performance.now() - d.t0 < 600 && G.phase === 'play') tapWalk(d.ox, d.oy);
-      return;
-    }
     const ck = IN.click;
     if (ck && e.pointerId === ck.id) { IN.click = null; if (!ck.moved && e.type === 'pointerup' && performance.now() - ck.t0 < 600 && G.phase === 'play') tapWalk(ck.x, ck.y); }
-    if (e.pointerId !== IN.joy.id) return; IN.joy.id = null; base.style.display = 'none';
+    if (e.pointerId !== IN.joy.id) return; IN.joy.id = null; knob.style.transform = ''; base.classList.remove('held');
+    if (!IN.joy.fixed) { base.style.display = ''; base.style.left = base.style.top = ''; }
   };
   T.addEventListener('pointerup', end); T.addEventListener('pointercancel', end);
   for (const [id, n] of [['bMis', 'mis'], ['bCharm', 'charm'], ['bMeow', 'meow'], ['bZoom', 'zoom'], ['bJump', 'jump']]) {
@@ -100,7 +86,6 @@ addEventListener('blur', () => { IN.k = {}; });
 }
 
 // ---------- touch helpers: camera-relative steering, tap picking, walk-to autopilot ----------
-function camYaw() { return Math.atan2(CAM.tgt[0] - CAM.pos[0], CAM.tgt[2] - CAM.pos[2]); }
 // throttle and steer that turn the cat toward world heading `ang` and walk at `mag` (tank controls underneath)
 function steerTo(ang, mag) {
   const diff = angWrap(CAT.h - ang), steer = clamp(diff * 3, -1, 1);

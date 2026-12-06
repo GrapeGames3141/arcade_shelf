@@ -98,51 +98,65 @@ with sync_playwright() as p:
             return -1
         def summary(tag):
             s = st(); print(f"  [{tag}] clock {s['clock']} phase {s['phase']} obj {s['obj']} extra {s['extra']} dignity {s['cat']['dignity']} pat {[h['pat'] for h in s['staff']]} status {s['status']} canFinish {s['canFinish']}")
-        ev('ST.setQuality(1)')
-        if 0 in which:
-            print('LESSON 1'); ev('ST.start(0)'); tp(-4.45, -3.75, 3.14); step(0.3)
-            t = until(lambda s: s['staff'][0]['plan'] == 'feed', 90, lambda s: press('mis')); print('  marcus caved after', t, 's')
-            until(lambda s: s['bowl'] > 0, 40); shot(pg, 'b1-fed'); tp(-0.85, -2.9, -1.57); step(0.3); print('  charm =', st()['charm']); press('charm', 3.0); summary('ate')
-            shot(pg, 'b1-ate'); ev('ST.finish()'); step(0.1); pg.wait_for_timeout(200); pg.screenshot(path=os.path.join(OUT, 'b1-report.png')); print('  result', ev('ST.G.result'))
-        if 1 in which:
-            print('LESSON 2'); ev('ST.start(1)'); tp(1.3, -2.6, 3.14); step(0.3)
-            t = until(lambda s: s['staff'][0]['plan'] == 'feed', 60, lambda s: press('meow', 0.9)); print('  marcus feeding after', t)
-            until(lambda s: s['bowl'] > 0, 40); tp(-0.85, -2.9, -1.57); step(0.2); press('charm', 3.0); summary('meal1'); shot(pg, 'b2-meal1')
-            t = until(lambda s: s['staff'][1]['pose'] == 'cook' and s['staff'][1]['plan'] == 'routine', 120); print('  dana in kitchen after', t, st()['staff'][1]); tp(1.2, -2.5, 3.14); step(0.2); shot(pg, 'b2-dana')
-            t = until(lambda s: s['staff'][1]['plan'] == 'feed', 60, lambda s: press('meow', 0.9)); print('  dana feeding after', t, 'knows', ev('ST.HUM.map(h=>h.knowsFed)'))
-            until(lambda s: s['bowl'] > 0, 40); tp(-0.85, -2.9, -1.57); step(0.2); press('charm', 3.0); summary('meal2'); step(40); summary('later'); shot(pg, 'b2-later')
-        if 2 in which:
-            print('LESSON 3'); ev('ST.start(2)');
-            def sit(s):
-                if s['cat']['mode'] == 'free': tp(5.45, 0.85, 0.0, 0.75); step(0.2); press('mis', 0.5)
-                else: step(0.5)
-            tp(5.45, 0.85, 0.0, 0.75); step(0.2); print('  ctx', st()['mis'], st()['charm']); press('charm', 1.6); shot(pg, 'b3-meeting');
-            t = until(lambda s: 'laptop:Y' in s['obj'], 150, sit); print('  laptop done after', t, 'status', st()['status']); shot(pg, 'b3-laptop'); summary('laptop')
-            tp(-3.5, 3.62, -1.57, 0.45); step(0.3); print('  ctx', st()['mis'], st()['charm'])
-            t = until(lambda s: s['cat']['sit'] == 'lap', 60, lambda s: press('charm', 0.9)); print('  lap after', t); shot(pg, 'b3-lap'); step(9); summary('lap')
-        if 3 in which:
-            print('LESSON 4'); ev('ST.start(3)')
-            def rep(x, z, h, n, tag):
-                for i in range(n):
-                    tp(x, z, h); step(0.3); c = st()['mis']
-                    t = until(lambda s: any(p['plan'] == 'door' for p in s['staff']), 60, lambda s: press('mis', 0.8))
-                    who = [p['n'] for p in st()['staff'] if p['plan'] == 'door']
-                    until(lambda s: not any(p['plan'] == 'door' for p in s['staff']), 40)
-                    print(f'  {tag} rep {i}: ctx {c} wait {t}s by {who} ->', st()['status'], st()['obj'])
-            rep(4.05, -1.35, 3.14, 1, 'bath'); shot(pg, 'b4-bath'); rep(-2.5, -0.15, 3.14, 3, 'bed'); shot(pg, 'b4-bed'); rep(2.9, 4.0, 0, 2, 'front'); shot(pg, 'b4-front'); summary('doors')
-        if 4 in which:
-            print('LESSON 5'); ev('ST.start(4)')
-            def knock(x, z, h, y, n, tag):
-                for i in range(n):
-                    tp(x, z, h, y); step(0.3); c = st()['mis']; press('mis', 0.2)
-                    if i == 0: step(0.5); shot(pg, 'b5-' + tag);
-                    f0 = st()['status']; t = until(lambda s: s['status'] != f0, 45); print(f'  {tag} {i}: ctx {c} fetched after {t}s ->', st()['status'], st()['obj'], 'pat', [p['pat'] for p in st()['staff']])
-            knock(-0.85, -4.25, 0, 0.92, 3, 'salt'); knock(-3.95, 2.12, 3.14, 0.42, 3, 'remote'); summary('fetch'); shot(pg, 'b5-end')
-        if 5 in which:
-            print('LESSON 6'); ev('ST.start(5)'); tp(-4.0, -3.3, 3.14, 0.56); step(0.3); print('  ctx', st()['mis'], st()['charm']); shot(pg, 'b6-start')
-            t = until(lambda s: 'share:Y' in s['obj'], 60, lambda s: press('mis', 1.1)); print('  share reached after', t, st()['status'], 'pat', [p['pat'] for p in st()['staff']]); shot(pg, 'b6-share')
-            print('  ctx', st()['mis'], st()['charm']); press('charm', 0.5); print('  sit', st()['cat']['sit'])
-            t = until(lambda s: 'settle:Y' in s['obj'], 200, None, 2); print('  settled after', t); summary('bed'); shot(pg, 'b6-settle')
+        ev('ST.setQuality(1)'); results = []
+        def won(li):
+              ok = ev('ST.G.canFinish'); results.append((li + 1, ok)); print(f'  => lesson {li+1} objectives', 'DONE' if ok else 'NOT DONE', ev('LESSON.title'))
+        for li in which:
+          base = li % 6
+          g = lambda k: ev(f'LESSON.{k} || 0')
+          if base == 0:
+              print('LESSON 1'); ev(f'ST.start({li})'); tp(-4.45, -3.75, 3.14); step(0.3)
+              t = until(lambda s: s['staff'][0]['plan'] == 'feed', 90, lambda s: press('mis')); print('  marcus caved after', t, 's')
+              until(lambda s: s['bowl'] > 0, 40); shot(pg, 'b1-fed'); tp(-0.85, -2.9, -1.57); step(0.3); print('  charm =', st()['charm']); press('charm', 3.0); summary('ate')
+              shot(pg, 'b1-ate'); ev('ST.finish()'); step(0.1); pg.wait_for_timeout(200); pg.screenshot(path=os.path.join(OUT, 'b1-report.png')); print('  result', ev('ST.G.result')); results.append((li + 1, ev('ST.G.result') and ev('ST.G.result.win')))
+          if base == 1:
+              print('LESSON 2'); ev(f'ST.start({li})'); tp(1.3, -2.6, 3.14); step(0.3)
+              t = until(lambda s: s['staff'][0]['plan'] == 'feed', 60, lambda s: press('meow', 0.9)); print('  marcus feeding after', t)
+              until(lambda s: s['bowl'] > 0, 40); tp(-0.85, -2.9, -1.57); step(0.2); press('charm', 3.0); summary('meal1'); shot(pg, 'b2-meal1')
+              t = until(lambda s: s['staff'][1]['pose'] == 'cook' and s['staff'][1]['plan'] == 'routine', 120); print('  dana in kitchen after', t, st()['staff'][1]); tp(1.2, -2.5, 3.14); step(0.2); shot(pg, 'b2-dana')
+              t = until(lambda s: s['staff'][1]['plan'] == 'feed', 60, lambda s: press('meow', 0.9)); print('  dana feeding after', t, 'knows', ev('ST.HUM.map(h=>h.knowsFed)'))
+              until(lambda s: s['bowl'] > 0, 40); tp(-0.85, -2.9, -1.57); step(0.2); press('charm', 3.0); summary('meal2'); step(40); summary('later'); shot(pg, 'b2-later'); won(li)
+          if base == 2:
+              print('LESSON 3'); ev(f'ST.start({li})');
+              def sit(s):
+                  if s['cat']['mode'] == 'free': tp(5.45, 0.85, 0.0, 0.75); step(0.2); press('mis', 0.5)
+                  else: step(0.5)
+              tp(5.45, 0.85, 0.0, 0.75); step(0.2); print('  ctx', st()['mis'], st()['charm']); press('charm', 1.6); shot(pg, 'b3-meeting');
+              t = until(lambda s: 'laptop:Y' in s['obj'], 150, sit); print('  laptop done after', t, 'status', st()['status']); shot(pg, 'b3-laptop'); summary('laptop')
+              tp(-3.5, 3.62, -1.57, 0.45); step(0.3); print('  ctx', st()['mis'], st()['charm'])
+              t = until(lambda s: s['cat']['sit'] == 'lap', 60, lambda s: press('charm', 0.9)); print('  lap after', t); shot(pg, 'b3-lap'); step(max(8, g('lapGoal')) + 1.5); summary('lap'); won(li)
+          if base == 3:
+              print('LESSON 4'); ev(f'ST.start({li})')
+              def rep(x, z, h, n, tag):
+                  for i in range(n):
+                      tp(x, z, h); step(0.3); c = st()['mis']
+                      t = until(lambda s: any(p['plan'] == 'door' for p in s['staff']), 60, lambda s: press('mis', 0.8))
+                      who = [p['n'] for p in st()['staff'] if p['plan'] == 'door']
+                      until(lambda s: not any(p['plan'] == 'door' for p in s['staff']), 40)
+                      print(f'  {tag} rep {i}: ctx {c} wait {t}s by {who} ->', st()['status'], st()['obj'])
+              rep(4.05, -1.35, 3.14, 1, 'bath'); shot(pg, 'b4-bath'); rep(-2.5, -0.15, 3.14, 3, 'bed'); shot(pg, 'b4-bed'); rep(2.9, 4.0, 0, 2, 'front'); shot(pg, 'b4-front')
+              for k in range(6):
+                  if ev('ST.G.canFinish'): break
+                  rep(-2.5, -0.15, 3.14, 1, 'more'); rep(4.05, -1.35, 3.14, 1, 'more')
+              summary('doors'); won(li)
+          if base == 4:
+              print('LESSON 5'); ev(f'ST.start({li})')
+              def knock(x, z, h, y, n, tag):
+                  for i in range(n):
+                      tp(x, z, h, y); step(0.3); c = st()['mis']; press('mis', 0.2)
+                      if i == 0: step(0.5); shot(pg, 'b5-' + tag);
+                      f0 = st()['status']; t = until(lambda s: s['status'] != f0, 45); print(f'  {tag} {i}: ctx {c} fetched after {t}s ->', st()['status'], st()['obj'], 'pat', [p['pat'] for p in st()['staff']])
+              knock(-0.85, -4.25, 0, 0.92, 3, 'salt'); knock(-3.95, 2.12, 3.14, 0.42, 3, 'remote')
+              for k in range(8):
+                  if ev('ST.G.canFinish'): break
+                  knock(-3.95, 2.12, 3.14, 0.42, 1, 'more'); knock(-0.85, -4.25, 0, 0.92, 1, 'more')
+              summary('fetch'); shot(pg, 'b5-end'); won(li)
+          if base == 5:
+              print('LESSON 6'); ev(f'ST.start({li})'); tp(-4.0, -3.3, 3.14, 0.56); step(0.3); print('  ctx', st()['mis'], st()['charm']); shot(pg, 'b6-start')
+              t = until(lambda s: 'share:Y' in s['obj'], 60, lambda s: press('mis', 1.1)); print('  share reached after', t, st()['status'], 'pat', [p['pat'] for p in st()['staff']]); shot(pg, 'b6-share')
+              print('  ctx', st()['mis'], st()['charm']); press('charm', 0.5); print('  sit', st()['cat']['sit'])
+              t = until(lambda s: 'settle:Y' in s['obj'], 200, None, 2); print('  settled after', t); summary('bed'); shot(pg, 'b6-settle'); won(li)
+        print('RESULTS', results)
         errs(logs)
 
     elif scen == 'mobile':
@@ -187,12 +201,20 @@ with sync_playwright() as p:
         # real taps through report card -> NEXT LESSON -> briefing -> BEGIN for every lesson, ending at the diploma
         pg, logs = page_for(b, 390, 844, mobile=True, test=False, sandbox=True)
         pg.tap('#toc button'); pg.wait_for_timeout(300); pg.tap('#bBegin'); pg.wait_for_timeout(600)
-        for n in range(6):
+        for n in range(56):
+            if n == 5:   # after Basic Training: the certificate, then on into the Advanced Course
+                pg.evaluate('ST.finish()'); pg.wait_for_timeout(300); pg.tap('#rNext'); pg.wait_for_timeout(300)
+                print('certificate:', pg.evaluate("document.getElementById('bNum').textContent"), '/', pg.evaluate("document.getElementById('bBegin').textContent"))
+                pg.tap('#bBegin'); pg.wait_for_timeout(300); print(n + 1, '->', pg.evaluate("document.getElementById('bNum').textContent"), pg.evaluate("document.getElementById('bTitle').textContent"))
+                pg.tap('#bBegin'); pg.wait_for_timeout(400); continue
+            if n == 55:
+                pg.evaluate('ST.finish()'); pg.wait_for_timeout(300); pg.tap('#rNext'); pg.wait_for_timeout(300)
+                print('final:', pg.evaluate("document.getElementById('bNum').textContent")); assert 'MASTERY' in pg.evaluate("document.getElementById('bNum').textContent"); break
             pg.evaluate('ST.finish()'); pg.wait_for_timeout(300); pg.tap('#rNext'); pg.wait_for_timeout(300)
             vis = pg.evaluate("['report','brief','hud','menu'].filter(i => !document.getElementById(i).classList.contains('hidden'))")
             print(n + 1, 'visible', vis, '->', pg.evaluate("document.getElementById('bTitle').textContent")); assert vis == ['brief'], vis
-            pg.tap('#bBegin'); pg.wait_for_timeout(500)
-        print('end phase', pg.evaluate('ST.G.phase')); errs(logs)
+            pg.tap('#bBegin'); pg.wait_for_timeout(400)
+        print('end phase', pg.evaluate('ST.G.phase')); pg.tap('#bBegin'); pg.wait_for_timeout(300); shot(pg, 'r-menu56'); errs(logs)
 
     elif scen == 'card':
         # arcade lobby card: the cat faces the camera and pushes the red mug off the island while both staff react (800x560 webp, HUD hidden)
@@ -230,31 +252,29 @@ with sync_playwright() as p:
         errs(logs); print('ALL PASS' if ok else 'SOME FAILED')
 
     elif scen == 'tap':
-        # phone touch: a tap walks to the spot (jumping onto furniture), a drag anywhere steers camera-relative
+        # phone touch: one fixed joystick bottom-left; taps elsewhere do not walk; the stick never moves
         pg, logs = page_for(b, 390, 844, mobile=True); ev = pg.evaluate; ok = True
         def check(name, cond): print(('PASS ' if cond else 'FAIL ') + name); return cond
-        def walk(setup, sx, sy):
-            if setup: ev(setup); ev('ST.step(0.4)')
-            ev('ST.render()'); pg.touchscreen.tap(sx, sy)
-            a = ev('IN.auto && {x: IN.auto.x, z: IN.auto.z, y: IN.auto.y, f: IN.auto.f && IN.auto.f.id}')
-            for i in range(30):
-                ev('ST.step(0.5)')
-                if not ev('!!IN.auto'): break
-            c = ev('({x: CAT.x, z: CAT.z, y: CAT.y})'); return a, c, ((c['x'] - a['x']) ** 2 + (c['z'] - a['z']) ** 2) ** .5 if a else 9
-        ev('ST.setQuality(1)'); ev('ST.start(0)'); ev('ST.step(0.5)')
-        s = ev('(() => { ST.render(); const o = [0, 0, 0]; project(hk(-4.0), 0.56, hk(-3.0), o); return o; })()')
-        a, c, d = walk(None, s[0], s[1]); ok &= check(f'tap the bed: cat jumps onto it {a} {c}', a and a['f'] == 'bed' and abs(c['y'] - 0.56) < 0.02 and d < 0.25)
-        a, c, d = walk('ST.tp(-0.5, 1.0, 0)', 300, 450); ok &= check(f'tap the living-room floor: walks there ({d:.2f} m off)', a and c['y'] < 0.02 and d < 0.25)
-        a, c, d = walk('ST.tp(0.0, -1.2, 3.14)', 195, 380); ok &= check(f'tap the island side: jumps on top {a} y={c["y"]:.2f}', a and a['f'] == 'island' and c['y'] > 0.9 and d < 0.25)
-        a, c, d = walk(None, 120, 720); ok &= check(f'tap the floor from the island: hops down ({d:.2f} m off)', a and c['y'] < 0.02 and d < 0.25)
+        ev('ST.setQuality(1)'); ev('ST.start(0)'); ev('ST.step(0.5)'); ev('ST.tp(-0.5, 1.0, 0)'); ev('ST.step(0.4)')
+        r0 = ev("(() => { const r = document.getElementById('joyBase').getBoundingClientRect(); return [r.left, r.top, r.width, r.height, getComputedStyle(document.getElementById('joyBase')).display]; })()")
+        bt = ev("(() => { let m = 1e9; for (const b of document.querySelectorAll('#btns button')) m = Math.min(m, b.getBoundingClientRect().left); return m; })()")
+        ok &= check(f'stick shows bottom-left {r0}, clear of the buttons (from x={bt:.0f})', r0[4] == 'block' and r0[0] + r0[2] < bt and r0[1] + r0[3] <= 844)
+        cx, cy = r0[0] + r0[2] / 2, r0[1] + r0[3] / 2
+        p0 = ev('[CAT.x, CAT.z, CAT.h]'); pg.touchscreen.tap(200, 450); ev('ST.step(1.5)'); p1 = ev('[CAT.x, CAT.z, CAT.h]')
+        ok &= check('a tap on the floor does not walk', not ev('!!IN.auto') and ((p1[0] - p0[0]) ** 2 + (p1[1] - p0[1]) ** 2) ** .5 < 0.05)
         cdp = pg.context.new_cdp_session(pg)
         def touch(t, x, y): cdp.send('Input.dispatchTouchEvent', {'type': t, 'touchPoints': [] if t == 'touchEnd' else [{'x': x, 'y': y}]})
-        p0 = ev('[CAT.x, CAT.z, CAT.h]'); touch('touchStart', 200, 500)
-        for k in range(1, 8): touch('touchMove', 200, 500 - k * 12)
-        ev('ST.step(1.0)'); p1 = ev('[CAT.x, CAT.z, CAT.h]'); ok &= check('drag up walks forward', ((p1[0] - p0[0]) ** 2 + (p1[1] - p0[1]) ** 2) ** .5 > 1)
-        for k in range(1, 8): touch('touchMove', 200 + k * 12, 416)
-        ev('ST.step(1.0)'); ok &= check('drag right turns right', ev('CAT.h') - p1[2] < -0.5)
+        p0 = ev('[CAT.x, CAT.z, CAT.h]'); touch('touchStart', cx, cy)
+        for k in range(1, 8): touch('touchMove', cx, cy - k * 12)
+        ev('ST.step(1.0)'); p1 = ev('[CAT.x, CAT.z, CAT.h]'); ok &= check('stick up walks forward', ((p1[0] - p0[0]) ** 2 + (p1[1] - p0[1]) ** 2) ** .5 > 1)
+        for k in range(1, 8): touch('touchMove', cx + k * 12, cy - 84 + k * 12)
+        ev('ST.step(1.0)'); ok &= check('stick right turns right', ev('CAT.h') - p1[2] < -0.5)
+        touch('touchMove', cx + 260, cy - 300)
+        r1 = ev("(() => { const r = document.getElementById('joyBase').getBoundingClientRect(); return [r.left, r.top]; })()")
+        ok &= check(f'the stick stays put when the thumb wanders {r1}', abs(r1[0] - r0[0]) < 1 and abs(r1[1] - r0[1]) < 1)
         touch('touchEnd', 0, 0); ev('ST.step(0.3)'); ok &= check('release stops', abs(ev('IN.thr')) < 0.01)
+        touch('touchStart', 200, 400); touch('touchMove', 200, 300); ev('ST.step(0.5)'); ok &= check('a drag away from the stick does nothing', abs(ev('IN.thr')) < 0.01); touch('touchEnd', 0, 0)
+        shot(pg, 'tap_stick')
         # desktop: a mouse click walks there too, and a mouse drag on the left half is still the stick
         pg2, logs2 = page_for(b, 1280, 720); e2 = pg2.evaluate
         e2('ST.setQuality(1)'); e2('ST.start(0)'); e2('ST.step(0.5)')

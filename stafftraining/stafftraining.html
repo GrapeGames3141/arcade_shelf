@@ -42,6 +42,14 @@ ul.chk li.miss{opacity:.55}
 .toc button .t{flex:1}
 .toc button .g{flex:none;font-size:15px;color:var(--red);border:2px solid var(--red);border-radius:6px;padding:0 6px;transform:rotate(-6deg)}
 .toc button.locked{opacity:.45;box-shadow:none;background:transparent}
+.toc .sec{font-size:11px;letter-spacing:.16em;font-weight:700;margin:8px 0 0;display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+.toc .sec small{letter-spacing:0;font-weight:400;font-style:italic;font-size:12px;opacity:.8}
+.toc .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:7px}
+.toc button.tile{position:relative;flex-direction:column;justify-content:center;gap:2px;padding:6px 0;min-height:48px;text-align:center}
+.toc button.tile .n{width:auto;height:auto;background:none;color:var(--ink);font-size:16px}
+.toc button.tile .g{position:absolute;right:-4px;top:-6px;font-size:11px;padding:0 3px;background:#fffaf0}
+.toc button.tile .lk{font-size:10px}
+.toc button.tile.done{background:#e9f2dc}
 .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
 .row.col{flex-direction:column;align-items:stretch}
 .lbl{font-size:11px;letter-spacing:.14em;font-weight:700}
@@ -129,8 +137,9 @@ body.touch #toast{bottom:calc(300px + var(--safe-b))}
 #touch{position:fixed;inset:0;z-index:5}
 #joyBase{display:none;position:absolute;width:118px;height:118px;margin:-59px 0 0 -59px;border-radius:50%;border:2px solid rgba(246,239,220,.85);background:rgba(31,42,68,.3)}
 #joyKnob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(246,239,220,.92);border:2px solid var(--ink)}
-#joyBase.mini{width:54px;height:54px;margin:-27px 0 0 -27px;opacity:.5;background:rgba(31,42,68,.15);border-width:2px}
-#joyBase.mini #joyKnob{width:22px;height:22px;margin:-11px 0 0 -11px;border-width:1.5px}
+body.touch.playing #joyBase{display:block;left:calc(12px + env(safe-area-inset-left,0px));top:auto;bottom:calc(14px + var(--safe-b));width:112px;height:112px;margin:0;opacity:.78;background:rgba(31,42,68,.28)}
+body.touch.playing #joyBase.held{opacity:1}
+body.touch.playing #joyBase #joyKnob{width:50px;height:50px;margin:-25px 0 0 -25px}
 /* ---------- world labels ---------- */
 #labels{position:fixed;inset:0;pointer-events:none;z-index:12;overflow:hidden}
 .bub{position:absolute;transform:translate(-50%,-100%);max-width:min(260px,66vw);background:#fff;border:2px solid var(--ink);border-radius:12px;padding:5px 10px;font-size:15px;line-height:1.22;text-align:center;box-shadow:2px 2px 0 rgba(31,42,68,.6)}
@@ -1181,9 +1190,9 @@ function drawCat(c) {
 // ---------- the staff: rig, poses, plans (step lists), perception ----------
 const LOOKS = [
   { name: 'Marcus', nick: 'CAN OPENER', s: 1.05, wide: 1.08, skin: C('#9a6b4b'), hair: C('#1d1814'), beard: true, specs: true,
-    day: { top: C('#4f8a5b'), pants: C('#3a4a66'), shoe: C('#e9e4d8'), mat: 0 }, pj: { top: C('#7f9ac4'), pants: C('#56607a'), shoe: C('#5b4a44'), mat: 7 }, towel: { top: C('#f4f1ea'), pants: C('#9a6b4b'), shoe: C('#9a6b4b'), mat: 0 }, voice: 118 },
+    day: { top: C('#4f8a5b'), pants: C('#3a4a66'), shoe: C('#e9e4d8'), mat: 0 }, pj: { top: C('#7f9ac4'), pants: C('#56607a'), shoe: C('#5b4a44'), mat: 7 }, robe: { top: C('#5d7fa8'), pants: C('#5d7fa8'), shoe: C('#3e4f66'), mat: 7 }, voice: 118 },
   { name: 'Dana', nick: 'THE LAP', s: 0.95, wide: 0.94, skin: C('#e6b48e'), hair: C('#7a3b24'), bun: true,
-    day: { top: C('#d7a02c'), pants: C('#2f3340'), shoe: C('#c9546a'), mat: 0 }, pj: { top: C('#b79ad6'), pants: C('#8a79b0'), shoe: C('#f0c9d6'), mat: 7 }, towel: { top: C('#f4f1ea'), pants: C('#e6b48e'), shoe: C('#e6b48e'), mat: 0 }, voice: 232 }
+    day: { top: C('#d7a02c'), pants: C('#2f3340'), shoe: C('#c9546a'), mat: 0 }, pj: { top: C('#b79ad6'), pants: C('#8a79b0'), shoe: C('#f0c9d6'), mat: 7 }, robe: { top: C('#e98fae'), pants: C('#e98fae'), shoe: C('#f6d3df'), mat: 7 }, voice: 232 }
 ];
 const HUM = [];
 function makeHuman(id) {
@@ -1291,7 +1300,7 @@ function drawHuman(h) {
   for (const sd of [-1, 1]) {
     const S = shoulderPt(P, sd, w), T = [sd < 0 ? P.lhx : P.rhx, sd < 0 ? P.lhy : P.rhy, sd < 0 ? P.lhz : P.rhz];
     const E = ik2(S, T, 0.29, 0.27, sd * 0.35, -1, -0.55);
-    limb(S[0], S[1], S[2], E[0], E[1], E[2], 0.058, O.top); limb(E[0], E[1], E[2], T[0], T[1], T[2], 0.05, h.outfit === 'day' && h.id === 1 ? O.top : L.skin); if (h.outfit === 'towel') limb(S[0], S[1], S[2], E[0], E[1], E[2], 0.06, L.skin); sph(T[0], T[1], T[2], 0.052, L.skin);
+    limb(S[0], S[1], S[2], E[0], E[1], E[2], 0.058, O.top); limb(E[0], E[1], E[2], T[0], T[1], T[2], 0.05, (h.outfit === 'day' && h.id === 1) || h.outfit === 'robe' ? O.top : L.skin); sph(T[0], T[1], T[2], 0.052, L.skin);
   }
   // carried things, in root space at the right hand
   const hx = P.rhx, hy = P.rhy, hz = P.rhz;
@@ -1649,7 +1658,7 @@ function unitedFront(h) { const p = partner(h); return p.awake && !p.hidden && p
 function pressure(h, amt, type, m) {
   if (!h.awake || amt <= 0) return;
   const d = LESSON.demandFor(h, type, m); if (!d) return;
-  if (!h.demand || h.demand.id !== d.id) { const tr = (SAVE.get('train', {})[d.train || d.id] || [0, 0])[h.id] || 0; h.demand = { id: d.id, will: d.will * (1 - 0.45 * tr), max: d.will * (1 - 0.45 * tr), def: d }; }
+  if (!h.demand || h.demand.id !== d.id) { const tr = (SAVE.get('train', {})[d.train || d.id] || [0, 0])[h.id] || 0; const w = d.will * (1 - 0.45 * tr) * (LESSON.willK || 1); h.demand = { id: d.id, will: w, max: w, def: d }; }
   h.demand.def = d;   // always the newest request: what they do when they give in must match what was just asked
   const uni = unitedFront(h);
   h.demand.will -= amt * (1 + h.guilt / 100) * h.pers.push * (uni ? 0.5 : 1) * (d.mult || 1); h.demandIdle = 0; h.lookCat = 3;
@@ -1661,11 +1670,11 @@ function applyStim(h, type, k, o) {
   const m = Object.assign({}, MOVES[type] || {}, o || {});
   const night = G.tod && G.tod.dark && LESSON.sleepy;
   if (!h.awake) {
-    if (m.wake) { h.sleep -= m.wake * k * h.pers.sleepK * (h.pillow > 0 ? 0.15 : 1); h.patience -= (m.annoy || 0) * k * 0.5 * h.pers.annoy; h.zz = 0.6; if (h.sleep <= 0) wakeUp(h); }
+    if (m.wake) { h.sleep -= m.wake * k * h.pers.sleepK * (h.pillow > 0 ? 0.15 : 1) / (LESSON.sleepK || 1); h.patience -= (m.annoy || 0) * k * 0.5 * h.pers.annoy; h.zz = 0.6; if (h.sleep <= 0) wakeUp(h); }
     if (m.cute) h.guilt = Math.min(100, h.guilt + m.cute * 0.5);
     LESSON.onStim(h, type, m, k); return;
   }
-  if (m.annoy) { h.patience -= m.annoy * k * h.pers.annoy * (1 - h.guilt / 250) * (night && type === 'zoom' ? 4 : 1); h.charm = 0; h.calmT = 0; }
+  if (m.annoy) { h.patience -= m.annoy * k * h.pers.annoy * (LESSON.annoyK || 1) * (1 - h.guilt / 250) * (night && type === 'zoom' ? 4 : 1); h.charm = 0; h.calmT = 0; }
   if (m.cute) { const dim = 1 / (1 + 0.4 * (h.charm || 0)); h.guilt = Math.min(100, h.guilt + m.cute * h.pers.cute * dim * k); h.patience = Math.min(100, h.patience + (m.soothe || 0) * dim * k); if (type !== 'purr' && type !== 'boxCute') h.charm = (h.charm || 0) + 1; h.lookCat = 3; }
   if (m.press) pressure(h, m.press * k, type, m);
   LESSON.onStim(h, type, m, k);
@@ -1935,7 +1944,7 @@ const LESSONS = [
     failText: 'One breakfast. ONE. Like a dog.', winText: 'Two breakfasts, two staff, zero suspicion until it was far too late.',
     tod(c) { return todMix('dawn', 'day', clamp((c - 420) / 50, 0, 1)); },
     setup() {
-      placeHuman(HUM[0], { spot: 'coffee', pose: 'cook', outfit: 'day' }); placeHuman(HUM[1], { spot: 'shower', kind: 'seat', pose: 'shower', outfit: 'towel' });
+      placeHuman(HUM[0], { spot: 'coffee', pose: 'cook', outfit: 'day' }); placeHuman(HUM[1], { spot: 'shower', kind: 'seat', pose: 'shower', outfit: 'robe' });
       catReset(hk(0.4), hk(-0.9), Math.PI); DOORS.bath.keepClosed = true;
       this.S = { ri: [0, 0], talkCd: 4, compared: false, played: false };
       this.obj = [{ id: 'm1', text: 'Eat breakfast number one' }, { id: 'm2', text: 'Eat breakfast number two' }];
@@ -1988,7 +1997,7 @@ const LESSONS = [
       placeHuman(HUM[0], { spot: 'chair', kind: 'seat', pose: 'type' }); placeHuman(HUM[1], { spot: 'sofaD', kind: 'seat', pose: 'read', carry: 'book' });
       catReset(hk(1.0), hk(2.6), Math.PI / 2); G.laptop = 'call'; G.laptopOpen = true; DOORS.bath.open = DOORS.bath.tgt = 1;
       this.S = { sitN: 0, removed: 0, surrender: false, lapOk: [false, false], lapT: 0, callCd: 6, meeting: false, email: false, carried: false };
-      this.obj = [{ id: 'laptop', text: 'Make the laptop a bed (wear down Marcus)' }, { id: 'lap', text: 'Hold a lap for 8 seconds', n: 0, of: 8 }];
+      this.obj = [{ id: 'laptop', text: 'Make the laptop a bed (wear down Marcus)' }, { id: 'lap', text: 'Hold a lap for ' + (this.lapGoal || 8) + ' seconds', n: 0, of: this.lapGoal || 8 }];
       this.extra = [{ id: 'meeting', text: 'Attend the meeting' }, { id: 'email', text: 'Send an email' }, { id: 'noCarry', text: 'Never get carried out of the room' }];
       narr('MANUAL: He is at the desk. Jump up and sit on the warm rectangle.', null, 6);
     },
@@ -2047,11 +2056,11 @@ const LESSONS = [
     tips: ['Stand by a closed door and PAW AT DOOR, or meow. Staff will come.', 'When it opens, do not go through. Sit. Look at it. This teaches patience. Theirs.', 'Every open-and-decline is one rep. Three reps on a door and they stop closing it.', 'The bathroom counts for extra credit when it is occupied.'],
     failText: 'The doors stayed closed. Somewhere, a dog laughed.', winText: 'They now open doors on request and expect nothing in return. This is the foundation of civilization.',
     setup() {
-      placeHuman(HUM[0], { spot: 'sofaM', kind: 'seat', pose: 'tv' }); placeHuman(HUM[1], { spot: 'shower', kind: 'seat', pose: 'shower', outfit: 'towel' });
+      placeHuman(HUM[0], { spot: 'sofaM', kind: 'seat', pose: 'tv' }); placeHuman(HUM[1], { spot: 'shower', kind: 'seat', pose: 'shower', outfit: 'robe' });
       catReset(hk(-0.6), hk(0.9), Math.PI); G.tvOn = true;
       for (const k of ['bed', 'bath']) { DOORS[k].open = DOORS[k].tgt = 0; DOORS[k].keepClosed = true; }
       this.S = { reps: [0, 0], doorReps: { bed: 0, bath: 0, front: 0 }, total: 0, bathT: 75, side: 1, crossed: false };
-      this.obj = [{ id: 'reps', text: 'Door reps (opened, then declined)', n: 0, of: 5 }, { id: 'both', text: 'At least one rep from each of them' }];
+      this.obj = [{ id: 'reps', text: 'Door reps (opened, then declined)', n: 0, of: this.repGoal || 5 }, { id: 'both', text: 'At least one rep from each of them' }];
       this.extra = [{ id: 'bath', text: 'Get the bathroom opened while occupied' }, { id: 'prop', text: 'Get a door left open for good' }, { id: 'front', text: 'Decline the front door' }];
       narr('MANUAL: Every door is closed. Choose one and complain.', null, 6);
     },
@@ -2098,7 +2107,7 @@ const LESSONS = [
       placeHuman(HUM[0], { spot: 'stove', pose: 'cook', carry: 'pan' }); placeHuman(HUM[1], { spot: 'sofaD', kind: 'seat', pose: 'tv' });
       catReset(hk(0.3), hk(1.2), Math.PI); G.tvOn = true; DOORS.bath.open = DOORS.bath.tgt = 1;
       this.S = { f: [0, 0], broke: 0, total: 0 };
-      this.obj = [{ id: 'f0', text: 'Marcus fetches', n: 0, of: 3 }, { id: 'f1', text: 'Dana fetches', n: 0, of: 3 }];
+      this.obj = [{ id: 'f0', text: 'Marcus fetches', n: 0, of: this.fetchGoal || 3 }, { id: 'f1', text: 'Dana fetches', n: 0, of: this.fetchGoal || 3 }];
       this.extra = [{ id: 'eye', text: 'Knock something over with full eye contact' }, { id: 'clean', text: 'Nothing gets broken' }, { id: 'ten', text: 'Ten fetches in total' }];
       narr('MANUAL: Find something on a high place. Introduce it to the floor.', null, 6);
     },
@@ -2122,7 +2131,7 @@ const LESSONS = [
       placeHuman(HUM[0], { spot: 'bedM', kind: 'lie', pose: 'lieRead', outfit: 'pj', carry: 'phone' }); placeHuman(HUM[1], { spot: 'bedD', kind: 'lie', pose: 'lieRead', outfit: 'pj', carry: 'book' });
       catReset(hk(-4.0), hk(-1.7), Math.PI); G.lamps.nsW = G.lamps.nsE = true;
       this.S = { lights: true, hold: 0, share: 25, wokeAfter: false, left: [false, false], face: false };
-      this.obj = [{ id: 'share', text: 'Own 70% of the bed' }, { id: 'settle', text: 'Loaf in the middle while they both sleep' }];
+      this.obj = [{ id: 'share', text: 'Own ' + (this.shareGoal || 70) + '% of the bed' }, { id: 'settle', text: 'Loaf in the middle while they both sleep' }];
       this.extra = [{ id: 'couch', text: 'Send one of them to the couch' }, { id: 'nowake', text: 'Never wake a sleeper' }, { id: 'face', text: 'Loaf on a pillow that is in use' }];
       narr('MANUAL: They are in YOUR bed. Lights out at 11:00. Get between them.', null, 6);
     },
@@ -2164,9 +2173,9 @@ const LESSONS = [
       const inGap = c.mode === 'sit' && (c.sit.kind === 'bed' || c.sit.kind === 'loaf') && c.y > 0.45 && c.x > mx && c.x < dx && c.z < hk(-2.3) - 0.15 && c.z > hk(-4.4) + 0.1;
       for (const h of HUM) if (h.lying && h.seat === bedSpot(h) && !(h.cur && h.cur.k === 'slide')) { if (!inGap) h.bedOff = Math.max(0, h.bedOff - hk(h.awake ? 0.012 : 0.006) * dt); h.x = SPOT[bedSpot(h)].x + (h.id ? 1 : -1) * h.bedOff; }
       const k = clamp((dx - mx - hk(0.9)) / hk(0.66), 0, 1.2); S.share = Math.min(95, Math.round(25 + 60 * k));
-      if (S.share >= 70) objDone('share');
-      S.early = S.lights && inGap && S.share >= 70 ? (S.early || 0) + dt : 0;
-      if (inGap && S.share >= 70 && !M.awake && !D.awake) { S.hold += dt; if (S.hold > 4) objDone('settle'); } else S.hold = 0;
+      if (S.share >= (this.shareGoal || 70)) objDone('share');
+      S.early = S.lights && inGap && S.share >= (this.shareGoal || 70) ? (S.early || 0) + dt : 0;
+      if (inGap && S.share >= (this.shareGoal || 70) && !M.awake && !D.awake) { S.hold += dt; if (S.hold > 4) objDone('settle'); } else S.hold = 0;
       if (!S.face && c.mode === 'sit' && c.y > 0.45) for (const h of HUM) if (h.lying) { const hd = humanHead(h); if (d2(hd[0], hd[2], c.x, c.z) < 0.32) { S.face = true; extraDone('face'); if (h.awake) { humanSay(h, 'Mmph. Cat. On my face.'); applyStim(h, 'tap', 1, { annoy: 8, press: 0, wake: 0 }); } } }
     },
     finishExtras() { if (!this.S.wokeAfter) extraDone('nowake'); },
@@ -2174,6 +2183,32 @@ const LESSONS = [
   })
 ];
 
+// ===== the Advanced Course: lessons 7-56 =====
+// Each one revisits a Basic lesson (in turn) with tougher staff: more resolve to wear down (willK), shorter tempers (annoyK),
+// a faster clock (less time) and bigger targets. Difficulty climbs steadily from level 7 to level 56.
+const ADV_TITLES = {
+  breakfast: ['BREAKFAST IS AT 4:30', 'THE SNOOZE BUTTON', 'HEAVY SLEEPERS', 'THE WEEKEND LIE-IN', 'EARPLUGS', 'THE CLOCKS WENT BACK', 'BLACKOUT CURTAINS', 'THE DAY OFF', 'BREAKFAST IS AT 3 AM'],
+  second: ['ELEVENSES', 'THE FRIDGE LIGHT', 'NO SNACKS BETWEEN MEALS', 'THE VET SAID "DIET"', 'BRUNCH', 'THIRD BREAKFAST', 'THE MEAL PLAN', 'STRICTLY ONE SCOOP', 'BOTTOMLESS BOWL'],
+  laptop: ['THE KEYBOARD IS WARM', 'CAMERA ON', 'THE BIG PRESENTATION', 'DEADLINE DAY', 'QUARTERLY REVIEW', 'THE CLIENT CALL', 'WORKING LATE', 'THE PROMOTION'],
+  doors: ['IN, OUT, IN', 'THE CLOSED DOOR POLICY', 'OPEN SEASON', 'THE DRAFT', 'KNOCK KNOCK', 'THE DOORMAN', 'REVOLVING DOOR', 'NO CLOSED DOORS'],
+  fetch: ['GRAVITY CHECK', 'THE SALT SHAKER', 'SHELF LIFE', 'BUTTERFINGERS', 'THE TIDY HOUSE', 'PUT IT BACK', 'THE FULL SHELF', 'ADVANCED FETCH'],
+  bed: ['THE BIG STRETCH', 'COLD FEET', 'THE NEW MATTRESS', 'KING-SIZED', 'MIDDLE OF THE NIGHT', 'THE DUVET', 'STARFISH', 'THE BED IS STILL YOURS']
+};
+const BASIC_COUNT = LESSONS.length;
+for (let n = 0; n < 50; n++) {
+  const base = LESSONS[n % BASIC_COUNT], k = n / 49, use = Math.floor(n / BASIC_COUNT);
+  const L = Object.create(base);
+  L.id = base.id + '+' + (n + 1); L.adv = n + 1; L.basic = n % BASIC_COUNT;
+  L.title = ADV_TITLES[base.id][use];
+  L.willK = 1.1 + 0.8 * k;                    // 10% more resolve at level 7, 90% more at level 56
+  L.annoyK = 1.05 + 0.6 * k;                  // patience runs out faster
+  L.rate = base.rate * (1.03 + 0.2 * k);      // the clock runs faster: less time
+  L.lapGoal = Math.round(8 + 6 * k); L.repGoal = Math.round(5 + 3 * k); L.fetchGoal = Math.round(3 + 2 * k); L.shareGoal = Math.round(70 + 10 * k);
+  if (base.id === 'breakfast') L.sleepK = 1 + 0.5 * k;   // and they sleep more deeply
+  const pct = v => Math.round((v - 1) * 100) + '%';
+  L.rule = base.rule + ' ADVANCED COURSE ' + (n + 1) + '/50: staff are ' + pct(L.willK) + ' more stubborn and ' + pct(L.annoyK) + ' shorter-tempered, and the clock runs ' + pct(L.rate / base.rate) + ' faster.';
+  LESSONS.push(L);
+}
 // ===== 70-audio.js =====
 // ---------- procedural audio ----------
 const AU = {
@@ -2316,15 +2351,16 @@ const AU = {
 };
 
 // ===== 80-input.js =====
-// ---------- input: keyboard, gamepad, touch (floating left joystick + buttons) ----------
+// ---------- input: keyboard, gamepad, mouse (click to walk, floating stick), touch (fixed joystick + buttons) ----------
 const IN = {
-  k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, drag: null, auto: null, click: null,
+  k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, auto: null, click: null, fixed: false,
   press(n) { this.q[n] = true; },
   take(n) { const v = this.q[n]; this.q[n] = false; return v; },
   update() {
     if (this.override) { this.thr = this.override.thr || 0; this.steer = this.override.steer || 0; return; }
     let t = 0, s = 0;
-    if (G.phase !== 'play') { this.auto = null; this.drag = null; }
+    if (G.phase !== 'play') { this.auto = null; }
+    if (this.playing !== (G.phase === 'play')) { this.playing = G.phase === 'play'; document.body.classList.toggle('playing', this.playing); }
     if (this.k.KeyW || this.k.ArrowUp) t += 1; if (this.k.KeyS || this.k.ArrowDown) t -= 1;
     if (this.k.KeyA || this.k.ArrowLeft) s -= 1; if (this.k.KeyD || this.k.ArrowRight) s += 1;
     // sandboxed frames (previews, embeds) can forbid the Gamepad API: ask once, and never again after a refusal
@@ -2336,13 +2372,7 @@ const IN = {
       for (const b in map) { const on = !!(p.buttons[b] && p.buttons[b].pressed); if (on && !this.pad[b]) this.press(map[b]); this.pad[b] = on; }
       const st = !!(p.buttons[9] && p.buttons[9].pressed); if (st && !this.pad.st) togglePause(); this.pad.st = st;
     }
-    if (this.drag && this.drag.moved) {
-      // drag anywhere works like the old joystick, invisibly: up walks, down backs up, sideways turns the cat that way.
-      // (Camera-relative steering was tried and dropped: the chase camera swings after the cat, and off to the side at walls, so "right" drifted and could send the cat left.)
-      const d = this.drag, R = 52; let dx = (d.x - d.ox) / R, dy = (d.y - d.oy) / R; const l = hyp(dx, dy); if (l > 1) { dx /= l; dy /= l; }
-      const dz = 0.16, f = v => Math.abs(v) < dz ? 0 : Math.sign(v) * (Math.abs(v) - dz) / (1 - dz);
-      s += f(dx); t += f(-dy);
-    } else if (this.auto) { const r = autoDrive(this.auto); t += r[0]; s += r[1]; }
+    if (this.auto) { const r = autoDrive(this.auto); t += r[0]; s += r[1]; }
     if (this.joy.id !== null) {
       const R = 52; let dx = (this.joy.x - this.joy.ox) / R, dy = (this.joy.y - this.joy.oy) / R; const l = hyp(dx, dy); if (l > 1) { dx /= l; dy /= l; }
       const dz = 0.16, f = v => Math.abs(v) < dz ? 0 : Math.sign(v) * (Math.abs(v) - dz) / (1 - dz);
@@ -2366,49 +2396,40 @@ addEventListener('blur', () => { IN.k = {}; });
   const showTouch = () => { if (IN.touch) return; IN.touch = true; document.body.classList.add('touch'); };
   if (matchMedia('(pointer:coarse)').matches) showTouch();
   addEventListener('pointerdown', e => { if (e.pointerType === 'touch') showTouch(); }, true);
-  // a click or a tap walks to the spot; mouse drags on the left half work the floating stick, touch drags anywhere (invisibly)
+  // touch: one joystick that never moves (bottom left, beside the buttons); its knob follows the thumb. No tap-to-walk on touch.
+  // mouse: a click walks to the spot; on the left half, holding and dragging works a floating stick
+  const R = 52, fixedCentre = () => { const r = base.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const joyMove = (x, y) => {
+    IN.joy.x = x; IN.joy.y = y; let dx = x - IN.joy.ox, dy = y - IN.joy.oy; const l = hyp(dx, dy);
+    if (!IN.joy.fixed && l > R * 1.6) { IN.joy.ox += dx * (1 - R * 1.6 / l); IN.joy.oy += dy * (1 - R * 1.6 / l); base.style.left = IN.joy.ox + 'px'; base.style.top = IN.joy.oy + 'px'; dx = x - IN.joy.ox; dy = y - IN.joy.oy; }
+    const k = Math.min(1, R / (hyp(dx, dy) || 1)); knob.style.transform = `translate(${dx * k}px,${dy * k}px)`;
+  };
   T.addEventListener('pointerdown', e => {
     e.preventDefault(); AU.init();
     if (G.phase !== 'play') return;
     if (e.pointerType === 'mouse') {
       if (e.button !== 0) return;
-      // a click anywhere walks to the spot; on the left half, holding and dragging still works the floating stick
       IN.click = { id: e.pointerId, x: e.clientX, y: e.clientY, t0: performance.now(), moved: false };
-      if (IN.joy.id === null && e.clientX <= innerWidth * 0.55) {
-        IN.joy.id = e.pointerId; IN.joy.ox = IN.joy.x = e.clientX; IN.joy.oy = IN.joy.y = e.clientY;
-        base.classList.remove('mini'); base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; knob.style.transform = '';
+      if (IN.joy.id === null && e.clientX <= innerWidth * 0.55 && !IN.touch) {
+        IN.joy.id = e.pointerId; IN.joy.fixed = false; IN.joy.ox = IN.joy.x = e.clientX; IN.joy.oy = IN.joy.y = e.clientY;
+        base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; knob.style.transform = '';
       }
     } else {
-      if (IN.drag) return;
-      IN.drag = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), moved: false, yaw: camYaw() };
+      if (IN.joy.id !== null) return;
+      const [cx, cy] = fixedCentre(); if (hyp(e.clientX - cx, e.clientY - cy) > R * 2.1) return;   // only touches that start on or near the stick
+      IN.joy.id = e.pointerId; IN.joy.fixed = true; IN.joy.ox = cx; IN.joy.oy = cy; IN.auto = null; base.classList.add('held'); joyMove(e.clientX, e.clientY);
     }
     try { T.setPointerCapture(e.pointerId); } catch (err) { }
   });
   T.addEventListener('pointermove', e => {
-    const d = IN.drag;
-    if (d && e.pointerId === d.id) {
-      e.preventDefault(); d.x = e.clientX; d.y = e.clientY;
-      let dx = d.x - d.ox, dy = d.y - d.oy; const l = hyp(dx, dy);
-      if (!d.moved && l > 14) { d.moved = true; IN.auto = null; }   // touch drags draw nothing: no ring to wander about or cover the view
-      if (d.moved) { const M = 52 * 1.6; if (l > M) { d.ox += dx * (1 - M / l); d.oy += dy * (1 - M / l); base.style.left = d.ox + 'px'; base.style.top = d.oy + 'px'; dx = d.x - d.ox; dy = d.y - d.oy; } const k = Math.min(1, 26 / (hyp(dx, dy) || 1)); knob.style.transform = `translate(${dx * k}px,${dy * k}px)`; }
-      return;
-    }
     const ck = IN.click; if (ck && e.pointerId === ck.id && !ck.moved && hyp(e.clientX - ck.x, e.clientY - ck.y) > 6) { ck.moved = true; if (IN.joy.id === ck.id) { IN.auto = null; base.style.display = 'block'; } }
-    if (e.pointerId !== IN.joy.id) return; e.preventDefault(); IN.joy.x = e.clientX; IN.joy.y = e.clientY;
-    let dx = e.clientX - IN.joy.ox, dy = e.clientY - IN.joy.oy; const l = hyp(dx, dy), R = 52;
-    if (l > R * 1.6) { IN.joy.ox += dx * (1 - R * 1.6 / l); IN.joy.oy += dy * (1 - R * 1.6 / l); base.style.left = IN.joy.ox + 'px'; base.style.top = IN.joy.oy + 'px'; dx = e.clientX - IN.joy.ox; dy = e.clientY - IN.joy.oy; }
-    const k = Math.min(1, R / (hyp(dx, dy) || 1)); knob.style.transform = `translate(${dx * k}px,${dy * k}px)`;
+    if (e.pointerId !== IN.joy.id) return; e.preventDefault(); joyMove(e.clientX, e.clientY);
   });
   const end = e => {
-    const d = IN.drag;
-    if (d && e.pointerId === d.id) {
-      IN.drag = null; base.style.display = 'none';
-      if (!d.moved && e.type === 'pointerup' && performance.now() - d.t0 < 600 && G.phase === 'play') tapWalk(d.ox, d.oy);
-      return;
-    }
     const ck = IN.click;
     if (ck && e.pointerId === ck.id) { IN.click = null; if (!ck.moved && e.type === 'pointerup' && performance.now() - ck.t0 < 600 && G.phase === 'play') tapWalk(ck.x, ck.y); }
-    if (e.pointerId !== IN.joy.id) return; IN.joy.id = null; base.style.display = 'none';
+    if (e.pointerId !== IN.joy.id) return; IN.joy.id = null; knob.style.transform = ''; base.classList.remove('held');
+    if (!IN.joy.fixed) { base.style.display = ''; base.style.left = base.style.top = ''; }
   };
   T.addEventListener('pointerup', end); T.addEventListener('pointercancel', end);
   for (const [id, n] of [['bMis', 'mis'], ['bCharm', 'charm'], ['bMeow', 'meow'], ['bZoom', 'zoom'], ['bJump', 'jump']]) {
@@ -2418,7 +2439,6 @@ addEventListener('blur', () => { IN.k = {}; });
 }
 
 // ---------- touch helpers: camera-relative steering, tap picking, walk-to autopilot ----------
-function camYaw() { return Math.atan2(CAM.tgt[0] - CAM.pos[0], CAM.tgt[2] - CAM.pos[2]); }
 // throttle and steer that turn the cat toward world heading `ang` and walk at `mag` (tank controls underneath)
 function steerTo(ang, mag) {
   const diff = angWrap(CAT.h - ang), steer = clamp(diff * 3, -1, 1);
@@ -2491,6 +2511,7 @@ function autoDrive(a) {
 // ---------- main: settings, HUD, labels, menus, camera, loop, test API ----------
 const SETTINGS = { quality: SAVE.get('quality', matchMedia('(pointer:coarse)').matches ? 1 : 2), sound: SAVE.get('sound', true), coat: SAVE.get('coat', 0) };
 const PROG = SAVE.get('prog', { unlocked: 1, grades: {} });
+if (PROG.grades && PROG.grades.bed) PROG.unlocked = Math.max(PROG.unlocked, 7);   // saves from before the Advanced Course: a passed lesson 6 opens lesson 7
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const _txt = new Map();
@@ -2547,8 +2568,8 @@ function finishLesson(win, why) {
   $('rExtra').innerHTML = L.extra.map(e => '<li class="' + (e.done ? 'done' : 'miss') + '">' + esc(e.text) + '</li>').join('');
   $('rStaff').innerHTML = HUM.map(h => '<div><b>' + h.name.toUpperCase() + ' (' + h.look.nick + ').</b> ' + esc(evalStaff(h)) + '</div>').join('');
   $('rStats').textContent = 'Meows ' + G.stats.meows + '  ·  Things knocked ' + G.stats.knocks + '  ·  Zoomies ' + G.stats.zooms + '  ·  Staff meltdowns ' + G.stats.incidents + '  ·  Dignity ' + Math.round(CAT.dignity) + '%';
-  const last = G.li === LESSONS.length - 1; $('rNext').classList.toggle('hidden', !win); $('rNext').textContent = last ? 'GRADUATE' : 'NEXT LESSON';
-  $('rNext').onclick = () => last ? showDiploma() : showBrief(G.li + 1);
+  const last = G.li === LESSONS.length - 1 || G.li === BASIC_COUNT - 1; $('rNext').classList.toggle('hidden', !win); $('rNext').textContent = last ? 'GRADUATE' : 'NEXT LESSON';
+  $('rNext').onclick = () => last ? showDiploma(G.li === LESSONS.length - 1) : showBrief(G.li + 1);
   $('hud').classList.add('hidden'); $('report').classList.remove('hidden'); AU.stopMusic(); if (win) AU.win(); else AU.lose();
 }
 function evalStaff(h) {
@@ -2561,13 +2582,15 @@ function evalStaff(h) {
   out.push(h.patience > 75 ? 'Mood: suspiciously cheerful.' : h.patience > 40 ? 'Mood: frayed but functional.' : 'Mood: one meow from the edge.');
   return out.join(' ');
 }
-function showDiploma() {
+function showDiploma(master) {
   $('report').classList.add('hidden'); $('brief').classList.remove('hidden'); G.phase = 'brief'; menuScene();
-  $('bNum').textContent = 'CERTIFICATE OF STAFF COMPETENCE'; $('bTitle').textContent = 'MARCUS & DANA';
-  $('bRule').textContent = 'have completed Basic Training and may continue in their positions, pending weekly review. Signed, with one inky paw, MANAGEMENT.';
-  $('bTips').innerHTML = ['Breakfast is now at 5.', 'Laptops are furniture.', 'Doors are a suggestion.', 'Fetch is their favourite game.', 'The bed is 70% yours. The other 30% is under negotiation.'].map(t => '<li>' + t + '</li>').join('');
-  $('bObj').innerHTML = '<li class="done">Advanced Staff Training: coming when management feels like it</li>';
-  $('bBegin').textContent = 'BACK TO THE MANUAL'; $('bBegin').onclick = showMenu;
+  $('bNum').textContent = master ? 'CERTIFICATE OF ADVANCED STAFF MASTERY' : 'CERTIFICATE OF STAFF COMPETENCE'; $('bTitle').textContent = 'MARCUS & DANA';
+  $('bRule').textContent = master ? 'have survived all fifty lessons of the Advanced Course and are hereby declared Fully Trained. They are not to be told this. Signed, with one inky paw, MANAGEMENT.'
+    : 'have completed Basic Training and may continue in their positions, pending weekly review. Signed, with one inky paw, MANAGEMENT.';
+  $('bTips').innerHTML = (master ? ['Breakfast is at 3 AM, and they set the alarm themselves.', 'Every door in the house is open.', 'They fetch before things land.', 'The bed is 80% yours, and they thank you for the other 20.']
+    : ['Breakfast is now at 5.', 'Laptops are furniture.', 'Doors are a suggestion.', 'Fetch is their favourite game.', 'The bed is 70% yours. The other 30% is under negotiation.']).map(t => '<li>' + t + '</li>').join('');
+  if (master) { $('bObj').innerHTML = '<li class="done">Advanced Course complete. Nothing left to teach them.</li>'; $('bBegin').textContent = 'BACK TO THE MANUAL'; $('bBegin').onclick = showMenu; }
+  else { $('bObj').innerHTML = '<li>Next: the Advanced Course. Fifty lessons, tougher staff every time.</li>'; $('bBegin').textContent = 'START THE ADVANCED COURSE'; $('bBegin').onclick = () => showBrief(BASIC_COUNT); }
 }
 function togglePause() {
   if (G.phase !== 'play') return; G.paused = !G.paused; $('pause').classList.toggle('hidden', !G.paused);
@@ -2575,8 +2598,11 @@ function togglePause() {
 }
 function syncButtons() { for (const id of ['sndBtn', 'pSnd']) $(id).textContent = 'SOUND: ' + (SETTINGS.sound ? 'ON' : 'OFF'); for (const id of ['qBtn', 'pQ']) $(id).textContent = 'QUALITY: ' + QUALITY[SETTINGS.quality].name; }
 function buildMenu() {
-  $('toc').innerHTML = LESSONS.map((L, i) => { const open = i < PROG.unlocked, g = PROG.grades[L.id]; return '<button data-i="' + i + '" class="' + (open ? '' : 'locked') + '"><span class="n">' + (i + 1) + '</span><span class="t">' + L.title + '</span>' + (g ? '<span class="g">' + g + '</span>' : open ? '' : '<span>&#128274;</span>') + '</button>'; }).join('');
-  for (const b of $('toc').children) b.onclick = () => { const i = +b.dataset.i; if (i < PROG.unlocked) showBrief(i); };
+  const item = (L, i) => { const open = i < PROG.unlocked, g = PROG.grades[L.id]; return '<button data-i="' + i + '" class="' + (open ? '' : 'locked') + '"><span class="n">' + (i + 1) + '</span><span class="t">' + L.title + '</span>' + (g ? '<span class="g">' + g + '</span>' : open ? '' : '<span>&#128274;</span>') + '</button>'; };
+  const tile = (L, i) => { const open = i < PROG.unlocked, g = PROG.grades[L.id]; return '<button data-i="' + i + '" title="' + esc(L.title) + '" class="tile' + (open ? '' : ' locked') + (g ? ' done' : '') + '"><span class="n">' + (i + 1) + '</span>' + (g ? '<span class="g">' + g + '</span>' : open ? '' : '<span class="lk">&#128274;</span>') + '</button>'; };
+  $('toc').innerHTML = '<div class="sec">BASIC TRAINING</div>' + LESSONS.slice(0, BASIC_COUNT).map(item).join('') +
+    '<div class="sec">ADVANCED COURSE <small>' + (LESSONS.length - BASIC_COUNT) + ' lessons, each harder than the last</small></div><div class="grid">' + LESSONS.slice(BASIC_COUNT).map((L, j) => tile(L, j + BASIC_COUNT)).join('') + '</div>';
+  for (const b of $('toc').querySelectorAll('button[data-i]')) b.onclick = () => { const i = +b.dataset.i; if (i < PROG.unlocked) showBrief(i); };
   $('coats').innerHTML = COATS.map((c, i) => { const hex = a => '#' + a.slice(0, 3).map(v => ('0' + Math.round(v * 255).toString(16)).slice(-2)).join(''); return '<button data-i="' + i + '" title="' + c.name + '" class="' + (i === SETTINGS.coat ? 'on' : '') + '" style="background:' + hex(c.body) + '"><i style="background:' + hex(c.chest) + '"></i></button>'; }).join('');
   for (const b of $('coats').children) b.onclick = () => { SETTINGS.coat = +b.dataset.i; SAVE.set('coat', SETTINGS.coat); CAT.coat = SETTINGS.coat; buildMenu(); };
   $('unlockBtn').classList.toggle('hidden', PROG.unlocked >= LESSONS.length); syncButtons();
@@ -2587,7 +2613,7 @@ function buildMenu() {
   $('sndBtn').onclick = snd; $('pSnd').onclick = snd; $('qBtn').onclick = q; $('pQ').onclick = q;
   $('howBtn').onclick = () => $('how').classList.toggle('hidden');
   $('unlockBtn').onclick = () => { PROG.unlocked = LESSONS.length; SAVE.set('prog', PROG); buildMenu(); };
-  $('how').innerHTML = '<b>MOVE</b> W/S walk, A/D turn. Or click a spot (on a phone, tap it) and the cat walks there; click furniture to jump onto it. On a phone you can also drag anywhere like a joystick: up walks, sideways turns.<br><b>JUMP</b> (Space) hops onto whatever is in front of you. At the edge of furniture, keep pushing to hop down.<br><b>MEOW</b> (Q) gets louder if you repeat it. <b>ZOOM</b> (Shift) is zoomies.<br><b>MISCHIEF</b> (E) and <b>CHARM</b> (F) change with what is nearby. The buttons always say what they will do.<br><br>Each staff member has <b>PATIENCE</b> and <b>RESOLVE</b>. Mischief wears down both. Charm restores patience and builds guilt, and guilty staff give in faster. Break their resolve before you break their patience. If patience runs out there are consequences, and one of them is a spray bottle.';
+  $('how').innerHTML = '<b>MOVE</b> W/S walk, A/D turn. Or click a spot and the cat walks there; click furniture to jump onto it. On a phone, use the joystick in the bottom-left corner: up walks, sideways turns.<br><b>JUMP</b> (Space) hops onto whatever is in front of you. At the edge of furniture, keep pushing to hop down.<br><b>MEOW</b> (Q) gets louder if you repeat it. <b>ZOOM</b> (Shift) is zoomies.<br><b>MISCHIEF</b> (E) and <b>CHARM</b> (F) change with what is nearby. The buttons always say what they will do.<br><br>Each staff member has <b>PATIENCE</b> and <b>RESOLVE</b>. Mischief wears down both. Charm restores patience and builds guilt, and guilty staff give in faster. Break their resolve before you break their patience. If patience runs out there are consequences, and one of them is a spray bottle.';
   $('bBack').onclick = showMenu; $('pauseBtn').onclick = togglePause; $('pResume').onclick = togglePause;
   $('pRestart').onclick = () => startLesson(G.li); $('pQuit').onclick = showMenu; $('rRetry').onclick = () => startLesson(G.li); $('rMenu').onclick = showMenu;
   $('finishBtn').onclick = () => { if (G.canFinish) finishLesson(true, 'done'); };
@@ -2704,7 +2730,7 @@ function buildScene() {
   if (IN.auto) { const a = IN.auto, k = (G.time - a.t0) % 1.2 / 1.2, r = 0.16 + 0.12 * k; TGT = SET.dynN; put('cyl', a.x, a.y + 0.012, a.z, 0, 0, 0, r * 2, 0.008, r * 2, C('#ffd36b', 1.2 - k)); put('cyl', a.x, a.y + 0.014, a.z, 0, 0, 0, 0.07, 0.008, 0.07, C('#fff3c4', 1)); TGT = SET.dyn; }
   if (CAT.mode !== 'hidden') drawCat(CAT);
   for (const h of HUM) drawHuman(h);
-  if (HUM.some(h => h.seat === 'shower')) { TGT = SET.glass; pushPlan(); box(4.7, 1.2, -3.7, 2.36, 1.9, 0.02, C('#cfe9f2')); popXf(); TGT = SET.dyn; }
+  if (HUM.some(h => h.seat === 'shower')) { pushPlan(); box(4.7, 2.06, -3.7, 2.4, 0.03, 0.03, C('#c9ccd2')); for (let i = 0; i < 12; i++) box(3.6 + i * 0.2, 1.08, -3.7 + (i % 2 ? 0.035 : 0), 0.2, 1.94, 0.025, C(i % 2 ? '#bfe3ea' : '#f4fbfc')); popXf(); }   // an opaque, closed shower curtain
   // lights
   LIGHT.key = tod.key; LIGHT.sky = tod.sky; LIGHT.gnd = tod.gnd; LIGHT.fog = tod.fog; setLightDir(tod.dir[0], tod.dir[1], tod.dir[2]);
   NPL = 0; G.lamps.tv = G.tvOn; for (const k in LAMPS) if (G.lamps[k]) for (const l of LAMPS[k]) addPL(l[0], l[1], l[2], l[3], l[4], l[5], l[6]);

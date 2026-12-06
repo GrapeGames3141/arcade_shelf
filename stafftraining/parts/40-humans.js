@@ -1,9 +1,9 @@
 // ---------- the staff: rig, poses, plans (step lists), perception ----------
 const LOOKS = [
   { name: 'Marcus', nick: 'CAN OPENER', s: 1.05, wide: 1.08, skin: C('#9a6b4b'), hair: C('#1d1814'), beard: true, specs: true,
-    day: { top: C('#4f8a5b'), pants: C('#3a4a66'), shoe: C('#e9e4d8'), mat: 0 }, pj: { top: C('#7f9ac4'), pants: C('#56607a'), shoe: C('#5b4a44'), mat: 7 }, towel: { top: C('#f4f1ea'), pants: C('#9a6b4b'), shoe: C('#9a6b4b'), mat: 0 }, voice: 118 },
+    day: { top: C('#4f8a5b'), pants: C('#3a4a66'), shoe: C('#e9e4d8'), mat: 0 }, pj: { top: C('#7f9ac4'), pants: C('#56607a'), shoe: C('#5b4a44'), mat: 7 }, robe: { top: C('#5d7fa8'), pants: C('#5d7fa8'), shoe: C('#3e4f66'), mat: 7 }, voice: 118 },
   { name: 'Dana', nick: 'THE LAP', s: 0.95, wide: 0.94, skin: C('#e6b48e'), hair: C('#7a3b24'), bun: true,
-    day: { top: C('#d7a02c'), pants: C('#2f3340'), shoe: C('#c9546a'), mat: 0 }, pj: { top: C('#b79ad6'), pants: C('#8a79b0'), shoe: C('#f0c9d6'), mat: 7 }, towel: { top: C('#f4f1ea'), pants: C('#e6b48e'), shoe: C('#e6b48e'), mat: 0 }, voice: 232 }
+    day: { top: C('#d7a02c'), pants: C('#2f3340'), shoe: C('#c9546a'), mat: 0 }, pj: { top: C('#b79ad6'), pants: C('#8a79b0'), shoe: C('#f0c9d6'), mat: 7 }, robe: { top: C('#e98fae'), pants: C('#e98fae'), shoe: C('#f6d3df'), mat: 7 }, voice: 232 }
 ];
 const HUM = [];
 function makeHuman(id) {
@@ -111,7 +111,7 @@ function drawHuman(h) {
   for (const sd of [-1, 1]) {
     const S = shoulderPt(P, sd, w), T = [sd < 0 ? P.lhx : P.rhx, sd < 0 ? P.lhy : P.rhy, sd < 0 ? P.lhz : P.rhz];
     const E = ik2(S, T, 0.29, 0.27, sd * 0.35, -1, -0.55);
-    limb(S[0], S[1], S[2], E[0], E[1], E[2], 0.058, O.top); limb(E[0], E[1], E[2], T[0], T[1], T[2], 0.05, h.outfit === 'day' && h.id === 1 ? O.top : L.skin); if (h.outfit === 'towel') limb(S[0], S[1], S[2], E[0], E[1], E[2], 0.06, L.skin); sph(T[0], T[1], T[2], 0.052, L.skin);
+    limb(S[0], S[1], S[2], E[0], E[1], E[2], 0.058, O.top); limb(E[0], E[1], E[2], T[0], T[1], T[2], 0.05, (h.outfit === 'day' && h.id === 1) || h.outfit === 'robe' ? O.top : L.skin); sph(T[0], T[1], T[2], 0.052, L.skin);
   }
   // carried things, in root space at the right hand
   const hx = P.rhx, hy = P.rhy, hz = P.rhz;
