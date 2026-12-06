@@ -189,7 +189,11 @@ function camUpdate(dt) {
     CAM.pos = [hk(Math.sin(a) * (wide ? 7.5 : 10) + (wide ? -5.5 : 0)), (wide ? 11.5 : 12.5) * HK, hk(Math.cos(a) * (wide ? 11 : 13))]; CAM.tgt = [hk(wide ? -5.2 : 0), 0.2, hk(0.6)]; return;
   }
   const c = CAT, port = innerHeight > innerWidth * 1.1;
-  CAMS.h += angWrap(c.h - CAMS.h) * (CAMS.snap ? 1 : 1 - Math.exp(-(c.mode === 'held' ? 2 : 5.5) * dt));
+  // keys and pads steer the cat, so the view stays right behind it. With the touch stick the view eases round only while the cat
+  // runs away from it, never swings while it stands still or comes toward the camera, and a drag elsewhere turns it by hand.
+  let follow = c.mode === 'held' ? 2 : 5.5;
+  if (IN.direct && c.mode !== 'held') follow = Math.abs(c.speed) > 0.3 ? 2.2 * clamp(Math.cos(angWrap(c.h - CAMS.h)) + 0.15, 0, 1) : 0;
+  CAMS.h += angWrap(c.h - CAMS.h) * (CAMS.snap ? 1 : 1 - Math.exp(-follow * dt));
   const dist = port ? 2.35 : 2.05, hgt = port ? 1.2 : 1.02, skip = supportAt(c.x, c.z, c.y + 0.05).f, ox = c.x, oy = c.y + 0.42, oz = c.z;
   const clear = a => camRay(ox, oy, oz, c.x - Math.sin(a) * dist, c.y + hgt, c.z - Math.cos(a) * dist, skip);
   // when the view from behind is blocked (back against a wall), swing round to the clearest side

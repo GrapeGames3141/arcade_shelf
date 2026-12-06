@@ -61,7 +61,7 @@ function carryContext(L) {
 
 // ---- squirming free from whoever holds the cat ----
 function catEscape(h) {
-  if (!h || CAT.heldBy !== h) return; const p = { x: h.x + Math.sin(h.h) * 0.45, z: h.z + Math.cos(h.h) * 0.45 }; collideCat(p, CATK.R, 0);
+  if (!h || CAT.heldBy !== h) return; const p = catSpotBy(h, 0.45);
   CAT.x = p.x; CAT.z = p.z; CAT.y = 0; CAT.heldBy = null; h.carry = null; CAT.mode = 'flee'; CAT.flee = { t: 1.0, x: h.x, z: h.z };
   setPlan(h, 'escaped', [stepPose('shrug', 1.0)], 1);
 }

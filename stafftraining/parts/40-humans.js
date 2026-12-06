@@ -153,6 +153,7 @@ function leaveSeat(h) {
   if (sp && sp.ax !== undefined) return { k: 'slide', x: sp.ax, z: sp.az, t: 0, dur: 0.5, x0: h.x, z0: h.z, y0: h.y, y1: 0 };
   return null;
 }
+const HUMR = 0.2;   // staff body radius against walls and doors
 function humanStep(h, dt) {
   let guard = 0;
   while (guard++ < 6) {
@@ -188,7 +189,16 @@ function humanStep(h, dt) {
         const sp = (c.sp || (h.shuffle ? 0.75 : 1.4)) * (blocked ? 0 : 1), dx = wp[0] - h.x, dz = wp[1] - h.z, dd = hyp(dx, dz);
         h.moving = !blocked; h.pose = 'stand';
         if (dd < 0.08 + sp * dt) { h.x = wp[0]; h.z = wp[1]; h.pathI++; }
-        else if (!blocked) { h.h = angAppr(h.h, Math.atan2(dx, dz), 7 * dt); h.x += dx / dd * sp * dt; h.z += dz / dd * sp * dt; h.walkPh += sp * dt * 4.2; }
+        else if (!blocked) {
+          // walk, sliding along walls and door panels instead of through them
+          h.h = angAppr(h.h, Math.atan2(dx, dz), 7 * dt);
+          const n = Math.max(1, Math.ceil(sp * dt / 0.06)), q = { x: h.x, z: h.z };
+          for (let i = 0; i < n; i++) { q.x += dx / dd * sp * dt / n; q.z += dz / dd * sp * dt / n; if (!(h.ghost > 0)) collideHuman(q, HUMR); }
+          const prog = dd - d2(q.x, q.z, wp[0], wp[1]); h.walkPh += hyp(q.x - h.x, q.z - h.z) * 4.2; h.x = q.x; h.z = q.z;
+          // pinned against something: plan a fresh route; after a few tries squeeze past rather than stall the lesson
+          if (prog < sp * dt * 0.3) c.stuck = (c.stuck || 0) + dt; else c.stuck = Math.max(0, (c.stuck || 0) - dt);
+          if (c.stuck > 0.7) { c.stuck = 0; c.tries = (c.tries || 0) + 1; if (c.tries > 2) { h.ghost = 1.2; c.tries = 0; } else { const last = h.path[h.path.length - 1]; h.path = navPath(h.x, h.z, last[0], last[1]); h.pathI = 0; } }
+        }
         h.speed = sp; break;
       }
       case 'face': h.h = angAppr(h.h, c.a, 6.5 * dt); done = Math.abs(angWrap(c.a - h.h)) < 0.03; break;
@@ -218,6 +228,7 @@ function humanUpdate(h, dt) {
   h.blinkT = (h.blinkT || 0) - dt; if (h.blinkT < -rr(2, 5)) h.blinkT = 0.12;
   h.talkT -= dt; if (h.bubble) { h.bubble.t -= dt; if (h.bubble.t <= 0) h.bubble = null; }
   for (const k in h.cd) if (h.cd[k] > 0) h.cd[k] -= dt;
+  if (h.ghost > 0) h.ghost -= dt;
   humanStep(h, dt);
   // head follows the cat when interested
   h.lookCat -= dt; let ty = 0;

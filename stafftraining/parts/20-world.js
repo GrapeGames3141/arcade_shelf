@@ -188,6 +188,23 @@ function drawDoors() {
   }
 }
 function doorBlocks(d) { return d.id === 'front' || d.open < 0.45; }
+// the swinging panel as a segment [hingeX, hingeZ, tipX, tipZ] (same swing as drawDoors); it is solid at every angle
+function doorPanel(d, open = d.open) { const w = d.x1 - d.x0, sx = d.hinge === d.x0 ? 1 : -1, a = open * (d.max || 1) * 1.62 * sx * d.dir * -1; return [d.hinge, d.z, d.hinge + sx * w * Math.cos(a), d.z - sx * w * Math.sin(a)]; }
+// push circle p out of segment a-b (thickness t each side); true if it moved
+function pushSeg(p, r, ax, az, bx, bz) {
+  const ex = bx - ax, ez = bz - az, L = ex * ex + ez * ez || 1e-9, u = clamp(((p.x - ax) * ex + (p.z - az) * ez) / L, 0, 1), cx = ax + ex * u, cz = az + ez * u;
+  let dx = p.x - cx, dz = p.z - cz; const d = hyp(dx, dz); if (d >= r) return false;
+  if (d < 1e-5) { const l = Math.sqrt(L); dx = -ez / l; dz = ex / l; p.x = cx + dx * r; p.z = cz + dz * r; return true; }
+  p.x = cx + dx / d * r; p.z = cz + dz / d * r; return true;
+}
+// do segments a-b and c-d come within m of each other?
+function segSegNear(ax, az, bx, bz, cx, cz, dx, dz, m) {
+  const cr = (ox, oz, px, pz, qx, qz) => (px - ox) * (qz - oz) - (pz - oz) * (qx - ox);
+  const d1 = cr(cx, cz, dx, dz, ax, az), d2_ = cr(cx, cz, dx, dz, bx, bz), d3 = cr(ax, az, bx, bz, cx, cz), d4 = cr(ax, az, bx, bz, dx, dz);
+  if (((d1 > 0) !== (d2_ > 0)) && ((d3 > 0) !== (d4 > 0))) return true;
+  const pd = (px, pz, sx, sz, ex, ez) => { const vx = ex - sx, vz = ez - sz, L = vx * vx + vz * vz || 1e-9, u = clamp(((px - sx) * vx + (pz - sz) * vz) / L, 0, 1); return hyp(px - sx - vx * u, pz - sz - vz * u); };
+  return Math.min(pd(ax, az, cx, cz, dx, dz), pd(bx, bz, cx, cz, dx, dz), pd(cx, cz, ax, az, bx, bz), pd(dx, dz, ax, az, bx, bz)) < m;
+}
 
 // ---------- atlas art ----------
 function buildAtlas() {
@@ -227,6 +244,7 @@ function supportAt(x, z, y) { let t = 0, f = null; for (const b of FURN) if (b.t
 function topAt(x, z, maxY = 9) { let t = 0, f = null; for (const b of FURN) if (b.top <= maxY && b.top > t && inBox(b, x, z)) { t = b.top; f = b; } return { y: t, f }; }
 // circle vs wall/furniture/door push-out for the cat at feet height y
 function collideCat(p, r, y) {
+  const sx = p.x, sz = p.z;
   for (let it = 0; it < 2; it++) {
     const push = (x0, x1, z0, z1) => {
       const cx = clamp(p.x, x0, x1), cz = clamp(p.z, z0, z1); let dx = p.x - cx, dz = p.z - cz; const d = hyp(dx, dz);
@@ -234,11 +252,33 @@ function collideCat(p, r, y) {
       if (d < 1e-5) { const l = p.x - x0, rr2 = x1 - p.x, t = p.z - z0, b = z1 - p.z, m = Math.min(l, rr2, t, b); if (m === l) p.x = x0 - r; else if (m === rr2) p.x = x1 + r; else if (m === t) p.z = z0 - r; else p.z = z1 + r; return true; }
       p.x = cx + dx / d * r; p.z = cz + dz / d * r; return true;
     };
-    for (const w of WALLS) push(w.x0, w.x1, w.z0, w.z1);
-    for (const k in DOORS) { const d = DOORS[k]; if (doorBlocks(d)) push(d.x0, d.x1, d.z - 0.06, d.z + 0.06); }
+    // furniture first, walls and doors last: in a gap too narrow for the cat (behind the fridge) a wall must win, never be crossed
     for (const b of FURN) if (y + 0.3 > b.base && y + 0.05 < b.top) push(b.x0, b.x1, b.z0, b.z1);
+    for (const w of WALLS) push(w.x0, w.x1, w.z0, w.z1);
+    for (const k in DOORS) { const d = DOORS[k]; if (doorBlocks(d)) push(d.x0, d.x1, d.z - 0.06, d.z + 0.06); if (d.open > 0.02) { const s = doorPanel(d); pushSeg(p, r + 0.03, s[0], s[1], s[2], s[3]); } }
   }
   p.x = clamp(p.x, APT.x0 + r, APT.x1 - r); p.z = clamp(p.z, APT.z0 + r, APT.z1 - r);
+  // a push that would carry the cat to the far side of a wall or closed door (wedged between furniture and a wall): stay this side
+  if (wallBetween(sx, sz, p.x, p.z)) { p.x = sx; p.z = sz; for (const w of WALLS) pushSeg(p, r, clamp(sx, w.x0, w.x1), clamp(sz, w.z0, w.z1), clamp(sx, w.x0, w.x1), clamp(sz, w.z0, w.z1)); }
+}
+function wallBetween(ax, az, bx, bz) {
+  for (const w of WALLS) if (segBox(ax, az, bx, bz, w.x0 + 0.01, w.x1 - 0.01, w.z0 + 0.01, w.z1 - 0.01)) return true;
+  for (const k in DOORS) { const d = DOORS[k]; if (doorBlocks(d) && segBox(ax, az, bx, bz, d.x0, d.x1, d.z - 0.01, d.z + 0.01)) return true; }
+  return false;
+}
+// the staff: walls, closed doorways and door panels (furniture is kept out of their routes by the nav grid)
+function collideHuman(p, r) {
+  for (let it = 0; it < 2; it++) {
+    for (const w of WALLS) { const cx = clamp(p.x, w.x0, w.x1), cz = clamp(p.z, w.z0, w.z1), dx = p.x - cx, dz = p.z - cz, d = hyp(dx, dz); if (d >= r) continue; if (d < 1e-5) { const l = p.x - w.x0, rr2 = w.x1 - p.x, t = p.z - w.z0, b = w.z1 - p.z, m = Math.min(l, rr2, t, b); if (m === l) p.x = w.x0 - r; else if (m === rr2) p.x = w.x1 + r; else if (m === t) p.z = w.z0 - r; else p.z = w.z1 + r; } else { p.x = cx + dx / d * r; p.z = cz + dz / d * r; } }
+    for (const k in DOORS) { const d = DOORS[k]; if (k !== 'front' && d.open < 0.45) pushSeg(p, r, d.x0, d.z, d.x1, d.z); if (d.open > 0.02) { const s = doorPanel(d); pushSeg(p, r, s[0], s[1], s[2], s[3]); } }
+  }
+  p.x = clamp(p.x, APT.x0 + r, APT.x1 - r); p.z = clamp(p.z, APT.z0 + r, APT.z1 - r);
+}
+// a floor spot `dist` in front of a human for the cat (set down, squirmed free); never on the far side of a wall or door
+function catSpotBy(h, dist) {
+  let p = { x: h.x + Math.sin(h.h) * dist, z: h.z + Math.cos(h.h) * dist }; collideCat(p, CATK.R, 0);
+  if (!pathClear(h.x, h.z, p.x, p.z)) { p = { x: h.x, z: h.z }; collideCat(p, CATK.R, 0); }
+  return p;
 }
 function segBox(ax, az, bx, bz, x0, x1, z0, z1) {
   let t0 = 0, t1 = 1; const dx = bx - ax, dz = bz - az;
@@ -255,7 +295,7 @@ function losClear(ax, az, bx, bz) {
 function pathClear(ax, az, bx, bz) {
   const m = 0.05;
   for (const w of WALLS) if (segBox(ax, az, bx, bz, w.x0 - m, w.x1 + m, w.z0 - m, w.z1 + m)) return false;
-  for (const k in DOORS) { const d = DOORS[k]; if (doorBlocks(d) && segBox(ax, az, bx, bz, d.x0, d.x1, d.z - 0.06 - m, d.z + 0.06 + m)) return false; }
+  for (const k in DOORS) { const d = DOORS[k]; if (doorBlocks(d) && segBox(ax, az, bx, bz, d.x0, d.x1, d.z - 0.06 - m, d.z + 0.06 + m)) return false; if (d.open > 0.02) { const s = doorPanel(d); if (segSegNear(ax, az, bx, bz, s[0], s[1], s[2], s[3], 0.04 + m)) return false; } }
   return bx > APT.x0 && bx < APT.x1 && bz > APT.z0 && bz < APT.z1;
 }
 function roomOf(x, z) { if (x < hk(-1.6) && z < hk(-0.6)) return 'bed'; if (x > hk(3.2) && z < hk(-1.8)) return 'bath'; return 'main'; }
@@ -285,6 +325,7 @@ function navBuild() {
     const x = APT.x0 + (i + .5) * NAV.cs, z = APT.z0 + (j + .5) * NAV.cs; let b = x < APT.x0 + R || x > APT.x1 - R || z < APT.z0 + R || z > APT.z1 - R;
     if (!b) for (const w of WALLS) if (inBox(w, x, z, R)) { b = true; break; }
     if (!b) for (const f of FURN) if (f.base < 1.4 && f.top > 0.1 && inBox(f, x, z, R)) { b = true; break; }
+    if (!b) for (const k of ['bed', 'bath']) { const s = doorPanel(DOORS[k], 1); if (pushSeg({ x, z }, R, s[0], s[1], s[2], s[3])) { b = true; break; } }   // the open panel stands here
     NAV.blk[j * NAV.w + i] = b ? 1 : 0;
   }
 }

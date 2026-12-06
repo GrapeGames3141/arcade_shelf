@@ -16,7 +16,7 @@ Test API: `window.ST`. Headless harness: `python test/shot.py menu | js ... | le
 | `10-gl.js` | the Doorbusters cartoon renderer relit for a room: instanced box/cyl/sph/quad/cone, sets `room` (static, no shadow), `stat`, `dyn`, `dynN` (per-frame, no shadow), `glass`; toon bands, shadow map, MSAA MRT + ink lines; procedural materials picked by `aR.x` (1 wood floor, 2 floor tile, 3 rug, 4 wall, 5 quilt, 6 wall tile, 7 stripes); `QUALITY` tiers |
 | `20-world.js` | apartment: `WALLS`, `FURN` (colliders that are also cat platforms, with `base`/`top`), `DOORS`, `SPOT` (named staff positions), static geometry, atlas art, collision (`collideCat`, `supportAt`, `topAt`), sight lines (`losClear`), camera ray, nav grid + A* for the staff |
 | `25-scenes.js` | per-lesson set changes (`setScene`: long dinner table, beige couch, Christmas tree, suitcases on the bed), rebuilding the static world when the scene changes; extra spots (`tN0-2`, `tS0-2`, `tblN`, `door`, `tubEdge`) |
-| `30-cat.js` | cat state `CAT`, tank movement, jump targeting, edge guard on furniture, zoomies, pose blending and the cat model |
+| `30-cat.js` | cat state `CAT`, tank movement (keys, pads, bots) and stick movement (`IN.dir`), jump targeting, edge guard on furniture, zoomies, pose blending and the cat model |
 | `40-humans.js` | staff rig (two-bone IK arms and legs, named poses), plans as step lists (`go`, `seat`, `lie`, `chase`, `pose`, `say`, `do`, `until`), perception |
 | `45-actors.js` | visitors (`VIS`, separate from `HUM` so the staff systems stay two-person): Junie, Greg, Rose, Lou, Priya, and Waffles the dog (own model, `drawDog`); `addVisitor(key, o)` |
 | `50-sim.js` | game state `G`, time-of-day presets, all the staff lines (`LINES`), props (knock, fall, shatter, fetch), stimuli and resolve (`MOVES`, `applyStim`, `pressure`), retaliation (spray, time-out), doors, context actions (`buildContext`, `do*`) |
@@ -27,7 +27,7 @@ Test API: `window.ST`. Headless harness: `python test/shot.py menu | js ... | le
 | `63-holidays.js` | lessons 16-18 (bird, tree, vacation) |
 | `64-chapters.js` | splices lessons 7-18 in after Basic Training (`ADV_START`, `CHAPTER_END`); lesson-only props (`LESSON.props`: ornaments, gravy boat) |
 | `70-audio.js` | procedural WebAudio: meow (three levels), purr, staff gibberish voices, crashes, music loop |
-| `80-input.js` | keyboard, gamepad, mouse, and touch with a fixed bottom-left joystick beside the button block; five buttons |
+| `80-input.js` | keyboard, gamepad, mouse, and touch with a fixed bottom-left joystick beside the button block (camera-relative), drag elsewhere to look; five buttons |
 | `90-main.js` | lesson flow, report card and grades, HUD and world labels, chase camera, per-frame scene, main loop, `window.ST` |
 
 ## How it plays
@@ -127,6 +127,20 @@ Progress is by lesson id (`PROG.open`, migrated once from the old index-based `u
   Keep every outfit fully covering. Touch tap-to-walk and drag-anywhere are gone: phones get one visible joystick fixed bottom-left (beside the
   button block, `body.touch.playing #joyBase`); only touches that start on or near it steer, and the stick never moves. Mouse click-to-walk and the
   mouse floating stick on the left half are unchanged.
+- Mobile-style stick and solid walls (2026-12-06, user: "make it like other mobile games. Also, the cat and people can walk through walls and doors"):
+  the touch stick (and the mouse floating stick) now point the cat on screen: it turns fast to face the stick and runs at a speed set by how far it is
+  pushed (`IN.dir = {a, m}`; `IN.thr = m` so sit release, edge guard and unhiding still work). The earlier camera-relative attempt drifted because
+  "up" followed the swinging camera; now `IN.joy.ref` is the view yaw taken when a push starts and kept until the stick returns to centre, so a held
+  direction runs dead straight. Once the stick has been used (`IN.direct`, cleared by a key or pad stick), the chase camera eases round only while
+  the cat runs away from it (rate 2.2 x cos), never while it stands still or walks toward the camera. A touch that does not start on the stick drags
+  sideways to turn the view (`IN.look`), and shifts `ref` by the same amount. Keys, gamepads and the bots (`ST.input`) keep tank steering.
+  Collision: door panels are solid at every swing angle (`doorPanel(d)` mirrors `drawDoors`; `pushSeg` in `collideCat`, `collideHuman`,
+  `pathClear`). The staff and visitors were never collided: they followed `navPath` straight through door panels. They now walk sub-stepped through
+  `collideHuman` (walls, closed inner doorways, panels; radius `HUMR` 0.2), re-plan when pinned for 0.7 s, and after three re-plans get 1.2 s of
+  `h.ghost` so a lesson never stalls. The nav grid blocks the fully open bed and bath panels. `collideCat` resolves furniture before walls and
+  refuses any push that ends across a wall (`wallBetween`): the cat could drop into the 7 cm gap behind the fridge and get pushed into the bathroom.
+  Set-down spots go through `catSpotBy(h, d)`. `python test/shot.py crossing` steps every lesson with random input and flags any step by staff,
+  visitors or the cat across a wall, closed doorway or panel; the old build failed 5 of the first 16 lessons, the new one passes all 68.
 - Advanced Course (2026-12-06, user: "need 50 more levels, harder as you increase"): lessons 7-56 are generated at the end of `60-lessons.js` as
   `Object.create(basicLesson)` variants, cycling through the six Basic lessons in order (so `index % 6` is the base). `k = n/49` drives
   `willK` (resolve x1.1 -> x1.6, applied in `pressure`), `annoyK` (patience loss x1.05 -> x1.35, in `applyStim`), `rate` (clock 1% -> 7% faster),
@@ -146,7 +160,8 @@ python test/shot.py lessons 0 1 2 3 4 5  # a scripted bot plays each Basic or Ad
 python test/shot.py story 6 7 8          # bots for lessons 7-18 (test/storybots.js); default all twelve (about 10 minutes)
 python test/shot.py fuzz                 # 130 s of random input per lesson; fails on NaN positions, prints the context actions it saw and any console errors
 python test/shot.py mobile               # 390x844, real loop, real taps and a real touch joystick drag; add `sandbox` to make the Gamepad API and localStorage throw
-python test/shot.py tap                  # phone: fixed stick bottom-left clear of the buttons, taps do not walk, stick steers and never moves; mouse click walks, mouse drag on the left is the stick
+python test/shot.py tap                  # phone: fixed stick bottom-left clear of the buttons, taps do not walk, stick points the cat and never moves; mouse click walks, mouse drag on the left is the stick
+python test/shot.py crossing             # all 68 lessons, random input: nobody steps through a wall, closed doorway or door panel (slow; pass lesson indexes)
 python test/shot.py walls                # jumps, hops, edge drops and 20 fps zoomies against walls and closed doors; front-door request opens the front door
 python test/shot.py meow                 # renders the meows offline, sanity-checks them, writes test/out/meows.wav
 python test/shot.py next                 # real taps: report card -> NEXT LESSON -> BEGIN for all 68 lessons and the four chapter certificates, in a locked-down frame

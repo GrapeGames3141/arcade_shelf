@@ -440,7 +440,7 @@ const L_VET = story({
   },
   spotted(h, s) {
     const S = this.S; humanSay(h, pick(['FOUND HIM.', 'THERE you are.', 'Gotcha.']));
-    if (S.hid) { const k = S.hid; this.unhide(); CAT.x = h.x + Math.sin(h.h) * 0.4; CAT.z = h.z + Math.cos(h.h) * 0.4; CAT.y = 0; }
+    if (S.hid) { const k = S.hid; this.unhide(); { const p = catSpotBy(h, 0.4); CAT.x = p.x; CAT.z = p.z; } CAT.y = 0; }
     if (CAT.y > 1.3) { humanSay(h, 'Get DOWN from there.'); setPlan(h, 'wait', [stepUntil((hh, t) => t > 6 || CAT.y < 1.3, 'point')], 2); return; }
     this.grab(h);
   },
@@ -454,7 +454,8 @@ const L_VET = story({
   inputHook(IN) {
     const S = this.S, d = S.luring; if (!d || S.hid || CAT.mode !== 'free') return;
     const a = angWrap(angTo(CAT.x, CAT.z, d.x, d.z) - CAT.h), dist = d2(CAT.x, CAT.z, d.x, d.z); if (dist > 7 || !losClear(CAT.x, CAT.z, d.x, d.z)) return;
-    IN.steer = clamp(IN.steer - clamp(a, -1, 1) * 0.6, -1, 1); IN.thr = clamp(IN.thr + 0.55, -1, 1);
+    if (IN.dir) { const t = angTo(CAT.x, CAT.z, d.x, d.z), vx = Math.sin(IN.dir.a) * IN.dir.m + Math.sin(t) * 0.55, vz = Math.cos(IN.dir.a) * IN.dir.m + Math.cos(t) * 0.55; IN.dir = { a: Math.atan2(vx, vz), m: Math.min(1, hyp(vx, vz)) }; IN.thr = IN.dir.m; }
+    else { IN.steer = clamp(IN.steer - clamp(a, -1, 1) * 0.6, -1, 1); IN.thr = clamp(IN.thr + 0.55, -1, 1); }
     narr('MANUAL: The treat bag. Your legs are walking toward it. Push the other way.', 'lure');
   },
   tick(dt) {

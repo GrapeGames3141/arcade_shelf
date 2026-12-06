@@ -268,6 +268,38 @@ with sync_playwright() as p:
         ok &= check(f'pawing the front door after the bedroom door opens the FRONT door {r}', r['front'] == 1 and r['bed'] == 0)
         errs(logs); print('ALL PASS' if ok else 'SOME FAILED')
 
+    elif scen == 'crossing':
+        # nobody (staff, visitors, the cat) may step through a wall, a closed doorway or a door panel, in any lesson
+        which = [int(a) for a in sys.argv[2:]] or list(range(0, 68))
+        pg, logs = page_for(b, 640, 360); pg.evaluate('ST.setQuality(0)'); bad = 0
+        js = """(seed) => { let s = seed; const R = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+          const hits = {}, last = new Map(); let n = 0;
+          const crosses = (a, b, who) => {
+            const m = 0.02;
+            for (const w of WALLS) { if (w.x1 - w.x0 > 2 * m && w.z1 - w.z0 > 2 * m && segBox(a[0], a[1], b[0], b[1], w.x0 + m, w.x1 - m, w.z0 + m, w.z1 - m)) return 'wall'; }
+            for (const k in DOORS) { const d = DOORS[k]; if (d.open < 0.4 && !(who !== 'cat' && k === 'front') && segBox(a[0], a[1], b[0], b[1], d.x0 + 0.05, d.x1 - 0.05, d.z - 0.01, d.z + 0.01)) return 'door:' + k;
+              if (d.open > 0.05) { const p = (typeof doorPanel === "function" ? doorPanel : (d)=>{ const w = d.x1 - d.x0, sx = d.hinge === d.x0 ? 1 : -1, a = d.open * (d.max || 1) * 1.62 * sx * d.dir * -1; return [d.hinge, d.z, d.hinge + sx * w * Math.cos(a), d.z - sx * w * Math.sin(a)]; })(d), ex = p[2] - p[0], ez = p[3] - p[1]; const q = [p[0] + ex * 0.06, p[1] + ez * 0.06, p[0] + ex * 0.94, p[1] + ez * 0.94];
+                const cr = (ox, oz, px, pz, qx, qz) => (px - ox) * (qz - oz) - (pz - oz) * (qx - ox);
+                if ((cr(q[0], q[1], q[2], q[3], a[0], a[1]) > 0) !== (cr(q[0], q[1], q[2], q[3], b[0], b[1]) > 0) && (cr(a[0], a[1], b[0], b[1], q[0], q[1]) > 0) !== (cr(a[0], a[1], b[0], b[1], q[2], q[3]) > 0)) return 'panel:' + k; } }
+            return null; };
+          for (let i = 0; i < 700 && ST.G.phase === 'play'; i++) {
+            if (i % 20 === 0) ST.input({ thr: R() < 0.8 ? 1 : 0, steer: R() < 0.4 ? 0 : R() * 2 - 1 });
+            const r = R(); if (r < 0.03) ST.press('jump'); else if (r < 0.10) ST.press('mis'); else if (r < 0.13) ST.press('charm'); else if (r < 0.14) ST.press('zoom');
+            const doorsBefore = {}; for (const k in DOORS) doorsBefore[k] = DOORS[k].open;
+            const before = []; for (const h of HUM.concat(VIS)) before.push([h, h.x, h.z, h.cur && h.cur.k, h.ghost > 0, h.hidden]); const cb = [CAT.x, CAT.z, CAT.mode];
+            stepSim(0.05); n++;
+            for (const [h, x, z, k, g, hid] of before) { if (h.hidden || hid || g || h.ghost > 0 || k === 'slide' || !(h.cur && (h.cur.k === 'go' || h.cur.k === 'chase'))) continue; if (Math.abs(DOORS.bed.open - doorsBefore.bed) + Math.abs(DOORS.bath.open - doorsBefore.bath) > 0) { /* a swinging panel may sweep over someone */ }
+              const why = crosses([x, z], [h.x, h.z], 'h'); if (why) { const key = h.name + ' ' + why + ' ' + (h.planName || ''); hits[key] = (hits[key] || 0) + 1; } }
+            if (cb[2] === 'free' && CAT.mode === 'free') { const why = crosses([cb[0], cb[1]], [CAT.x, CAT.z], 'cat'); if (why) { hits['cat ' + why] = (hits['cat ' + why] || 0) + 1; if (location.search.includes('test')) (hits.where = hits.where || []).push([cb[0].toFixed(2), cb[1].toFixed(2), CAT.x.toFixed(2), CAT.z.toFixed(2), CAT.y.toFixed(2), ST.LESSON ? ST.LESSON.id : '', CAT.sit ? 1 : 0]); } }
+          }
+          ST.input(null); return { n, hits, ghosts: HUM.concat(VIS).filter(h => h.ghost > 0).length }; }"""
+        for li in which:
+            pg.evaluate(f'ST.start({li})'); r = pg.evaluate(js, li * 911 + 7)
+            if r['hits']: bad += 1
+            print(f'LESSON {li+1}:', json.dumps(r))
+            if pg.evaluate('ST.G.phase') == 'play': pg.evaluate('ST.finish()')
+        errs(logs); print('ALL PASS' if not bad else f'{bad} LESSONS WITH CROSSINGS')
+
     elif scen == 'tap':
         # phone touch: one fixed joystick bottom-left; taps elsewhere do not walk; the stick never moves
         pg, logs = page_for(b, 390, 844, mobile=True); ev = pg.evaluate; ok = True

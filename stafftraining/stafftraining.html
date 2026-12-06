@@ -886,6 +886,23 @@ function drawDoors() {
   }
 }
 function doorBlocks(d) { return d.id === 'front' || d.open < 0.45; }
+// the swinging panel as a segment [hingeX, hingeZ, tipX, tipZ] (same swing as drawDoors); it is solid at every angle
+function doorPanel(d, open = d.open) { const w = d.x1 - d.x0, sx = d.hinge === d.x0 ? 1 : -1, a = open * (d.max || 1) * 1.62 * sx * d.dir * -1; return [d.hinge, d.z, d.hinge + sx * w * Math.cos(a), d.z - sx * w * Math.sin(a)]; }
+// push circle p out of segment a-b (thickness t each side); true if it moved
+function pushSeg(p, r, ax, az, bx, bz) {
+  const ex = bx - ax, ez = bz - az, L = ex * ex + ez * ez || 1e-9, u = clamp(((p.x - ax) * ex + (p.z - az) * ez) / L, 0, 1), cx = ax + ex * u, cz = az + ez * u;
+  let dx = p.x - cx, dz = p.z - cz; const d = hyp(dx, dz); if (d >= r) return false;
+  if (d < 1e-5) { const l = Math.sqrt(L); dx = -ez / l; dz = ex / l; p.x = cx + dx * r; p.z = cz + dz * r; return true; }
+  p.x = cx + dx / d * r; p.z = cz + dz / d * r; return true;
+}
+// do segments a-b and c-d come within m of each other?
+function segSegNear(ax, az, bx, bz, cx, cz, dx, dz, m) {
+  const cr = (ox, oz, px, pz, qx, qz) => (px - ox) * (qz - oz) - (pz - oz) * (qx - ox);
+  const d1 = cr(cx, cz, dx, dz, ax, az), d2_ = cr(cx, cz, dx, dz, bx, bz), d3 = cr(ax, az, bx, bz, cx, cz), d4 = cr(ax, az, bx, bz, dx, dz);
+  if (((d1 > 0) !== (d2_ > 0)) && ((d3 > 0) !== (d4 > 0))) return true;
+  const pd = (px, pz, sx, sz, ex, ez) => { const vx = ex - sx, vz = ez - sz, L = vx * vx + vz * vz || 1e-9, u = clamp(((px - sx) * vx + (pz - sz) * vz) / L, 0, 1); return hyp(px - sx - vx * u, pz - sz - vz * u); };
+  return Math.min(pd(ax, az, cx, cz, dx, dz), pd(bx, bz, cx, cz, dx, dz), pd(cx, cz, ax, az, bx, bz), pd(dx, dz, ax, az, bx, bz)) < m;
+}
 
 // ---------- atlas art ----------
 function buildAtlas() {
@@ -925,6 +942,7 @@ function supportAt(x, z, y) { let t = 0, f = null; for (const b of FURN) if (b.t
 function topAt(x, z, maxY = 9) { let t = 0, f = null; for (const b of FURN) if (b.top <= maxY && b.top > t && inBox(b, x, z)) { t = b.top; f = b; } return { y: t, f }; }
 // circle vs wall/furniture/door push-out for the cat at feet height y
 function collideCat(p, r, y) {
+  const sx = p.x, sz = p.z;
   for (let it = 0; it < 2; it++) {
     const push = (x0, x1, z0, z1) => {
       const cx = clamp(p.x, x0, x1), cz = clamp(p.z, z0, z1); let dx = p.x - cx, dz = p.z - cz; const d = hyp(dx, dz);
@@ -932,11 +950,33 @@ function collideCat(p, r, y) {
       if (d < 1e-5) { const l = p.x - x0, rr2 = x1 - p.x, t = p.z - z0, b = z1 - p.z, m = Math.min(l, rr2, t, b); if (m === l) p.x = x0 - r; else if (m === rr2) p.x = x1 + r; else if (m === t) p.z = z0 - r; else p.z = z1 + r; return true; }
       p.x = cx + dx / d * r; p.z = cz + dz / d * r; return true;
     };
-    for (const w of WALLS) push(w.x0, w.x1, w.z0, w.z1);
-    for (const k in DOORS) { const d = DOORS[k]; if (doorBlocks(d)) push(d.x0, d.x1, d.z - 0.06, d.z + 0.06); }
+    // furniture first, walls and doors last: in a gap too narrow for the cat (behind the fridge) a wall must win, never be crossed
     for (const b of FURN) if (y + 0.3 > b.base && y + 0.05 < b.top) push(b.x0, b.x1, b.z0, b.z1);
+    for (const w of WALLS) push(w.x0, w.x1, w.z0, w.z1);
+    for (const k in DOORS) { const d = DOORS[k]; if (doorBlocks(d)) push(d.x0, d.x1, d.z - 0.06, d.z + 0.06); if (d.open > 0.02) { const s = doorPanel(d); pushSeg(p, r + 0.03, s[0], s[1], s[2], s[3]); } }
   }
   p.x = clamp(p.x, APT.x0 + r, APT.x1 - r); p.z = clamp(p.z, APT.z0 + r, APT.z1 - r);
+  // a push that would carry the cat to the far side of a wall or closed door (wedged between furniture and a wall): stay this side
+  if (wallBetween(sx, sz, p.x, p.z)) { p.x = sx; p.z = sz; for (const w of WALLS) pushSeg(p, r, clamp(sx, w.x0, w.x1), clamp(sz, w.z0, w.z1), clamp(sx, w.x0, w.x1), clamp(sz, w.z0, w.z1)); }
+}
+function wallBetween(ax, az, bx, bz) {
+  for (const w of WALLS) if (segBox(ax, az, bx, bz, w.x0 + 0.01, w.x1 - 0.01, w.z0 + 0.01, w.z1 - 0.01)) return true;
+  for (const k in DOORS) { const d = DOORS[k]; if (doorBlocks(d) && segBox(ax, az, bx, bz, d.x0, d.x1, d.z - 0.01, d.z + 0.01)) return true; }
+  return false;
+}
+// the staff: walls, closed doorways and door panels (furniture is kept out of their routes by the nav grid)
+function collideHuman(p, r) {
+  for (let it = 0; it < 2; it++) {
+    for (const w of WALLS) { const cx = clamp(p.x, w.x0, w.x1), cz = clamp(p.z, w.z0, w.z1), dx = p.x - cx, dz = p.z - cz, d = hyp(dx, dz); if (d >= r) continue; if (d < 1e-5) { const l = p.x - w.x0, rr2 = w.x1 - p.x, t = p.z - w.z0, b = w.z1 - p.z, m = Math.min(l, rr2, t, b); if (m === l) p.x = w.x0 - r; else if (m === rr2) p.x = w.x1 + r; else if (m === t) p.z = w.z0 - r; else p.z = w.z1 + r; } else { p.x = cx + dx / d * r; p.z = cz + dz / d * r; } }
+    for (const k in DOORS) { const d = DOORS[k]; if (k !== 'front' && d.open < 0.45) pushSeg(p, r, d.x0, d.z, d.x1, d.z); if (d.open > 0.02) { const s = doorPanel(d); pushSeg(p, r, s[0], s[1], s[2], s[3]); } }
+  }
+  p.x = clamp(p.x, APT.x0 + r, APT.x1 - r); p.z = clamp(p.z, APT.z0 + r, APT.z1 - r);
+}
+// a floor spot `dist` in front of a human for the cat (set down, squirmed free); never on the far side of a wall or door
+function catSpotBy(h, dist) {
+  let p = { x: h.x + Math.sin(h.h) * dist, z: h.z + Math.cos(h.h) * dist }; collideCat(p, CATK.R, 0);
+  if (!pathClear(h.x, h.z, p.x, p.z)) { p = { x: h.x, z: h.z }; collideCat(p, CATK.R, 0); }
+  return p;
 }
 function segBox(ax, az, bx, bz, x0, x1, z0, z1) {
   let t0 = 0, t1 = 1; const dx = bx - ax, dz = bz - az;
@@ -953,7 +993,7 @@ function losClear(ax, az, bx, bz) {
 function pathClear(ax, az, bx, bz) {
   const m = 0.05;
   for (const w of WALLS) if (segBox(ax, az, bx, bz, w.x0 - m, w.x1 + m, w.z0 - m, w.z1 + m)) return false;
-  for (const k in DOORS) { const d = DOORS[k]; if (doorBlocks(d) && segBox(ax, az, bx, bz, d.x0, d.x1, d.z - 0.06 - m, d.z + 0.06 + m)) return false; }
+  for (const k in DOORS) { const d = DOORS[k]; if (doorBlocks(d) && segBox(ax, az, bx, bz, d.x0, d.x1, d.z - 0.06 - m, d.z + 0.06 + m)) return false; if (d.open > 0.02) { const s = doorPanel(d); if (segSegNear(ax, az, bx, bz, s[0], s[1], s[2], s[3], 0.04 + m)) return false; } }
   return bx > APT.x0 && bx < APT.x1 && bz > APT.z0 && bz < APT.z1;
 }
 function roomOf(x, z) { if (x < hk(-1.6) && z < hk(-0.6)) return 'bed'; if (x > hk(3.2) && z < hk(-1.8)) return 'bath'; return 'main'; }
@@ -983,6 +1023,7 @@ function navBuild() {
     const x = APT.x0 + (i + .5) * NAV.cs, z = APT.z0 + (j + .5) * NAV.cs; let b = x < APT.x0 + R || x > APT.x1 - R || z < APT.z0 + R || z > APT.z1 - R;
     if (!b) for (const w of WALLS) if (inBox(w, x, z, R)) { b = true; break; }
     if (!b) for (const f of FURN) if (f.base < 1.4 && f.top > 0.1 && inBox(f, x, z, R)) { b = true; break; }
+    if (!b) for (const k of ['bed', 'bath']) { const s = doorPanel(DOORS[k], 1); if (pushSeg({ x, z }, R, s[0], s[1], s[2], s[3])) { b = true; break; } }   // the open panel stands here
     NAV.blk[j * NAV.w + i] = b ? 1 : 0;
   }
 }
@@ -1163,8 +1204,17 @@ function catUpdate(dt) {
   } else if (c.mode === 'free') {
     if (c.zoomT > 0) { c.zoomT -= dt; if (thr < -0.6) c.zoomT = 0; if (c.zoomT <= 0) onZoomEnd(); }
     const zoom = c.zoomT > 0;
-    c.h -= steer * (zoom ? 2.6 : CATK.turn * (0.55 + 0.45 * (1 - Math.min(1, Math.abs(c.speed) / 3)))) * dt;
-    let sp = zoom ? CATK.zoom : thr > 0 ? lerp(CATK.walk, CATK.trot, clamp((thr - 0.3) / 0.6, 0, 1)) * Math.min(1, thr * 3) : thr * CATK.back;
+    let sp;
+    if (IN.dir) {
+      // stick: turn quickly to face where it points (no reversing), speed from how far it is pushed
+      const diff = angWrap(IN.dir.a - c.h), m = IN.dir.m, rate = zoom ? 5 : 13;
+      c.h += Math.sign(diff) * Math.min(Math.abs(diff), Math.max(Math.abs(diff) * rate, 2.5) * dt);
+      const al = clamp(Math.cos(angWrap(IN.dir.a - c.h)) * 1.4 - 0.4, 0, 1);
+      sp = (zoom ? CATK.zoom : m < 0.6 ? CATK.walk * (0.35 + 0.65 * m / 0.6) : lerp(CATK.walk, CATK.trot, (m - 0.6) / 0.4)) * al;
+    } else {
+      c.h -= steer * (zoom ? 2.6 : CATK.turn * (0.55 + 0.45 * (1 - Math.min(1, Math.abs(c.speed) / 3)))) * dt;
+      sp = zoom ? CATK.zoom : thr > 0 ? lerp(CATK.walk, CATK.trot, clamp((thr - 0.3) / 0.6, 0, 1)) * Math.min(1, thr * 3) : thr * CATK.back;
+    }
     const fx = Math.sin(c.h), fz = Math.cos(c.h), grip = zoom ? 3.2 : 14;
     c.vx = damp(c.vx, fx * sp, grip, dt); c.vz = damp(c.vz, fz * sp, grip, dt);
     const g0 = supportAt(c.x, c.z, c.y);
@@ -1471,6 +1521,7 @@ function leaveSeat(h) {
   if (sp && sp.ax !== undefined) return { k: 'slide', x: sp.ax, z: sp.az, t: 0, dur: 0.5, x0: h.x, z0: h.z, y0: h.y, y1: 0 };
   return null;
 }
+const HUMR = 0.2;   // staff body radius against walls and doors
 function humanStep(h, dt) {
   let guard = 0;
   while (guard++ < 6) {
@@ -1506,7 +1557,16 @@ function humanStep(h, dt) {
         const sp = (c.sp || (h.shuffle ? 0.75 : 1.4)) * (blocked ? 0 : 1), dx = wp[0] - h.x, dz = wp[1] - h.z, dd = hyp(dx, dz);
         h.moving = !blocked; h.pose = 'stand';
         if (dd < 0.08 + sp * dt) { h.x = wp[0]; h.z = wp[1]; h.pathI++; }
-        else if (!blocked) { h.h = angAppr(h.h, Math.atan2(dx, dz), 7 * dt); h.x += dx / dd * sp * dt; h.z += dz / dd * sp * dt; h.walkPh += sp * dt * 4.2; }
+        else if (!blocked) {
+          // walk, sliding along walls and door panels instead of through them
+          h.h = angAppr(h.h, Math.atan2(dx, dz), 7 * dt);
+          const n = Math.max(1, Math.ceil(sp * dt / 0.06)), q = { x: h.x, z: h.z };
+          for (let i = 0; i < n; i++) { q.x += dx / dd * sp * dt / n; q.z += dz / dd * sp * dt / n; if (!(h.ghost > 0)) collideHuman(q, HUMR); }
+          const prog = dd - d2(q.x, q.z, wp[0], wp[1]); h.walkPh += hyp(q.x - h.x, q.z - h.z) * 4.2; h.x = q.x; h.z = q.z;
+          // pinned against something: plan a fresh route; after a few tries squeeze past rather than stall the lesson
+          if (prog < sp * dt * 0.3) c.stuck = (c.stuck || 0) + dt; else c.stuck = Math.max(0, (c.stuck || 0) - dt);
+          if (c.stuck > 0.7) { c.stuck = 0; c.tries = (c.tries || 0) + 1; if (c.tries > 2) { h.ghost = 1.2; c.tries = 0; } else { const last = h.path[h.path.length - 1]; h.path = navPath(h.x, h.z, last[0], last[1]); h.pathI = 0; } }
+        }
         h.speed = sp; break;
       }
       case 'face': h.h = angAppr(h.h, c.a, 6.5 * dt); done = Math.abs(angWrap(c.a - h.h)) < 0.03; break;
@@ -1536,6 +1596,7 @@ function humanUpdate(h, dt) {
   h.blinkT = (h.blinkT || 0) - dt; if (h.blinkT < -rr(2, 5)) h.blinkT = 0.12;
   h.talkT -= dt; if (h.bubble) { h.bubble.t -= dt; if (h.bubble.t <= 0) h.bubble = null; }
   for (const k in h.cd) if (h.cd[k] > 0) h.cd[k] -= dt;
+  if (h.ghost > 0) h.ghost -= dt;
   humanStep(h, dt);
   // head follows the cat when interested
   h.lookCat -= dt; let ty = 0;
@@ -1909,7 +1970,7 @@ function planTimeout(h, dest) {
     const inBed = roomOf(h.x, h.z) === 'bed', sp = dest || (inBed ? SPOT.living : SPOT.timeout); h.plan.unshift(stepGo(sp.x, sp.z, { sp: 1.9 })); DOORS.bed.keepClosed = true; DOORS.bed.propped = false;
   }), stepPose('bend', 0.4), stepDo(() => { putCatDown(h); humanSay(h, line(h, 'carryDone')); }), stepDo(() => { if (LESSON.afterTimeout) LESSON.afterTimeout(h); })], 4);
 }
-function putCatDown(h) { if (CAT.heldBy !== h) return; narr('MANUAL: You have been put in time-out. PAW AT DOOR until someone cracks.', 'timeout'); const p = { x: h.x + Math.sin(h.h) * 0.5, z: h.z + Math.cos(h.h) * 0.5 }; collideCat(p, CATK.R, 0); CAT.x = p.x; CAT.z = p.z; CAT.y = 0; CAT.mode = 'free'; CAT.heldBy = null; h.carry = null; }
+function putCatDown(h) { if (CAT.heldBy !== h) return; narr('MANUAL: You have been put in time-out. PAW AT DOOR until someone cracks.', 'timeout'); const p = catSpotBy(h, 0.5); CAT.x = p.x; CAT.z = p.z; CAT.y = 0; CAT.mode = 'free'; CAT.heldBy = null; h.carry = null; }
 function planFeed(h, sayKey) {
   h.demand = null;
   setPlan(h, 'feed', [stepSay(line(h, sayKey || 'caveFeed')), stepSpot('cabinet'), stepPose('reach', 0.5), stepDo(() => { h.carry = 'kibble'; }), stepSpot('bowl'), stepPose('pour', 1.0), stepDo(() => { AU.pour(); }), stepPose('pour', 0.5),
@@ -2124,7 +2185,7 @@ function carryContext(L) {
 
 // ---- squirming free from whoever holds the cat ----
 function catEscape(h) {
-  if (!h || CAT.heldBy !== h) return; const p = { x: h.x + Math.sin(h.h) * 0.45, z: h.z + Math.cos(h.h) * 0.45 }; collideCat(p, CATK.R, 0);
+  if (!h || CAT.heldBy !== h) return; const p = catSpotBy(h, 0.45);
   CAT.x = p.x; CAT.z = p.z; CAT.y = 0; CAT.heldBy = null; h.carry = null; CAT.mode = 'flee'; CAT.flee = { t: 1.0, x: h.x, z: h.z };
   setPlan(h, 'escaped', [stepPose('shrug', 1.0)], 1);
 }
@@ -2946,7 +3007,7 @@ const L_VET = story({
   },
   spotted(h, s) {
     const S = this.S; humanSay(h, pick(['FOUND HIM.', 'THERE you are.', 'Gotcha.']));
-    if (S.hid) { const k = S.hid; this.unhide(); CAT.x = h.x + Math.sin(h.h) * 0.4; CAT.z = h.z + Math.cos(h.h) * 0.4; CAT.y = 0; }
+    if (S.hid) { const k = S.hid; this.unhide(); { const p = catSpotBy(h, 0.4); CAT.x = p.x; CAT.z = p.z; } CAT.y = 0; }
     if (CAT.y > 1.3) { humanSay(h, 'Get DOWN from there.'); setPlan(h, 'wait', [stepUntil((hh, t) => t > 6 || CAT.y < 1.3, 'point')], 2); return; }
     this.grab(h);
   },
@@ -2960,7 +3021,8 @@ const L_VET = story({
   inputHook(IN) {
     const S = this.S, d = S.luring; if (!d || S.hid || CAT.mode !== 'free') return;
     const a = angWrap(angTo(CAT.x, CAT.z, d.x, d.z) - CAT.h), dist = d2(CAT.x, CAT.z, d.x, d.z); if (dist > 7 || !losClear(CAT.x, CAT.z, d.x, d.z)) return;
-    IN.steer = clamp(IN.steer - clamp(a, -1, 1) * 0.6, -1, 1); IN.thr = clamp(IN.thr + 0.55, -1, 1);
+    if (IN.dir) { const t = angTo(CAT.x, CAT.z, d.x, d.z), vx = Math.sin(IN.dir.a) * IN.dir.m + Math.sin(t) * 0.55, vz = Math.cos(IN.dir.a) * IN.dir.m + Math.cos(t) * 0.55; IN.dir = { a: Math.atan2(vx, vz), m: Math.min(1, hyp(vx, vz)) }; IN.thr = IN.dir.m; }
+    else { IN.steer = clamp(IN.steer - clamp(a, -1, 1) * 0.6, -1, 1); IN.thr = clamp(IN.thr + 0.55, -1, 1); }
     narr('MANUAL: The treat bag. Your legs are walking toward it. Push the other way.', 'lure');
   },
   tick(dt) {
@@ -3711,10 +3773,11 @@ const AU = {
 // ===== 80-input.js =====
 // ---------- input: keyboard, gamepad, mouse (click to walk, floating stick), touch (fixed joystick + buttons) ----------
 const IN = {
-  k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, auto: null, click: null, fixed: false,
+  k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, auto: null, click: null, fixed: false, dir: null, direct: false, look: null,
   press(n) { this.q[n] = true; },
   take(n) { const v = this.q[n]; this.q[n] = false; return v; },
   update() {
+    this.dir = null;
     if (this.override) { this.thr = this.override.thr || 0; this.steer = this.override.steer || 0; return; }
     let t = 0, s = 0;
     if (G.phase !== 'play') { this.auto = null; }
@@ -3725,7 +3788,7 @@ const IN = {
     let pads = []; if (this.padOk !== false && navigator.getGamepads) { try { pads = navigator.getGamepads() || []; } catch (e) { this.padOk = false; } }
     for (const p of pads) {
       if (!p) continue; const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
-      if (Math.abs(ax) > 0.18) s += ax; if (Math.abs(ay) > 0.2) t -= ay;
+      if (Math.abs(ax) > 0.18) s += ax; if (Math.abs(ay) > 0.2) t -= ay; if (Math.abs(ax) > 0.3 || Math.abs(ay) > 0.3) this.direct = false;
       const map = { 0: 'jump', 2: 'mis', 1: 'charm', 3: 'meow', 5: 'zoom', 7: 'zoom' };
       for (const b in map) { const on = !!(p.buttons[b] && p.buttons[b].pressed); if (on && !this.pad[b]) this.press(map[b]); this.pad[b] = on; }
       const st = !!(p.buttons[9] && p.buttons[9].pressed); if (st && !this.pad.st) togglePause(); this.pad.st = st;
@@ -3733,8 +3796,11 @@ const IN = {
     if (this.auto) { const r = autoDrive(this.auto); t += r[0]; s += r[1]; }
     if (this.joy.id !== null) {
       const R = 52; let dx = (this.joy.x - this.joy.ox) / R, dy = (this.joy.y - this.joy.oy) / R; const l = hyp(dx, dy); if (l > 1) { dx /= l; dy /= l; }
-      const dz = 0.16, f = v => Math.abs(v) < dz ? 0 : Math.sign(v) * (Math.abs(v) - dz) / (1 - dz);
-      s += f(dx); t += f(-dy);
+      // mobile style: the cat runs the way the stick points on screen, as fast as it is pushed. "Up" is fixed to the view at the
+      // moment the push starts (the chase camera then swings round behind the cat without bending the cat's path).
+      const dz = 0.16, l2 = hyp(dx, dy), m = l2 < dz ? 0 : (l2 - dz) / (1 - dz);
+      if (m > 0) { if (this.joy.ref === null || this.joy.ref === undefined) this.joy.ref = camYaw(); this.dir = { a: this.joy.ref - Math.atan2(dx, -dy), m }; this.direct = true; t = Math.max(t, m); }
+      else this.joy.ref = null;   // back in the middle: the next push uses the view as it is then
     }
     this.thr = clamp(t, -1, 1); this.steer = clamp(s, -1, 1);
   }
@@ -3743,7 +3809,7 @@ addEventListener('keydown', e => {
   const map = { KeyE: 'mis', KeyF: 'charm', KeyR: 'charm', KeyQ: 'meow', KeyM: 'meow', Space: 'jump', ShiftLeft: 'zoom', ShiftRight: 'zoom', KeyZ: 'zoom', Enter: 'finish' };
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
-  IN.k[e.code] = true; IN.auto = null; if (map[e.code]) IN.press(map[e.code]);
+  IN.k[e.code] = true; IN.auto = null; IN.direct = false; if (map[e.code]) IN.press(map[e.code]);
   if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
   AU.init();
 });
@@ -3769,21 +3835,27 @@ addEventListener('blur', () => { IN.k = {}; });
       if (e.button !== 0) return;
       IN.click = { id: e.pointerId, x: e.clientX, y: e.clientY, t0: performance.now(), moved: false };
       if (IN.joy.id === null && e.clientX <= innerWidth * 0.55 && !IN.touch) {
-        IN.joy.id = e.pointerId; IN.joy.fixed = false; IN.joy.ox = IN.joy.x = e.clientX; IN.joy.oy = IN.joy.y = e.clientY;
+        IN.joy.id = e.pointerId; IN.joy.fixed = false; IN.joy.ref = null; IN.joy.ox = IN.joy.x = e.clientX; IN.joy.oy = IN.joy.y = e.clientY;
         base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; knob.style.transform = '';
       }
     } else {
-      if (IN.joy.id !== null) return;
-      const [cx, cy] = fixedCentre(); if (hyp(e.clientX - cx, e.clientY - cy) > R * 2.1) return;   // only touches that start on or near the stick
-      IN.joy.id = e.pointerId; IN.joy.fixed = true; IN.joy.ox = cx; IN.joy.oy = cy; IN.auto = null; base.classList.add('held'); joyMove(e.clientX, e.clientY);
+      const [cx, cy] = fixedCentre();
+      if (IN.joy.id !== null || hyp(e.clientX - cx, e.clientY - cy) > R * 2.1) {
+        // anywhere else: drag sideways to look around (the buttons stop their own touches)
+        if (!IN.look) { IN.look = { id: e.pointerId, x: e.clientX }; try { T.setPointerCapture(e.pointerId); } catch (err) { } }
+        return;
+      }
+      IN.joy.id = e.pointerId; IN.joy.fixed = true; IN.joy.ref = null; IN.joy.ox = cx; IN.joy.oy = cy; IN.auto = null; base.classList.add('held'); joyMove(e.clientX, e.clientY);
     }
     try { T.setPointerCapture(e.pointerId); } catch (err) { }
   });
   T.addEventListener('pointermove', e => {
     const ck = IN.click; if (ck && e.pointerId === ck.id && !ck.moved && hyp(e.clientX - ck.x, e.clientY - ck.y) > 6) { ck.moved = true; if (IN.joy.id === ck.id) { IN.auto = null; base.style.display = 'block'; } }
+    if (IN.look && e.pointerId === IN.look.id) { const d = (e.clientX - IN.look.x) * 0.0085; IN.look.x = e.clientX; CAMS.h -= d; if (IN.joy.ref !== null && IN.joy.ref !== undefined) IN.joy.ref -= d; IN.direct = true; e.preventDefault(); return; }
     if (e.pointerId !== IN.joy.id) return; e.preventDefault(); joyMove(e.clientX, e.clientY);
   });
   const end = e => {
+    if (IN.look && e.pointerId === IN.look.id) IN.look = null;
     const ck = IN.click;
     if (ck && e.pointerId === ck.id) { IN.click = null; if (!ck.moved && e.type === 'pointerup' && performance.now() - ck.t0 < 600 && G.phase === 'play') tapWalk(ck.x, ck.y); }
     if (e.pointerId !== IN.joy.id) return; IN.joy.id = null; knob.style.transform = ''; base.classList.remove('held');
@@ -3797,6 +3869,7 @@ addEventListener('blur', () => { IN.k = {}; });
 }
 
 // ---------- touch helpers: camera-relative steering, tap picking, walk-to autopilot ----------
+function camYaw() { return Math.atan2(CAM.tgt[0] - CAM.pos[0], CAM.tgt[2] - CAM.pos[2]); }
 // throttle and steer that turn the cat toward world heading `ang` and walk at `mag` (tank controls underneath)
 function steerTo(ang, mag) {
   const diff = angWrap(CAT.h - ang), steer = clamp(diff * 3, -1, 1);
@@ -4057,7 +4130,11 @@ function camUpdate(dt) {
     CAM.pos = [hk(Math.sin(a) * (wide ? 7.5 : 10) + (wide ? -5.5 : 0)), (wide ? 11.5 : 12.5) * HK, hk(Math.cos(a) * (wide ? 11 : 13))]; CAM.tgt = [hk(wide ? -5.2 : 0), 0.2, hk(0.6)]; return;
   }
   const c = CAT, port = innerHeight > innerWidth * 1.1;
-  CAMS.h += angWrap(c.h - CAMS.h) * (CAMS.snap ? 1 : 1 - Math.exp(-(c.mode === 'held' ? 2 : 5.5) * dt));
+  // keys and pads steer the cat, so the view stays right behind it. With the touch stick the view eases round only while the cat
+  // runs away from it, never swings while it stands still or comes toward the camera, and a drag elsewhere turns it by hand.
+  let follow = c.mode === 'held' ? 2 : 5.5;
+  if (IN.direct && c.mode !== 'held') follow = Math.abs(c.speed) > 0.3 ? 2.2 * clamp(Math.cos(angWrap(c.h - CAMS.h)) + 0.15, 0, 1) : 0;
+  CAMS.h += angWrap(c.h - CAMS.h) * (CAMS.snap ? 1 : 1 - Math.exp(-follow * dt));
   const dist = port ? 2.35 : 2.05, hgt = port ? 1.2 : 1.02, skip = supportAt(c.x, c.z, c.y + 0.05).f, ox = c.x, oy = c.y + 0.42, oz = c.z;
   const clear = a => camRay(ox, oy, oz, c.x - Math.sin(a) * dist, c.y + hgt, c.z - Math.cos(a) * dist, skip);
   // when the view from behind is blocked (back against a wall), swing round to the clearest side

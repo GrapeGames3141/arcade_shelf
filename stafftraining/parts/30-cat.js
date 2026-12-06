@@ -82,8 +82,17 @@ function catUpdate(dt) {
   } else if (c.mode === 'free') {
     if (c.zoomT > 0) { c.zoomT -= dt; if (thr < -0.6) c.zoomT = 0; if (c.zoomT <= 0) onZoomEnd(); }
     const zoom = c.zoomT > 0;
-    c.h -= steer * (zoom ? 2.6 : CATK.turn * (0.55 + 0.45 * (1 - Math.min(1, Math.abs(c.speed) / 3)))) * dt;
-    let sp = zoom ? CATK.zoom : thr > 0 ? lerp(CATK.walk, CATK.trot, clamp((thr - 0.3) / 0.6, 0, 1)) * Math.min(1, thr * 3) : thr * CATK.back;
+    let sp;
+    if (IN.dir) {
+      // stick: turn quickly to face where it points (no reversing), speed from how far it is pushed
+      const diff = angWrap(IN.dir.a - c.h), m = IN.dir.m, rate = zoom ? 5 : 13;
+      c.h += Math.sign(diff) * Math.min(Math.abs(diff), Math.max(Math.abs(diff) * rate, 2.5) * dt);
+      const al = clamp(Math.cos(angWrap(IN.dir.a - c.h)) * 1.4 - 0.4, 0, 1);
+      sp = (zoom ? CATK.zoom : m < 0.6 ? CATK.walk * (0.35 + 0.65 * m / 0.6) : lerp(CATK.walk, CATK.trot, (m - 0.6) / 0.4)) * al;
+    } else {
+      c.h -= steer * (zoom ? 2.6 : CATK.turn * (0.55 + 0.45 * (1 - Math.min(1, Math.abs(c.speed) / 3)))) * dt;
+      sp = zoom ? CATK.zoom : thr > 0 ? lerp(CATK.walk, CATK.trot, clamp((thr - 0.3) / 0.6, 0, 1)) * Math.min(1, thr * 3) : thr * CATK.back;
+    }
     const fx = Math.sin(c.h), fz = Math.cos(c.h), grip = zoom ? 3.2 : 14;
     c.vx = damp(c.vx, fx * sp, grip, dt); c.vz = damp(c.vz, fz * sp, grip, dt);
     const g0 = supportAt(c.x, c.z, c.y);

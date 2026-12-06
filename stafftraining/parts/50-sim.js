@@ -300,7 +300,7 @@ function planTimeout(h, dest) {
     const inBed = roomOf(h.x, h.z) === 'bed', sp = dest || (inBed ? SPOT.living : SPOT.timeout); h.plan.unshift(stepGo(sp.x, sp.z, { sp: 1.9 })); DOORS.bed.keepClosed = true; DOORS.bed.propped = false;
   }), stepPose('bend', 0.4), stepDo(() => { putCatDown(h); humanSay(h, line(h, 'carryDone')); }), stepDo(() => { if (LESSON.afterTimeout) LESSON.afterTimeout(h); })], 4);
 }
-function putCatDown(h) { if (CAT.heldBy !== h) return; narr('MANUAL: You have been put in time-out. PAW AT DOOR until someone cracks.', 'timeout'); const p = { x: h.x + Math.sin(h.h) * 0.5, z: h.z + Math.cos(h.h) * 0.5 }; collideCat(p, CATK.R, 0); CAT.x = p.x; CAT.z = p.z; CAT.y = 0; CAT.mode = 'free'; CAT.heldBy = null; h.carry = null; }
+function putCatDown(h) { if (CAT.heldBy !== h) return; narr('MANUAL: You have been put in time-out. PAW AT DOOR until someone cracks.', 'timeout'); const p = catSpotBy(h, 0.5); CAT.x = p.x; CAT.z = p.z; CAT.y = 0; CAT.mode = 'free'; CAT.heldBy = null; h.carry = null; }
 function planFeed(h, sayKey) {
   h.demand = null;
   setPlan(h, 'feed', [stepSay(line(h, sayKey || 'caveFeed')), stepSpot('cabinet'), stepPose('reach', 0.5), stepDo(() => { h.carry = 'kibble'; }), stepSpot('bowl'), stepPose('pour', 1.0), stepDo(() => { AU.pour(); }), stepPose('pour', 0.5),
