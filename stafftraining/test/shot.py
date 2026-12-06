@@ -167,10 +167,11 @@ with sync_playwright() as p:
         pg.tap('#bBegin'); pg.wait_for_timeout(1500); pg.screenshot(path=os.path.join(OUT, 'r-play0.png'))
         cdp = pg.context.new_cdp_session(pg)
         def touch(kind, pts): cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': x, 'y': y, 'id': i} for i, (x, y) in enumerate(pts)]})
-        touch('touchStart', [(90, 640)]); touch('touchMove', [(90, 585)]); pg.wait_for_timeout(1200)
+        jb = pg.evaluate("(() => { const r = document.getElementById('joyBase').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()"); jx, jy = jb
+        touch('touchStart', [(jx, jy)]); touch('touchMove', [(jx, jy - 55)]); pg.wait_for_timeout(1200)
         print('joystick up:', pg.evaluate('[ST.IN.thr.toFixed(2), ST.IN.steer.toFixed(2), ST.CAT.z.toFixed(2)]'))
         pg.screenshot(path=os.path.join(OUT, 'r-joy.png'))
-        touch('touchMove', [(140, 600)]); pg.wait_for_timeout(500); print('joystick right:', pg.evaluate('[ST.IN.thr.toFixed(2), ST.IN.steer.toFixed(2), ST.CAT.h.toFixed(2)]'))
+        touch('touchMove', [(jx + 50, jy - 15)]); pg.wait_for_timeout(500); print('joystick right:', pg.evaluate('[ST.IN.thr.toFixed(2), ST.IN.steer.toFixed(2), ST.CAT.h.toFixed(2)]'))
         touch('touchEnd', []); pg.wait_for_timeout(200); print('released:', pg.evaluate('[ST.IN.thr, ST.IN.steer]'))
         pg.tap('#bMeow'); pg.wait_for_timeout(300); print('meows', pg.evaluate('ST.G.stats.meows'))
         pg.tap('#bJump'); pg.wait_for_timeout(900); print('cat', pg.evaluate('ST.state().cat'))
