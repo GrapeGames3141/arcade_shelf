@@ -93,6 +93,26 @@ const AU = {
       const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; o.connect(lp); lp.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + 0.09);
     }
   },
+  // ---- sounds for lessons 7-18 ----
+  bark(h, s) {   // a dog: two short, rough tones per bark, more for longer "words"
+    if (!this.ctx) return; const n = clamp(Math.round((s || '').length / 5), 1, 3), v = this.vol(h.x, h.z);
+    for (let i = 0; i < n; i++) { const at = i * 0.22; this.tone(260 + Math.random() * 40, 0.13, 'sawtooth', 0.12 * v, 150, at); this.noise(0.12, 900, 400, 1.2, 0.14 * v, 'bandpass', at); }
+  },
+  whine(h) { if (!this.ctx) return; this.tone(820, 0.6, 'sine', 0.05 * this.vol(h.x, h.z), 560); },
+  sneeze(h) { if (!this.ctx) return; const v = this.vol(h.x, h.z); this.tone(h.look.voice * 1.6, 0.25, 'sawtooth', 0.04 * v, h.look.voice * 2.2); this.noise(0.28, 4000, 1800, 0.8, 0.3 * v, 'bandpass', 0.22); },
+  honk() { if (!this.ctx) return; for (const at of [0, 0.32]) { this.tone(392, 0.24, 'square', 0.07, null, at); this.tone(494, 0.24, 'square', 0.05, null, at); } },
+  doorbell() { if (!this.ctx) return; this.tone(988, 0.5, 'sine', 0.1); this.tone(784, 0.8, 'sine', 0.1, null, 0.35); },
+  crinkle() { if (!this.ctx) return; for (let i = 0; i < 10; i++) this.noise(0.03, 5000 + Math.random() * 3000, 3000, 2, 0.09, 'bandpass', i * 0.035 + Math.random() * 0.03); },
+  unroll() { if (!this.ctx) return; this.noise(0.35, 1500, 900, 0.8, 0.08); for (let i = 0; i < 4; i++) this.noise(0.02, 2400, 2000, 3, 0.05, 'bandpass', i * 0.08); },
+  jingle(x, z) { if (!this.ctx) return; const v = this.vol(x, z); for (let i = 0; i < 5; i++) this.tone(2200 + Math.random() * 1600, 0.18, 'triangle', 0.04 * v, null, i * 0.04); },
+  beep() { if (!this.ctx) return; this.tone(1400, 0.1, 'square', 0.04); this.tone(1100, 0.12, 'square', 0.04, null, 0.14); },
+  cam() { if (!this.ctx) return; this.tone(1760, 0.06, 'sine', 0.05); },
+  // a continuous hum (the robot vacuum): call every frame with on=true while it runs
+  humSet(on, x, z) {
+    if (!this.ctx) return; const c = this.ctx;
+    if (!this._hum) { const s = c.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 1.5; const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 110; const og = c.createGain(); og.gain.value = 0.25; const g = c.createGain(); g.gain.value = 0; s.connect(f); f.connect(g); o.connect(og); og.connect(g); g.connect(this.sfx); s.start(); o.start(); this._hum = g; }
+    this._hum.gain.setTargetAtTime(on ? 0.06 * this.vol(x, z) : 0, c.currentTime, 0.1);
+  },
   hop() { this.noise(0.12, 500, 1400, 1.2, 0.07); },
   land(k) { this.tone(120, 0.1, 'sine', 0.12 + Math.min(0.2, k * 0.12), 60); this.noise(0.06, 500, 200, 1, 0.06); },
   zoom() { this.noise(0.35, 500, 2200, 1.5, 0.14); this.skitter(); },

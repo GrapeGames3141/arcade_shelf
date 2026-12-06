@@ -27,7 +27,8 @@ function startJump(tx, ty, tz, wiggle) {
   if (!wiggle) AU.hop();
 }
 function catJump() {
-  const c = CAT; if (catBusy()) return false;
+  const c = CAT; if (c.mode === 'held' && LESSON && LESSON.onWriggle) { LESSON.onWriggle(); return false; }   // squirm free (55-systems.js)
+  if (catBusy() || c.mode === 'hidden') return false;
   if (c.sit) catRelease();
   const [fx, fz] = catFwd();
   for (const dist of [0.3, 0.5, 0.7, 0.9, 1.1, 1.3]) {
@@ -54,7 +55,7 @@ function catSit(kind, ref, x, z, y, h) {
 function catRelease() { const c = CAT; if (c.mode !== 'sit') return; const s = c.sit; c.sit = null; c.mode = 'free'; if (s && s.kind === 'lap') { const g = supportAt(c.x, c.z, c.y + 0.3); c.y = g.y; } onCatLeftSit(s); }
 function catAct(name, dur, hitAt, hitFn, doneFn) { const c = CAT; if (c.sit) { c.sit = null; } c.mode = 'act'; c.act = { name, t: 0, dur, hitAt, hitFn, doneFn, hit: false }; c.vx = c.vz = 0; }
 function catZoom() {
-  const c = CAT; if (catBusy() || c.zoomCd > 0 || c.zoomT > 0) return false;
+  const c = CAT; if (catBusy() || c.mode === 'hidden' || c.zoomCd > 0 || c.zoomT > 0) return false;
   if (c.sit) catRelease(); c.zoomT = CATK.zoomDur; c.zoomCd = CATK.zoomDur + CATK.zoomCd; AU.zoom(); onZoomStart(); return true;
 }
 
@@ -104,7 +105,7 @@ function catUpdate(dt) {
       } else c.edgeT = 0;
     }
     const p = { x: nx, z: nz };
-    if (c.y < 0.3) for (const h of HUM) if (!h.lying && !h.seat && !h.hidden) { const dx = p.x - h.x, dz = p.z - h.z, d = hyp(dx, dz); if (d < 0.27 && d > 1e-4) { p.x = h.x + dx / d * 0.27; p.z = h.z + dz / d * 0.27; } }
+    if (c.y < 0.3) for (const h of HUM.concat(VIS)) if (!h.lying && !h.seat && !h.hidden) { const dx = p.x - h.x, dz = p.z - h.z, d = hyp(dx, dz); if (d < 0.27 && d > 1e-4) { p.x = h.x + dx / d * 0.27; p.z = h.z + dz / d * 0.27; } }
     const bx = p.x, bz = p.z;
     { const mx = p.x - c.x, mz = p.z - c.z, n = Math.max(1, Math.ceil(hyp(mx, mz) / 0.06)), q = { x: c.x, z: c.z }; for (let i = 0; i < n; i++) { q.x += mx / n; q.z += mz / n; collideCat(q, CATK.R, c.y); } p.x = q.x; p.z = q.z; }
     if (zoom && d2(bx, bz, p.x, p.z) > 0.03 && hyp(c.vx, c.vz) > 3.5) { onCatBonk(); c.vx *= -0.3; c.vz *= -0.3; }
@@ -226,6 +227,7 @@ function drawCat(c) {
     put('sph', sd * 0.07, -0.026, 0.072, 0, -sd * 0.6, 0, 0.032, 0.017, 0.012, C('#ff9fb0', 0.35));          // blush
     put('box', sd * 0.088, -0.026, 0.07, 0, -sd * 0.25, sd * 0.1, 0.07, 0.0025, 0.0025, C('#fffaf2')); put('box', sd * 0.088, -0.036, 0.07, 0, -sd * 0.25, -sd * 0.08, 0.066, 0.0025, 0.0025, C('#fffaf2'));
   }
+  if (c.carry && c.carry.drawMouth) { pushXf(0, -0.07, 0.13, 0, 0, 0, 1); c.carry.drawMouth(); popXf(); }   // something held in the mouth (55-systems.js)
   // little "w" mouth, or an open meow
   if (c.meowT > 0) put('sph', 0, -0.048, 0.09, 0, 0, 0, 0.032, 0.036, 0.02, C('#a8323e'));
   else for (const sd of [-1, 1]) put('box', sd * 0.0075, -0.039, 0.1, 0, 0, sd * 0.5, 0.014, 0.0028, 0.003, C('#7a4a4a'));

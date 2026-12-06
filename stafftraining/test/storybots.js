@@ -1,0 +1,117 @@
+// Headless bots for lessons 7-18. Each plays its lesson the way a player could (teleporting stands in for walking)
+// and returns what it reached. Loaded by test/shot.py story.
+window.B = {
+  go(x, z, y, h) { ST.tp(x / HK, z / HK, h || 0, y); ST.step(0.15); },
+  act(re) { const s = ST.state(); if (s.mis && re.test(s.mis)) { ST.press('mis'); return true; } if (s.charm && re.test(s.charm)) { ST.press('charm'); return true; } return false; },
+  run(cond, mx, fn, dt) { dt = dt || 0.5; for (let t = 0; t < mx; t += dt) { if (ST.G.phase !== 'play' || cond()) return +t.toFixed(1); if (fn) fn(); ST.step(dt); } return -1; },
+  clock() { return G.clock; }, at(h, m) { return h * 60 + m; },
+  out(extra) { const s = ST.state(); return Object.assign({ phase: s.phase, clock: s.clock, obj: s.obj, extra: s.extra, canFinish: ST.G.canFinish, status: s.status, log: (ST.G.log || []).slice(-5) }, extra || {}); },
+  squirm() { return B.run(() => CAT.mode !== 'held', 12, () => ST.press('jump'), 0.25); }
+};
+window.BOTS = {
+  gifts() { const L = LESSON, m = L.mouse, t = {};
+    for (const id of ['mug', 'pillowD', 'shoe', 'keys', 'mug']) {
+      const sp = GIFT_SPOTS.find(s => s.id === id), f0 = L.S.found;
+      B.run(() => m.st === 'world' && !m.spot, 120);
+      B.go(m.x, m.z, m.y > 0.05 ? m.y : undefined); B.act(/PICK UP/); ST.step(0.4);
+      B.go(sp.x, sp.z, FBY[sp.on].top); t[id + '_ctx'] = ST.state().mis + '/' + ST.state().charm; B.act(/LEAVE/); ST.step(0.3);
+      B.go(hk(0.5), hk(1.0)); t[id] = B.run(() => L.S.found > f0, 160);
+      if (ST.G.canFinish) break;
+    }
+    return B.out(t); },
+  bathroom() {
+    const L = LESSON;
+    const doorX = (DOORS.bath.x0 + DOORS.bath.x1) / 2;
+    const doorZ = DOORS.bath.z + 0.45;
+    B.go(doorX, doorZ, undefined, Math.PI);
+
+    for (let step = 0; step < 450 && ST.G.phase === 'play' && !ST.G.canFinish; step++) {
+      if (!catBusy()) {
+        if (L.S.gives.some(count => count < 2)) {
+          if (!catNear(doorX, doorZ, 0.3)) B.go(doorX, doorZ, undefined, Math.PI);
+          if (HUM.some(h => h.inBath && !L.trained(h)) && DOORS.bath.open < 0.3 && !B.act(/PAW/)) ST.press('meow');
+        } else if (L.S.tp < TP.max) {
+          if (!catNear(TP.x - 0.35, TP.z, 0.22)) B.go(TP.x - 0.35, TP.z, undefined, Math.PI / 2);
+          B.act(/UNROLL/);
+        }
+      }
+      ST.step(0.6);
+    }
+    return B.out(); },
+  wfh() { const L = LESSON, t = {};
+    t.seen = B.run(() => ST.state().obj.includes('seen:Y') && ST.G.canFinish, 200, () => { const h = HUM[(Math.floor(G.time / 20)) % 2], lap = L.laptopOf(h); B.go(lap.x, lap.z + (h.id ? -0.25 : 0), FBY[h.id ? 'table' : 'desk'].top, 0); B.act(/KEYBOARD/); }, 3);
+    return B.out(t); },
+  couch() { const L = LESSON, t = {}, sp = SPOT.sofaM;
+    t.blanket = B.run(() => L.S.blanket, 200, () => { if (CAT.mode === 'held') { B.squirm(); return; } if (!catOn(COUCH_IDS)) B.go(sp.x, sp.z - 0.1, FBY.sofa.top, Math.PI); B.act(/LOAF/); }, 2);
+    t.nap = B.run(() => ST.G.canFinish, 80, () => { if (!catOn(COUCH_IDS) || !catSitting()) { B.go(sp.x, sp.z - 0.1, FBY.sofa.top, Math.PI); B.act(/LOAF/); } }, 1);
+    return B.out(t); },
+  disc() { const L = LESSON, D = L.D, t = {};
+    B.run(() => D.run, 40);
+    const steer = (tx, tz) => { const a = angTo(D.x, D.z, tx, tz); B.go(D.x - Math.sin(a) * 0.45, D.z - Math.cos(a) * 0.45, undefined, a); B.act(/SWAT/); };
+    for (const b of L.bumps.slice()) { if (L.S.knocked >= 3) break; t[b.id] = B.run(() => L.S.hit[b.id] || L.S.knocked >= 3, 40, () => steer(b.x, b.z), 1.2); }
+    t.ride = B.run(() => ST.state().obj.includes('ride:Y'), 90, () => { if (!L.S.riding) { const a = D.h + Math.PI / 2; B.go(D.x + Math.sin(a) * 0.45, D.z + Math.cos(a) * 0.45, 0); B.act(/RIDE/); } }, 1);
+    return B.out(t); },
+  vet() { const L = LESSON, t = { used: [] };
+    const order = ['bed', 'basket', 'tub', 'fridge', 'tree', 'bed', 'tub', 'basket'];
+    let i = 0;
+    t.end = B.run(() => false, 400, () => {
+      if (CAT.mode === 'held') { t.grabbed = (t.grabbed || 0) + 1; B.squirm(); return; }
+      if (L.S.hid && !HUM.some(h => L.S.target[h.id] === L.S.hid.id)) return;   // move when someone heads for this spot
+      if (L.S.hid) { L.unhide(); t.moved = (t.moved || 0) + 1; }
+      const s = HIDES.find(h => h.id === order[i % order.length]); i++;
+      B.go(s.ex, s.ez, s.ey || undefined); if (B.act(/HIDE|LIE LOW/)) t.used.push(s.id);
+    }, 1);
+    return B.out(t); },
+  dog() { const L = LESSON, t = {}, d = L.dog;
+    t.bowl = B.run(() => ST.state().obj.includes('bowl:Y'), 120, () => { if (L.S.bowl > 0 && !catBusy()) { B.go(DOGBOWL.x - 0.4, DOGBOWL.z, undefined, Math.PI / 2); B.act(/EAT HIS/); } }, 2);
+    // knock things off while the dog is close by and nobody is looking
+    t.blame = B.run(() => ST.state().obj.some(o => o === 'blame:Y'), 300, () => {
+      if (catBusy()) return;
+      const p = PROPS.filter(p => p.st === 'home' && d2(p.x, p.z, d.x, d.z) < 2.6 && p.y > 0.3).sort((a, b) => d2(a.x, a.z, d.x, d.z) - d2(b.x, b.z, d.x, d.z))[0];
+      if (!p || HUM.some(h => humanSees(h))) return;
+      B.go(p.x - 0.3, p.z, p.y, Math.PI / 2); B.act(/KNOCK|TIP/); ST.step(1); B.go(hk(-4.0), hk(-3.0), undefined);
+    }, 1.5);
+    return B.out(Object.assign(t, { blames: L.S.blames })); },
+  niece() { const L = LESSON, t = {}; t.all = B.run(() => ST.G.canFinish, 300, () => { if (CAT.mode === 'held') B.squirm(); else if (!B.act(/CURL|SNACK/)) ST.press('meow'); }, 2); return B.out(t); },
+  greg() { const L = LESSON, g = L.g, t = {};
+    // loaf near him with your back turned
+    t.guard = B.run(() => g.meter < 20, 300, () => { if (catBusy() || CAT.mode === 'held') return; const dd = d2(CAT.x, CAT.z, g.x, g.z);
+      if (dd < 1.6 || dd > 2.5 || !catSitting()) { const a = rr(0, TAU); const x = g.x + Math.sin(a) * 2.0, z = g.z + Math.cos(a) * 2.0; const p = navNearestFree(x, z); B.go(p[0], p[1], undefined, a); ST.press('charm'); } }, 1);
+    t.lap = B.run(() => ST.state().obj.includes('lap:Y'), 120, () => { if (CAT.sit && CAT.sit.kind === 'lap') return; const sp = SPOT[g.seat] || { x: g.x, z: g.z }; B.go(g.x + 0.45, g.z, sp.y || 0.45, -Math.PI / 2); B.act(/GREG/); }, 1.5);
+    t.pet = B.run(() => ST.G.canFinish, 60);
+    return B.out(Object.assign(t, { meter: g.meter })); },
+  bird() { const L = LESSON, t = {}, it = L.drum;
+    t.window = B.run(() => it.pick, 400);
+    B.go(TURKEY.x - 0.45, TURKEY.z + 0.2, 0.92, Math.PI / 2); t.ctx = ST.state().mis; B.act(/STEAL/); ST.step(0.4);
+    B.go(hk(-4.4), hk(-3.3), undefined); ST.step(0.5); t.eatCtx = ST.state().charm; B.act(/EAT THE DRUM/); ST.step(3);
+    B.run(() => L.phase() === 'dinner' && L.diners().length === 4, 400);
+    t.scraps = B.run(() => ST.state().obj.some(o => o === 'scraps:Y'), 500, () => {
+      if (L.S.scrap) { B.go(L.S.scrap.x - 0.25, L.S.scrap.z, undefined, Math.PI / 2); B.act(/EAT THE SCRAP/); ST.step(1.5); return; }
+      const ds = L.diners().filter(h => !(L.S.blockT[h.key || h.id] > G.time)).sort((a, b) => L.res[a.key || a.id] - L.res[b.key || b.id]);
+      if (!ds.length) return; const k = L.knees(ds[0]); B.go(k[0], k[1], undefined); B.act(/BEG/);
+    }, 1.1);
+    t.hidden = HUM.map(h => L.hiddenFrom(h));
+    return B.out(t); },
+  tree() { const L = LESSON, t = {};
+    t.orn = B.run(() => ST.state().obj.includes('orn:Y'), 400, () => {
+      if (catBusy()) return; const p = PROPS.find(p => p.def.shape === 'ornament' && p.st === 'home'); if (!p) return;
+      const a = angTo(hk(TREE.x), hk(TREE.z), p.x, p.z); B.go(p.x + Math.sin(a) * -0.05, p.z + Math.cos(a) * -0.05, p.y, a); if (!B.act(/ORNAMENT/)) t.miss = (t.miss || 0) + 1; }, 1.5);
+    const up = () => { if (!catBusy() && !(catOn('tree4') && CAT.y > 1.85)) B.go(hk(TREE.x), hk(TREE.z), FBY.tree4.top, 0); };
+    t.top = B.run(() => ST.state().obj.includes('top:Y'), 40, up, 1); t.topY = CAT.y;
+    t.tip = B.run(() => L.S.tipped, 40, () => { up(); B.act(/ROCK/); }, 1.5);
+    t.raised = B.run(() => !L.S.tipped, 60);
+    return B.out(t); },
+  vacation() { const L = LESSON, S = L.S, t = {};
+    // a passport from the dresser to under the fridge
+    const p = L.passes[0]; B.go(p.x + 0.3, p.z, 0.95, -Math.PI / 2); B.act(/PICK UP/); ST.step(0.4); t.carry = CAT.carry && CAT.carry.item.name;
+    const hd = PASS_HIDES[0]; B.go(hd.x, hd.z + 0.3, undefined, Math.PI); t.hideCtx = ST.state().mis; B.act(/HIDE IT/); ST.step(0.3);
+    // then keep sitting in the open suitcases and moving socks
+    t.end = B.run(() => S.missed || S.left, 900, () => {
+      if (CAT.mode === 'held') { B.squirm(); return; }
+      if (catBusy()) return;
+      for (const k of ['suitM', 'suitD']) if (S.open[k] && !SUIT[k].atDoor) { B.go(SUIT[k].x + 0.3, SUIT[k].z + 0.3, 0.74); if (B.act(/SUITCASE/)) return; }
+      for (const it of L.socks) if (it.st === 'world' && it.y > 0.5) { B.go(it.x + 0.25, it.z, 0.74); if (B.act(/PICK UP SOCK/)) { ST.step(0.3); B.go(hk(3.5), hk(1.0), undefined); B.act(/DROP/); } return; }
+    }, 3);
+    B.run(() => false, 12);
+    return B.out(Object.assign(t, { search: S.checkN, ready: S.ready, tasks: S.tasks.map(q => q.join(' ')) })); }
+};

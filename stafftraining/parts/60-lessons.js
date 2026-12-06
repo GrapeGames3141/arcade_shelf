@@ -1,6 +1,6 @@
 // ---------- lessons (the manual) ----------
 const NEVER = () => false;
-function resetHumans() { HUM.length = 0; HUM.push(makeHuman(0), makeHuman(1)); }
+function resetHumans() { VIS.length = 0; HUM.length = 0; HUM.push(makeHuman(0), makeHuman(1)); }
 function placeHuman(h, o) {
   const sp = o.spot ? SPOT[o.spot] : null;
   if (sp && o.kind === 'lie') { h.x = sp.x; h.z = sp.z; h.y = 0.68; h.h = 0; h.seat = o.spot; h.lying = true; }

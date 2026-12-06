@@ -6,6 +6,7 @@ const LOOKS = [
     day: { top: C('#d7a02c'), pants: C('#2f3340'), shoe: C('#c9546a'), mat: 0 }, pj: { top: C('#b79ad6'), pants: C('#8a79b0'), shoe: C('#f0c9d6'), mat: 7 }, robe: { top: C('#e98fae'), pants: C('#e98fae'), shoe: C('#f6d3df'), mat: 7 }, voice: 232 }
 ];
 const HUM = [];
+const VIS = [];   // visitors for one lesson (dog, niece, guests): drawn, moved and heard, but not staff (no fetching, no retaliation); see 45-actors.js
 function makeHuman(id) {
   return {
     id, look: LOOKS[id], name: LOOKS[id].name, x: 0, z: 0, y: 0, h: 0, outfit: 'day', pose: 'stand', poseT: 0, P: null, seat: null, lying: false, hidden: false,
@@ -76,10 +77,11 @@ function ik2(S, T, a, b, bx, by, bz) {
 function shoulderPt(P, sd, wide) { const cl = Math.cos(P.lean), sl = Math.sin(P.lean); return [sd * 0.2 * wide, P.hipY + 0.52 * cl, P.hipZ + 0.52 * sl]; }
 // world position of a hand (side 0 = right, 1 = left); upright poses only
 function humanHand(h, side) { const P = h.P, s = h.look.s, lx = (side ? P.lhx : P.rhx) * s, ly = (side ? P.lhy : P.rhy) * s, lz = (side ? P.lhz : P.rhz) * s, c = Math.cos(h.h), sn = Math.sin(h.h); return [h.x + lx * c + lz * sn, h.y + ly, h.z - lx * sn + lz * c]; }
-function humanHead(h) { if (h.lying) { const s = h.look.s; return [h.x - Math.sin(h.h) * 1.55 * s + 0, h.y + 0.12 + (h.pose === 'lieSit' ? 0.5 : h.pose === 'lieRead' ? 0.35 : 0), h.z - Math.cos(h.h) * (h.pose === 'lieSit' ? 0.95 : 1.55) * s]; } const P = h.P, s = h.look.s; return [h.x + Math.sin(h.h) * (P.hipZ + Math.sin(P.lean) * 0.7) * s, h.y + (P.hipY + 0.72 * Math.cos(P.lean)) * s, h.z + Math.cos(h.h) * (P.hipZ + Math.sin(P.lean) * 0.7) * s]; }
+function humanHead(h) { if (h.look.headAt) return h.look.headAt(h); if (h.lying) { const s = h.look.s; return [h.x - Math.sin(h.h) * 1.55 * s + 0, h.y + 0.12 + (h.pose === 'lieSit' ? 0.5 : h.pose === 'lieRead' ? 0.35 : 0), h.z - Math.cos(h.h) * (h.pose === 'lieSit' ? 0.95 : 1.55) * s]; } const P = h.P, s = h.look.s; return [h.x + Math.sin(h.h) * (P.hipZ + Math.sin(P.lean) * 0.7) * s, h.y + (P.hipY + 0.72 * Math.cos(P.lean)) * s, h.z + Math.cos(h.h) * (P.hipZ + Math.sin(P.lean) * 0.7) * s]; }
 
 function drawHuman(h) {
   if (h.hidden) return;
+  if (h.look.draw) { h.look.draw(h); return; }   // the dog draws itself
   const P = h.P, L = h.look, O = L[h.outfit], s = L.s, w = L.wide, t = G.time, asleep = !h.awake;
   pushXf(h.x, h.y + P.rootY, h.z, h.h, P.rootRx, 0, s);
   for (const sd of [-1, 1]) {
@@ -92,7 +94,7 @@ function drawHuman(h) {
   put('cyl', 0, 0.27, 0, 0, 0, 0, 0.4 * w, 0.56, 0.25 * w, O.top, O.mat ? [O.mat, 0, 0, 0] : undefined);
   put('sph', 0, 0.55, 0, 0, 0, 0, 0.42 * w, 0.2, 0.27 * w, O.top); put('cyl', 0, -0.03, 0, 0, 0, 0, 0.37 * w, 0.16, 0.25 * w, O.pants);
   put('cyl', 0, 0.66, 0, 0, 0, 0, 0.11, 0.1, 0.11, L.skin);
-  pushXf(0, 0.81, 0.01, h.headYaw, P.headP, 0, 1.16);   // a slightly big head reads friendlier
+  pushXf(0, 0.81, 0.01, h.headYaw, P.headP, 0, L.head || 1.16);   // a slightly big head reads friendlier
   sph(0, 0, 0, 0.118, L.skin); sph(0, -0.02, 0.118, 0.022, shade(L.skin, 0.88));
   const ang = clamp((35 - h.patience) / 35, 0, 1), eo = asleep || h.blinkT > 0;
   for (const sd of [-1, 1]) {
@@ -106,6 +108,9 @@ function drawHuman(h) {
   else for (const sd of [-1, 1]) put('box', sd * 0.016, -0.06, 0.103, 0, 0, -sd * 0.35, 0.032, 0.008, 0.01, C('#5a1f1f'));   // a small smile
   if (L.beard) { put('sph', 0, -0.06, 0.03, 0, 0, 0, 0.2, 0.13, 0.19, L.hair); put('sph', 0, 0.045, -0.018, 0, 0, 0, 0.245, 0.2, 0.235, L.hair); }
   if (L.specs) { for (const sd of [-1, 1]) { put('box', sd * 0.046, 0.022, 0.104, 0, 0, 0, 0.066, 0.05, 0.004, C('#20242c')); put('box', sd * 0.046, 0.022, 0.107, 0, 0, 0, 0.054, 0.038, 0.004, C('#e6eef2')); } put('box', 0, 0.03, 0.105, 0, 0, 0, 0.03, 0.008, 0.004, C('#20242c')); }
+  if (L.short) { put('sph', 0, 0.05, -0.012, 0, 0, 0, 0.245, 0.19, 0.24, L.hair); put('sph', 0, 0.098, 0.04, 0.2, 0, 0, 0.2, 0.08, 0.16, L.hair); }
+  if (L.bald) { put('sph', 0, 0.0, -0.035, 0, 0, 0, 0.25, 0.15, 0.2, L.hair); }
+  if (L.pig) { put('sph', 0, 0.045, -0.015, 0, 0, 0, 0.25, 0.215, 0.245, L.hair); for (const sd of [-1, 1]) { sph(sd * 0.13, 0.02, -0.03, 0.055, L.hair); put('sph', sd * 0.15, -0.05, -0.04, 0, 0, sd * 0.3, 0.06, 0.12, 0.06, L.hair); sph(sd * 0.12, 0.05, -0.02, 0.022, C('#e2607f')); } }
   if (L.bun) { put('sph', 0, 0.04, -0.02, 0, 0, 0, 0.25, 0.215, 0.245, L.hair); sph(0, 0.15, -0.05, 0.062, L.hair); put('sph', 0, -0.03, -0.07, 0, 0, 0, 0.22, 0.2, 0.14, L.hair); }
   popXf(); popXf();
   for (const sd of [-1, 1]) {
@@ -142,7 +147,7 @@ const stepLie = (spot, p) => ({ k: 'lie', spot, p });
 const stepFaceCat = () => ({ k: 'faceCat' });
 const stepChase = (r, max, sp) => ({ k: 'chase', r, max, sp });
 
-function humanSay(h, s, t) { if (!s) return; if (Array.isArray(s)) s = pick(s); if (TEST) { (G.log = G.log || []).push(fmtClock(G.clock) + ' ' + h.name + ': ' + s); } h.bubble = { text: s, t: t || clamp(1.4 + s.length * 0.055, 1.8, 4.2) }; h.talkT = Math.min(1.6, 0.4 + s.length * 0.04); AU.blah(h, s); }
+function humanSay(h, s, t) { if (!s) return; if (Array.isArray(s)) s = pick(s); if (TEST) { (G.log = G.log || []).push(fmtClock(G.clock) + ' ' + h.name + ': ' + s); } h.bubble = { text: s, t: t || clamp(1.4 + s.length * 0.055, 1.8, 4.2) }; h.talkT = Math.min(1.6, 0.4 + s.length * 0.04); (h.look.bark ? AU.bark(h, s) : AU.blah(h, s)); }
 function leaveSeat(h) {
   const sp = SPOT[h.seat]; h.seat = null; h.lying = false; h.pinned = false;
   if (sp && sp.ax !== undefined) return { k: 'slide', x: sp.ax, z: sp.az, t: 0, dur: 0.5, x0: h.x, z0: h.z, y0: h.y, y1: 0 };
@@ -179,7 +184,7 @@ function humanStep(h, dt) {
         if (!wp) { if (c.k === 'chase') { h.moving = false; break; } done = true; h.moving = false; if (c.face !== undefined) h.plan.unshift({ k: 'face', a: c.face }); break; }
         // doors on the way
         let blocked = false;
-        for (const k in DOORS) { const d = DOORS[k]; if (k === 'front') continue; if (segBox(h.x, h.z, wp[0], wp[1], d.x0, d.x1, d.z - 0.3, d.z + 0.3) && Math.abs(h.z - d.z) < 1.0) { if (d.tgt < 1 && !d.propped) { d.tgt = 1; AU.door(); } if (d.keepClosed) d.by = h; if (d.open < 0.6) blocked = true; h.usedDoor = d; } }
+        for (const k in DOORS) { const d = DOORS[k]; if (k === 'front') continue; if (segBox(h.x, h.z, wp[0], wp[1], d.x0, d.x1, d.z - 0.3, d.z + 0.3) && Math.abs(h.z - d.z) < 1.0) { if (d.tgt < 1 && !d.propped && !h.look.noDoors) { d.tgt = 1; AU.door(); } if (d.keepClosed) d.by = h; if (d.open < 0.6) blocked = true; h.usedDoor = d; } }
         const sp = (c.sp || (h.shuffle ? 0.75 : 1.4)) * (blocked ? 0 : 1), dx = wp[0] - h.x, dz = wp[1] - h.z, dd = hyp(dx, dz);
         h.moving = !blocked; h.pose = 'stand';
         if (dd < 0.08 + sp * dt) { h.x = wp[0]; h.z = wp[1]; h.pathI++; }
@@ -203,6 +208,7 @@ function humanStep(h, dt) {
 
 function humanSees(h) {
   if (!h.awake || h.hidden || CAT.mode === 'hidden') return false;
+  if (LESSON && LESSON.hiddenFrom && LESSON.hiddenFrom(h)) return false;   // under the table, in a hiding spot...
   const d = d2(h.x, h.z, CAT.x, CAT.z); if (d > 11) return false;
   const face = h.h + h.headYaw + (h.lying ? Math.PI : 0); if (d > 0.9 && Math.abs(angWrap(angTo(h.x, h.z, CAT.x, CAT.z) - face)) > 1.35) return false;
   return losClear(h.x, h.z, CAT.x, CAT.z);

@@ -41,12 +41,21 @@ function geoSph(st = 14, sl = 22) {
   for (let i = 0; i < st; i++) for (let j = 0; j < sl; j++) { const a = i * (sl + 1) + j, b = a + sl + 1; I.push(a, b, a + 1, a + 1, b, b + 1); }
   return { P, I };
 }
+function geoCone(seg = 18) {   // base radius .5 at y -.5, apex at y .5
+  const P = [], I = [], k = 1 / Math.sqrt(1.25);
+  for (let i = 0; i <= seg; i++) { const a = i / seg * TAU, x = Math.sin(a), z = Math.cos(a); P.push(x * .5, -.5, z * .5, x * k, .5 * k, z * k, i / seg, 0, 0, .5, 0, x * k, .5 * k, z * k, i / seg, 1); }
+  for (let i = 0; i < seg; i++) { const b = i * 2; I.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
+  const c = P.length / 8; P.push(0, -.5, 0, 0, -1, 0, .5, .5);
+  for (let i = 0; i <= seg; i++) { const a = i / seg * TAU, x = Math.sin(a), z = Math.cos(a); P.push(x * .5, -.5, z * .5, 0, -1, 0, x * .5 + .5, z * .5 + .5); }
+  for (let i = 0; i < seg; i++) I.push(c, c + 2 + i, c + 1 + i);
+  return { P, I };
+}
 function geoQuad() { return { P: [-.5, -.5, 0, 0, 0, 1, 0, 0, .5, -.5, 0, 0, 0, 1, 1, 0, .5, .5, 0, 0, 0, 1, 1, 1, -.5, .5, 0, 0, 0, 1, 0, 1], I: [0, 1, 2, 0, 2, 3] }; }
 
-const PRIMS = ['box', 'cyl', 'sph', 'quad'];
+const PRIMS = ['box', 'cyl', 'sph', 'quad', 'cone'];
 const GEO = {};
 {
-  const src = { box: geoBox(), cyl: geoCyl(), sph: geoSph(), quad: geoQuad() };
+  const src = { box: geoBox(), cyl: geoCyl(), sph: geoSph(), quad: geoQuad(), cone: geoCone() };
   for (const k of PRIMS) {
     const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(src[k].P), gl.STATIC_DRAW);
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(src[k].I), gl.STATIC_DRAW);

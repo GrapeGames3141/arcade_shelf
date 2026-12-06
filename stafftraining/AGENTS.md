@@ -1,25 +1,33 @@
 # Staff Training — agent notes
 
-You are the cat. The staff are a human couple, Marcus ("Can Opener") and Dana ("The Lap"). Six lessons from the manual, each a short
-scenario in one apartment: wake them for breakfast, con a second breakfast, make the laptop a bed, drill doors, teach fetch, take the bed.
+You are the cat. The staff are a human couple, Marcus ("Can Opener") and Dana ("The Lap"). 68 lessons in one apartment, in chapters:
+Basic Training (1-6: breakfast, second breakfast, the laptop, doors, fetch, the bed), Everyday Life (7-12), Company (13-15), Holidays (16-18),
+then the generated Advanced Course (19-68, harder repeats of 1-6).
 Heavy on humour: the manual's smug narration, the staff's speech bubbles, and the report card carry most of it.
 
 `stafftraining.html` is generated: **edit `parts/*`, then run `python build.py`.** No other build step.
-Test API: `window.ST`. Headless harness: `python test/shot.py menu | js ... | lessons [n..] | fuzz [n..] | mobile`.
+Test API: `window.ST`. Headless harness: `python test/shot.py menu | js ... | lessons [n..] | story [n..] | fuzz [n..] | mobile`.
 
 ## File map (parts/)
 | file | what |
 |---|---|
 | `shell.html`, `style.css` | page skeleton, HUD, manual pages (menu, briefing, pause, report card) |
 | `00-util.js` | math, seeded RNG (`rnd`), `SAVE` (localStorage `stafftraining.*`, try/catch), mat4, `compose()` |
-| `10-gl.js` | the Doorbusters cartoon renderer relit for a room: instanced box/cyl/sph/quad, sets `room` (static, no shadow), `stat`, `dyn`, `dynN` (per-frame, no shadow), `glass`; toon bands, shadow map, MSAA MRT + ink lines; procedural materials picked by `aR.x` (1 wood floor, 2 floor tile, 3 rug, 4 wall, 5 quilt, 6 wall tile, 7 stripes); `QUALITY` tiers |
+| `10-gl.js` | the Doorbusters cartoon renderer relit for a room: instanced box/cyl/sph/quad/cone, sets `room` (static, no shadow), `stat`, `dyn`, `dynN` (per-frame, no shadow), `glass`; toon bands, shadow map, MSAA MRT + ink lines; procedural materials picked by `aR.x` (1 wood floor, 2 floor tile, 3 rug, 4 wall, 5 quilt, 6 wall tile, 7 stripes); `QUALITY` tiers |
 | `20-world.js` | apartment: `WALLS`, `FURN` (colliders that are also cat platforms, with `base`/`top`), `DOORS`, `SPOT` (named staff positions), static geometry, atlas art, collision (`collideCat`, `supportAt`, `topAt`), sight lines (`losClear`), camera ray, nav grid + A* for the staff |
+| `25-scenes.js` | per-lesson set changes (`setScene`: long dinner table, beige couch, Christmas tree, suitcases on the bed), rebuilding the static world when the scene changes; extra spots (`tN0-2`, `tS0-2`, `tblN`, `door`, `tubEdge`) |
 | `30-cat.js` | cat state `CAT`, tank movement, jump targeting, edge guard on furniture, zoomies, pose blending and the cat model |
 | `40-humans.js` | staff rig (two-bone IK arms and legs, named poses), plans as step lists (`go`, `seat`, `lie`, `chase`, `pose`, `say`, `do`, `until`), perception |
+| `45-actors.js` | visitors (`VIS`, separate from `HUM` so the staff systems stay two-person): Junie, Greg, Rose, Lou, Priya, and Waffles the dog (own model, `drawDog`); `addVisitor(key, o)` |
 | `50-sim.js` | game state `G`, time-of-day presets, all the staff lines (`LINES`), props (knock, fall, shatter, fetch), stimuli and resolve (`MOVES`, `applyStim`, `pressure`), retaliation (spray, time-out), doors, context actions (`buildContext`, `do*`) |
-| `60-lessons.js` | the six lessons: setup, staff schedule, what they can be talked into (`demandFor`), objectives, extra credit |
+| `55-systems.js` | `CHAPTERS` (titles, certificates), `story(o)` (lesson base with clock events, carried items, wriggle escape), carrying in the mouth (`makeItem`, `catPick`, `catDrop`, `carryContext`), `planCarryCat`, `catEscape`, `witnesses`, `catOn`, `catSitting` |
+| `60-lessons.js` | the six Basic lessons: setup, staff schedule, what they can be talked into (`demandFor`), objectives, extra credit; the Advanced Course generator |
+| `61-everyday.js` | lessons 7-12 (gifts, bathroom, wfh, couch, disc, vet) |
+| `62-company.js` | lessons 13-15 (dog, niece, greg) |
+| `63-holidays.js` | lessons 16-18 (bird, tree, vacation) |
+| `64-chapters.js` | splices lessons 7-18 in after Basic Training (`ADV_START`, `CHAPTER_END`); lesson-only props (`LESSON.props`: ornaments, gravy boat) |
 | `70-audio.js` | procedural WebAudio: meow (three levels), purr, staff gibberish voices, crashes, music loop |
-| `80-input.js` | keyboard, gamepad, mouse (floating left stick, unchanged), touch: tap to walk (`tapWalk`/`pickWorld`/`autoDrive`), drag anywhere for camera-relative steering (`steerTo`); five buttons |
+| `80-input.js` | keyboard, gamepad, mouse, and touch with a fixed bottom-left joystick beside the button block; five buttons |
 | `90-main.js` | lesson flow, report card and grades, HUD and world labels, chase camera, per-frame scene, main loop, `window.ST` |
 
 ## How it plays
@@ -46,6 +54,27 @@ Test API: `window.ST`. Headless harness: `python test/shot.py menu | js ... | le
 | 6 | `bed` | STRETCH between them to push them outward, LOAF to hold; 70 % share, then stay until both sleep | none |
 Lesson length is `(end - start) / rate` seconds (about 165-200 s). FINISH appears once the main objectives are done; staying on earns extra credit.
 Grade: 62 + 10 per extra credit + up to 4 for dignity + up to 4 for staff patience - 4 per meltdown; A+ 96, A 86, B 76.
+
+## Lessons 7-18 (story lessons, 2026-12-06)
+Planned in `levels-plan.md`; all twelve inserted after Basic Training, before the Advanced Course. Each is `story({...})`; hooks a lesson can set:
+`scene`, `events [[clock, fn]]`, `tick(dt)`, `context()`, `hiddenFrom(h)` (not seen), `blameFor/onBlame` (a knock blamed on someone else),
+`inputHook(IN, dt)` (the treat lure), `visChip(v)`, `staffStatus(h)`, `lights()`, `props`, `onWriggle` (JUMP while held; `wriggleNeed`).
+| # | id | core |
+|---|---|---|
+| 7 | `gifts` | carry the toy mouse; leave it in a shoe, the coffee mug, a pillow, the keyboard; staff find it on their routines |
+| 8 | `bathroom` | get let in twice by each (paw/meow while one is inside; a showerer shouts for the partner); unroll the toilet paper. A cat already inside is carried out first |
+| 9 | `wfh` | walk on a keyboard during calls: be seen on camera, make each apologise; retaliation waits until the call ends |
+| 10 | `couch` | the new beige couch is off limits; keep claiming it until they give in and lay down the cat blanket; nap 15 s |
+| 11 | `disc` | swat the robot vacuum into 3 things (it turns the way you face); ride it 10 s |
+| 12 | `vet` | hide (bed, laundry, tub, fridge, cat tree, box) and move when someone heads your way; JUMP to squirm free; still free at 8:55 |
+| 13 | `dog` | knock things over near Waffles so he gets blamed (3); eat his food |
+| 14 | `niece` | outlast Junie's energy until she naps; get a cracker |
+| 15 | `greg` | ignore Greg nearby (sit, back turned) to lower his guard; then his lap, then he pets you |
+| 16 | `bird` | steal a drumstick when the kitchen is empty (Marcus steps away 14:14-14:19 and 14:27-14:32); beg under the table (unseen there); Lou gives fast, Rose scolds |
+| 17 | `tree` | knock off 8 ornaments (re-hung = fetch); 8 s on top in total; ROCK THE TREE 3x to tip it |
+| 18 | `vacation` | they dawdle and are ready about 8:20; hide a passport (search), sit in suitcases, move socks, trip a suitcase carrier; taxi leaves 8:35 |
+Progress is by lesson id (`PROG.open`, migrated once from the old index-based `unlocked`). `python test/shot.py story` runs a bot per lesson
+(`test/storybots.js`); 2026-12-06 all twelve reached their objectives (the bathroom bot is slow; a trace showed both trained by 7:50).
 
 ## Findings worth keeping
 - Chase camera in small rooms: when the ray behind the cat is blocked below 30 % (back against a wall, on a counter), score seven yaw offsets
@@ -99,20 +128,22 @@ Grade: 62 + 10 per extra credit + up to 4 for dignity + up to 4 for staff patien
   A steeper first curve (x1.9 resolve, x1.65 temper, 23% faster, 8 reps, 5 fetches each) beat the scripted bots on 4 of the 6 hardest levels.
   Lesson 6 couch extra: stretching against a SLEEPING staffer already at the very edge (`bedOff` at max) makes them sleepwalk to the sofa without
   waking (`sleepwalk()`), so "send one to the couch" and "never wake a sleeper" can both be earned (a player reported that they could not).
-  Ids are `<base>+<n>` so grades save separately; `train` keys are shared with the base. The menu shows Basic Training as a list and the Advanced
-  Course as a grid of numbered tiles; winning lesson 6 shows the Basic certificate with START THE ADVANCED COURSE; winning 56 shows the mastery one.
+  Ids are `<base>+<n>` so grades save separately; `train` keys are shared with the base. The menu shows each chapter as a list and the Advanced
+  Course as a grid of numbered tiles; winning the last lesson of a chapter shows that chapter's certificate and starts the next; winning 68 shows the mastery one.
+  Since lessons 7-18 were inserted the Advanced Course starts at index 18 (`ADV_START`); its bots pick the base from `LESSONS[i].basic`, not `i % 6`.
 
 ## Test recipe
 ```
 python build.py
 python test/shot.py menu                 # menu screenshot
-python test/shot.py lessons 0 1 2 3 4 5  # a scripted bot plays each lesson (any index; index % 6 picks the bot) and prints RESULTS (slow: a few at a time)
+python test/shot.py lessons 0 1 2 3 4 5  # a scripted bot plays each Basic or Advanced lesson (LESSONS[i].basic picks the bot) and prints RESULTS (slow: a few at a time)
+python test/shot.py story 6 7 8          # bots for lessons 7-18 (test/storybots.js); default all twelve (about 10 minutes)
 python test/shot.py fuzz                 # 130 s of random input per lesson; fails on NaN positions, prints the context actions it saw and any console errors
 python test/shot.py mobile               # 390x844, real loop, real taps and a real touch joystick drag; add `sandbox` to make the Gamepad API and localStorage throw
 python test/shot.py tap                  # phone: fixed stick bottom-left clear of the buttons, taps do not walk, stick steers and never moves; mouse click walks, mouse drag on the left is the stick
 python test/shot.py walls                # jumps, hops, edge drops and 20 fps zoomies against walls and closed doors; front-door request opens the front door
 python test/shot.py meow                 # renders the meows offline, sanity-checks them, writes test/out/meows.wav
-python test/shot.py next                 # real taps: report card -> NEXT LESSON -> BEGIN for every lesson, in a locked-down frame
+python test/shot.py next                 # real taps: report card -> NEXT LESSON -> BEGIN for all 68 lessons and the four chapter certificates, in a locked-down frame
 python test/shot.py card                 # stages and renders the arcade card (test/out/stafftraining.webp, 800x560); the lobby copy is assets/arcade/stafftraining.webp
 python test/shot.py js "ST.start(2)" "ST.step(3)" "shot:name" "ST.state()"   # prefix with size:390x844 for a phone viewport
 ```

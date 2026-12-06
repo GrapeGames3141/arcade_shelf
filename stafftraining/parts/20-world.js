@@ -2,6 +2,9 @@
 // HK: the floor plan is written in "plan" metres and built HK times larger across the floor (heights, furniture tops, the cat and the staff keep
 // their real size). Raised 2026-12-05 so the staff bump into each other less. Wrap any new world x/z literal in hk().
 const HK = 1.25, hk = v => v * HK;
+// SCENE: per-lesson set dressing read by buildWorld (new couch, long table, tree, suitcases...). setScene() in 25-scenes.js rebuilds the static world.
+let SCENE = {};
+const ATLAS_EXTRA = [];
 const APT = { x0: hk(-6), x1: hk(6), z0: hk(-4.5), z1: hk(4.5), H: 2.7 };
 const WALLS = [];   // {x0,x1,z0,z1} full-height colliders (cat, sight lines, camera)
 const FURN = [];    // {id,x0,x1,z0,z1,base,top,name} colliders that are also platforms for the cat
@@ -98,6 +101,7 @@ function buildWorld() {
   put('cyl', 0.3, 0.95, -2.4, 0, 0, 0, 0.34, 0.07, 0.34, C('#e6e1d6'));     // fruit bowl
   BX(-1.5, -3.15, -0.95, -2.25, 0, 0.012, C('#6f8fb0'));                      // feeding mat
   // ---- dining ----
+  if (SCENE.longTable) buildLongTable(L); else {
   F('table', 1.18, 0.38, 2.22, 1.42, 0.74, 0.68, 'TABLE'); put('cyl', 1.7, 0.71, 0.9, 0, 0, 0, 1.12, 0.06, 1.12, L.oak); cyl(1.7, 0.34, 0.9, 0.05, 0.68, L.walnut); put('cyl', 1.7, 0.02, 0.9, 0, 0, 0, 0.5, 0.04, 0.5, L.walnut);
   F('tleg', 1.6, 0.8, 1.8, 1.0, 0.68, 0, 'TABLE');
   for (const [id, z, s] of [['chairN', -0.02, 1], ['chairS', 1.82, -1]]) {
@@ -105,11 +109,13 @@ function buildWorld() {
     for (const [dx, dz] of [[-0.19, -0.17], [0.19, -0.17], [-0.19, 0.17], [0.19, 0.17]]) BX(1.7 + dx - 0.02, z + dz - 0.02, 1.7 + dx + 0.02, z + dz + 0.02, 0, 0.42, L.walnut);
     BX(1.48, z - s * 0.2 - 0.02, 1.92, z - s * 0.2 + 0.02, 0.46, 0.95, C('#4f7a6c'));
   }
+  }
   // ---- living ----
   F('sofa', -4.6, 3.25, -2.4, 4.0, 0.45, 0, 'SOFA'); F('sofaBack', -4.75, 4.0, -2.25, 4.38, 0.92, 0, 'SOFA BACK'); F('armW', -4.78, 3.25, -4.6, 4.0, 0.62, 0, 'SOFA ARM'); F('armE', -2.4, 3.25, -2.22, 4.0, 0.62, 0, 'SOFA ARM');
-  BX(-4.6, 3.25, -2.4, 4.0, 0.08, 0.34, L.sofaD); BX(-4.58, 3.27, -3.52, 3.98, 0.34, 0.45, L.sofa); BX(-3.48, 3.27, -2.42, 3.98, 0.34, 0.45, L.sofa);
-  BX(-4.75, 4.0, -2.25, 4.38, 0.08, 0.92, L.sofa); BX(-4.78, 3.25, -4.6, 4.0, 0.08, 0.62, L.sofaD); BX(-2.4, 3.25, -2.22, 4.0, 0.08, 0.62, L.sofaD);
-  put('box', -4.38, 0.6, 3.82, 0.3, -0.25, 0, 0.36, 0.34, 0.12, C('#2c6e73')); put('box', -2.62, 0.6, 3.82, -0.3, -0.25, 0, 0.36, 0.34, 0.12, C('#f1e4cc'));
+  { const SA = SCENE.newCouch ? C('#e8dcc4') : L.sofa, SB = SCENE.newCouch ? C('#d6c7ab') : L.sofaD;   // lesson 10 swaps in a beige couch
+  BX(-4.6, 3.25, -2.4, 4.0, 0.08, 0.34, SB); BX(-4.58, 3.27, -3.52, 3.98, 0.34, 0.45, SA); BX(-3.48, 3.27, -2.42, 3.98, 0.34, 0.45, SA);
+  BX(-4.75, 4.0, -2.25, 4.38, 0.08, 0.92, SA); BX(-4.78, 3.25, -4.6, 4.0, 0.08, 0.62, SB); BX(-2.4, 3.25, -2.22, 4.0, 0.08, 0.62, SB);
+  if (!SCENE.newCouch) { put('box', -4.38, 0.6, 3.82, 0.3, -0.25, 0, 0.36, 0.34, 0.12, C('#2c6e73')); put('box', -2.62, 0.6, 3.82, -0.3, -0.25, 0, 0.36, 0.34, 0.12, C('#f1e4cc')); } }
   F('ctable', -4.2, 1.7, -2.8, 2.35, 0.42, 0, 'COFFEE TABLE'); BX(-4.2, 1.7, -2.8, 2.35, 0.34, 0.42, L.walnut); BX(-4.14, 1.76, -2.86, 2.29, 0.05, 0.34, shade(L.walnut, 0.8));
   BX(-5.1, 1.2, -1.9, 3.15, 0, 0.014, L.navy, [3, 0, 0, 0]);
   F('tvstand', -5.3, -0.5, -3.5, -0.08, 0.5, 0, 'TV STAND'); BX(-5.3, -0.5, -3.5, -0.08, 0.06, 0.5, L.oak); BX(-5.24, -0.085, -4.44, -0.075, 0.12, 0.44, L.walnut); BX(-4.36, -0.085, -3.56, -0.075, 0.12, 0.44, L.walnut);
@@ -138,6 +144,7 @@ function buildWorld() {
   BX(5.93, -3.2, 5.94, -2.6, 1.15, 1.85, C('#bfe9f5', 0.25));
   F('toilet', 3.3, -3.2, 3.86, -2.72, 0.42, 0, 'TOILET'); BX(3.3, -3.14, 3.5, -2.78, 0, 0.8, L.white); put('cyl', 3.66, 0.2, -2.96, 0, 0, 0, 0.38, 0.4, 0.42, L.white); put('cyl', 3.66, 0.41, -2.96, 0, 0, 0, 0.4, 0.03, 0.44, C('#e7e2d8'));
   BX(4.0, -3.5, 4.9, -2.9, 0, 0.012, C('#6aa7b5'));
+  buildSceneExtras(L);   // per-lesson static furniture (25-scenes.js)
   // wall art + clock (decor)
   TGT = SET.room;
   const frame = (x, y, z, w, h, ax, rect) => { if (ax === 'z') { box(x, y, z, w + 0.06, h + 0.06, 0.03, L.walnut); TGT = SET.room; put('quad', x, y, z + (z < 0 ? 0.02 : -0.02), z < 0 ? 0 : Math.PI, 0, 0, w, h, 1, C('#ffffff'), rect); } else { box(x, y, z, 0.03, h + 0.06, w + 0.06, L.walnut); put('quad', x + (x < 0 ? 0.02 : -0.02), y, z, x < 0 ? Math.PI / 2 : -Math.PI / 2, 0, 0, w, h, 1, C('#ffffff'), rect); } };
@@ -209,6 +216,7 @@ function buildAtlas() {
     g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 1; for (let x = 16; x < w; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } for (let y = 16; y < h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } g.fillStyle = '#e9dfcf'; g.fillRect(160, 96, 32, 32); });
   atlasRect('book', 64, 96, (g, w, h) => { g.fillStyle = '#8a5aa8'; g.fillRect(0, 0, w, h); g.fillStyle = '#f1e4cc'; g.font = 'bold 10px sans-serif'; g.textAlign = 'center'; g.fillText('DOGS:', 32, 34); g.fillText('WHY?', 32, 48); });
   atlasRect('kibble', 64, 96, (g, w, h) => { g.fillStyle = '#e07b39'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillText('MEOW', 32, 30); g.fillText('CHOW', 32, 46); g.fillStyle = '#7a4e2d'; g.beginPath(); g.arc(32, 70, 12, 0, TAU); g.fill(); });
+  for (const f of ATLAS_EXTRA) f();   // atlas art registered by later parts (25-scenes.js)
   atlasUpload();
 }
 

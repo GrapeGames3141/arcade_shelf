@@ -85,7 +85,7 @@ const LINES = {
   yourDoor: [["Your turn, babe. I got the last one.", "Nope. I just did a door."], ["Your turn. I did the last door.", "Marcus. Door. It's you."]],
   hello: [["Hey, Biscuit."], ["Hi, baby."]]
 };
-const line = (h, k) => { const L = LINES[k]; if (!L) return k; const a = L[h.id] && L[h.id].length ? L[h.id] : L[0]; let s = pick(a); if (a.length > 1 && s === h.lastLine) s = pick(a); h.lastLine = s; return s; };
+const line = (h, k) => { const L = (h.look && h.look.lines && h.look.lines[k]) ? [h.look.lines[k]] : LINES[k]; if (!L) return k; const a = h.look && h.look.lines && h.look.lines[k] ? L[0] : L[h.id] && L[h.id].length ? L[h.id] : L[0]; let s = pick(a); if (a.length > 1 && s === h.lastLine) s = pick(a); h.lastLine = s; return s; };
 function sayCd(h, k, cd = 4, key) { key = key || k; if (h.cd[key] > 0 || !h.awake) return false; h.cd[key] = cd; humanSay(h, line(h, k)); return true; }
 
 // ---------- props ----------
@@ -204,6 +204,8 @@ function propLanded(p) {
     if (h.hidden) continue;
     const dd = d2(h.x, h.z, p.x, p.z), k = clamp(1.3 - dd / (6 + 10 * d.loud), 0, 1) * humanHears(h, p.x, p.z); if (k <= 0) continue;
     const saw = humanSees(h) && G.time - p.by < 4, eye = saw && p.slow;
+    const sus = !saw && LESSON.blameFor ? LESSON.blameFor(h, p) : null;   // somebody else nearby takes the blame (lesson 13)
+    if (sus) { LESSON.onBlame(h, sus, p, k); continue; }
     applyStim(h, 'knock', k, { annoy: d.annoy * (p.st === 'broken' ? 1.25 : 1) * (saw ? 1 : 0.7), press: eye ? 30 : 16, wake: 26 * d.loud + (p.st === 'broken' ? 16 : 0), saw, eye, prop: p });
     if (h.awake) { h.lookCat = 4; if (d.shape === 'puzzle') humanSay(h, line(h, 'puzzle')); else if (saw) sayCd(h, 'knocked', 3, 'kn'); else sayCd(h, p.st === 'broken' ? 'shatter' : 'crashHear', 3, 'kn'); if (saw) seenBy.push(h); }
   }
@@ -408,7 +410,7 @@ function doBox() { catSit('box', null, G.boxAt.x, G.boxAt.z, 0.03, CAT.h); narr(
 function doLap(h) {
   const c = CAT; if (LESSON.lapAllowed && !LESSON.lapAllowed(h)) return;
   const lx = h.x + Math.sin(h.h) * 0.27 * h.look.s, lz = h.z + Math.cos(h.h) * 0.27 * h.look.s; catSit('lap', h, lx, lz, 0.62 * h.look.s, h.h + Math.PI / 2); h.pinned = true; if (!h.seat) h.pinned = false; h.posePrev = h.pose; h.pose = 'lapcat'; h.carryPrev = h.carry; h.carry = null;
-  AU.purr(2); pop('♥', lx, 1.1, lz, 'good'); LESSON.onEvent('lap', { h }); sayCd(h, 'pinned', 12);
+  AU.purr(2); pop('♥', lx, 1.1, lz, 'good'); LESSON.onEvent('lap', { h }); if (h.id < 2) sayCd(h, 'pinned', 12);
 }
 function onCatLeftSit(s) { if (!s) return; if (s.kind === 'lap' && s.ref) { const h = s.ref; h.pinned = false; if (h.pose === 'lapcat') h.pose = h.posePrev || 'sit'; if (h.carryPrev) h.carry = h.carryPrev; LESSON.onEvent('lapEnd', { h }); } if (LESSON.onLeftSit) LESSON.onLeftSit(s); }
 function onZoomStart() { G.stats.zooms++; narr('MANUAL: Zoomies need no reason. Steer. Or do not.', 'zoom'); pop('ZOOM!', CAT.x, CAT.y + 0.6, CAT.z, 'cat'); }
@@ -446,4 +448,5 @@ function simHumans(dt) {
       if (h.demand) { h.demandIdle += dt; if (h.demandIdle > 5) { h.demand.will = Math.min(h.demand.max, h.demand.will + 6 * dt); if (h.demand.will >= h.demand.max && h.demandIdle > 8) { const d = h.demand; h.demand = null; if (d.def.drop) d.def.drop(h); } } }
     } else { h.zz -= dt; h.sleep = Math.min(100, h.sleep + 0.5 * dt); if (h.pillow > 0) h.pillow -= dt; }
   }
+  for (const v of VIS) { humanUpdate(v, dt); if (!v.awake) v.zz -= dt; }
 }

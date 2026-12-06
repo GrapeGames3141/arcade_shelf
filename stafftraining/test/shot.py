@@ -102,7 +102,8 @@ with sync_playwright() as p:
         def won(li):
               ok = ev('ST.G.canFinish'); results.append((li + 1, ok)); print(f'  => lesson {li+1} objectives', 'DONE' if ok else 'NOT DONE', ev('LESSON.title'))
         for li in which:
-          base = li % 6
+          base = ev(f'(ST.LESSONS[{li}].basic ?? ({li} < 6 ? {li} : -1))')
+          if base < 0: print('lesson', li + 1, 'is a story lesson: use the story scenario'); continue
           g = lambda k: ev(f'LESSON.{k} || 0')
           if base == 0:
               print('LESSON 1'); ev(f'ST.start({li})'); tp(-4.45, -3.75, 3.14); step(0.3)
@@ -159,6 +160,20 @@ with sync_playwright() as p:
         print('RESULTS', results)
         errs(logs)
 
+    elif scen == 'story':
+        # bots for lessons 7-18 (test/storybots.js)
+        which = [int(a) for a in sys.argv[2:]] or list(range(6, 18))
+        pg, logs = page_for(b, 640, 360); pg.evaluate('ST.setQuality(0)')
+        bots = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'storybots.js'), encoding='utf-8').read()
+        res = []
+        for li in which:
+            pg.evaluate(bots); lid = pg.evaluate(f'ST.LESSONS[{li}].id'); pg.evaluate(f'ST.start({li})')
+            r = pg.evaluate(f"BOTS[{json.dumps({'bathroom':'bathroom'}.get(lid, lid))}]()")
+            print(f'LESSON {li+1} {lid}:', json.dumps(r)[:1400]); res.append((li + 1, lid, r['canFinish']))
+            if r['phase'] == 'play': pg.evaluate('ST.finish()')
+            shot(pg, f's-{lid}')
+        print('RESULTS', res); errs(logs)
+
     elif scen == 'mobile':
         # real loop (no ?test), real taps and a real joystick drag
         pg, logs = page_for(b, 390, 844, mobile=True, test=False, sandbox='sandbox' in sys.argv)
@@ -202,15 +217,16 @@ with sync_playwright() as p:
         # real taps through report card -> NEXT LESSON -> briefing -> BEGIN for every lesson, ending at the diploma
         pg, logs = page_for(b, 390, 844, mobile=True, test=False, sandbox=True)
         pg.tap('#toc button'); pg.wait_for_timeout(300); pg.tap('#bBegin'); pg.wait_for_timeout(600)
-        for n in range(56):
-            if n == 5:   # after Basic Training: the certificate, then on into the Advanced Course
-                pg.evaluate('ST.finish()'); pg.wait_for_timeout(300); pg.tap('#rNext'); pg.wait_for_timeout(300)
-                print('certificate:', pg.evaluate("document.getElementById('bNum').textContent"), '/', pg.evaluate("document.getElementById('bBegin').textContent"))
-                pg.tap('#bBegin'); pg.wait_for_timeout(300); print(n + 1, '->', pg.evaluate("document.getElementById('bNum').textContent"), pg.evaluate("document.getElementById('bTitle').textContent"))
-                pg.tap('#bBegin'); pg.wait_for_timeout(400); continue
-            if n == 55:
+        ends = pg.evaluate('CHAPTER_END'); total = pg.evaluate('ST.LESSONS.length')
+        for n in range(total):
+            if n == total - 1:
                 pg.evaluate('ST.finish()'); pg.wait_for_timeout(300); pg.tap('#rNext'); pg.wait_for_timeout(300)
                 print('final:', pg.evaluate("document.getElementById('bNum').textContent")); assert 'MASTERY' in pg.evaluate("document.getElementById('bNum').textContent"); break
+            if n in ends:   # end of a chapter: its certificate, then on into the next chapter
+                pg.evaluate('ST.finish()'); pg.wait_for_timeout(300); pg.tap('#rNext'); pg.wait_for_timeout(300)
+                print('certificate:', pg.evaluate("document.getElementById('bNum').textContent"), '/', pg.evaluate("document.getElementById('bTitle').textContent"), '/', pg.evaluate("document.getElementById('bBegin').textContent"))
+                pg.tap('#bBegin'); pg.wait_for_timeout(300); print(n + 1, '->', pg.evaluate("document.getElementById('bNum').textContent"), pg.evaluate("document.getElementById('bTitle').textContent"))
+                pg.tap('#bBegin'); pg.wait_for_timeout(400); continue
             pg.evaluate('ST.finish()'); pg.wait_for_timeout(300); pg.tap('#rNext'); pg.wait_for_timeout(300)
             vis = pg.evaluate("['report','brief','hud','menu'].filter(i => !document.getElementById(i).classList.contains('hidden'))")
             print(n + 1, 'visible', vis, '->', pg.evaluate("document.getElementById('bTitle').textContent")); assert vis == ['brief'], vis
