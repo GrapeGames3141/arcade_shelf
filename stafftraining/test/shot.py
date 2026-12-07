@@ -312,8 +312,8 @@ with sync_playwright() as p:
             const doorsBefore = {}; for (const k in DOORS) doorsBefore[k] = DOORS[k].open;
             const before = []; for (const h of HUM.concat(VIS)) before.push([h, h.x, h.z, h.cur && h.cur.k, h.ghost > 0, h.hidden]); const cb = [CAT.x, CAT.z, CAT.mode];
             stepSim(0.05); n++;
-            for (const [h, x, z, k, g, hid] of before) { if (h.hidden || hid || g || h.ghost > 0 || k === 'slide' || !(h.cur && (h.cur.k === 'go' || h.cur.k === 'chase'))) continue; if (Math.abs(DOORS.bed.open - doorsBefore.bed) + Math.abs(DOORS.bath.open - doorsBefore.bath) > 0) { /* a swinging panel may sweep over someone */ }
-              const why = crosses([x, z], [h.x, h.z], 'h'); if (why) { const key = h.name + ' ' + why + ' ' + (h.planName || ''); hits[key] = (hits[key] || 0) + 1; } }
+            for (const [h, x, z, k, g, hid] of before) { if (h.hidden || hid || g || h.ghost > 0 || k === 'slide' || !(h.cur && (h.cur.k === 'go' || h.cur.k === 'chase'))) continue; const swung = Math.abs(DOORS.bed.open - doorsBefore.bed) + Math.abs(DOORS.bath.open - doorsBefore.bath) > 0;
+              const why = crosses([x, z], [h.x, h.z], 'h'); if (why && !(swung && why.startsWith('panel:'))) {   /* a swinging panel may sweep over someone */ const key = h.name + ' ' + why + ' ' + (h.planName || ''); hits[key] = (hits[key] || 0) + 1; } }
             if (cb[2] === 'free' && CAT.mode === 'free') { const why = crosses([cb[0], cb[1]], [CAT.x, CAT.z], 'cat'); if (why) { hits['cat ' + why] = (hits['cat ' + why] || 0) + 1; if (location.search.includes('test')) (hits.where = hits.where || []).push([cb[0].toFixed(2), cb[1].toFixed(2), CAT.x.toFixed(2), CAT.z.toFixed(2), CAT.y.toFixed(2), ST.LESSON ? ST.LESSON.id : '', CAT.sit ? 1 : 0]); } }
           }
           ST.input(null); return { n, hits, ghosts: HUM.concat(VIS).filter(h => h.ghost > 0).length }; }"""
