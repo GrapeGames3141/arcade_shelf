@@ -73,6 +73,9 @@ const LINES = {
   splash: [["GAAH! Cold! COLD!", "WET! Why am I WET!"], ["AAH! Water!"]],
   puzzle: [["THE PUZZLE.", "Eleven hundred pieces. ELEVEN HUNDRED."], ["My PUZZLE!", "Three weeks. Three WEEKS of sky pieces."]],
   plant: [["Not the monstera!"], ["My plant! That's a forty-dollar plant!"]],
+  fern: [["Not the fern!"], ["My FERN. Really?"]],
+  rubber: [["Not the rubber plant!"], ["That plant was finally doing WELL!"]],
+  lamp: [["Who knocked over the LAMP?"], ["The lamp! Is the bulb okay? ...The bulb is okay."]],
   bedPush: [["Mmf. Scoot.", "How is he this heavy.", "I have four inches of bed."], ["Biscuit. Move.", "He's a liquid. A heavy liquid.", "My leg is asleep."]],
   bedLeave: [["I'm going to the couch.", "You win. Bed's yours."], ["I'm sleeping on the couch. With MY blanket."]],
   kneadOw: [["Ow. Claws. Ow.", "Biscuits. He's making biscuits. Ow."], ["Claws! Claws.", "Aw-- ow-- aw."]],
@@ -122,8 +125,20 @@ const PROPDEFS = [
 function propPlace(def) { const c = FCL[def.surf]; if (c) { def.x = hk(def.px + c.dx); def.z = hk(def.pz + c.dz); } else [def.x, def.z] = P(def.px, def.pz); }
 onLayout(() => { for (const d of PROPDEFS) propPlace(d); });
 const PROPS = [];
-const PLANT = { st: 'home', t: 0 };
-function propsReset() { PROPS.length = 0; for (const def of PROPDEFS) PROPS.push({ def, x: def.x, y: FBY[def.surf].top, z: def.z, st: 'home', vx: 0, vy: 0, vz: 0, rot: (def.x * 7 + def.z * 3) % 6.28, tilt: 0, t: 0, shards: null, fetcher: null, by: 0 }); PLANT.st = 'home'; PLANT.fetcher = null; }
+// floor things that tip over: the monstera by the door, a fern by the TV, a rubber plant by the dining table and the tall lamp in the corner.
+// Each falls one set way, into open floor; f is its furniture box (its footprint and, upright, its height).
+const TIPS = [
+  { id: 'plant', f: 'plant', name: 'PLANT', kind: 'monstera', ry: -2.3, st: 'home', t: 0 },
+  { id: 'fern', f: 'fern', name: 'PLANT', kind: 'fern', ry: Math.PI / 2, st: 'home', t: 0 },
+  { id: 'rubber', f: 'rubber', name: 'PLANT', kind: 'rubber', ry: -0.55, st: 'home', t: 0 },
+  { id: 'flamp', f: 'lamp', name: 'LAMP', kind: 'lamp', ry: 2.5, st: 'home', t: 0 }
+];
+const PLANT = TIPS[0];
+function tipPos(t) { const f = FBY[t.f]; return [(f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2]; }
+function tipMess(t) { const [x, z] = tipPos(t), k = t.kind === 'lamp' ? 0.75 : 0.5; return [x + Math.sin(t.ry) * k, z + Math.cos(t.ry) * k]; }   // where the dirt (or the lamp's middle) ends up
+function tipOver(t) { if (t.st !== 'home') return false; t.st = 'tipped'; const f = FBY[t.f]; if (t.top0 === undefined) t.top0 = f.top; f.top = 0.14; AU.shatter(...tipMess(t)); return true; }
+function tipUp(t) { t.st = 'home'; t.fetcher = null; if (t.top0 !== undefined) FBY[t.f].top = t.top0; }
+function propsReset() { PROPS.length = 0; for (const def of PROPDEFS) PROPS.push({ def, x: def.x, y: FBY[def.surf].top, z: def.z, st: 'home', vx: 0, vy: 0, vz: 0, rot: (def.x * 7 + def.z * 3) % 6.28, tilt: 0, t: 0, shards: null, fetcher: null, by: 0 }); for (const t of TIPS) tipUp(t); }
 const PCOL = { mug: C('#f1e4cc'), glass: C('#cfe9f2'), orange: C('#f08a24'), pot: C('#c7673f'), vase: C('#5a8fc4'), candle: C('#f3e3c0'), perfume: C('#e9a7c8'), dish: C('#e8e2f2'), globe: C('#cfe9f2'), tube: C('#f6f1e6'), salt: C('#f7f7f2') };
 function drawPropShape(p, x, y, z, ry, rx) {
   const s = p.def.shape; pushXf(x, y, z, ry, rx, 0);
@@ -165,13 +180,25 @@ function drawProps() {
     }
     drawPropShape(p, p.x, p.y, p.z, p.rot, p.tilt);
   }
-  // monstera
-  const tip = PLANT.st === 'home' ? 0 : 1.35;
-  const pp = P(1.32, 4.02); pushXf(pp[0], 0, pp[1], 2.4, tip, 0);
-  cyl(0, 0.2, 0, 0.2, 0.4, COLS.terra); cyl(0, 0.4, 0, 0.18, 0.02, C('#5a4030')); cyl(0, 0.7, 0, 0.02, 0.6, C('#4f7a3a'));
-  for (let i = 0; i < 6; i++) { const a = i * 1.05, r = 0.22 + (i % 2) * 0.1, y = 0.75 + i * 0.09; limb(0, y - 0.15, 0, Math.sin(a) * r, y, Math.cos(a) * r, 0.01, C('#4f7a3a')); put('sph', Math.sin(a) * (r + 0.06), y + 0.02, Math.cos(a) * (r + 0.06), a, 0.5, 0, 0.3, 0.03, 0.22, COLS.leaf); }
+  for (const t of TIPS) drawTip(t);
+}
+function drawTip(t) {
+  const [x, z] = tipPos(t), tip = t.st === 'home' ? 0 : t.kind === 'lamp' ? 1.48 : 1.35;
+  pushXf(x, 0, z, t.ry, tip, 0);
+  if (t.kind === 'monstera') {
+    cyl(0, 0.2, 0, 0.2, 0.4, COLS.terra); cyl(0, 0.4, 0, 0.18, 0.02, C('#5a4030')); cyl(0, 0.7, 0, 0.02, 0.6, C('#4f7a3a'));
+    for (let i = 0; i < 6; i++) { const a = i * 1.05, r = 0.22 + (i % 2) * 0.1, y = 0.75 + i * 0.09; limb(0, y - 0.15, 0, Math.sin(a) * r, y, Math.cos(a) * r, 0.01, C('#4f7a3a')); put('sph', Math.sin(a) * (r + 0.06), y + 0.02, Math.cos(a) * (r + 0.06), a, 0.5, 0, 0.3, 0.03, 0.22, COLS.leaf); }
+  } else if (t.kind === 'fern') {
+    cyl(0, 0.16, 0, 0.15, 0.32, C('#e8e2d4')); cyl(0, 0.32, 0, 0.135, 0.02, C('#5a4030'));
+    for (let i = 0; i < 9; i++) { const a = i * 0.7, r = 0.16 + (i % 3) * 0.05; put('sph', Math.sin(a) * r, 0.46 + (i % 2) * 0.06, Math.cos(a) * r, a, 0.7 + (i % 3) * 0.2, 0, 0.09, 0.04, 0.34, C(i % 2 ? '#5f9a46' : '#4c8a3c')); }
+  } else if (t.kind === 'rubber') {
+    cyl(0, 0.17, 0, 0.17, 0.34, C('#2f5d73')); cyl(0, 0.34, 0, 0.15, 0.02, C('#5a4030')); cyl(0, 0.75, 0, 0.018, 0.8, C('#5b4a32'));
+    for (let i = 0; i < 8; i++) { const a = i * 2.4, y = 0.55 + i * 0.07, r = 0.1 + (i % 2) * 0.04; put('sph', Math.sin(a) * r, y, Math.cos(a) * r, a, 0.35, 0, 0.13, 0.03, 0.2, C('#24452e')); }
+  } else {   // the floor lamp
+    cyl(0, 0.02, 0, 0.14, 0.04, COLS.dark || C('#2a2a2e')); cyl(0, 0.75, 0, 0.015, 1.46, COLS.dark || C('#2a2a2e')); cyl(0, 1.56, 0, 0.17, 0.26, C('#f0d9a0', t.st === 'home' ? 0.3 : 0.05));
+  }
   popXf();
-  if (PLANT.st === 'tipped') put('cyl', pp[0] + 0.18, 0.006, pp[1] - 0.52, 0, 0, 0, 0.8, 0.012, 0.6, C('#5a4030'));
+  if (t.st === 'tipped' && t.kind !== 'lamp') { const [dx, dz] = tipMess(t); put('cyl', dx, 0.006, dz, 0, 0, 0, 0.8, 0.012, 0.6, C('#5a4030')); }
 }
 function openEdgeDir(p, cx, cz) {
   const f = FBY[p.def.surf] || supportAt(p.x, p.z, p.y).f; if (!f) return [Math.sin(CAT.h), Math.cos(CAT.h), 0.3];
@@ -205,7 +232,7 @@ function propsUpdate(dt) {
     }
     if ((p.st === 'floor' || p.st === 'broken') && !p.fetcher) { p.t -= dt; if (p.t <= 0) { p.t = 1.2; assignFetch(p); } }
   }
-  if (PLANT.st === 'tipped' && !PLANT.fetcher) { PLANT.t -= dt; if (PLANT.t <= 0) { PLANT.t = 1.5; assignFetch(PLANT); } }
+  for (const t of TIPS) if (t.st === 'tipped' && !t.fetcher) { t.t -= dt; if (t.t <= 0) { t.t = 1.5; assignFetch(t); } }
 }
 function propLanded(p) {
   const d = p.def, onBed = FBY.bed && inBox(FBY.bed, p.x, p.z) && p.y > 0.4;
@@ -233,12 +260,13 @@ function propLanded(p) {
 function canFetch(h) { return h.awake && !h.hidden && !h.pinned && !h.lying && h.pri < 2 && h.planName !== 'shower' && h.planName !== 'feed'; }
 function assignFetch(p) {
   if (LESSON.noFetch) return;
-  const isPlant = p === PLANT, pp = P(1.32, 4.02), px = isPlant ? pp[0] + 0.18 : p.x, pz = isPlant ? pp[1] - 0.52 : p.z;
+  const isTip = TIPS.includes(p), [px, pz] = isTip ? tipMess(p) : [p.x, p.z];
   let best = null, bd = 1e9; for (const h of HUM) { if (!canFetch(h)) continue; if (LESSON.fetchOk && !LESSON.fetchOk(h, p)) continue; const d = d2(h.x, h.z, px, pz) * (humanHears(h, px, pz) < 1 ? 1.5 : 1); if (d < bd) { bd = d; best = h; } }
   if (!best) return; const h = best; p.fetcher = h;
   const tr = (SAVE.get('train', {}).fetch || [0, 0])[h.id] > 0.5;
   const [nx, nz] = navNearestFree(px + clamp(h.x - px, -0.5, 0.5), pz + clamp(h.z - pz, -0.5, 0.5));
-  if (isPlant) { setPlan(h, 'fetch', [stepSay(line(h, 'plant')), stepGo(nx, nz), { k: 'do', f: () => { h.carry = 'broom'; } }, stepPose('sweep', 3.2), stepDo(() => { h.carry = null; PLANT.st = 'home'; PLANT.fetcher = null; fetchCredit(h, p, true); })], 2); return; }
+  if (isTip && p.kind === 'lamp') { const [bx, bz] = tipPos(p); setPlan(h, 'fetch', [stepSay(line(h, 'lamp')), stepGo(nx, nz), { k: 'faceTo', x: bx, z: bz }, stepPose('crouch', 1.0), stepPose('reach', 1.0), stepDo(() => { tipUp(p); AU.click(); fetchCredit(h, p, true); })], 2); return; }
+  if (isTip) { setPlan(h, 'fetch', [stepSay(line(h, p.id)), stepGo(nx, nz), { k: 'do', f: () => { h.carry = 'broom'; } }, stepPose('sweep', 3.2), stepDo(() => { h.carry = null; tipUp(p); fetchCredit(h, p, true); })], 2); return; }
   if (p.st === 'broken') {
     const puz = p.def.shape === 'puzzle';
     setPlan(h, 'fetch', [stepSay(line(h, puz ? 'puzzle' : 'sweep')), stepGo(nx, nz), { k: 'faceTo', x: p.x, z: p.z }, stepDo(() => { if (!puz) h.carry = 'broom'; }), stepPose(puz ? 'kneel' : 'sweep', puz ? 5 : 2.4), stepDo(() => { h.carry = null; if (puz) { p.st = 'home'; p.x = p.def.x; p.z = p.def.z; p.y = FBY[p.def.surf].top; p.tilt = 0; p.shards = null; } else p.st = 'gone'; p.fetcher = null; fetchCredit(h, p, true); })], 2);
@@ -364,7 +392,7 @@ function buildContext() {
   if (!CTX.mis) { let sl = null, sd = 0.62; for (const h of HUM) if (h.lying && !h.awake && c.y > 0.4) { const hd = humanHead(h), d = d2(hd[0], hd[2], c.x, c.z); if (d < sd) { sd = d; sl = h; } } if (sl) CTX.mis = { label: 'TAP FACE', fn: () => doTap(sl) }; }
   if (!CTX.mis && c.y < 0.1) {
     for (const k in DOORS) { const d = DOORS[k]; if (d.open < 0.3 && Math.abs(c.z - d.z) < 0.8 && c.x > d.x0 - 0.25 && c.x < d.x1 + 0.25) { CTX.mis = { label: 'PAW AT DOOR', fn: () => doPawDoor(d) }; break; } }
-    if (!CTX.mis && PLANT.st === 'home' && d2(c.x, c.z, ...P(1.32, 4.02)) < 0.62) CTX.mis = { label: 'TIP THE PLANT', fn: doPlant };
+    if (!CTX.mis) for (const t of TIPS) if (t.st === 'home' && d2(c.x, c.z, ...tipPos(t)) < (t.kind === 'lamp' ? 0.5 : 0.62)) { CTX.mis = { label: 'TIP THE ' + t.name, fn: () => doTip(t) }; break; }
     if (!CTX.mis && c.x > FBY.armW.x0 - 0.17 && c.x < FBY.armE.x1 + 0.17 && c.z > FBY.sofa.z0 - 0.4 && c.z < FBY.sofaBack.z1 && (c.z < FBY.sofa.z0 || c.x < FBY.sofa.x0 || c.x > FBY.sofa.x1)) CTX.mis = { label: 'SCRATCH SOFA', fn: () => doScratch('sofa') };
     if (!CTX.mis && d2(c.x, c.z, ...P(-1.35, 3.72)) < 0.5) CTX.mis = { label: 'SCRATCH POST', fn: () => doScratch('post') };
   }
@@ -410,7 +438,8 @@ function doScratch(what) {
     else { let seen = false; for (const h of HUM) if (humanSees(h)) { seen = true; sayCd(h, 'post', 5); h.patience = Math.min(100, h.patience + 6); } if (seen) { CAT.dignity = Math.max(0, CAT.dignity - 6); pop('-DIGNITY', c.x, 0.7, c.z, 'bad'); narr('MANUAL: WARNING. Using the post in front of staff is what THEY want. This is how staff train YOU.', 'post'); } }
   });
 }
-function doPlant() { const c = CAT; const pp = P(1.32, 4.02); c.h = angTo(c.x, c.z, pp[0], pp[1]); catAct('push', 0.9, 0.5, () => { const px = pp[0] + 0.08, pz = pp[1] - 0.22; PLANT.st = 'tipped'; PLANT.t = 0.8; AU.shatter(px, pz); pop('TIMBER!', px, 0.8, pz - 0.1, 'bad'); for (const h of HUM) { const k = clamp(1.3 - d2(h.x, h.z, px, pz) / 14, 0, 1) * humanHears(h, px, pz); if (k > 0) { applyStim(h, 'knock', k, { annoy: 24, press: 18, wake: 40 }); if (h.awake) sayCd(h, 'plant', 3, 'kn'); } } LESSON.onEvent('knock', { p: PLANT, broken: true }); }); }
+function doTip(t) { const c = CAT, [bx, bz] = tipPos(t); c.h = angTo(c.x, c.z, bx, bz); catAct('push', 0.9, 0.5, () => { if (!tipOver(t)) return; t.t = 0.8; const [px, pz] = tipMess(t); pop(t.kind === 'lamp' ? 'CRASH!' : 'TIMBER!', px, 0.8, pz - 0.1, 'bad'); for (const h of HUM) { const k = clamp(1.3 - d2(h.x, h.z, px, pz) / 14, 0, 1) * humanHears(h, px, pz); if (k > 0) { applyStim(h, 'knock', k, { annoy: 24, press: 18, wake: 40 }); if (h.awake) sayCd(h, t.kind === 'lamp' ? 'lamp' : t.id, 3, 'kn'); } } LESSON.onEvent('knock', { p: t, broken: true }); }); }
+function doPlant() { doTip(PLANT); }
 function doEat() { const c = CAT; c.h = angTo(c.x, c.z, BOWL.x, BOWL.z); catAct('eat', 2.4, 2.3, () => { BOWL.food = 0; c.meals++; pop('NOM', BOWL.x, 0.4, BOWL.z, 'good'); LESSON.onEvent('ate', {}); }); AU.crunch(); }
 function doGroom() { catAct('groom', 1.5, 1.4, () => { CAT.dignity = Math.min(100, CAT.dignity + G.groomAmt); G.groomT = 0; pop('+DIGNITY', CAT.x, CAT.y + 0.6, CAT.z, 'good'); narr('You meant to do that.', null, 2.5); }); }
 function doRub(h) {

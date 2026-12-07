@@ -341,7 +341,7 @@ const L_DISC = story({
     [G.boxAt.x, G.boxAt.z] = P(-0.3, 1.3);
     this.D = { ...PO(-3.3, 0.25), h: Math.PI * 0.6, run: false, stuck: 0, stuckT: 0, bumpCd: 0, spookCd: 0, turn: 0 };
     this.bumps = [
-      { id: 'plant', name: 'THE PLANT', ...PO(1.32, 4.02), r: 0.62, hit: () => { if (PLANT.st === 'home') { PLANT.st = 'tipped'; PLANT.t = 3; AU.shatter(...P(1.32, 4.02)); return true; } } },
+      ...TIPS.map(t => ({ id: t.id, name: t.kind === 'lamp' ? 'THE LAMP' : 'THE ' + t.kind.toUpperCase(), x: tipPos(t)[0], z: tipPos(t)[1], r: t.kind === 'lamp' ? 0.45 : 0.62, hit: () => { if (tipOver(t)) { t.t = 3; return true; } } })),
       { id: 'water', name: 'THE WATER BOWL', x: BOWL.water.x, z: BOWL.water.z, r: 0.3, hit: () => { this.S.spill = true; AU.splash(); return true; } },
       { id: 'box', name: 'THE BOX', x: G.boxAt.x, z: G.boxAt.z, r: 0.42, hit: () => { G.boxAt.x += Math.sin(this.D.h) * 0.5; G.boxAt.z += Math.cos(this.D.h) * 0.5; AU.thud(G.boxAt.x, G.boxAt.z, 0.5); return true; } },
       { id: 'socks', name: 'THE SOCKS', ...PO(-1.9, 0.4), r: 0.32, hit: () => { this.S.socks = true; return true; } },

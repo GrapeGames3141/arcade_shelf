@@ -256,7 +256,8 @@ function buildWorld() {
   F('treeLo', -1.6, 3.5, -0.8, 4.3, 0.06, 0, 'CAT TREE'); F('treeMid', -1.6, 3.5, -1.1, 4.3, 0.56, 0.5, 'CAT TREE'); F('treeHi', -1.3, 3.75, -0.8, 4.3, 1.26, 1.2, 'CAT TREE');
   BX(-1.6, 3.5, -0.8, 4.3, 0, 0.06, L.carpet); BX(-1.6, 3.5, -1.1, 4.3, 0.5, 0.56, L.carpet); BX(-1.3, 3.75, -0.8, 4.3, 1.2, 1.26, L.carpet);
   cyl(-1.35, 0.28, 3.72, 0.06, 0.44, L.sisal); cyl(-1.0, 0.63, 4.1, 0.065, 1.14, L.sisal); F('treePost', -1.07, 4.03, -0.93, 4.17, 1.2, 0, 'SCRATCHING POST');
-  F('lamp', -5.62, 3.56, -5.38, 3.8, 1.5, 0, 'LAMP'); cyl(-5.5, 0.02, 3.68, 0.14, 0.04, L.dark); cyl(-5.5, 0.75, 3.68, 0.015, 1.46, L.dark); cyl(-5.5, 1.56, 3.68, 0.17, 0.26, C('#f0d9a0', 0.3));
+  F('lamp', -5.62, 3.56, -5.38, 3.8, 1.5, 0, 'LAMP');   // drawn with the other things that tip over (drawTip)
+  F('fern', -5.9, -0.04, -5.56, 0.28, 0.5, 0, 'PLANT'); F('rubber', 2.77, -1.73, 3.13, -1.37, 0.5, 0, 'PLANT');
   // ---- everyday furniture: somewhere to sit, put things down, and for the cat to climb ----
   // armchair beside the coffee table, facing the TV
   F('armchair', -2.35, 1.55, -1.7, 2.3, 0.44, 0, 'ARMCHAIR'); F('armchairBack', -1.7, 1.55, -1.5, 2.3, 0.88, 0, 'ARMCHAIR');
