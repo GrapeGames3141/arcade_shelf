@@ -185,7 +185,7 @@ function buildWorld() {
   const skinT = (x0, x1, y0, col) => skin(x0, -1.86, x1, -1.74, L.wallT, L.wallL, true, y0, col, 6, 4);
   skinT(3.14, 3.6, 0, true); skinT(4.5, 6, 0, true); skinT(3.6, 4.5, 2.05, false);
   // a real flat is not one big room: a kitchen wall with a wide opening to the dining area, and a short wall that makes an entry hall
-  skin(-1.54, -1.86, 0.0, -1.74, L.wallL, L.wallL, true); stretchBox(WX(0.0) - 0.006, 0, WZ(-1.8) - 0.075, WX(0.0) + 0.012, H, WZ(-1.8) + 0.075, L.trim, [0, 0, 0, 0]);
+  skin(-1.54, -1.86, -0.6, -1.74, L.wallL, L.wallL, true); stretchBox(WX(-0.6) - 0.006, 0, WZ(-1.8) - 0.075, WX(-0.6) + 0.012, H, WZ(-1.8) + 0.075, L.trim, [0, 0, 0, 0]);   // stops short of the island
   skin(1.84, 3.0, 1.96, 4.5, L.wallL, L.wallL, false); stretchBox(WX(1.9) - 0.075, 0, WZ(3.0) - 0.012, WX(1.9) + 0.075, H, WZ(3.0) + 0.006, L.trim, [0, 0, 0, 0]);
 
   TGT = SET.stat;
@@ -273,12 +273,12 @@ function buildWorld() {
   put('cyl', -5.72, 0.9, 2.55, 0, 0, 0, 0.16, 0.2, 0.16, L.terra); put('sph', -5.72, 1.06, 2.55, 0, 0, 0, 0.26, 0.2, 0.26, L.leaf); BX(-5.86, 2.78, -5.6, 2.96, 0.8, 1.0, C('#e0b13c'));   // a plant and a frame
   for (const [x, z, sx, sz, c] of [[-5.77, 1.1, 0.25, 0.22, '#d9d2c2'], [-5.77, 1.9, 0.2, 0.2, '#2f7f82']]) put('box', x, 1.98, z, 0.3, 0, 0, sx, 0.16, sz, C(c));   // things on top of the bookshelf
   // dining side of the kitchen wall: a sideboard and two floating shelves, a climb up to a high perch
-  F('sideboard', -1.48, -1.72, -0.86, -1.3, 0.82, 0, 'SIDEBOARD'); BX(-1.48, -1.72, -0.86, -1.3, 0.08, 0.82, L.oak); BX(-1.46, -1.31, -1.18, -1.29, 0.14, 0.76, shade(L.oak, 0.85)); BX(-1.16, -1.31, -0.88, -1.29, 0.14, 0.76, shade(L.oak, 0.85));
-  put('cyl', -1.3, 0.9, -1.52, 0, 0, 0, 0.18, 0.16, 0.18, C('#3f6fb0')); put('cyl', -1.0, 0.86, -1.55, 0, 0, 0, 0.26, 0.04, 0.26, C('#e8dcc4'));
-  F('wshelf1', -0.78, -1.73, -0.44, -1.48, 1.3, 1.26, 'WALL SHELF'); BX(-0.78, -1.73, -0.44, -1.48, 1.26, 1.3, L.walnut);
-  F('wshelf2', -0.34, -1.73, -0.02, -1.48, 1.74, 1.7, 'WALL SHELF'); BX(-0.34, -1.73, -0.02, -1.48, 1.7, 1.74, L.walnut);
-  put('cyl', -0.12, 1.8, -1.62, 0, 0, 0, 0.08, 0.12, 0.08, L.terra); put('sph', -0.12, 1.9, -1.62, 0, 0, 0, 0.14, 0.12, 0.14, L.leaf);
-  BX(-1.2, -1.74, -0.6, -1.73, 1.5, 2.0, C('#2c3e63')); BX(-1.15, -1.735, -0.65, -1.725, 1.55, 1.95, C('#e8dcc4'));   // a print on the wall
+  F('sideboard', -1.48, -1.72, -1.0, -1.3, 0.82, 0, 'SIDEBOARD'); BX(-1.48, -1.72, -1.0, -1.3, 0.08, 0.82, L.oak); BX(-1.46, -1.31, -1.25, -1.29, 0.14, 0.76, shade(L.oak, 0.85)); BX(-1.23, -1.31, -1.02, -1.29, 0.14, 0.76, shade(L.oak, 0.85));
+  put('cyl', -1.38, 0.9, -1.52, 0, 0, 0, 0.16, 0.16, 0.16, C('#3f6fb0')); put('cyl', -1.13, 0.86, -1.55, 0, 0, 0, 0.2, 0.04, 0.2, C('#e8dcc4'));
+  F('wshelf1', -0.94, -1.73, -0.64, -1.48, 1.3, 1.26, 'WALL SHELF'); BX(-0.94, -1.73, -0.64, -1.48, 1.26, 1.3, L.walnut);
+  F('wshelf2', -1.46, -1.73, -1.14, -1.48, 1.74, 1.7, 'WALL SHELF'); BX(-1.46, -1.73, -1.14, -1.48, 1.7, 1.74, L.walnut);   // back over the sideboard, higher: a zig-zag up
+  put('cyl', -1.4, 1.8, -1.62, 0, 0, 0, 0.08, 0.12, 0.08, L.terra); put('sph', -1.4, 1.9, -1.62, 0, 0, 0, 0.14, 0.12, 0.14, L.leaf);
+  BX(-0.92, -1.74, -0.66, -1.73, 1.48, 1.9, C('#2c3e63')); BX(-0.89, -1.735, -0.69, -1.725, 1.51, 1.87, C('#e8dcc4'));   // a print on the wall
   // a stool at the island's east end
   F('stool', 1.24, -2.62, 1.56, -2.2, 0.66, 0, 'STOOL'); put('cyl', 1.4, 0.64, -2.41, 0, 0, 0, 0.32, 0.04, 0.32, L.walnut); cyl(1.4, 0.32, -2.41, 0.025, 0.62, L.steel); put('cyl', 1.4, 0.3, -2.41, 0, 0, 0, 0.24, 0.015, 0.24, L.steel);
   // entry: a console table against the hall wall, keys and a bowl on it
