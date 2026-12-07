@@ -2004,7 +2004,7 @@ function humanStep(h, dt) {
         if (!wp) { if (c.k === 'chase') { h.moving = false; break; } done = true; h.moving = false; if (c.face !== undefined) h.plan.unshift({ k: 'face', a: c.face }); break; }
         // doors on the way
         let blocked = false;
-        for (const k in DOORS) { const d = DOORS[k]; if (k === 'front') continue; if (segBox(h.x, h.z, wp[0], wp[1], d.x0, d.x1, d.z - 0.3, d.z + 0.3) && Math.abs(h.z - d.z) < 1.0) { if (d.tgt < 1 && !d.propped && !h.look.noDoors) { d.tgt = 1; AU.door(); } if (d.keepClosed) d.by = h; if (d.open < 0.6) blocked = true; h.usedDoor = d; } }
+        for (const k in DOORS) { const d = DOORS[k]; if (k === 'front') continue; if (segBox(h.x, h.z, wp[0], wp[1], d.x0, d.x1, d.z - 0.3, d.z + 0.3) && Math.abs(h.z - d.z) < 1.0) { if (d.tgt < 1 && !d.propped && !h.look.noDoors) { d.tgt = 1; AU.door(); } if (d.keepClosed) d.by = h; if (d.open < 0.6 && (h.z - d.z) * (wp[1] - d.z) <= 0.0001) blocked = true; /* only when the route goes through the doorway */ h.usedDoor = d; } }
         const sp = (c.sp || (h.shuffle ? 0.75 : 1.4)) * (blocked ? 0 : 1), dx = wp[0] - h.x, dz = wp[1] - h.z, dd = hyp(dx, dz);
         h.moving = !blocked; h.pose = 'stand';
         if (dd < 0.08 + sp * dt) { h.x = wp[0]; h.z = wp[1]; h.pathI++; }
@@ -3846,8 +3846,11 @@ const L_DOG = story({
   },
   dogTimeout(h) {
     const S = this.S, d = this.dog; humanSay(h, 'Okay. Waffles. Bathroom. Time-out.');
-    setPlan(h, 'dogout', [stepGo(DOORS.bath.outX, DOORS.bath.outZ), stepDo(() => { S.bathDog = true; DOORS.bath.tgt = 1; setPlan(d, 'bath', [stepSpot('vanity', { sp: 1.2 }), stepUntil(() => !S.bathDog, 'stand')], 4); }),
-      stepUntil(() => roomOf(d.x, d.z) === 'bath', 'point', 8), stepDo(() => { DOORS.bath.keepClosed = true; DOORS.bath.tgt = 0; extraDone('bath'); pop('DOG IN TIME-OUT', d.x, 1.2, d.z, 'good'); }), stepWait(1.5), stepSay('Twenty minutes. Think about what you did.'),
+    setPlan(h, 'dogout', [stepGo(DOORS.bath.outX, DOORS.bath.outZ), stepDo(() => { S.bathDog = true; DOORS.bath.tgt = 1; setPlan(d, 'bath', [stepGo(SPOT.vanity.x - 0.75, SPOT.vanity.z, { sp: 1.2, face: SPOT.vanity.h }), stepDo(() => { d.mood = 'sad'; }), stepUntil(() => !S.bathDog, 'stand'), stepDo(() => { d.mood = 'happy'; })], 4); /* nose to the corner, sulking */ }),
+      // hold the door until he is all the way in, not just his nose
+      stepUntil(() => roomOf(d.x, d.z) === 'bath' && d.z < DOORS.bath.z - 0.7, 'point', 25), stepDo(() => {
+        if (!(roomOf(d.x, d.z) === 'bath' && d.z < DOORS.bath.z - 0.5)) { S.bathDog = false; h.plan.length = 0; humanSay(h, 'Fine. FINE. Stay out here, then.'); return; }
+        DOORS.bath.keepClosed = true; DOORS.bath.tgt = 0; extraDone('bath'); pop('DOG IN TIME-OUT', d.x, 1.2, d.z, 'good'); }), stepWait(1.5), stepSay('Twenty minutes. Think about what you did.'),
       stepDo(() => later(22, () => { S.bathDog = false; DOORS.bath.keepClosed = false; DOORS.bath.tgt = 1; humanSay(HUM[0], 'Is Waffles in the BATHROOM? Aw. Come here, buddy.'); }))], 3);
   },
   onStim(h, type, m) { if (type === 'knock' && m.saw) this.S.catBlamed = true; },

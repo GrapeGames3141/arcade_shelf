@@ -209,7 +209,7 @@ function humanStep(h, dt) {
         if (!wp) { if (c.k === 'chase') { h.moving = false; break; } done = true; h.moving = false; if (c.face !== undefined) h.plan.unshift({ k: 'face', a: c.face }); break; }
         // doors on the way
         let blocked = false;
-        for (const k in DOORS) { const d = DOORS[k]; if (k === 'front') continue; if (segBox(h.x, h.z, wp[0], wp[1], d.x0, d.x1, d.z - 0.3, d.z + 0.3) && Math.abs(h.z - d.z) < 1.0) { if (d.tgt < 1 && !d.propped && !h.look.noDoors) { d.tgt = 1; AU.door(); } if (d.keepClosed) d.by = h; if (d.open < 0.6) blocked = true; h.usedDoor = d; } }
+        for (const k in DOORS) { const d = DOORS[k]; if (k === 'front') continue; if (segBox(h.x, h.z, wp[0], wp[1], d.x0, d.x1, d.z - 0.3, d.z + 0.3) && Math.abs(h.z - d.z) < 1.0) { if (d.tgt < 1 && !d.propped && !h.look.noDoors) { d.tgt = 1; AU.door(); } if (d.keepClosed) d.by = h; if (d.open < 0.6 && (h.z - d.z) * (wp[1] - d.z) <= 0.0001) blocked = true; /* only when the route goes through the doorway */ h.usedDoor = d; } }
         const sp = (c.sp || (h.shuffle ? 0.75 : 1.4)) * (blocked ? 0 : 1), dx = wp[0] - h.x, dz = wp[1] - h.z, dd = hyp(dx, dz);
         h.moving = !blocked; h.pose = 'stand';
         if (dd < 0.08 + sp * dt) { h.x = wp[0]; h.z = wp[1]; h.pathI++; }

@@ -55,8 +55,11 @@ const L_DOG = story({
   },
   dogTimeout(h) {
     const S = this.S, d = this.dog; humanSay(h, 'Okay. Waffles. Bathroom. Time-out.');
-    setPlan(h, 'dogout', [stepGo(DOORS.bath.outX, DOORS.bath.outZ), stepDo(() => { S.bathDog = true; DOORS.bath.tgt = 1; setPlan(d, 'bath', [stepSpot('vanity', { sp: 1.2 }), stepUntil(() => !S.bathDog, 'stand')], 4); }),
-      stepUntil(() => roomOf(d.x, d.z) === 'bath', 'point', 8), stepDo(() => { DOORS.bath.keepClosed = true; DOORS.bath.tgt = 0; extraDone('bath'); pop('DOG IN TIME-OUT', d.x, 1.2, d.z, 'good'); }), stepWait(1.5), stepSay('Twenty minutes. Think about what you did.'),
+    setPlan(h, 'dogout', [stepGo(DOORS.bath.outX, DOORS.bath.outZ), stepDo(() => { S.bathDog = true; DOORS.bath.tgt = 1; setPlan(d, 'bath', [stepGo(SPOT.vanity.x - 0.75, SPOT.vanity.z, { sp: 1.2, face: SPOT.vanity.h }), stepDo(() => { d.mood = 'sad'; }), stepUntil(() => !S.bathDog, 'stand'), stepDo(() => { d.mood = 'happy'; })], 4); /* nose to the corner, sulking */ }),
+      // hold the door until he is all the way in, not just his nose
+      stepUntil(() => roomOf(d.x, d.z) === 'bath' && d.z < DOORS.bath.z - 0.7, 'point', 25), stepDo(() => {
+        if (!(roomOf(d.x, d.z) === 'bath' && d.z < DOORS.bath.z - 0.5)) { S.bathDog = false; h.plan.length = 0; humanSay(h, 'Fine. FINE. Stay out here, then.'); return; }
+        DOORS.bath.keepClosed = true; DOORS.bath.tgt = 0; extraDone('bath'); pop('DOG IN TIME-OUT', d.x, 1.2, d.z, 'good'); }), stepWait(1.5), stepSay('Twenty minutes. Think about what you did.'),
       stepDo(() => later(22, () => { S.bathDog = false; DOORS.bath.keepClosed = false; DOORS.bath.tgt = 1; humanSay(HUM[0], 'Is Waffles in the BATHROOM? Aw. Come here, buddy.'); }))], 3);
   },
   onStim(h, type, m) { if (type === 'knock' && m.saw) this.S.catBlamed = true; },
