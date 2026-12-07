@@ -46,11 +46,11 @@ CARD_JS = r'''() => {
   // stage: both staff in the kitchen aisle behind the island, facing the cat
   const M = HUM[0], D = HUM[1];
   const stand = (h, x, z, pose) => { h.seat = null; h.pinned = false; h.x = x; h.z = z; h.y = 0; h.h = 0; h.carry = null; setPlan(h, 'photo', [stepUntil(() => false, pose)], 9); h.pose = pose; humanPoseUpdate(h, 0, true); };
-  stand(M, ...P(0.5, -3.4), 'shrug'); stand(D, ...P(-1.12, -3.36), 'facepalm');
+  stand(M, ...P(0.75, -3.4), 'shrug'); stand(D, ...P(-1.02, -3.36), 'facepalm');
   ST.tp(-0.25, -2.5, 0, 0.92); ST.step(0.4);
   const mug = PROPS.find(p => p.def.id === 'cmug');
   doKnock(mug); ST.step(0.2);
-  const cp = P(-0.52, -0.86), camPos = [cp[0], 1.24, cp[1]];
+  const cp = P(0.02, -0.82), camPos = [cp[0], 1.24, cp[1]];   // east of the kitchen wall's end
   CAT.lookAt = { x: camPos[0], z: camPos[2], y: camPos[1] + 0.25 };
   ST.step(0.7);
   M.lookCat = 9; D.lookCat = 0; M.headYaw = -0.5; M.patience = 20; M.talkT = 9;
@@ -58,7 +58,7 @@ CARD_JS = r'''() => {
   mug.st = 'fall'; [mug.x, mug.z] = P(-0.2, -2.05); mug.z += 0.07; mug.y = 0.88; mug.tilt = 1.0; mug.rot = 2.4; mug.vx = mug.vz = mug.vy = 0; mug.spin = 0;
   CAT.pose.paw = 1; CAT.pose.pupil = 0.7; CAT.pose.eye = 1.1; CAT.blink = 3;
   window.camUpdate = () => {};
-  CAM.pos = camPos; const ct = P(-0.18, -2.5); CAM.tgt = [ct[0], 1.06, ct[1]]; CAM.fov = 42 * Math.PI / 180;
+  CAM.pos = camPos; const ct = P(0.0, -2.55); CAM.tgt = [ct[0], 1.06, ct[1]]; CAM.fov = 42 * Math.PI / 180;
   document.getElementById('hud').classList.add('hidden'); document.getElementById('labels').style.display = 'none';
   G.pops = []; buildScene(); renderFrame(3);
 }'''
