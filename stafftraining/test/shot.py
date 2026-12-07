@@ -340,10 +340,12 @@ with sync_playwright() as p:
         ev('ST.step(8)'); d0 = ev('ST.CAT.dignity'); ev('ST.hack(true)'); ev('ST.step(3.8)')
         ok &= check('held too long: it comes up, dignity drops', ev('ST.G.pukes.length') == 1 and ev('ST.CAT.dignity') <= d0 - 14)
         ev('ST.step(0.3)'); ok &= check('a held button does not start another', ev("ST.CAT.mode") != 'hack'); ev('ST.hack(false)')
-        for i in range(15):
-            ev('ST.step(1)')
+        shrank = False
+        for i in range(60):
+            ev('ST.step(1)'); shrank = shrank or ev('(ST.G.pukes[0] && ST.G.pukes[0].clean) || 0') > 0.3
             if not ev('ST.G.pukes.length'): break
         ok &= check(f'somebody cleans it up ({i + 1} s)', ev('ST.G.pukes.length') == 0)
+        ok &= check(f'cleaning it is real work: supplies, then a scrub that shrinks it ({i + 1} s)', i + 1 >= 8 and shrank)
         print('  squabbles so far:', ev('ST.G.stats.squabbles || 0'))
         # both staff in earshot: they squabble over it (argue, or both go for it), then it gets cleaned
         ev('ST.step(8)'); ev("ST.HUM[1].awake = true; ST.HUM[0].plan.length = 0; ST.HUM[1].plan.length = 0"); ev('ST.tp(0.6, -1.2, 0)'); ev('ST.step(0.5)')

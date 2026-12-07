@@ -144,16 +144,25 @@ function hairballResponse(p, staff) {
   }
 }
 function planCleanup(h, p, sayEw) {
-  p.cleaner = h; const st = fetchStand({ x: p.x, z: p.z });
-  setPlan(h, 'cleanup', [stepSay(pick(sayEw ? ['EW. Okay. Paper towels.', 'On the RUG. Why is it always the rug.', 'Gross. I got it. I GOT it.'] : ['Who left this? Ugh. Fine.', 'Is that... a hairball? Great.'])),
-    stepGo(st[0], st[1]), { k: 'faceTo', x: p.x, z: p.z }, stepPose(p.y > 0.3 ? 'reach' : 'kneel', 2.4),
-    stepDo(() => { const i = G.pukes.indexOf(p); if (i >= 0) G.pukes.splice(i, 1); humanSay(h, pick(['There. Like it never happened.', 'Done. Disgusting. Done.'])); })], 2);
+  // a real chore: find it (unless they watched it happen), get paper towels and spray from the kitchen, scrub it out of the floor
+  // (it shrinks as they work), then take the mess to the bin. All of it at priority 2, so the cat has a while to get up to things.
+  p.cleaner = h; const st = fetchStand({ x: p.x, z: p.z }), low = p.y > 0.3 ? 'reach' : 'kneel', steps = [];
+  steps.push(stepSay(pick(sayEw ? ['EW. Okay. Paper towels.', 'On the RUG. Why is it always the rug.', 'Gross. I got it. I GOT it.'] : ['What is that smell?', 'Did the cat... where IS it?', 'I can smell it. Where did you DO it?'])));
+  if (!sayEw) { const a = rr(0, TAU), [sx, sz] = navNearestFree(p.x + Math.sin(a) * 1.7, p.z + Math.cos(a) * 1.7);
+    steps.push(stepGo(sx, sz), stepWait(1.4, 'hips'), stepDo(() => humanSay(h, pick(['Not here...', 'Where...', 'I KNOW you did something.']))), stepWait(1.0, 'hips'),
+      stepGo(st[0], st[1]), { k: 'faceTo', x: p.x, z: p.z }, stepDo(() => humanSay(h, pick(['Oh, there it is. Gross.', 'FOUND it. Ugh.', 'Why is it always somewhere you step.']))), stepPose('bend', 0.8)); }
+  steps.push(stepSpot('sink'), stepPose('reach', 1.2), stepDo(() => humanSay(h, pick(['Paper towels. Spray. Gloves?', 'Where are the good paper towels.', 'Okay. Supplies.']))), stepPose('reach', 0.8),
+    stepGo(st[0], st[1]), { k: 'faceTo', x: p.x, z: p.z },
+    stepUntil((hh, t) => { p.clean = Math.min(1, t / 6.5); if (t > 3 && !p.said) { p.said = true; humanSay(hh, pick(['It is IN the fibres.', 'Why is it so... sticky.', 'Scrub, scrub, scrub. My life.'])); } return t >= 6.5 || G.pukes.indexOf(p) < 0; }, low),
+    stepDo(() => { const i = G.pukes.indexOf(p); if (i >= 0) G.pukes.splice(i, 1); }), stepPose('bend', 0.6),
+    stepSpot('cabinet'), stepPose('bend', 0.9), stepDo(() => humanSay(h, pick(['There. Like it never happened.', 'Done. Disgusting. Done.', 'And THAT is why we have hard floors. We do not have hard floors.']))));
+  setPlan(h, 'cleanup', steps, 2);
 }
 function drawPukes() {
   for (const p of G.pukes || []) {
-    const y = p.y + 0.004, cs = Math.cos(p.rot), sn = Math.sin(p.rot);
-    put('sph', p.x, y, p.z, p.rot, 0, 0, 0.2, 0.016, 0.15, C('#b7a06a'));
-    put('sph', p.x + cs * 0.06, y + 0.002, p.z - sn * 0.05, p.rot + 0.7, 0, 0, 0.1, 0.014, 0.08, C('#c9b47e'));
-    put('sph', p.x - cs * 0.02, y + 0.012, p.z + sn * 0.02, p.rot, 0, 0, 0.085, 0.032, 0.036, C('#6e5538'));   // the hairball itself
+    const y = p.y + 0.004, cs = Math.cos(p.rot), sn = Math.sin(p.rot), k = 1 - 0.8 * (p.clean || 0);   // it shrinks as it is scrubbed
+    put('sph', p.x, y, p.z, p.rot, 0, 0, 0.2 * k, 0.016, 0.15 * k, C('#b7a06a'));
+    put('sph', p.x + cs * 0.06 * k, y + 0.002, p.z - sn * 0.05 * k, p.rot + 0.7, 0, 0, 0.1 * k, 0.014, 0.08 * k, C('#c9b47e'));
+    if ((p.clean || 0) < 0.5) put('sph', p.x - cs * 0.02, y + 0.012, p.z + sn * 0.02, p.rot, 0, 0, 0.085, 0.032, 0.036, C('#6e5538'));   // the hairball itself goes first
   }
 }
