@@ -88,36 +88,42 @@ function drawHuman(h) {
   for (const sd of [-1, 1]) {
     const H = [sd * 0.1, P.hipY, P.hipZ], F = [sd < 0 ? P.lfx : P.rfx, sd < 0 ? P.lfy : P.rfy, sd < 0 ? P.lfz : P.rfz];
     const K = ik2(H, F, 0.45, 0.45, 0, 0.15, 1);
-    limb(H[0], H[1], H[2], K[0], K[1], K[2], 0.078, O.pants); limb(K[0], K[1], K[2], F[0], F[1] + 0.03, F[2], 0.066, O.pants);
-    if (!h.lying) put('sph', F[0], F[1] + 0.03, F[2] + 0.05, 0, 0, 0, 0.115, 0.08, 0.23, O.shoe);
+    limb(H[0], H[1], H[2], K[0], K[1], K[2], 0.1, O.pants); limb(K[0], K[1], K[2], F[0], F[1] + 0.04, F[2], 0.092, O.pants); sph(K[0], K[1], K[2], 0.095, O.pants);   // chunky toy legs
+    if (!h.lying) { put('box', F[0], F[1] + 0.045, F[2] + 0.04, 0, 0, 0, 0.16, 0.09, 0.27, O.shoe); put('sph', F[0], F[1] + 0.06, F[2] + 0.15, 0, 0, 0, 0.16, 0.1, 0.1, O.shoe); }
   }
   pushXf(0, P.hipY, P.hipZ, 0, P.lean, 0);
-  put('cyl', 0, 0.27, 0, 0, 0, 0, 0.4 * w, 0.56, 0.25 * w, O.top, O.mat ? [O.mat, 0, 0, 0] : undefined); put('sph', 0, 0.24, 0.005, 0, 0, 0, 0.45 * w, 0.46, 0.3 * w, O.top, O.mat ? [O.mat, 0, 0, 0] : undefined);   // a soft, round middle
-  put('sph', 0, 0.55, 0, 0, 0, 0, 0.42 * w, 0.2, 0.27 * w, O.top); put('cyl', 0, -0.03, 0, 0, 0, 0, 0.37 * w, 0.16, 0.25 * w, O.pants);
+  // a toy figure's body: a block that is wider at the shoulders, rounded off at the top, sitting on a hip block
+  const TM = O.mat ? [O.mat, 0, 0, 0] : undefined;
+  put('box', 0, 0.16, 0, 0, 0, 0, 0.4 * w, 0.32, 0.25 * w, O.top, TM); put('box', 0, 0.42, 0, 0, 0, 0, 0.46 * w, 0.24, 0.26 * w, O.top, TM);
+  put('cyl', 0, 0.54, 0, 0, 0, Math.PI / 2, 0.2, 0.46 * w, 0.26 * w, O.top, TM); put('box', 0, -0.03, 0, 0, 0, 0, 0.4 * w, 0.14, 0.26 * w, O.pants); put('box', 0, 0.03, 0.002, 0, 0, 0, 0.405 * w, 0.03, 0.262 * w, shade(O.pants, 0.8));
   put('cyl', 0, 0.66, 0, 0, 0, 0, 0.11, 0.1, 0.11, L.skin);
   pushXf(0, 0.86, 0.015, h.headYaw, P.headP, 0, L.head || 1.48);   // a big round head and big eyes: they are a cute couple, not mannequins
-  sph(0, 0, 0, 0.118, L.skin); sph(0, -0.024, 0.116, 0.016, shade(L.skin, 0.9));
+  put('cyl', 0, 0, 0, 0, 0, 0, 0.25, 0.16, 0.25, L.skin); put('sph', 0, 0.08, 0, 0, 0, 0, 0.25, 0.1, 0.25, L.skin); put('sph', 0, -0.08, 0, 0, 0, 0, 0.25, 0.1, 0.25, L.skin);   // a rounded capsule head
+  sph(0, -0.026, 0.122, 0.012, shade(L.skin, 0.9));
   const ang = clamp((35 - h.patience) / 35, 0, 1), eo = asleep || h.blinkT > 0;
   for (const sd of [-1, 1]) {
-    if (eo) put('box', sd * 0.045, 0.02, 0.105, 0, 0, 0, 0.035, 0.006, 0.01, C('#1a1412')); else { put('sph', sd * 0.046, 0.016, 0.1, 0, 0, 0, 0.05, 0.062, 0.03, C('#1a1412')); put('sph', sd * 0.046 + 0.01, 0.03, 0.114, 0, 0, 0, 0.018, 0.018, 0.006, C('#ffffff', 0.9)); put('sph', sd * 0.046 - 0.008, 0.004, 0.114, 0, 0, 0, 0.008, 0.008, 0.004, C('#ffffff', 0.7)); }
-    put('sph', sd * 0.072, -0.032, 0.088, 0, -sd * 0.6, 0, 0.05, 0.03, 0.016, C('#f28a8a', 0.25));   // rosy cheeks
-    put('box', sd * 0.046, 0.058 - ang * 0.012, 0.105, 0, 0, sd * (0.08 - ang * 0.5) + (h.guilt > 60 ? -sd * 0.3 : 0), 0.045, 0.008, 0.01, L.hair);
+    if (eo) put('box', sd * 0.045, 0.02, 0.123, 0, 0, 0, 0.035, 0.006, 0.01, C('#1a1412')); else { put('sph', sd * 0.046, 0.014, 0.112, 0, 0, 0, 0.036, 0.046, 0.024, C('#1a1412')); put('sph', sd * 0.046 + 0.007, 0.025, 0.122, 0, 0, 0, 0.013, 0.013, 0.005, C('#ffffff', 0.9)); }
+    put('sph', sd * 0.074, -0.03, 0.11, 0, -sd * 0.6, 0, 0.046, 0.028, 0.016, C('#f28a8a', 0.25));   // rosy cheeks
+    put('box', sd * 0.046, 0.058 - ang * 0.012, 0.123, 0, 0, sd * (0.08 - ang * 0.5) + (h.guilt > 60 ? -sd * 0.3 : 0), 0.045, 0.008, 0.01, L.hair);
     sph(sd * 0.118, 0, 0, 0.022, L.skin);
   }
   const talk = h.talkT > 0 ? 0.5 + 0.5 * Math.sin(t * 24) : asleep ? 0.6 + 0.3 * Math.sin(t * 1.6 + h.id) : 0;
-  if (talk > 0.05 || ang > 0.3 || asleep) put('box', 0, -0.058, 0.103, 0, 0, 0, 0.045 + ang * 0.01, 0.008 + talk * 0.03, 0.01, C('#5a1f1f'));
-  else { const mz = L.beard ? 0.03 : 0; put('box', 0, -0.066, 0.106 + mz, 0, 0, 0, 0.022, 0.008, 0.01, C('#5a1f1f')); for (const sd of [-1, 1]) put('box', sd * 0.019, -0.061, 0.104 + mz, 0, 0, sd * 0.5, 0.02, 0.008, 0.01, C('#5a1f1f')); }   // a small smile, corners up
-  if (L.beard) { put('sph', 0, -0.09, 0.0, 0, 0, 0, 0.215, 0.1, 0.17, L.hair); put('sph', 0, 0.045, -0.018, 0, 0, 0, 0.245, 0.2, 0.235, L.hair); }
-  if (L.specs) { for (const sd of [-1, 1]) { put('box', sd * 0.046, 0.022, 0.104, 0, 0, 0, 0.066, 0.05, 0.004, C('#20242c')); put('box', sd * 0.046, 0.022, 0.107, 0, 0, 0, 0.054, 0.038, 0.004, C('#e6eef2')); } put('box', 0, 0.03, 0.105, 0, 0, 0, 0.03, 0.008, 0.004, C('#20242c')); }
+  if (talk > 0.05 || ang > 0.3 || asleep) put('box', 0, -0.058, 0.123, 0, 0, 0, 0.045 + ang * 0.01, 0.008 + talk * 0.03, 0.01, C('#5a1f1f'));
+  else { const mz = L.beard ? 0.03 : 0; put('box', 0, -0.062, 0.124 + mz, 0, 0, 0, 0.022, 0.008, 0.01, C('#5a1f1f')); for (const sd of [-1, 1]) put('box', sd * 0.019, -0.057, 0.122 + mz, 0, 0, sd * 0.5, 0.02, 0.008, 0.01, C('#5a1f1f')); }   // a small smile, corners up
+  if (L.beard) { put('sph', 0, -0.09, 0.0, 0, 0, 0, 0.215, 0.1, 0.17, L.hair); }
+  if (L.specs) { const G2 = C('#20242c'); for (const sd of [-1, 1]) { const x = sd * 0.046; put('box', x, 0.046, 0.128, 0, 0, 0, 0.07, 0.008, 0.006, G2); put('box', x, -0.012, 0.128, 0, 0, 0, 0.07, 0.008, 0.006, G2); put('box', x - 0.035, 0.017, 0.127, 0, 0, 0, 0.008, 0.066, 0.006, G2); put('box', x + 0.035, 0.017, 0.127, 0, 0, 0, 0.008, 0.066, 0.006, G2); } put('box', 0, 0.03, 0.128, 0, 0, 0, 0.024, 0.008, 0.006, G2); }   // frames only, so the eyes show
+  pushXf(0, 0.045, 0, 0, 0, 0, 1.13);   // hair sits on the capsule head like a toy hairpiece
+  if (L.beard) { put('sph', 0, 0.045, -0.018, 0, 0, 0, 0.245, 0.2, 0.235, L.hair); }
   if (L.short) { put('sph', 0, 0.05, -0.012, 0, 0, 0, 0.245, 0.19, 0.24, L.hair); put('sph', 0, 0.098, 0.04, 0.2, 0, 0, 0.2, 0.08, 0.16, L.hair); }
   if (L.bald) { put('sph', 0, 0.0, -0.035, 0, 0, 0, 0.25, 0.15, 0.2, L.hair); }
   if (L.pig) { put('sph', 0, 0.045, -0.015, 0, 0, 0, 0.25, 0.215, 0.245, L.hair); for (const sd of [-1, 1]) { sph(sd * 0.13, 0.02, -0.03, 0.055, L.hair); put('sph', sd * 0.15, -0.05, -0.04, 0, 0, sd * 0.3, 0.06, 0.12, 0.06, L.hair); sph(sd * 0.12, 0.05, -0.02, 0.022, C('#e2607f')); } }
   if (L.bun) { put('sph', 0, 0.04, -0.02, 0, 0, 0, 0.25, 0.215, 0.245, L.hair); sph(0, 0.15, -0.05, 0.062, L.hair); put('sph', 0, -0.03, -0.07, 0, 0, 0, 0.22, 0.2, 0.14, L.hair); }
+  popXf();
   popXf(); popXf();
   for (const sd of [-1, 1]) {
     const S = shoulderPt(P, sd, w), T = [sd < 0 ? P.lhx : P.rhx, sd < 0 ? P.lhy : P.rhy, sd < 0 ? P.lhz : P.rhz];
     const E = ik2(S, T, 0.29, 0.27, sd * 0.35, -1, -0.55);
-    limb(S[0], S[1], S[2], E[0], E[1], E[2], 0.058, O.top); limb(E[0], E[1], E[2], T[0], T[1], T[2], 0.05, (h.outfit === 'day' && h.id === 1) || h.outfit === 'robe' ? O.top : L.skin); sph(T[0], T[1], T[2], 0.052, L.skin);
+    limb(S[0], S[1], S[2], E[0], E[1], E[2], 0.078, O.top); sph(S[0], S[1], S[2], 0.08, O.top); limb(E[0], E[1], E[2], T[0], T[1], T[2], 0.07, (h.outfit === 'day' && h.id === 1) || h.outfit === 'robe' ? O.top : L.skin); sph(T[0], T[1], T[2], 0.068, L.skin);
   }
   // carried things, in root space at the right hand
   const hx = P.rhx, hy = P.rhy, hz = P.rhz;
