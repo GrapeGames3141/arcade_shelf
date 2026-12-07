@@ -863,11 +863,13 @@ function setLayout(l) {
   LAY.walk = Math.sqrt(((APT.x1 - APT.x0) / hk(12) + (APT.z1 - APT.z0) / hk(9)) / 2);
 }
 const clockRate = () => LESSON.rate / (LAY.walk || 1);
+// pieces the cat climbs between that are not touching: keep them together so the jump still fits
+const GLUE = [['fridge', 'counter'], ['lamp', 'armW'], ['tree1', 'treeHi']];
 // group touching FURN boxes (plan) into rigid clusters and anchor each one
 function layoutClusters(boxes) {
   const par = boxes.map((_, i) => i), f = i => par[i] === i ? i : (par[i] = f(par[i])), g = 0.06;
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], b = boxes[j];
-    if (a.x0 <= b.x1 + g && b.x0 <= a.x1 + g && a.z0 <= b.z1 + g && b.z0 <= a.z1 + g) par[f(i)] = f(j); }
+    if (a.x0 <= b.x1 + g && b.x0 <= a.x1 + g && a.z0 <= b.z1 + g && b.z0 <= a.z1 + g || GLUE.some(([p, q]) => a.id === p && b.id === q || a.id === q && b.id === p)) par[f(i)] = f(j); }
   const by = {}; boxes.forEach((b, i) => { const r = f(i), c = by[r] || (by[r] = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, ids: [] }); c.x0 = Math.min(c.x0, b.x0); c.x1 = Math.max(c.x1, b.x1); c.z0 = Math.min(c.z0, b.z0); c.z1 = Math.max(c.z1, b.z1); c.ids.push(b.id); });
   CLUS = Object.values(by); for (const k in FCL) delete FCL[k];
   for (const c of CLUS) {
