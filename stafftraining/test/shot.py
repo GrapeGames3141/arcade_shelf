@@ -185,8 +185,8 @@ with sync_playwright() as p:
         errs(logs)
 
     elif scen == 'story':
-        # bots for lessons 7-18 (test/storybots.js)
-        which = [int(a) for a in sys.argv[2:]] or list(range(6, 18))
+        # bots for the story lessons (test/storybots.js)
+        which = [int(a) for a in sys.argv[2:]] or list(range(6, 19))
         pg, logs = page_for(b, 640, 360); pg.evaluate('ST.setQuality(0)')
         bots = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'storybots.js'), encoding='utf-8').read()
         res = []
@@ -294,7 +294,7 @@ with sync_playwright() as p:
 
     elif scen == 'crossing':
         # nobody (staff, visitors, the cat) may step through a wall, a closed doorway or a door panel, in any lesson
-        which = [int(a) for a in sys.argv[2:]] or list(range(0, 68))
+        which = [int(a) for a in sys.argv[2:]] or list(range(0, 69))
         pg, logs = page_for(b, 640, 360); pg.evaluate('ST.setQuality(0)'); bad = 0
         js = """(seed) => { let s = seed; const R = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
           const hits = {}, last = new Map(); let n = 0;

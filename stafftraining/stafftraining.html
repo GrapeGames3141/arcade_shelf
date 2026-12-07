@@ -3209,7 +3209,7 @@ for (let n = 0; n < 50; n++) {
   LESSONS.push(L);
 }
 // ===== 61-everyday.js =====
-// ---------- Chapter 2, EVERYDAY LIFE: lessons 7-12 ----------
+// ---------- Chapter 2, EVERYDAY LIFE: lessons 7-13 ----------
 // Coordinates: world metres unless given through P/PO/planned (plan metres, laid out per lesson; see 20-world.js). Plan coordinates read the same as the furniture tables.
 function say(h, s, key, cd) { if (!h || !h.awake) return false; if (key) { if (h.cd[key] > 0) return false; h.cd[key] = cd || 6; } humanSay(h, Array.isArray(s) ? pick(s) : s); return true; }
 const catNear = (x, z, r) => d2(CAT.x, CAT.z, x, z) < r;
@@ -3734,7 +3734,44 @@ const L_VET = story({
   status() { return 'HIDING SPOTS USED ' + this.S.nUsed; }
 });
 
-const STORY_EVERYDAY = [L_GIFTS, L_BATH, L_WFH, L_COUCH, L_DISC, L_VET];
+// ===== 13. THE NIGHT SHIFT =====
+// both asleep; every crash lowers their SLEEP by loudness, distance and walls (knockProp in 50-sim.js), and sleep creeps back.
+// The first one to wake turns the light on and the shift is over: knock off enough before that, or before 3:00.
+const L_NIGHT = story({
+  id: 'night', chapter: 1, title: 'THE NIGHT SHIFT', start: T(2, 0), end: T(3, 0), rate: 0.5, sleepy: true,
+  rule: 'Everything on a shelf is a question. The answer is the floor. Answer quietly: staff are asleep.',
+  tips: ['Knock things off while they sleep. Every crash makes them stir: watch the SLEEP bars.', 'Far from the bedroom is quieter. Glass is loud. Shut doors help.', 'Sleep comes back slowly. When a bar runs low, wait before the next crash.', 'If either of them wakes up, the light comes on and the shift is over. Do not walk on them. Do not meow.'],
+  failText: 'The light came on. Someone said your full name. The shift is over.',
+  winText: 'In the morning they found half the flat on the floor and you asleep on the good chair. Nobody heard a thing.',
+  tod() { return TOD.night; },
+  setup() {
+    placeHuman(HUM[0], { spot: 'bedM', kind: 'lie', pose: 'lie', awake: false, outfit: 'pj' }); placeHuman(HUM[1], { spot: 'bedD', kind: 'lie', pose: 'lie', awake: false, outfit: 'pj' });
+    for (const h of HUM) h.sleep = 80;
+    catReset(...P(-2.5, 0.2), 0); this.S = { n: 0, glass: 0, over: false, warn: [0, 0] };
+    this.obj = [{ id: 'knock', text: 'Knock things off while they sleep', n: 0, of: 8 }];
+    this.extra = [{ id: 'glass', text: 'Break three glass things' }, { id: 'many', text: 'Knock off 15 things' }, { id: 'globe', text: 'Knock the snow globe off the bookshelf' }];
+    narr('MANUAL: 2 AM. Staff are asleep. Every shelf is unsupervised. Do not wake them.', null, 6);
+  },
+  schedule(h) { if (!h.awake) setPlan(h, 'sleep', [stepLie(bedSpot(h), 'lie'), stepUntil(NEVER, 'lie')]); else setPlan(h, 'up', [stepLie(bedSpot(h), 'lieSit'), stepUntil(NEVER, 'lieSit')]); },
+  demandFor() { return null; },
+  onWake(h) {
+    if (this.S.over) return; this.S.over = true;
+    G.lamps[h.id ? 'nsE' : 'nsW'] = true; AU.click(); setPlan(h, 'up', [stepLie(bedSpot(h), 'lieSit'), stepUntil(NEVER, 'lieSit')], 5);
+    humanSay(h, h.id ? 'What was THAT. ...What did you DO.' : 'Biscuit. BISCUIT. It is two in the morning.');
+    narr('MANUAL: The light is on. The shift is over.', null, 3);
+    later(3, () => { if (G.phase === 'play') finishLesson(allDone(), 'woke'); });
+  },
+  onEvent(n, d) {
+    if (n !== 'knock' || this.S.over) return; const S = this.S;
+    S.n++; objCount('knock', S.n); if (S.n >= 15) extraDone('many');
+    if (d.broken && d.p.def.frag && ++S.glass >= 3) extraDone('glass');
+    if (d.p.def.id === 'globe') extraDone('globe');
+    // a sleepy mumble when a bar runs low: the cue to wait
+    for (const h of HUM) if (!h.awake && h.sleep < 30 && G.time - S.warn[h.id] > 12) { S.warn[h.id] = G.time; humanSay(h, h.id ? 'mmh... whuzzat...' : '...nnngh... five more...'); }
+  },
+  status() { return 'KNOCKED OFF ' + this.S.n; }
+});
+const STORY_EVERYDAY = [L_GIFTS, L_BATH, L_WFH, L_COUCH, L_DISC, L_VET, L_NIGHT];
 
 // ===== 62-company.js =====
 // ---------- Chapter 3, COMPANY: lessons 13-15 ----------

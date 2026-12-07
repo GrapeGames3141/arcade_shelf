@@ -1,4 +1,4 @@
-// Headless bots for lessons 7-18. Each plays its lesson the way a player could (teleporting stands in for walking)
+// Headless bots for the story lessons (7-19). Each plays its lesson the way a player could (teleporting stands in for walking)
 // and returns what it reached. Loaded by test/shot.py story.
 window.B = {
   go(x, z, y, h) { ST.tpw(x, z, h || 0, y); ST.step(0.15); },   // world coordinates; plan ones go through P()
@@ -51,6 +51,17 @@ window.BOTS = {
     for (const b of L.bumps.slice()) { if (L.S.knocked >= 3) break; t[b.id] = B.run(() => L.S.hit[b.id] || L.S.knocked >= 3, 40, () => steer(b.x, b.z), 1.2); }
     t.ride = B.run(() => ST.state().obj.includes('ride:Y'), 90, () => { if (!L.S.riding) { const a = D.h + Math.PI / 2; B.go(D.x + Math.sin(a) * 0.45, D.z + Math.cos(a) * 0.45, 0); B.act(/RIDE/); } }, 1);
     return B.out(t); },
+  night() { const L = LESSON, t = { waits: 0 };
+    // far from the bedroom first; wait whenever a sleeper is low; stop at 10 or when the props run out
+    const bed = [SPOT.bedM.x, SPOT.bedM.z], todo = PROPS.filter(p => p.st === 'home').sort((a, b) => d2(b.x, b.z, ...bed) - d2(a.x, a.z, ...bed));
+    for (const p of todo) {
+      if (ST.G.phase !== 'play' || L.S.n >= 10) break;
+      if (HUM.some(h => h.sleep < 50)) { t.waits++; B.run(() => HUM.every(h => h.sleep >= 70), 90); }
+      const f = FBY[p.def.surf], cx = (f.x0 + f.x1) / 2, cz = (f.z0 + f.z1) / 2, a = angTo(cx, cz, p.x, p.z), r = 0.3;
+      const x = clamp(p.x - Math.sin(a) * r, f.x0 + 0.08, f.x1 - 0.08), z = clamp(p.z - Math.cos(a) * r, f.z0 + 0.08, f.z1 - 0.08);
+      B.go(x, z, f.top, angTo(x, z, p.x, p.z)); if (B.act(/^KNOCK/)) ST.step(1.2);
+    }
+    t.knocked = L.S.n; t.sleep = HUM.map(h => Math.round(h.sleep)); return B.out(t); },
   vet() { const L = LESSON, t = { used: [] };
     const order = ['bed', 'basket', 'tub', 'fridge', 'tree', 'bed', 'tub', 'basket'];
     let i = 0;
