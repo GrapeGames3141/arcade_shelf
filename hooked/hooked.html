@@ -240,7 +240,7 @@ const speciesCount=()=>FISH_ORDER.filter(id=>save.caught[id]>0).length;
 const waterOpen=w=>speciesCount()>=unlockNeed(w.idx);
 
 // ───────────────────────── audio + haptics ─────────────────────────
-let AC=null, master=null, hum=null, humGain=null;
+let AC=null, master=null, reelHeld=false, lastReelClick=-Infinity;
 let gest=false;["pointerdown","keydown","touchstart"].forEach(t=>addEventListener(t,e=>{if(e.isTrusted)gest=true},{capture:true,passive:true}));
 function audio(){if(!save.settings.sound||!gest)return null;if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=.55;master.connect(AC.destination)}catch(e){return null}}if(AC.state==="suspended")AC.resume();return AC}
 function noiseBuf(){const b=AC.createBuffer(1,AC.sampleRate*.6,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b}
@@ -251,7 +251,9 @@ function plop(){tone(520,.12,"sine",.25,180)}
 function click(){tone(1800,.025,"square",.04)}
 function chime(){[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.35,"triangle",.16),i*90))}
 function lowCue(){tone(160,.4,"sine",.25,90)}
-function setHum(on,ten){const a=AC&&save.settings.sound?AC:null;if(!a)return;if(on&&!hum){hum=a.createOscillator();hum.type="sawtooth";humGain=a.createGain();humGain.gain.value=0;const f=a.createBiquadFilter();f.type="lowpass";f.frequency.value=700;hum.connect(f);f.connect(humGain);humGain.connect(master);hum.start()}if(hum){hum.frequency.setTargetAtTime(70+ten*190,a.currentTime,.05);humGain.gain.setTargetAtTime(on?.025+ten*.05:0,a.currentTime,.08);if(!on){const h=hum;hum=null;setTimeout(()=>{try{h.stop()}catch(e){}},400)}}}
+function reelClick(level=.5,delay=0){const a=audio();if(!a)return;NB=NB||noiseBuf();const s=a.createBufferSource(),hp=a.createBiquadFilter(),bp=a.createBiquadFilter(),g=a.createGain(),t=a.currentTime+delay;s.buffer=NB;hp.type="highpass";hp.frequency.value=900;hp.Q.value=.55;bp.type="bandpass";bp.frequency.value=2150;bp.Q.value=1.4;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.032*level,t+.004);g.gain.exponentialRampToValueAtTime(.0001,t+.035);s.connect(hp);hp.connect(bp);bp.connect(g);g.connect(master);s.start(t);s.stop(t+.06)}
+function tickReelClick(){const active=S.st==="fight"&&S.input>.5&&S.load>.35&&!paused&&!modal;if(!active){reelHeld=false;return}const gap=S.running?.09:.13;if(!reelHeld||S.fightT-lastReelClick>=gap){reelClick(.55+.25*S.load);lastReelClick=S.fightT}reelHeld=true}
+function reelInCue(){reelClick(.6);reelClick(.45,.045);reelClick(.32,.09)}
 function vib(p){if(save.settings.vib&&navigator.vibrate&&gest&&!TEST&&!SHOT)try{navigator.vibrate(p)}catch(e){}}
 function vibPulse(pulse){const out=[];pulse.forEach((p,i)=>{if(i)out.push(Math.round((p.g||.08)*1000));out.push(p.d)});vib(out)}
 
@@ -264,7 +266,7 @@ function resize(){
   W=Math.max(1,innerWidth);H=Math.max(1,innerHeight);DPR=Math.min(2,devicePixelRatio||1);
   cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
   farY=Math.min(Math.max(64,H*.085),H*.25);shoreBase=H*(W<H?.80:.79);M=Math.max(2,(shoreBase-farY)/43);widthM=GLR?60:W/M;
-  if(GLR)GLR.resizeGL();buildScene();
+  if(GLR){try{GLR.resizeGL()}catch(e){disableGL(e)}}buildScene();
 }
 const sx=x=>x*M, sy=d=>shoreBase-d*M;
 
@@ -428,7 +430,7 @@ const S={st:"ready",ax:0,aim:0,power:0,pt:0,bx:0,bd:0,fx0:0,fd0:0,flyT:0,castDis
   tension:.12,strain:0,red:0,slackT:0,progress:0,fightT:0,load:0,input:0,steer:0,running:false,effort:0,runDir:1,stage:"open",surgeStarted:false,surgeLeft:0,behavior:0,offset:0,
   profile:PROFILES.standard,live:PROFILES.standard,length:0,lastReason:"",msgT:0,walkTarget:null,firstCatch:false,leap:0,warnT:0,phraseT:0,structHit:null,hookQuality:1};
 function spook(f){f.state="flee";f.t=0;f.h=Math.atan2(f.d-S.bd,f.x-S.bx)}
-function resetCast(){Object.assign(S,{st:"ready",power:0,flyT:0,fish:null,tension:.12,strain:0,red:0,slackT:0,progress:0,fightT:0,load:0,running:false,surgeStarted:false,surgeLeft:0,plunge:0,nibbleTwitch:0,leap:0});if(S.fishEnt&&S.fishEnt.state!=="landed")spook(S.fishEnt);S.fishEnt=null;setHum(false,0);updateUI()}
+function resetCast(){Object.assign(S,{st:"ready",power:0,flyT:0,fish:null,tension:.12,strain:0,red:0,slackT:0,progress:0,fightT:0,load:0,running:false,surgeStarted:false,surgeLeft:0,plunge:0,nibbleTwitch:0,leap:0});if(S.fishEnt&&S.fishEnt.state!=="landed")spook(S.fishEnt);S.fishEnt=null;reelHeld=false;updateUI()}
 function anglerD(){return water.boat?-.6:shoreOff(S.ax)-(GLR?2.6:1.1)}
 function rodTip(){const a=S.st==="fight"?(S.steer*.5):S.aim;const len=(water.boat?2.6:2.2)*Math.max(1.2,15/M);return{x:S.ax+Math.sin(a)*len*.6+.35,d:anglerD()+Math.cos(a)*len}}
 function startCharge(){if(S.st!=="ready")return;S.st="charging";S.pt=0;S.power=0;audio();updateUI()}
@@ -549,13 +551,13 @@ function tickFight(dt){
   if(Math.random()<dt*(S.running?6:1.5))ringAt(S.fx+(Math.random()-.5)*.6,S.fd+(Math.random()-.5)*.4,S.running?.8:.4);
 }
 function escape(reason,kind){
-  S.st="escaped";S.lastReason=reason;S.msgT=0;save.lost++;writeSave();lowCue();vib(120);setHum(false,0);
+  S.st="escaped";S.lastReason=reason;S.msgT=0;save.lost++;writeSave();lowCue();vib(120);reelHeld=false;
   if(S.fishEnt){S.fishEnt.state="flee";S.fishEnt.t=0;S.fishEnt.h=Math.atan2(1,S.runDir);S.fishEnt=null}
   showToast(reason,2600);updateUI();
 }
 let lastCatch=null;
 function land(){
-  const f=S.fish;S.st="caught";setHum(false,0);chime();vib([60,40,60,40,120]);
+  const f=S.fish;S.st="caught";reelHeld=false;chime();vib([60,40,60,40,120]);
   const prevBest=save.best[f.id]||0,isNew=!save.caught[f.id],before=speciesCount();
   save.caught[f.id]=(save.caught[f.id]||0)+1;save.landed++;if(S.length>prevBest)save.best[f.id]=S.length;
   const opened=WATERS.filter(w=>unlockNeed(w.idx)>before&&unlockNeed(w.idx)<=speciesCount());writeSave();
@@ -610,7 +612,7 @@ addEventListener("keydown",e=>{
   updateHint();
 });
 addEventListener("keyup",e=>{keys[e.code]=false;if(paused||modal)return;if(e.code==="Space"){if(S.st==="charging")releaseCast();if(S.st==="fight")S.input=pDown?1:0}if(S.st==="fight"&&!pDown)S.steer=keySteer()});
-function reelIn(){if(S.st==="fight"||S.st==="ready")return;S.reelIn=1;resetCast();click();showToast("Reeled in",800)}
+function reelIn(){if(S.st==="fight"||S.st==="ready")return;S.reelIn=1;resetCast();reelInCue();showToast("Reeled in",800)}
 const canTravel=()=>["ready","lineout","escaped","caught"].includes(S.st);
 addEventListener("blur",()=>{cancelInput();if(!paused&&!modal)togglePause(true)});
 document.addEventListener("visibilitychange",()=>{if(document.hidden){cancelInput();if(!paused&&!modal)togglePause(true)}});
@@ -654,7 +656,7 @@ function syncSettings(){const s=save.settings;document.querySelectorAll("#sDiff 
   [["sSound","sound"],["sVib","vib"],["sCalm","calm"]].forEach(([id,k])=>{$(id).classList.toggle("on",s[k]);$(id).textContent=s[k]?"On":"Off"});
   $("pSave").textContent=speciesCount()+" of 24 species landed · "+save.landed+" fish caught · progress saves on this device";}
 document.querySelectorAll("#sDiff button").forEach(b=>b.onclick=()=>{save.settings.diff=b.dataset.v;writeSave();syncSettings()});
-[["sSound","sound"],["sVib","vib"],["sCalm","calm"]].forEach(([id,k])=>$(id).onclick=()=>{save.settings[k]=!save.settings[k];if(k==="sound"&&!save.settings.sound)setHum(false,0);writeSave();syncSettings()});
+[["sSound","sound"],["sVib","vib"],["sCalm","calm"]].forEach(([id,k])=>$(id).onclick=()=>{save.settings[k]=!save.settings[k];writeSave();syncSettings()});
 $("bStart").onclick=()=>{save.intro=true;writeSave();closeModal();audio();updateHint()};
 $("bKeep").onclick=()=>closeModal();$("bRevJ").onclick=()=>{$("ovReveal").classList.remove("on");modal=null;resetCast();openJournal()};
 $("bJournal").onclick=()=>openJournal();$("bJClose").onclick=()=>closeModal();
@@ -665,7 +667,7 @@ function showReveal(){
   const rc=$("revCv");if(GLR){if(rc.width!==1280){rc.width=1280;rc.height=600}}else if(rc.width!==640){rc.width=640;rc.height=300}const r=rc.getContext("2d");r.clearRect(0,0,640,300);
   if(!GLR){const gr=r.createRadialGradient(320,170,20,320,170,360);gr.addColorStop(0,"#3f9aa8");gr.addColorStop(1,"#14404c");r.fillStyle=gr;r.fillRect(0,0,640,300);
   for(let i=0;i<20;i++){r.globalAlpha=.08;r.fillStyle="#fff";r.beginPath();r.arc(Math.random()*640,Math.random()*300,4+Math.random()*30,0,TAU);r.fill()}r.globalAlpha=1;
-  if(!drawFishImg(r,f,320,155,620,270))fitFishSide(r,f,320,160,580,250,false)}else GLR.reveal(f,c.len);
+  if(!drawFishImg(r,f,320,155,620,270))fitFishSide(r,f,320,160,580,250,false)}else try{GLR.reveal(f,c.len)}catch(e){disableGL(e);return}
   const b=$("revBadges");b.innerHTML="";const add=(t,alt)=>{const s=document.createElement("span");s.className="badge"+(alt?" alt":"");s.textContent=t;b.appendChild(s)};
   if(c.isNew)add("New species");if(c.pb)add("Personal best",1);c.opened.forEach(w=>add(w.title+" unlocked",1));
   $("revT").textContent=f.name;$("revSub").textContent=water.title+" · "+c.band+" · landed in "+c.time.toFixed(1)+" s";
@@ -811,7 +813,7 @@ function step(dt){
   else if(S.st==="flying"){S.flyT+=dt/.75;if(S.flyT>=1)landBobber()}
   else if(S.st==="lineout")tickLineOut(dt);
   else if(S.st==="bite"){S.biteT+=dt;S.plunge=Math.max(.5,S.plunge-dt*.4);const lim=firstCatchMode()?3.2:PROFILES[save.settings.diff].hook;if(S.biteT>=lim){const n=S.fish.name;S.st="escaped";S.lastReason="The "+n+" spit the hook.";S.msgT=0;lowCue();if(S.fishEnt)spook(S.fishEnt);S.fishEnt=null;showToast("Too slow! The "+n+" spit the hook.",2200);updateUI()}}
-  else if(S.st==="fight"){const sub=Math.ceil(dt/(1/120));for(let i=0;i<sub&&S.st==="fight";i++)tickFight(dt/sub);if(S.st==="fight")setHum(true,S.tension)}
+  else if(S.st==="fight"){const sub=Math.ceil(dt/(1/120));for(let i=0;i<sub&&S.st==="fight";i++)tickFight(dt/sub);tickReelClick()}
   else if(S.st==="escaped"){S.msgT+=dt;if(S.msgT>3)resetCast()}
   tickFishes(dt,T);
   for(const r of rings)r.t+=dt;rings=rings.filter(r=>r.t<1.4);
@@ -820,7 +822,7 @@ function step(dt){
   shake=Math.max(0,shake-dt*3);if(S.st==="fight"&&S.tension>S.live.highC&&!save.settings.calm)shake=Math.min(1,shake+dt*2);
 }
 function draw(){
-  if(GLR){if(modal==="ovReveal"&&lastCatch){GLR.reveal(lastCatch.f,lastCatch.len);copyReveal();drawOverlayGL(null);return}drawOverlayGL(GLR.render());return}
+  if(GLR){try{if(modal==="ovReveal"&&lastCatch){GLR.reveal(lastCatch.f,lastCatch.len);copyReveal();drawOverlayGL(null);return}drawOverlayGL(GLR.render());return}catch(e){disableGL(e);return draw()}}
   const c=cx;c.setTransform(1,0,0,1,0,0);c.drawImage(bgCv,0,0);c.setTransform(DPR,0,0,DPR,0,0);
   const calm=save.settings.calm, tt=calm?0:T, th=water.th;
   if(shake>0){c.translate((Math.random()-.5)*shake*4,(Math.random()-.5)*shake*4)}
@@ -956,7 +958,7 @@ function max(a,b){return a>b?a:b}
 // Reused/adapted local sources (see README): saltaquarium parts/01-core.js (V, M4, MB, grid, tube, GL helpers),
 // parts/16-genfish.js (genFish ring/fin/eye construction), parts/06-shfish.js (swim deformation, scale/eye/fin shading),
 // experiments/procedural-demo (acesFit tone map, fb/field noise, finite-altitude cloud deck).
-const GLR=(()=>{
+let GLR=(()=>{
 if(Q.get("gl")==="0")return null;
 const glc=document.createElement("canvas");glc.id="gl";glc.setAttribute("aria-hidden","true");
 glc.style.cssText="position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none";
@@ -964,6 +966,7 @@ const gl=glc.getContext("webgl2",{antialias:false,alpha:false,depth:true,premult
 if(!gl)return null;
 try{
 const EXT_CBF=gl.getExtension("EXT_color_buffer_float");
+const SAFE_TEX=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,SAFE_TEX);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
 // ---- math (saltaquarium 01-core.js) ----
 const PI=Math.PI;
 const sstep=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
@@ -996,7 +999,7 @@ function mkProg(vs,fs,name){const p=gl.createProgram();gl.attachShader(p,compile
   const u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const inf=gl.getActiveUniform(p,i);let nm=inf.name;if(nm.endsWith("[0]"))nm=nm.slice(0,-3);u[nm]={loc:gl.getUniformLocation(p,inf.name),type:inf.type,size:inf.size}}return{p,u,name}}
 function U(P,name,v){const x=P.u[name];if(!x)return;const l=x.loc;switch(x.type){case gl.FLOAT:x.size>1?gl.uniform1fv(l,v):gl.uniform1f(l,v);break;case gl.FLOAT_VEC2:gl.uniform2fv(l,v);break;case gl.FLOAT_VEC3:gl.uniform3fv(l,v);break;case gl.FLOAT_VEC4:gl.uniform4fv(l,v);break;case gl.FLOAT_MAT4:gl.uniformMatrix4fv(l,false,v);break;default:gl.uniform1i(l,v)}}
 function TX(P,name,tex,unit){const x=P.u[name];if(!x)return;gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(x.loc,unit)}
-function mkTex(w,h,ifmt,fmt,type,filter){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,ifmt,w,h,0,fmt,type,null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filter);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filter);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t}
+function mkTex(w,h,ifmt,fmt,type,filter){const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,ifmt,w,h,0,fmt,type,null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filter);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filter);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t}
 function mkMesh(mb,dynamic){const vao=gl.createVertexArray();gl.bindVertexArray(vao);const bufs={};
   const att=(name,data,size)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),dynamic?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);gl.enableVertexAttribArray(ATTR[name]);gl.vertexAttribPointer(ATTR[name],size,gl.FLOAT,false,0,0);bufs[name]=b};
   att("aPos",mb.P,3);att("aNor",mb.N,3);att("aUV",mb.T,2);att("aCol",mb.C,4);att("aExt",mb.E,4);
@@ -1206,12 +1209,12 @@ void main(){vec4 c=texture(uCol,vUV);if(c.a<.01)discard;vec3 alb=c.rgb/c.a;
   o=vec4(clamp(col,0.,1.)*c.a,c.a);}`;
 const P_FSPR=mkProg(VS_FSPR,FS_FSPR,"fishsprite");
 // photographic material textures (Codex ImageGen, F:/game assets ga-310/311): repeat-wrapped, mipmapped, sRGB in the shader
-const MTEX={};function matTex(k){const src=HK_TEX[k];if(!src)return null;let t=MTEX[k];if(!t){t=MTEX[k]={ready:false};const im=new Image();im.onload=()=>{const tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);gl.generateMipmap(gl.TEXTURE_2D);
+const MTEX={};function matTex(k){const src=HK_TEX[k];if(!src)return null;let t=MTEX[k];if(!t){t=MTEX[k]={ready:false};const im=new Image();im.onload=()=>{if(gl.isContextLost()||!glc.isConnected)return;const tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);const wr=k==="grassClump"||k==="reedClump"?gl.CLAMP_TO_EDGE:gl.REPEAT;gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wr);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,wr);
     const e=gl.getExtension("EXT_texture_filter_anisotropic");if(e)gl.texParameterf(gl.TEXTURE_2D,e.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(e.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));t.tex=tx;t.ready=true};im.src=src.u;t.avg=src.avg}return t.ready?t:null}
-function bindMat(P,name,k,unit,flag){const t=matTex(k);U(P,flag,t?1:0);if(t){TX(P,name,t.tex,unit);U(P,name+"Avg",t.avg);}}
+function bindMat(P,name,k,unit,flag){const t=matTex(k);U(P,flag,t?1:0);TX(P,name,t?t.tex:SAFE_TEX,unit);U(P,name+"Avg",t?t.avg:[1,1,1]);}
 const FTEX={};function fishTex(id){if(typeof FISH_IMG==="undefined"||!FISH_IMG[id])return null;let t=FTEX[id];
-  if(!t){const d=FISH_IMG[id];t=FTEX[id]={ready:0,d};const mk=(src,key)=>{const im=new Image();im.onload=()=>{const tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.generateMipmap(gl.TEXTURE_2D);
+  if(!t){const d=FISH_IMG[id];t=FTEX[id]={ready:0,d};const mk=(src,key)=>{const im=new Image();im.onload=()=>{if(gl.isContextLost()||!glc.isConnected)return;const tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);t[key]=tx;t.ready++};im.src=src};mk(d.c,"c");mk(d.h,"h")}
   return t.ready>=2?t:null}
 // generic lit object (dock, rod, reel, bobber); aCol = albedo, aExt.x = gloss, aExt.y = metal
@@ -1439,12 +1442,12 @@ function placeTrees(){const th=GLT[water.id];GRASS=GRASS||grassMesh();ROCKS=ROCK
   const rr=mulberry(seed*13+1);let q=0;if(!water.boat){for(let k=0;k<3000&&q<420;k++){let x,d,sc;const zone=rr();if(zone<.45){x=-15+rr()*90;d=nearEdge(x)+(rr()-.65)*1.4;sc=.12+rr()*rr()*.7}else if(zone<.55){x=-150+rr()*360;d=farShore(x)+(rr()-.4)*3;sc=.8+rr()*2.2}else{const side=rr()<.5;x=side?-6-rr()*50:66+rr()*50;d=nearEdge(x)+(rr()-.5)*2;sc=.3+rr()*1.1}
       if(Math.abs(sField(x,d))>2.5)continue;setInst(ROCKS,q++,M4.trs([x,terrH(x,d,th)-sc*.12,-d],rr()*TAU,sc),[rr(),rr(),0,0],[0,0,0,0])}}ROCKS.n=q}
 // ---- framebuffers ----
-let fbW=0,fbH=0,sceneFB,sceneTex,depthTex,reflFB,reflTex,reflDepth;
-function ensureFB(w,h){if(w===fbW&&h===fbH)return;fbW=w;fbH=h;
-  const hdr=!!EXT_CBF;sceneTex=mkTex(w,h,hdr?gl.RGBA16F:gl.RGBA8,gl.RGBA,hdr?gl.HALF_FLOAT:gl.UNSIGNED_BYTE,gl.LINEAR);depthTex=mkTex(w,h,gl.DEPTH_COMPONENT24,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,gl.NEAREST);
-  sceneFB=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,sceneFB);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,sceneTex,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,depthTex,0);
-  const rw=Math.max(1,w>>1),rh=Math.max(1,h>>1);reflTex=mkTex(rw,rh,hdr?gl.RGBA16F:gl.RGBA8,gl.RGBA,hdr?gl.HALF_FLOAT:gl.UNSIGNED_BYTE,gl.LINEAR);reflDepth=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,reflDepth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,rw,rh);
-  reflFB=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,reflFB);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,reflTex,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,reflDepth);gl.bindFramebuffer(gl.FRAMEBUFFER,null)}
+let fbW=0,fbH=0,fbWantedLDR=false,sceneFB,sceneTex,depthTex,reflFB,reflTex,reflDepth;
+const compactGL=()=>typeof matchMedia==="function"&&matchMedia("(pointer:coarse)").matches;
+function dropFB(){for(const t of[sceneTex,depthTex,reflTex])if(t)gl.deleteTexture(t);for(const f of[sceneFB,reflFB])if(f)gl.deleteFramebuffer(f);if(reflDepth)gl.deleteRenderbuffer(reflDepth);sceneFB=sceneTex=depthTex=reflFB=reflTex=reflDepth=null;fbW=fbH=0;fbWantedLDR=false}
+function makeFB(w,h,hdr){const ifmt=hdr?gl.RGBA16F:gl.RGBA8,type=hdr?gl.HALF_FLOAT:gl.UNSIGNED_BYTE;sceneTex=mkTex(w,h,ifmt,gl.RGBA,type,gl.LINEAR);depthTex=mkTex(w,h,gl.DEPTH_COMPONENT24,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,gl.NEAREST);sceneFB=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,sceneFB);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,sceneTex,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,depthTex,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)return false;
+  const rw=Math.max(1,w>>1),rh=Math.max(1,h>>1);reflTex=mkTex(rw,rh,ifmt,gl.RGBA,type,gl.LINEAR);reflDepth=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,reflDepth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,rw,rh);reflFB=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,reflFB);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,reflTex,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,reflDepth);const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;gl.bindFramebuffer(gl.FRAMEBUFFER,null);return ok}
+function ensureFB(w,h){const wantLDR=compactGL()||!EXT_CBF;if(w===fbW&&h===fbH&&fbWantedLDR===wantLDR)return;dropFB();let hdr=!wantLDR;if(!makeFB(w,h,hdr)){dropFB();hdr=false;if(!makeFB(w,h,false)){dropFB();throw new Error("WebGL framebuffer unavailable")}}fbW=w;fbH=h;fbWantedLDR=wantLDR}
 // ---- lighting per time/weather ----
 function env(){const t=cond.time,wx=cond.weather;const E={};const sunAz={dawn:-.55,midday:.35,dusk:.5,night:-.4}[t],sunEl={dawn:.12,midday:.95,dusk:.07,night:.55}[t];
   E.sun=V.norm([Math.sin(sunAz)*Math.cos(sunEl),Math.sin(sunEl),-Math.cos(sunAz)*Math.cos(sunEl)]);
@@ -1498,15 +1501,15 @@ function sceneGeom(mirror){const th=GLT[water.id];
   if(GRASS&&GRASS.n){U(P_TREE,"uNearFade",0);U(P_TREE,"uWindS",E.wind*2.2);U(P_TREE,"uLeaf",hex3(th.sandy?"#a8a070":th.grass));U(P_TREE,"uLeaf2",hex3(th.sandy?"#d8c890":"#b8b070"));drawInst(GRASS)}}
 function drawSky(mirror){gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.useProgram(P_SKY.p);envUniforms(P_SKY,E,mirror);U(P_SKY,"uIVP",IVP);gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);gl.depthMask(true)}
 function render(opts){
-  opts=opts||{};const w=glc.width,h=glc.height;if(w<2||h<2)return;
+  if(gl.isContextLost())throw new Error("WebGL context lost");opts=opts||{};const w=glc.width,h=glc.height;if(w<2||h<2)return;
   if(lastWater!==water||!TERR){buildTerrain();placeTrees();lastWater=water}
-  E=env();setCamera(w,h);ensureFB(w,h);
+  E=env();setCamera(w,h);ensureFB(w,h);if(!sceneFB||!reflFB||!sceneTex||!reflTex||!depthTex)throw new Error("WebGL framebuffer unavailable");
   // 1. planar reflection (half res): sky and shore mirrored in y=0
   gl.bindFramebuffer(gl.FRAMEBUFFER,reflFB);gl.viewport(0,0,Math.max(1,w>>1),Math.max(1,h>>1));gl.clear(gl.DEPTH_BUFFER_BIT);drawSky(true);sceneGeom(true);
   // 2. scene: sky, terrain + bed, trees, platform, underwater fish
   gl.bindFramebuffer(gl.FRAMEBUFFER,sceneFB);gl.viewport(0,0,w,h);gl.clearDepth(1);gl.clear(gl.DEPTH_BUFFER_BIT);drawSky(false);sceneGeom(false);
   gl.enable(gl.DEPTH_TEST);
-  gl.useProgram(P_OBJ.p);envUniforms(P_OBJ,E,false);U(P_OBJ,"uVP",VP);U(P_OBJ,"uLDR",0);U(P_OBJ,"uClipY",-99);U(P_OBJ,"uBend",0);U(P_OBJ,"uBendDir",[0,0,0]);
+  gl.useProgram(P_OBJ.p);envUniforms(P_OBJ,E,false);U(P_OBJ,"uVP",VP);U(P_OBJ,"uLDR",0);U(P_OBJ,"uClipY",-99);U(P_OBJ,"uBend",0);U(P_OBJ,"uBendDir",[0,0,0]);bindTackle();
   if(water.boat){PLATBOAT=PLATBOAT||buildPlatform(true);U(P_OBJ,"uWood",0);U(P_OBJ,"uM",M4.trs([S.ax,0,.6],camYaw*.0,1));drawMesh(PLATBOAT)}
   gl.useProgram(P_FISH.p);envUniforms(P_FISH,E,false);U(P_FISH,"uVP",VP);U(P_FISH,"uTime",T);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
   for(const f of fishes){if(f.state==="landed"||(f.state==="hooked"&&S.leap>0))continue;const sp=f.sp;const lenM=f.len/100*1.25;const band=f.home;const y=f.state==="hooked"?-.25:f.state==="approach"||f.state==="nibble"||f.state==="bite"?-.28:-(.45+band*.35+.15*Math.sin(f.t*.3+f.ph));
@@ -1563,11 +1566,17 @@ function catchScene(f,len,w,h){w=Math.max(2,Math.min(w,glc.width));h=Math.max(2,
 function reveal(f,len){const rc=document.getElementById("revCv");if(rc){const cw=Math.min(glc.width,1280),ch=Math.round(cw*rc.height/rc.width);const sz=catchScene(f,len,cw,ch);
     const x=rc.getContext("2d");x.drawImage(glc,0,glc.height-sz[1],sz[0],sz[1],0,0,rc.width,rc.height)}
   return render()}
-function resizeGL(){let dpr=Math.min(1.6,devicePixelRatio||1);const px=W*H*dpr*dpr;if(px>2.4e6)dpr*=Math.sqrt(2.4e6/px);glc.width=Math.max(2,Math.round(W*dpr));glc.height=Math.max(2,Math.round(H*dpr))}
+function resizeGL(){if(gl.isContextLost())throw new Error("WebGL context lost");const compact=compactGL(),cap=compact?1.15e6:2.4e6;let dpr=Math.min(compact?1.15:1.6,devicePixelRatio||1);const px=W*H*dpr*dpr;if(px>cap)dpr*=Math.sqrt(cap/px);const w=Math.max(2,Math.round(W*dpr)),h=Math.max(2,Math.round(H*dpr));if(glc.width===w&&glc.height===h)return;glc.width=w;glc.height=h;dropFB()}
 document.body.insertBefore(glc,document.body.firstChild);
-return{render,reveal,project,pick,resizeGL,studio,fishMouth,canvas:glc,rodPose,get cam(){return{camPos,camFwd}},rebuild(){lastWater=null}};
+glc.addEventListener("webglcontextlost",e=>{e.preventDefault();queueMicrotask(()=>disableGL(new Error("WebGL context lost")))});
+return{render,reveal,project,pick,resizeGL,studio,fishMouth,canvas:glc,rodPose,get cam(){return{camPos,camFwd}},rebuild(){lastWater=null},dispose(){try{dropFB()}catch(_){}try{glc.remove()}catch(_){}}};
 }catch(e){console.warn("Hooked: WebGL renderer unavailable, using 2D view.",e);try{glc.remove()}catch(_){}return null}
 })();
+
+// A lost or oversized WebGL view should not strand an active cast or fight. Switch once to the original 2D renderer.
+let glFallback=false;
+function scaleHorizontalState(scale){const max=Math.max(1,widthM-1),seen=new Set,move=o=>{if(o&&Number.isFinite(o.x)&&!seen.has(o)){seen.add(o);o.x=clamp(o.x*scale,0,widthM)}};for(const k of["ax","bx","fx","fx0","walkTarget"]){if(Number.isFinite(S[k]))S[k]=clamp(S[k]*scale,1,max)}[fishes,bait,parts,rings].forEach(list=>list.forEach(move));move(S.fishEnt)}
+function disableGL(reason){if(!GLR||glFallback)return;glFallback=true;const renderer=GLR,oldWidth=Math.max(1,widthM);GLR=null;try{renderer.dispose()}catch(_){}resize();scaleHorizontalState(widthM/oldWidth);updateUI();if(modal==="ovReveal"&&lastCatch)showReveal();console.warn("Hooked: switched to 2D after WebGL failure.",reason)}
 
 // 2D overlay for the 3D view: fishing line, droplets, aim ring, bite cue, structure hints, meters
 function drawOverlayGL(r){const c=cx;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cv.width,cv.height);c.setTransform(DPR,0,0,DPR,0,0);if(!r)return;
@@ -1602,13 +1611,13 @@ requestAnimationFrame(frame);
 
 // ───────────────────────── test + screenshot hooks ─────────────────────────
 if(TEST||SHOT){
-  window.HOOKED={gl:!!GLR,S,FISH,WATERS,get save(){return save},PROFILES,
+  window.HOOKED={get gl(){return!!GLR},S,FISH,WATERS,get save(){return save},PROFILES,
     manual(on){TEST_MANUAL=!!on},step(dt,n){for(let i=0;i<(n||1);i++)step(dt)},
     water(id){switchWater(WATER_BY[id],true)},seed(s){rnd=mulberry(s)},
     cast(power,aim){S.aim=aim||0;startCharge();S.power=power;releaseCast()},strike,setInput(v,st){S.input=v;if(st!==undefined)S.steer=st},
     unlockAll(){FISH_ORDER.forEach(id=>{save.caught[id]=save.caught[id]||1;save.best[id]=save.best[id]||FISH[id].min});writeSave()},
     get modal(){return modal},closeModal,openJournal,openWaters,togglePause,get paused(){return paused},
-    tierNow(){return tier(S.tension,S.live)},
+    tierNow(){return tier(S.tension,S.live)},fallback(){disableGL(new Error("Test WebGL fallback"))},
     // Simple bot: reel while the needle is at or under centre, ease above it. Returns the fight outcome.
     autoFight(maxT,greedy){let t=0;while(S.st==="fight"&&t<(maxT||60)){const L=S.live;S.input=greedy?1:(S.tension<L.center+.02?1:0);S.steer=S.running?-S.runDir:0;step(1/60);t+=1/60}return{st:S.st,t,reason:S.lastReason,progress:S.progress}}
   };
