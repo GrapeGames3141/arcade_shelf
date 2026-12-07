@@ -16,6 +16,7 @@ function toast(title, text) { const t = $('toast'); t.innerHTML = '<b>' + esc(ti
 
 // ---------- lesson flow ----------
 function startLesson(i) {
+  if (netBlocks()) return;
   G.li = i; LESSON = LESSONS[i]; setScene(LESSON.scene); CAT.carry = null; VIS_ID = 2; G.boxAt.x = hk(-0.3); G.boxAt.z = hk(1.3); G.attempt = (G.attempt || 0) + 1; rnd = mulberry(977 + i * 131 + (TEST ? 0 : G.attempt * 17));
   resetHumans(); propsReset(); BOWL.food = 0;
   for (const k in DOORS) { const d = DOORS[k]; d.open = d.tgt = k === 'bed' ? 1 : 0; d.propped = false; d.keepClosed = false; d.hold = false; d.by = null; }
@@ -24,9 +25,10 @@ function startLesson(i) {
   G.stats = { incidents: 0, indignities: 0, meows: 0, knocks: 0, zooms: 0, trips: 0, traps: 0 }; hackReset();
   LESSON.setup(); CAT.coat = SETTINGS.coat; G.tod = LESSON.tod(G.clock); buildChips();
   G.phase = 'play'; for (const id of ['menu', 'brief', 'pause', 'report']) $(id).classList.add('hidden'); $('hud').classList.remove('hidden');
-  setText($('lessonTitle'), (i + 1) + '. ' + LESSON.title); _objKey = ''; AU.startMusic(); camSnap();
+  setText($('lessonTitle'), (i + 1) + '. ' + LESSON.title); _objKey = ''; AU.startMusic(); camSnap(); netStart(i);
 }
 function showBrief(i) {
+  if (netBlocks()) return;
   i = clamp(i | 0, 0, LESSONS.length - 1); const L = LESSONS[i]; G.li = i; AU.init();
   $('bNum').textContent = 'LESSON ' + (i + 1) + ' OF ' + LESSONS.length; $('bTitle').textContent = L.title; $('bRule').textContent = L.rule;
   $('bTips').innerHTML = L.tips.map(t => '<li>' + esc(t) + '</li>').join('');
@@ -36,6 +38,7 @@ function showBrief(i) {
   for (const id of ['menu', 'report', 'pause', 'hud']) $(id).classList.add('hidden'); $('brief').classList.remove('hidden'); G.phase = 'brief';
 }
 function showMenu() {
+  if (NET.role) netQuit();
   G.phase = 'menu'; for (const id of ['brief', 'pause', 'report', 'hud']) $(id).classList.add('hidden'); $('menu').classList.remove('hidden'); AU.stopMusic(); menuScene(); buildMenu();
 }
 function menuScene() {
@@ -45,7 +48,7 @@ function menuScene() {
 }
 function gradeRank(g) { return ['', 'C', 'B', 'A', 'A+'].indexOf(g || ''); }
 function finishLesson(win, why) {
-  if (G.phase !== 'play') return; G.phase = 'report'; const L = LESSON;
+  if (G.phase !== 'play') return; netEnd(win, why); G.phase = 'report'; const L = LESSON;
   if (win) L.finishExtras();
   const ex = L.extra.filter(e => e.done).length, pat = (HUM[0].patience + HUM[1].patience) / 2;
   let grade = '';
@@ -113,7 +116,8 @@ function buildMenu() {
   $('how').innerHTML = '<b>MOVE</b> W/S walk, A/D turn. Or click a spot and the cat walks there; click furniture to jump onto it. On a phone, use the joystick in the bottom-left corner: push up to walk, lean it left or right to curve, pull it back to turn around. Drag anywhere else to peek around.<br><b>JUMP</b> (Space) hops onto whatever is in front of you. At the edge of furniture, keep pushing to hop down.<br><b>MEOW</b> (Q) gets louder if you repeat it. <b>ZOOM</b> (Shift) is zoomies.<br><b>HAIRBALL</b> (hold H) starts the hacking, and everyone drops what they are doing to watch. Let go in time. Hold it too long and it comes up for real: no dignity, no patience, and somebody has to clean it.<br>The <b>PIANO</b> by the desk plays when you walk on the keys. It is noise, and noise gets results.<br><b>MISCHIEF</b> (E) and <b>CHARM</b> (F) change with what is nearby. The buttons always say what they will do.<br><br>Each staff member has <b>PATIENCE</b> and <b>RESOLVE</b>. Mischief wears down both. Charm restores patience and builds guilt, and guilty staff give in faster. Break their resolve before you break their patience. If patience runs out there are consequences, and one of them is a spray bottle.';
   $('bBack').onclick = showMenu; $('pauseBtn').onclick = togglePause; $('pResume').onclick = togglePause;
   $('pRestart').onclick = () => startLesson(G.li); $('pQuit').onclick = showMenu; $('rRetry').onclick = () => startLesson(G.li); $('rMenu').onclick = showMenu;
-  $('finishBtn').onclick = () => { if (G.canFinish) finishLesson(true, 'done'); };
+  $('finishBtn').onclick = () => { if (!G.canFinish) return; if (NET.role === 'guest') netAct('finish'); else finishLesson(true, 'done'); };
+  netInit();
 }
 function buildChips() {
   $('staff').innerHTML = [0, 1].map(i => '<div class="chip" id="chip' + i + '"><div class="hd"><b>' + LOOKS[i].name.toUpperCase() + '</b><span class="st"></span></div><div class="ln"><span>PATIENCE</span><div class="bar b1"><i></i></div></div><div class="ln"><span class="l2">RESOLVE</span><div class="bar b2"><i></i></div></div></div>').join('')
@@ -178,6 +182,7 @@ function hudUpdate(dt) {
   const bm = $('bMis'), bc = $('bCharm'); setText(bm.querySelector('span'), CTX.mis ? CTX.mis.label : '...'); setCls(bm, 'off', !CTX.mis || catBusy()); setText(bc.querySelector('span'), CTX.charm ? CTX.charm.label : '...'); setCls(bc, 'off', !CTX.charm || catBusy());
   setCls($('bZoom'), 'cd', CAT.zoomCd > 0);
   { const b = $('bHack'), k = G.hack ? clamp(G.hack.t / HACK.max, 0, 1) : 0; b.style.setProperty('--k', k.toFixed(3)); b.style.setProperty('--hc', k < 0.55 ? '#8fd17f' : k < 0.8 ? '#f0b43c' : '#e5533d'); setCls(b, 'cd', !G.hack && (G.hackCd > 0 || !hackCan())); setCls(b, 'on', !!G.hack); }
+  netHud();
   const nk = G.narr.map(n => n.text).join('\n'); if ($('narr')._k !== nk) { $('narr')._k = nk; $('narr').innerHTML = G.narr.slice(0, 2).map(n => '<div>' + esc(n.text) + '</div>').join(''); }
 }
 
@@ -239,6 +244,7 @@ function buildScene() {
   popXf();
   if (IN.auto) { const a = IN.auto, k = (G.time - a.t0) % 1.2 / 1.2, r = 0.16 + 0.12 * k; TGT = SET.dynN; put('cyl', a.x, a.y + 0.012, a.z, 0, 0, 0, r * 2, 0.008, r * 2, C('#ffd36b', 1.2 - k)); put('cyl', a.x, a.y + 0.014, a.z, 0, 0, 0, 0.07, 0.008, 0.07, C('#fff3c4', 1)); TGT = SET.dyn; }
   if (CAT.mode !== 'hidden') drawCat(CAT);
+  netDrawCats();
   for (const h of HUM) drawHuman(h);
   for (const v of VIS) drawHuman(v);
   if (LESSON && LESSON.draw) { TGT = SET.dyn; LESSON.draw(); TGT = SET.dyn; }
@@ -252,20 +258,27 @@ function buildScene() {
 
 // ---------- loop ----------
 function stepSim(dt) {
+  if (NET.role === 'guest') { guestStep(dt); return; }   // co-op: a guest steers its own cat and mirrors the house (85-net.js)
   G.time += dt; IN.update(); if (LESSON.inputHook) LESSON.inputHook(IN, dt);
-  if (IN.take('jump')) catJump(); if (IN.take('meow')) doMeow(); if (IN.take('zoom')) catZoom();
+  const t0 = G.time;
+  if (IN.take('jump')) catJump(); if (IN.take('meow')) { doMeow(); NET.hostActT = t0; } if (IN.take('zoom')) catZoom();
   buildContext();
-  if (IN.take('mis') && CTX.mis && !catBusy()) CTX.mis.fn();
-  if (IN.take('charm') && CTX.charm && !catBusy()) CTX.charm.fn();
+  if (IN.take('mis') && CTX.mis && !catBusy()) { CTX.mis.fn(); NET.hostActT = t0; }
+  if (IN.take('charm') && CTX.charm && !catBusy()) { CTX.charm.fn(); NET.hostActT = t0; }
   if (IN.take('finish') && G.canFinish) { finishLesson(true, 'done'); return; }
-  hackUpdate(dt); catUpdate(dt); pianoUpdate(dt); simCat(dt); simHumans(dt); propsUpdate(dt); doorsUpdate(dt); LESSON.update(dt);
+  hackUpdate(dt); catUpdate(dt); pianoUpdate(dt); simCat(dt); netCatsStep(dt);
+  // the staff, the house and the lesson see one cat: in co-op, the one acting up (netWithLead)
+  netWithLead(() => {
+    simHumans(dt); propsUpdate(dt); doorsUpdate(dt); LESSON.update(dt);
+    for (let i = G.later.length - 1; i >= 0; i--) { const l = G.later[i]; l.t -= dt; if (l.t <= 0) { G.later.splice(i, 1); l.f(); } }
+  });
   G.clock += LESSON.rate * dt; G.tod = LESSON.tod(G.clock);
   for (let i = G.narr.length - 1; i >= 0; i--) { if (i < 2) G.narr[i].t -= dt; if (G.narr[i].t <= 0) G.narr.splice(i, 1); }
   for (let i = G.pops.length - 1; i >= 0; i--) { G.pops[i].t -= dt; if (G.pops[i].t <= 0) G.pops.splice(i, 1); }
-  for (let i = G.later.length - 1; i >= 0; i--) { const l = G.later[i]; l.t -= dt; if (l.t <= 0) { G.later.splice(i, 1); l.f(); } }
   if (G.pops.length > 12) G.pops.splice(0, G.pops.length - 12);
   if (G.phase !== 'play') return;
-  if (CAT.dignity <= 0) finishLesson(false, 'dignity'); else if (G.clock >= LESSON.end) LESSON.onDeadline();
+  if (netMinDignity() <= 0) finishLesson(false, 'dignity'); else if (G.clock >= LESSON.end) LESSON.onDeadline();
+  netAfterStep(dt);
 }
 function idleStep(dt) { G.time += dt; for (const h of HUM.concat(VIS)) { humanPoseUpdate(h, dt); h.talkT -= dt; if (h.bubble) { h.bubble.t -= dt; if (h.bubble.t <= 0) h.bubble = null; } } const P = CAT.pose; if (G.phase === 'menu' || G.phase === 'brief') { P.loaf = 1; P.eye = 0.35 + (Math.sin(G.time * 0.7) > 0.96 ? -0.3 : 0); } }
 let _last = performance.now();

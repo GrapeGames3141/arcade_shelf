@@ -7,7 +7,7 @@ SQLite-backed Durable Object per room. It knows nothing about any game. Each pla
 
 and gets `{"k":"hello","seat":n,"peers":n,"seats":[…]}` (`seats` lists the seats already taken). Every text
 message is passed unchanged to everyone else in the room, and `{"k":"peer","on":true|false,"seat":n}` reports a player
-joining or leaving. Rooms hold two players, except games listed in `SEATS_BY_GAME` (Blindfire: 6); one more gets
+joining or leaving. Rooms hold two players, except games listed in `SEATS_BY_GAME` (Blindfire: 6, Empire Rush and Staff Training: 4); one more gets
 `{"k":"full"}`.
 Only pages served from thearcadeshelf.com, its pages.dev copies and localhost may connect.
 

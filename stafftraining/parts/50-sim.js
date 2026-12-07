@@ -256,6 +256,7 @@ function pressure(h, amt, type, m) {
   else if (uni) { const p = partner(h); if (sayCd(p, LESSON.unitedLine || 'united', 9)) narr('MANUAL: Staff in the same room back each other up. Separate them.', 'united'); }
 }
 function applyStim(h, type, k, o) {
+  k *= NET.k;   // co-op: each of n cats counts for 1 / (1 + 0.4 (n - 1)) of a solo cat
   if (h.hidden && type !== 'paw' && !type.startsWith('meow')) return;
   const m = Object.assign({}, MOVES[type] || {}, o || {});
   const night = G.tod && G.tod.dark && LESSON.sleepy;

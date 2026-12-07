@@ -31,6 +31,7 @@ Test API: `window.ST`. Headless harness: `python test/shot.py menu | js ... | le
 | `64-chapters.js` | splices lessons 7-18 in after Basic Training (`ADV_START`, `CHAPTER_END`); lesson-only props (`LESSON.props`: ornaments, gravy boat) |
 | `70-audio.js` | procedural WebAudio: meow (three levels), purr, staff gibberish voices, crashes, music loop |
 | `80-input.js` | keyboard, gamepad, mouse, and touch with a fixed bottom-left joystick beside the button block (analog steering), drag elsewhere to peek; six buttons (HAIRBALL is held: `IN.hk`, `IN.hackHeld`) |
+| `85-net.js` | online co-op for 2-4 cats over the Arcade Shelf relay (`game=stafftraining`, the Blindfire method): lobby (PLAY WITH FRIENDS on the manual page, `?room=CODE` links), host-run house with snapshots, per-cat swap into `CAT`, the lead cat, sound/pop/toast replay, difficulty scaling |
 | `90-main.js` | lesson flow, report card and grades, HUD and world labels, chase camera, per-frame scene, main loop, `window.ST` |
 
 ## How it plays
@@ -189,6 +190,27 @@ Progress is by lesson id (`PROG.open`, migrated once from the old index-based `u
   must go through `hk()`. Lesson 3 once passed plan (5.5, 1.3), which put the cat on the floor behind the office chair instead of on the laptop.
 - Human poses `phone` (scrolling, phone in front of the face) and `call` (seated, phone at the right ear, drawn edge-on with the screen to the
   cheek). Use `call` for any phone conversation, e.g. Marcus's meeting after the laptop surrenders in lesson 3.
+
+## Co-op (85-net.js, 2026-12-07)
+- Same relay and lobby pattern as Blindfire: `wss://relay.thearcadeshelf.com/ws?game=stafftraining&room=CODE`, persistent `pid`
+  (localStorage `stafftraining.pid`), the room's creator hosts (else the lowest seat). The relay allows 4 seats for `stafftraining`
+  (`SEATS_BY_GAME` in services/arcade-relay); until that relay version is deployed, live rooms hold 2.
+- The host page runs everything: staff, doors, props, lesson, clock. It sends a `snap` 12 times a second (entities only when their
+  JSON changed, everything every 2 s). `netPack` turns humans, visitors, props and CAT into `{$h}`, `{$v}`, `{$p}`, `{$c}`
+  references and drops `look`, `P`, plans and functions; `netUnpack` resolves them. A guest never runs lesson or staff code
+  (`guestStep`); it eases the staff toward each snapshot and runs their pose rig locally.
+- Each player moves their own cat locally and sends it 20 times a second (`cat`). Actions go to the host as `act`
+  (meow, mis/charm by label, jump while held, landed, bonk, zoom, finish); the host runs the real code with that cat swapped
+  into `CAT` (`netSwapIn/Out` also swap the per-cat bits of `G`, `IN` and `PIANO`). While a cat is sitting, acting, held,
+  hacking or fleeing (`NET_HA`), the host moves it and the owner follows; `ep` counts hand-overs so late messages are ignored.
+- The staff, `LESSON.update` and `G.later` see one cat per frame, the lead (`netWithLead`): held > hacking > acting > sitting
+  on something > acted in the last 4 s > zooming. A busy lead is never dropped mid-carry.
+- Difficulty: `applyStim` multiplies every stimulus by `NET.k = 1 / (1 + 0.4 (n - 1))` (2 cats x0.71, 3 x0.56, 4 x0.45 each,
+  so the household reacts about 1.4/1.7/1.8 times as much in total as to one cat). Any cat out of dignity fails the lesson.
+- Sounds (the `NET_AU` list), pops and toasts made on the host are replayed on guests. Duplicate coats shift to the next free one.
+- Guests cannot pick or restart lessons (`netBlocks`); the host's start, finish and quit move everyone. A player who joins
+  mid-lesson is sent `start` with `to`.
+- Test: `test/coop.py` against a local relay (`cd services/arcade-relay && npx wrangler@4.166.0 dev --port 8787`).
 
 ## Test recipe
 ```
