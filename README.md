@@ -81,6 +81,8 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Glow Trace | `glowtrace/glowtrace.html` | `http://127.0.0.1:8000/glowtrace/glowtrace.html` |
 | Floodwater Run | `floodwater-run/floodwater-run.html` | `http://127.0.0.1:8000/floodwater-run/floodwater-run.html` |
 | Nuts! | `nuts/nuts.html` | `http://127.0.0.1:8000/nuts/nuts.html` |
+| Hooked | `hooked/hooked.html` | `http://127.0.0.1:8000/hooked/hooked.html` |
+| Bramble & Brew | `bramble-and-brew/bramble-and-brew.html` | `http://127.0.0.1:8000/bramble-and-brew/bramble-and-brew.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 
