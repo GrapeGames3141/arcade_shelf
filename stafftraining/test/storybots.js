@@ -72,7 +72,17 @@ window.BOTS = {
       B.go(p.x - 0.3, p.z, p.y, Math.PI / 2); B.act(/KNOCK|TIP/); ST.step(1); B.go(hk(-4.0), hk(-3.0), undefined);
     }, 1.5);
     return B.out(Object.assign(t, { blames: L.S.blames })); },
-  niece() { const L = LESSON, t = {}; t.all = B.run(() => ST.G.canFinish, 300, () => { if (CAT.mode === 'held') B.squirm(); else if (!B.act(/CURL|SNACK/)) ST.press('meow'); }, 2); return B.out(t); },
+  niece() { const L = LESSON, S = L.S, j = L.j, t = {};
+    // ask for the cracker once, then keep her chasing you around the floor until she drops
+    t.all = B.run(() => ST.G.canFinish, 500, () => {
+      if (CAT.mode === 'held') { B.squirm(); return; }
+      if (B.act(/CURL|SNACK/) || catBusy()) return;
+      if (S.snack) { if (d2(CAT.x, CAT.z, j.x, j.z) > 2) { const p = navNearestFree(j.x + 1.4, j.z); B.go(p[0], p[1]); } ST.press('meow'); return; }
+      if (S.napping || j.planName === 'game') return;
+      const dd = d2(CAT.x, CAT.z, j.x, j.z);
+      if (dd < 1.3 || dd > 4) { const a = rr(0, TAU); const p = navNearestFree(j.x + Math.sin(a) * 3, j.z + Math.cos(a) * 3); B.go(p[0], p[1], undefined, a); }
+    }, 1);
+    return B.out(Object.assign(t, { energy: j.meter, carried: S.carried })); },
   greg() { const L = LESSON, g = L.g, t = {};
     // loaf near him with your back turned
     t.guard = B.run(() => g.meter < 20, 300, () => { if (catBusy() || CAT.mode === 'held') return; const dd = d2(CAT.x, CAT.z, g.x, g.z);

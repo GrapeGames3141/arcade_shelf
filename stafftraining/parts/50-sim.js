@@ -101,7 +101,21 @@ const PROPDEFS = [
   ['trophy', 'TROPHY', 'shelf', -5.77, 1.1, 'trophy', 0, 9, 1.0], ['globe', 'SNOW GLOBE', 'shelf', -5.77, 1.85, 'globe', 1, 18, 1.0],
   ['dmug', 'DESK MUG', 'desk', 5.36, 0.66, 'mug', 1, 12, 0.9], ['cactus', 'CACTUS', 'desk', 5.72, 0.6, 'pot', 1, 12, 0.9], ['pens', 'PEN CUP', 'desk', 5.7, 1.98, 'pens', 0, 6, 0.6], ['stapler', 'STAPLER', 'desk', 5.32, 2.02, 'stapler', 0, 5, 0.6],
   ['papers', 'PAPERS', 'filing', 5.66, 2.6, 'papers', 0, 6, 0.3], ['shoe1', 'SHOE', 'shoes', 3.95, 4.24, 'shoe', 0, 3, 0.3], ['shoe2', 'SHOE', 'shoes', 4.42, 4.24, 'shoe', 0, 3, 0.3],
-  ['cup', 'TOOTHBRUSHES', 'vanity', 5.52, -2.66, 'pens', 0, 7, 0.6], ['soap', 'SOAP', 'vanity', 5.5, -3.14, 'tube', 0, 4, 0.4]
+  ['cup', 'TOOTHBRUSHES', 'vanity', 5.52, -2.66, 'pens', 0, 7, 0.6], ['soap', 'SOAP', 'vanity', 5.5, -3.14, 'tube', 0, 4, 0.4],
+  // more to knock over (2026-12-07): every surface the cat can reach has something on it
+  ['lotion', 'LOTION', 'dresser', -1.86, -2.8, 'perfume', 0, 8, 0.5], ['brush', 'HAIRBRUSH', 'dresser', -1.9, -2.22, 'remote', 0, 5, 0.4],
+  ['pepper', 'PEPPER', 'counter', -0.62, -3.98, 'salt', 0, 4, 0.3], ['oil', 'OLIVE OIL', 'counter', 0.0, -4.05, 'perfume', 1, 16, 0.9], ['fbowl', 'BOWL', 'counter', 0.42, -4.0, 'dish', 1, 13, 0.9],
+  ['cookbook', 'COOKBOOK', 'counter', 0.85, -4.2, 'book', 0, 6, 0.5], ['wine', 'WINE GLASS', 'counter', 2.0, -3.98, 'glass', 1, 16, 0.9], ['lemon', 'LEMON', 'counter', 2.18, -4.25, 'orange', 0, 3, 0.25],
+  ['keys', 'KEYS', 'island', 0.85, -2.6, 'remote', 0, 9, 0.6], ['mail', 'MAIL', 'island', 0.75, -2.22, 'papers', 0, 6, 0.3],
+  ['shaker', 'SALT SHAKER', 'table', 1.35, 0.55, 'salt', 0, 5, 0.3], ['tcandle', 'CANDLE', 'table', 2.02, 1.22, 'candle', 1, 12, 0.8], ['mag', 'MAGAZINE', 'table', 2.05, 0.5, 'book', 0, 4, 0.4],
+  ['mag2', 'MAGAZINE', 'ctable', -3.72, 2.2, 'book', 0, 4, 0.4], ['popcorn', 'POPCORN BOWL', 'ctable', -3.2, 2.2, 'dish', 1, 14, 0.7],
+  ['soda', 'SODA CAN', 'tvstand', -4.6, -0.2, 'tube', 0, 9, 0.6], ['game', 'GAME CASE', 'tvstand', -4.05, -0.18, 'book', 0, 5, 0.4],
+  ['svase', 'SMALL VASE', 'shelf', -5.77, 1.47, 'vase', 1, 16, 1.0], ['sphoto', 'PHOTO', 'shelf', -5.77, 2.14, 'frame', 0, 10, 0.6], ['sbook', 'BOOK', 'shelf', -5.77, 0.84, 'book', 0, 5, 0.5],
+  ['dglass', 'WATER GLASS', 'desk', 5.3, 1.75, 'glass', 1, 14, 0.8], ['dphoto', 'PHOTO', 'desk', 5.8, 1.75, 'frame', 0, 10, 0.6],
+  ['fplant', 'SMALL PLANT', 'filing', 5.62, 2.8, 'pot', 1, 12, 0.9],
+  ['cologne', 'COLOGNE', 'vanity', 5.76, -2.9, 'perfume', 1, 16, 0.9], ['paste', 'TOOTHPASTE', 'vanity', 5.5, -2.9, 'tube', 0, 4, 0.3],
+  ['pphoto', 'PHOTO', 'piano', 5.8, -1.2, 'frame', 0, 10, 0.6], ['pcandle', 'CANDLE', 'piano', 5.8, -0.6, 'candle', 1, 12, 0.8],
+  ['fresh', 'AIR FRESHENER', 'toiletTank', 3.37, -2.86, 'tube', 0, 6, 0.4]
 ].map(a => ({ id: a[0], name: a[1], surf: a[2], x: hk(a[3]), z: hk(a[4]), shape: a[5], frag: !!a[6], annoy: a[7], loud: a[8] }));
 const PROPS = [];
 const PLANT = { st: 'home', t: 0 };

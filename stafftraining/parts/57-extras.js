@@ -66,7 +66,7 @@ function hackUpdate(dt) {
   for (const p of G.pukes) {
     p.t += dt; if (p.cleaner || p.t < 2) continue;
     let best = null, bd = 1e9; for (const h of HUM) { if (!h.awake || h.hidden || h.pri >= 2 || h.pinned || h.lying) continue; const d = d2(h.x, h.z, p.x, p.z); if (d < bd) { bd = d; best = h; } }
-    if (best) planCleanup(best, p);
+    if (best) { const o = partner(best), both = hairballCanHelp(o) && o.pri < 2 && d2(o.x, o.z, p.x, p.z) < 7 && humanHears(o, p.x, p.z) > 0.4; hairballResponse(p, both ? [best, o] : [best]); }
   }
 }
 // staff who hear it come over and hover, unless they have been fooled three times running
@@ -93,14 +93,55 @@ function hackEnd(puke) {
   narr('MANUAL: Too far. The hack is the act. The hairball itself is a confession.', 'puke');
   for (const h of HUM.concat(VIS)) if (h.awake && !h.hidden && (H.called.has(h) || humanSees(h))) { h.lookCat = 3; if (HUM.includes(h)) applyStim(h, 'tap', 1, { annoy: 15, press: 0, wake: 0 }); }
   LESSON.onEvent('hairball', { puke: true });
+  const near = HUM.filter(h => hairballCanHelp(h) && (H.called.has(h) || humanSees(h) || (d2(h.x, h.z, p.x, p.z) < 4.5 && humanHears(h, p.x, p.z) > 0.4)));
+  if (near.length) hairballResponse(p, near);
 }
 // a watcher's verdict once the hacking stops
 function hackAfter(h) {
   const p = G.pukes.find(q => !q.cleaner && q.t < 1);
   if (p && HUM.includes(h)) { planCleanup(h, p, true); return; }
+  if (G.pukes.some(q => q.t < 1.5)) return;   // already squabbling over it (hairballResponse)
   if (p) { humanSay(h, pick(['EW.', 'Oh, gross.'])); return; }
   humanSay(h, G.hackFalse >= 2 ? pick(['Again?! Nothing. AGAIN.', 'You are doing this on purpose.']) : pick(['...false alarm.', 'Okay. You are fine. You are FINE?', 'Huh. Nothing. Okay.']));
   if (G.hackFalse >= 2) h.patience -= 3;
+}
+// Who cleans it up? With both staff in earshot it is a scene, and a scene is a distraction: either they argue about whose turn
+// it is (the loser cleans while the winner supervises) or each sees the other going for it and they both end up on their knees
+// over it, being polite at each other. While they are at it (priority 3) they ignore the cat.
+function hairballCanHelp(h) { return !!h && h.awake && !h.hidden && !h.pinned && !h.lying && (h.pri < 3 || h.planName === 'hairball'); }   // the one watching the hack counts
+function hairballResponse(p, staff) {
+  if (p.cleaner) return; staff = staff.filter(hairballCanHelp);
+  if (!staff.length) return;
+  if (staff.length < 2) { planCleanup(staff[0], p, true); return; }
+  const [A, B] = staff; p.cleaner = A; G.stats.squabbles = (G.stats.squabbles || 0) + 1;
+  // two places to stand, one each, on this side of any wall
+  const spots = []; for (let a = 0; a < 16; a++) for (const r of [0.5, 0.65, 0.85]) { const x = p.x + Math.sin(a / 16 * TAU) * r, z = p.z + Math.cos(a / 16 * TAU) * r; if (navFree(x, z) && losClear(x, z, p.x, p.z)) spots.push([x, z]); }
+  const pickNear = (h, not) => { let best = null, bd = 1e9; for (const s of spots) { if (not && d2(s[0], s[1], not[0], not[1]) < 0.55) continue; const d = d2(s[0], s[1], h.x, h.z); if (d < bd) { bd = d; best = s; } } return best || fetchStand({ x: p.x, z: p.z }); };
+  const sA = pickNear(A), sB = pickNear(B, sA), low = p.y > 0.3 ? 'reach' : 'kneel';
+  const gone = () => G.pukes.indexOf(p) < 0, take = () => { const i = G.pukes.indexOf(p); if (i >= 0) G.pukes.splice(i, 1); };
+  narr('MANUAL: A hairball is a team-building exercise. While they discuss it, nothing else in this house is being watched.', 'squabble');
+  if (rnd() < 0.55) {
+    // the argument: who did it last time. The more patient one gives in.
+    const loser = A.patience >= B.patience ? A : B, winner = partner(loser), S = { t: 0, over: false };
+    const lines = pick([
+      [[A, 'Your turn.'], [B, 'I did the LAST one!'], [A, 'You did the one in the hallway. That was MONTHS ago.'], [B, 'It still counts!']],
+      [[A, "I'm not touching that."], [B, "Well, I'm not touching it."], [A, "He's YOUR cat."], [B, 'Oh, he is my cat NOW?']],
+      [[A, 'Paper towels are under the sink.'], [B, 'I know where they are. Do YOU?'], [A, 'Wow. Okay.'], [B, 'Rock paper scissors?']]]);
+    lines.forEach(([h, t], i) => later(0.9 + i * 1.5, () => { if (!S.over && h.planName === 'squabble') humanSay(h, t); }));
+    const done = 0.9 + lines.length * 1.5 + 0.4;
+    later(done, () => { S.over = true; if (loser.planName === 'squabble') humanSay(loser, pick(['FINE. Fine. I will do it.', 'Ugh. Fine. But you owe me.', 'Every. Single. Time.'])); });
+    for (const [h, sp, other] of [[A, sA, sB], [B, sB, sA]]) setPlan(h, 'squabble', [stepGo(sp[0], sp[1]), { k: 'faceTo', x: other[0], z: other[1] }, stepUntil(() => S.over || gone(), h === A ? 'point' : 'hips', done + 6)].concat(h === loser
+      ? [{ k: 'faceTo', x: p.x, z: p.z }, stepPose(low, 2.6), stepDo(() => { take(); humanSay(h, pick(['There. Done. Happy?', 'Like it never happened.'])); })]
+      : [stepWait(1.2, 'arms'), stepSay(pick(['Thank you!', 'You missed a bit.', 'See? Teamwork.']))]), 3);
+  } else {
+    // each saw the other heading for it: they meet over it and insist
+    const S = { a: 0 }, arrived = () => S.a >= 2;
+    const lines = pick([[["I've got it."], ['No no, I have got it.'], ['Honestly, I have it.'], ['We both have it, then.']],
+      [['Oh! You are doing it?'], ['I thought YOU were doing it.'], ['I can do it.'], ['Let us just... both do it.']]]);
+    for (const [h, sp] of [[A, sA], [B, sB]]) setPlan(h, 'squabble', [stepSay(pick(['On it.', 'I got it, I got it.', 'Paper towels!'])), stepGo(sp[0], sp[1]), { k: 'faceTo', x: p.x, z: p.z }, stepDo(() => { S.a++; }), stepUntil(() => arrived() || gone(), low, 6),
+      stepDo(() => { if (h === A) lines.forEach((t, i) => later(i * 1.3, () => { const who = i % 2 ? B : A; if (who.planName === 'squabble') humanSay(who, t[0]); })); }),
+      stepPose(low, 1.3 * lines.length + 1.2), stepDo(() => { if (h === A) { take(); humanSay(B, pick(['Teamwork.', 'That took two adults.', 'We are so good at this.'])); } })], 3);
+  }
 }
 function planCleanup(h, p, sayEw) {
   p.cleaner = h; const st = fetchStand({ x: p.x, z: p.z });

@@ -69,7 +69,8 @@ addEventListener('blur', () => { IN.k = {}; IN.hk.key = IN.hk.btn = false; });
       const [cx, cy] = fixedCentre();
       if (IN.joy.id !== null || hyp(e.clientX - cx, e.clientY - cy) > R * 2.1) {
         // anywhere else: drag sideways to peek around; the view swings back behind the cat on release (the buttons stop their own touches)
-        if (!IN.look) { IN.look = { id: e.pointerId, x: e.clientX }; try { T.setPointerCapture(e.pointerId); } catch (err) { } }
+        // a peek only starts once the finger really moves sideways, and lets go on its own if the release is ever missed
+        if (!IN.look) { IN.look = { id: e.pointerId, x: e.clientX, x0: e.clientX, on: false, t: performance.now() }; try { T.setPointerCapture(e.pointerId); } catch (err) { } }
         return;
       }
       IN.joy.id = e.pointerId; IN.joy.fixed = true; IN.joy.ox = cx; IN.joy.oy = cy; IN.auto = null; base.classList.add('held'); joyMove(e.clientX, e.clientY);
@@ -78,7 +79,7 @@ addEventListener('blur', () => { IN.k = {}; IN.hk.key = IN.hk.btn = false; });
   });
   T.addEventListener('pointermove', e => {
     const ck = IN.click; if (ck && e.pointerId === ck.id && !ck.moved && hyp(e.clientX - ck.x, e.clientY - ck.y) > 6) { ck.moved = true; if (IN.joy.id === ck.id) { IN.auto = null; base.style.display = 'block'; } }
-    if (IN.look && e.pointerId === IN.look.id) { const d = (e.clientX - IN.look.x) * 0.0085; IN.look.x = e.clientX; CAMS.h -= d; e.preventDefault(); return; }
+    if (IN.look && e.pointerId === IN.look.id) { const L = IN.look; L.t = performance.now(); if (!L.on && Math.abs(e.clientX - L.x0) > 12) { L.on = true; L.x = e.clientX; } if (L.on) { CAMS.h -= (e.clientX - L.x) * 0.0085; L.x = e.clientX; } e.preventDefault(); return; }
     if (e.pointerId !== IN.joy.id) return; e.preventDefault(); joyMove(e.clientX, e.clientY);
   });
   const end = e => {
@@ -88,7 +89,8 @@ addEventListener('blur', () => { IN.k = {}; IN.hk.key = IN.hk.btn = false; });
     if (e.pointerId !== IN.joy.id) return; IN.joy.id = null; knob.style.transform = ''; base.classList.remove('held');
     if (!IN.joy.fixed) { base.style.display = ''; base.style.left = base.style.top = ''; }
   };
-  T.addEventListener('pointerup', end); T.addEventListener('pointercancel', end);
+  T.addEventListener('pointerup', end); T.addEventListener('pointercancel', end); T.addEventListener('lostpointercapture', e => { if (IN.look && e.pointerId === IN.look.id) IN.look = null; });
+  addEventListener('pointerup', e => { if (IN.look && e.pointerId === IN.look.id) IN.look = null; }, true); addEventListener('blur', () => { IN.look = null; });
   { // hairball: a hold button
     const b = document.getElementById('bHack'), up = e => { IN.hk.btn = false; b.classList.remove('down'); };
     b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); AU.init(); IN.hk.btn = true; b.classList.add('down'); try { b.setPointerCapture(e.pointerId); } catch (err) { } });

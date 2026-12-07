@@ -243,7 +243,7 @@ const L_COUCH = story({
     placeHuman(HUM[0], { spot: 'sofaM', kind: 'seat', pose: 'tv' }); placeHuman(HUM[1], { x: hk(-3.2), z: hk(2.7), h: Math.PI, pose: 'sweep' });
     catReset(hk(-1.4), hk(2.2), -Math.PI / 2); G.tvOn = true;
     this.S = { blanket: false, crinkle: 0, nap: 0, seenT: [0, 0], cd: [0, 0], danaLifted: false, said: false };
-    this.obj = [{ id: 'blanket', text: 'Get the cat blanket put down' }, { id: 'nap', text: 'Nap on the couch for 15 seconds', n: 0, of: 15 }];
+    this.obj = [{ id: 'blanket', text: 'Sit on the couch until they give up and put a cat blanket on it' }, { id: 'nap', text: 'Nap on the couch for 15 seconds', n: 0, of: 15 }];
     this.extra = [{ id: 'crinkle', text: 'Crinkle the plastic 5 times' }, { id: 'iknow', text: '"We SAID no cat on the couch." "I know."' }, { id: 'nodana', text: 'Never get lifted off by Dana' }];
     narr('MANUAL: A new couch has arrived, and with it, a new rule. Rules are for staff.', null, 5);
   },

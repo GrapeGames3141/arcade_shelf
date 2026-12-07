@@ -111,11 +111,13 @@ with sync_playwright() as p:
               until(lambda s: s['bowl'] > 0, 40); shot(pg, 'b1-fed'); tp(-0.85, -2.9, -1.57); step(0.3); print('  charm =', st()['charm']); press('charm', 3.0); summary('ate')
               shot(pg, 'b1-ate'); ev('ST.finish()'); step(0.1); pg.wait_for_timeout(200); pg.screenshot(path=os.path.join(OUT, 'b1-report.png')); print('  result', ev('ST.G.result')); results.append((li + 1, ev('ST.G.result') and ev('ST.G.result.win')))
           if base == 1:
+              def follow(i):   # stay at their feet, like a player would
+                  if ev(f'Math.hypot(HUM[{i}].x - CAT.x, HUM[{i}].z - CAT.z)') > 1.3: ev(f'(() => {{ const h = HUM[{i}], p = navNearestFree(h.x + Math.sin(h.h) * 0.8, h.z + Math.cos(h.h) * 0.8); ST.tp(p[0] / HK, p[1] / HK, h.h + Math.PI); }})()'); step(0.2)
               print('LESSON 2'); ev(f'ST.start({li})'); tp(1.3, -2.6, 3.14); step(0.3)
               t = until(lambda s: s['staff'][0]['plan'] == 'feed', 60, lambda s: press('meow' if s['staff'][0]['pat'] > 45 else 'charm', 0.9)); print('  marcus feeding after', t)
               until(lambda s: s['bowl'] > 0, 40); tp(-0.85, -2.9, -1.57); step(0.2); press('charm', 3.0); summary('meal1'); shot(pg, 'b2-meal1')
-              t = until(lambda s: s['staff'][1]['pose'] == 'cook' and s['staff'][1]['plan'] == 'routine', 120); print('  dana in kitchen after', t, st()['staff'][1]); tp(1.2, -2.5, 3.14); step(0.2); shot(pg, 'b2-dana')
-              t = until(lambda s: s['staff'][1]['plan'] == 'feed', 90, lambda s: press('charm' if s['staff'][1]['pat'] < 45 or (s['staff'][1]['guilt'] < 55 and ev('HUM[1].knowsFed')) else 'meow', 0.9)); print('  dana feeding after', t, 'knows', ev('ST.HUM.map(h=>h.knowsFed)'))
+              t = until(lambda s: s['staff'][1]['pose'] == 'cook' and s['staff'][1]['plan'] == 'routine', 120); print('  dana in kitchen after', t, st()['clock'], st()['staff'][1]); tp(1.2, -2.5, 3.14); step(0.2); shot(pg, 'b2-dana')
+              t = until(lambda s: s['staff'][1]['plan'] == 'feed', 90, lambda s: (follow(1), press('meow' if (s['staff'][1]['will'] or 999) < 25 and s['staff'][1]['pat'] > 25 else 'charm' if s['staff'][1]['pat'] < 45 or (s['staff'][1]['guilt'] < 55 and ev('HUM[1].knowsFed')) else 'meow', 0.9))); print('  dana feeding after', t, st()['clock'], 'knows', ev('ST.HUM.map(h=>h.knowsFed)'))
               until(lambda s: s['bowl'] > 0, 40); tp(-0.85, -2.9, -1.57); step(0.2); press('charm', 3.0); summary('meal2'); step(40); summary('later'); shot(pg, 'b2-later'); won(li)
           if base == 2:
               print('LESSON 3'); ev(f'ST.start({li})');
@@ -125,13 +127,24 @@ with sync_playwright() as p:
               tp(5.45, 0.85, 0.0, 0.75); step(0.2); print('  ctx', st()['mis'], st()['charm']); press('charm', 1.6); shot(pg, 'b3-meeting');
               t = until(lambda s: 'laptop:Y' in s['obj'], 150, sit); print('  laptop done after', t, 'status', st()['status']); shot(pg, 'b3-laptop'); summary('laptop')
               tp(-3.5, 3.62, -1.57, 0.45); step(0.3); print('  ctx', st()['mis'], st()['charm'])
-              t = until(lambda s: s['cat']['sit'] == 'lap', 60, lambda s: press('charm', 0.9)); print('  lap after', t); shot(pg, 'b3-lap'); step(max(8, g('lapGoal')) + 1.5); summary('lap'); won(li)
+              def lapAct(s):   # ask until the lap is offered, claim it, and come back to the sofa after being carried off
+                  if s['cat']['mode'] == 'held': step(0.5); return
+                  if s['cat']['sit'] != 'lap' and ev('Math.hypot(HUM[1].x - CAT.x, HUM[1].z - CAT.z)') > 1.4: tp(-3.5, 3.62, -1.57, 0.45); step(0.3); return
+                  ok = ev('!!(LESSON.S.lapOk && LESSON.S.lapOk[1])')
+                  press('charm' if (ok and 'CLAIM' in (s['charm'] or '')) or s['staff'][1]['pat'] < 45 else 'meow', 0.9)
+              t = until(lambda s: s['cat']['sit'] == 'lap', 120, lapAct); print('  lap after', t); shot(pg, 'b3-lap'); step(max(8, g('lapGoal')) + 1.5); summary('lap'); won(li)
           if base == 3:
               print('LESSON 4'); ev(f'ST.start({li})')
+              def soothe():   # a grumpy staffer gets slow blinks before the next complaint, as a player would
+                  for k in range(2):
+                      s = st(); lo = [i for i, p in enumerate(s['staff']) if p['pat'] < 45 and p['plan'] not in ('door', 'carry', 'shower')]
+                      if not lo: return
+                      i = lo[0]; ev(f'(() => {{ const h = HUM[{i}], p = navNearestFree(h.x + Math.sin(h.h) * 0.7, h.z + Math.cos(h.h) * 0.7); ST.tp(p[0] / HK, p[1] / HK, h.h + Math.PI); }})()'); step(0.3)
+                      until(lambda s: s['staff'][i]['pat'] > 70, 25, lambda s: press('charm', 1.2))
               def rep(x, z, h, n, tag):
                   for i in range(n):
-                      tp(x, z, h); step(0.3); c = st()['mis']
-                      t = until(lambda s: any(p['plan'] == 'door' for p in s['staff']), 60, lambda s: press('mis', 0.8))
+                      soothe(); tp(x, z, h); step(0.3); c = st()['mis']
+                      t = until(lambda s: any(p['plan'] == 'door' for p in s['staff']), 60, lambda s: (soothe(), tp(x, z, h), step(0.2)) if min(p['pat'] for p in s['staff']) < 30 else press('mis', 0.8))
                       who = [p['n'] for p in st()['staff'] if p['plan'] == 'door']
                       until(lambda s: not any(p['plan'] == 'door' for p in s['staff']), 40)
                       print(f'  {tag} rep {i}: ctx {c} wait {t}s by {who} ->', st()['status'], st()['obj'])
@@ -148,9 +161,17 @@ with sync_playwright() as p:
                       if i == 0: step(0.5); shot(pg, 'b5-' + tag);
                       f0 = st()['status']; t = until(lambda s: s['status'] != f0, 45); print(f'  {tag} {i}: ctx {c} fetched after {t}s ->', st()['status'], st()['obj'], 'pat', [p['pat'] for p in st()['staff']])
               knock(-0.85, -4.25, 0, 0.92, 3, 'salt'); knock(-3.95, 2.12, 3.14, 0.42, 3, 'remote')
-              for k in range(8):
-                  if ev('ST.G.canFinish'): break
-                  sp = [(-3.45, 2.38, 3.14, 0.42, 'candle'), (-3.0, 2.12, 3.14, 0.42, 'tea'), (1.25, -4.25, 0, 0.92, 'glass'), (-0.25, -2.5, 0, 0.92, 'cmug')][k % 4]; knock(sp[0], sp[1], sp[2], sp[3], 1, sp[4])
+              # then whatever is still out (two fetches and it goes in a drawer): unbreakable things near whoever is behind
+              aim = """(who) => { const h = HUM[who], ps = PROPS.filter(p => p.st === 'home' && !p.def.frag && p.y > 0.3).sort((a, b) => d2(a.x, a.z, h.x, h.z) - d2(b.x, b.z, h.x, h.z));
+                for (const p of ps.slice(0, 8)) for (let a = 0; a < 16; a++) { const hh = a / 16 * TAU, x = p.x - Math.sin(hh) * 0.24, z = p.z - Math.cos(hh) * 0.24;
+                  if (Math.abs(supportAt(x, z, p.y + 0.05).y - p.y) > 0.05) continue; ST.tp(x / HK, z / HK, hh, p.y); ST.step(0.05); if (CTX.mis && CTX.mis.prop === p) return [x / HK, z / HK, hh, p.y, p.def.id]; }
+                return null; }"""
+              for k in range(14):
+                  if ev('ST.G.canFinish') or st()['phase'] != 'play': break
+                  o = st()['obj']; f = [int(x.split(':')[1]) if x.split(':')[1].isdigit() else 99 for x in o[:2]]
+                  sp = ev(aim, 0 if f[0] <= f[1] else 1)
+                  if not sp: print('  nothing left to knock'); break
+                  knock(sp[0], sp[1], sp[2], sp[3], 1, sp[4])
               summary('fetch'); shot(pg, 'b5-end'); won(li)
           if base == 5:
               print('LESSON 6'); ev(f'ST.start({li})'); tp(-4.0, -3.3, 3.14, 0.56); step(0.3); print('  ctx', st()['mis'], st()['charm']); shot(pg, 'b6-start')
@@ -320,6 +341,16 @@ with sync_playwright() as p:
             ev('ST.step(1)')
             if not ev('ST.G.pukes.length'): break
         ok &= check(f'somebody cleans it up ({i + 1} s)', ev('ST.G.pukes.length') == 0)
+        print('  squabbles so far:', ev('ST.G.stats.squabbles || 0'))
+        # both staff in earshot: they squabble over it (argue, or both go for it), then it gets cleaned
+        ev('ST.step(8)'); ev("ST.HUM[1].awake = true; ST.HUM[0].plan.length = 0; ST.HUM[1].plan.length = 0"); ev('ST.tp(0.6, -1.2, 0)'); ev('ST.step(0.5)')
+        ev("ST.HUM.forEach((h, i) => { h.x = ST.CAT.x + (i ? 1.2 : -1.2); h.z = ST.CAT.z; h.seat = null; h.lying = false; h.pri = 0; h.hidden = false; })")
+        ev('ST.hack(true)'); ev('ST.step(3.8)'); ev('ST.hack(false)'); ev('ST.step(0.5)')
+        ok &= check('both staff squabble over the hairball', ev("ST.HUM.every(h => h.planName === 'squabble')"))
+        for i in range(20):
+            ev('ST.step(1)')
+            if not ev('ST.G.pukes.length'): break
+        ok &= check(f'the squabble ends with it cleaned up ({i + 1} s)', ev('ST.G.pukes.length') == 0)
         errs(logs); print('ALL PASS' if ok else 'SOME FAILED')
 
     elif scen == 'tap':

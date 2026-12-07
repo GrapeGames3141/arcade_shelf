@@ -17,16 +17,16 @@ const L_BIRD = story({
     this.rose = addVisitor('rose', { spot: 'sofaD', kind: 'seat', pose: 'read' }); this.lou = addVisitor('lou', { spot: 'sofaM', kind: 'seat', pose: 'tv' }); G.tvOn = true;
     this.drum = makeItem({ id: 'drum', name: 'DRUMSTICK', x: TURKEY.x - 0.12, z: TURKEY.z + 0.1, y: TURKEY.y + 0.05, h: 0.4, draw: drawDrumstick, pick: false }); this.items.push(this.drum);
     // resolve per person against begging, and who has given a scrap
-    this.res = { 0: 35, 1: 50, rose: 70, lou: 18 }; this.base = Object.assign({}, this.res);
+    this.res = { 0: 24, 1: 32, rose: 52, lou: 14 }; this.base = Object.assign({}, this.res);
     this.S = { scraps: 0, gave: {}, roseBegs: 0, turkey: false, chased: null, chairT: 0, blockT: {}, roseCd: 0 };
     this.obj = [{ id: 'scraps', text: 'Eat 3 scraps from under the table', n: 0, of: 3 }, { id: 'turkey', text: 'Steal from the turkey' }];
     this.extra = [{ id: 'all', text: 'A scrap from every person at the table' }, { id: 'chair', text: 'Sit in an empty chair at dinner' }, { id: 'gravy', text: 'Knock over the gravy boat' }];
     this.events = [[T(14, 1), function () { humanSay(this.rose, 'Somebody keep an eye on that bird. The CAT is circling.'); later(2.2, () => humanSay(this.lou, 'He is fine, Rose. Look at that face.')); }],
       [T(14, 40), function () { humanSay(HUM[1], 'Dinner! Everybody sit!'); this.drum.pick = false; }],
-      [T(15, 35), function () { humanSay(HUM[0], 'Pie in the living room!'); }]];
+      [T(15, 45), function () { humanSay(HUM[0], 'Pie in the living room!'); }]];
     narr('MANUAL: There is a bird on the counter the size of a dog. Make a plan.', null, 5);
   },
-  phase() { return G.clock < T(14, 40) ? 'cook' : G.clock < T(15, 35) ? 'dinner' : 'pie'; },
+  phase() { return G.clock < T(14, 40) ? 'cook' : G.clock < T(15, 45) ? 'dinner' : 'pie'; },
   seat(h) { const ph = this.phase(), k = h.key || h.id; if (ph === 'dinner') return { 0: 'tS1', 1: 'tS0', rose: 'tN0', lou: 'tN2' }[k]; if (ph === 'pie') return { 0: 'chair', 1: null, rose: 'sofaD', lou: 'sofaM' }[k]; return { rose: 'sofaD', lou: 'sofaM' }[k] || null; },
   schedule(h) {
     const ph = this.phase(), seat = this.seat(h), until = () => this.phase() !== ph;
@@ -62,11 +62,11 @@ const L_BIRD = story({
       AU.purr(0.8); if (k === 'rose') S.roseBegs++;
       const amt = { lou: 7, 0: 8, 1: 7, rose: S.roseBegs > 5 ? 14 : 3 }[k]; this.res[k] -= amt; pop('♥', CAT.x, CAT.y + 0.5, CAT.z, 'good');
       if (this.res[k] > 0) { say(h, k === 'rose' ? ['Absolutely not.', 'Do not even look at me.', 'Shoo.'] : k === 'lou' ? ['Who is that under there?', 'Hello, little guy.'] : ['Not at the table, bud.', 'We do not feed you from the table.'], 'beg', 3); return; }
-      this.res[k] = this.base[k] + 12;
+      this.res[k] = this.base[k] + 6;
       const kn = this.knees(h); S.scrap = { x: kn[0] + rr(-0.1, 0.1), z: kn[1] + rr(-0.1, 0.1), from: k };
       humanSay(h, k === 'rose' ? 'Fine. ONE. Do not tell anyone.' : k === 'lou' ? 'Here you go, little guy. Shh.' : 'Okay. One piece. Do not tell your grandmother.');
       pop('SCRAP!', S.scrap.x, 0.4, S.scrap.z, 'good');
-      const r = this.rose; if (k !== 'rose' && r.seat && r.seat[0] === 't' && G.time > S.roseCd) { S.roseCd = G.time + 6; S.blockT[k] = G.time + 14; later(1.3, () => { humanSay(r, k === 'lou' ? 'LOU. Do NOT feed the cat.' : h.name + '! Do not feed the cat at the table!'); later(1.6, () => humanSay(h, k === 'lou' ? 'I did not do anything.' : 'I did not! ...Okay, I did.')); }); }
+      const r = this.rose; if (k !== 'rose' && r.seat && r.seat[0] === 't' && G.time > S.roseCd) { S.roseCd = G.time + 6; S.blockT[k] = G.time + 8; later(1.3, () => { humanSay(r, k === 'lou' ? 'LOU. Do NOT feed the cat.' : h.name + '! Do not feed the cat at the table!'); later(1.6, () => humanSay(h, k === 'lou' ? 'I did not do anything.' : 'I did not! ...Okay, I did.')); }); }
     });
   },
   onSteal() {

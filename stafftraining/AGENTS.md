@@ -191,6 +191,22 @@ Progress is by lesson id (`PROG.open`, migrated once from the old index-based `u
 - Human poses `phone` (scrolling, phone in front of the face) and `call` (seated, phone at the right ear, drawn edge-on with the screen to the
   cheek). Use `call` for any phone conversation, e.g. Marcus's meeting after the laptop surrenders in lesson 3.
 
+## Hairball cleanup squabble (2026-12-07)
+- A hairball that comes up in earshot of both staff becomes a scene (`hairballResponse` in 57-extras.js, priority 3, so they
+  ignore the cat while it lasts). 55%: they argue about whose turn it is (scripted exchange); the more patient one gives in and
+  cleans while the other supervises. Otherwise each sees the other going for it, they meet over it, insist politely and both
+  kneel to it. With one staffer in earshot it is the old single cleanup. `G.stats.squabbles` counts them.
+  `hairballCanHelp` must accept the staffer standing in the `hairball` watch plan (priority 3), or the person watching is skipped
+  and someone far away (behind a closed door) gets the job. A second helper only counts inside 4.5 m.
+- Co-op: plain-object fields on `LESSON` (the Disc's `D`, etc.) travel in `snap.les.X`, so guests see the vacuum move.
+- Beatability: every Basic, Story and Advanced lesson is run by a bot (`test/shot.py lessons N...`, `test/storybots.js`).
+  The bots play like a person: follow the staffer they are working on, ask (meow) until resolve is nearly gone, return after
+  being carried off, and do not spam meow (spamming empties Dana's patience and she reaches for the spray bottle).
+- More things to knock over: 27 more PROPDEFS on every reachable surface (counter, island, tables, TV stand, shelf, desk,
+  filing cabinet, dresser, vanity, piano top, toilet tank).
+- The touch peek (drag outside the stick) only engages after 12 px of sideways movement and is dropped on lost capture,
+  window blur, leaving play, or 2.5 s without a move, so the view can never stay frozen while the cat walks off.
+
 ## Front page (2026-12-07)
 - The manual's front page fits one screen at every size (no page scroll): CONTINUE (the first open lesson without a grade),
   five chapter tabs with progress, one page of lessons (cards for chapters; the Advanced Course as numbered tiles, 20 per page),

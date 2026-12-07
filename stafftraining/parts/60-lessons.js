@@ -206,7 +206,12 @@ const LESSONS = [
       else if (this.S.bathT > 0) setPlan(h, 'shower', [stepSeat('shower', 'shower'), stepUntil(() => this.S.bathT <= 0, 'shower')]);
       else setPlan(h, 'read', [stepDo(() => { h.outfit = 'day'; }), stepSeat('sofaD', 'read'), stepDo(() => { h.carry = 'book'; }), stepUntil(NEVER, 'read')]);
     },
-    update(dt) { this.S.bathT -= dt; },
+    update(dt) {
+      this.S.bathT -= dt;
+      // safety net: a door trip that has not finished in 25 s (blocked path) is abandoned, so door duty can never jam for good
+      for (const h of HUM) { if (h.planName !== 'door') { h.doorT = 0; continue; } h.doorT = (h.doorT || 0) + dt;
+        if (h.doorT > 25) { h.doorT = 0; for (const k in DOORS) { const d = DOORS[k]; if (d.by === h) { d.hold = false; d.by = null; if (!d.propped) d.tgt = 0; } } this.schedule(h); } }
+    },
     demandFor(h, type, m) {
       if (type !== 'paw' && !type.startsWith('meow')) return null; const S = this.S;
       const d = (m && m.door) || closedDoorNearCat(true); if (!d || HUM.some(o => o.planName === 'door')) return null;
@@ -215,11 +220,16 @@ const LESSONS = [
       if (d.id === 'bath' && inBath) { sayCd(h, 'bathYell', 5); return { id: 'doorB', will: 50, comply: hh => this.planDoor(hh, d, true) }; }
       if (inBath || h.pri >= 2) return null;
       if (d.id === 'bath' && partner(h).planName === 'shower') { sayCd(h, 'bathOther', 7); return null; }
-      const o = partner(h); if (S.last === h && o.awake && !o.pinned && o.planName !== 'shower' && o.pri < 2) { if (sayCd(h, 'yourDoor', 7)) narr('MANUAL: Staff take turns at door duty. Keep complaining and the other one will come.', 'turns'); return null; }
+      const o = partner(h); if (S.last === h && o.awake && !o.pinned && o.planName !== 'shower' && o.pri < 2) {
+        // their turn, but if the other one has not come after six seconds of complaining, this one gives in
+        if (!S.turnSince) S.turnSince = G.time;
+        if (G.time - S.turnSince < 6) { if (sayCd(h, 'yourDoor', 7)) narr('MANUAL: Staff take turns at door duty. Keep complaining and the other one will come.', 'turns'); return null; }
+        if (!(h.cd.doorFine > 0)) { h.cd.doorFine = 9; humanSay(h, pick(['FINE. I will get it. AGAIN.', 'Apparently I am the doorman.'])); }
+      }
       return { id: 'door:' + d.id, train: 'door', will: (h.id ? 78 : 60) * Math.pow(0.85, S.reps[h.id]), comply: hh => this.planDoor(hh, d, false) };
     },
     planDoor(h, d, bath) {
-      const S = this.S, [x, z] = d.id === 'front' ? [d.inX, d.inZ] : doorSide(h, d);
+      this.S.turnSince = 0; const S = this.S, [x, z] = d.id === 'front' ? [d.inX, d.inZ] : doorSide(h, d);
       setPlan(h, 'door', [stepSay(line(h, 'doorGo')), stepGo(x, z), { k: 'faceTo', x: (d.x0 + d.x1) / 2, z: d.z }, stepPose('door', 0.35),
         stepDo(() => { d.tgt = 1; d.hold = true; d.by = h; AU.door(); S.side = Math.sign(CAT.z - d.z) || 1; S.crossed = false; humanSay(h, line(h, 'doorOpen')); narr('MANUAL: It is open. Do NOT go through. Sit there and consider it.', 'decline'); }),
         stepUntil((hh, t) => { if (d.id !== 'front' && Math.sign(CAT.z - d.z) !== S.side) S.crossed = true; hh.lookCat = 1; return S.crossed || t > 4.2; }, bath ? 'arms' : 'stand'),
