@@ -17,7 +17,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 body{background:#14261a;color:var(--ink);font:15px/1.4 'Alegreya Sans',system-ui,sans-serif;display:flex;justify-content:center;overflow:hidden}
-#app{width:100%;max-width:460px;height:100dvh;position:relative;overflow:hidden;background:#1d3622;user-select:none;-webkit-user-select:none}
+#app{width:100%;max-width:460px;height:100vh;height:min(100dvh,var(--vvh,100vh));position:relative;overflow:hidden;background:#1d3622;user-select:none;-webkit-user-select:none}
 @media(min-width:640px) and (min-height:720px){body{align-items:center}#app{height:min(920px,96dvh);border-radius:30px;border:9px solid #0d0d0a;box-shadow:0 30px 90px #000a}}
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 button{font:inherit;color:inherit}
@@ -30,8 +30,8 @@ button:focus-visible{outline:3px solid #E3A33A;outline-offset:2px}
 .bar{height:7px;background:#00000018;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;transition:width .3s}
 #stats{position:absolute;left:0;right:0;bottom:0;padding:8px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(#E6D8B3d9,#E6D8B3f5);border-top:1.5px solid #2A271F22;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;z-index:3}
 .st b{font-size:18px;line-height:1}.st small{font-size:12px;color:var(--soft)}
-#ui{position:absolute;left:0;right:0;bottom:var(--sb,64px);padding:10px;z-index:4;display:flex;flex-direction:column;align-items:center;pointer-events:none}
-.card{pointer-events:auto;background:var(--card);border:1.5px solid var(--ink);border-radius:14px;padding:13px 13px 11px;width:100%;max-width:420px;box-shadow:0 10px 30px #0006;display:flex;flex-direction:column;gap:8px;animation:up .35s ease-out}
+#ui{position:absolute;left:0;right:0;top:var(--hb,86px);bottom:var(--sb,64px);padding:10px;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;pointer-events:none;overflow:hidden}
+.card{pointer-events:auto;background:var(--card);border:1.5px solid var(--ink);border-radius:14px;padding:13px 13px 11px;width:100%;max-width:420px;max-height:100%;overflow-y:auto;box-shadow:0 10px 30px #0006;display:flex;flex-direction:column;gap:8px;animation:up .35s ease-out}
 @keyframes up{from{transform:translateY(24px);opacity:0}}
 .card h2{margin:0;font-family:Alegreya,serif;font-size:23px;line-height:1.05}
 .hand{font-family:Kalam,cursive;font-size:15px;line-height:1.3;margin:0}
@@ -60,6 +60,7 @@ button:focus-visible{outline:3px solid #E3A33A;outline-offset:2px}
 #meter>div{background:#2A271Fd9;color:#F7F0DC;border-radius:10px;padding:6px 10px;width:min(320px,100%);font-weight:800;font-size:13px}
 #meter .mb{height:10px;border-radius:5px;background:#ffffff22;margin-top:4px;position:relative;overflow:hidden}#meter .mb i{position:absolute;left:0;top:0;bottom:0}#meter .mb b{position:absolute;top:0;bottom:0;background:#B4441F55}
 .row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+@media(pointer:coarse){#stats{padding-bottom:calc(10px + max(48px,env(safe-area-inset-bottom)))}#title{padding-bottom:calc(24px + max(48px,env(safe-area-inset-bottom)))}}
 @media(prefers-reduced-motion:reduce){.card{animation:none}}
 </style>
 </head>
@@ -413,16 +414,17 @@ function buildRiver(g,o){
  const crv=curve(o.pts),L=crv.getLength(),N=Math.ceil(L/2.5),wf=o.wf||(()=>o.width||16),relief=o.relief??1;
  const hb=(d,a,sg)=>{if(d<=1.5)return -.5+d/1.5*(o.land?.5:.85);return (o.land?0:.35)+Math.min(d-1.5,6)*(o.land?.04:.22)+Math.max(0,d-8)*.12*relief+vn(a*.045,sg*7+d*.07)*Math.min(d/9,1)*3.5*relief};
  const F=[];for(let i=0;i<=N;i++){const s=i/N,p=crv.getPointAt(s),t=crv.getTangentAt(s);F.push({s,p,t,side:new V3(-t.z,0,t.x).normalize(),w:wf(s),a:s*L})}
+ const MF=o.approach?[{s:0,p:F[0].p.clone().addScaledVector(F[0].t,-o.approach),t:F[0].t.clone(),side:F[0].side.clone(),w:F[0].w,a:-o.approach},...F]:F,MN=MF.length-1;
  const wp=[],wu=[],wc=[];
- for(let i=0;i<N;i++){const A=F[i],B=F[i+1];const v=(f,sg)=>{const q=f.p.clone().addScaledVector(f.side,sg*f.w/2);return [q.x,0,q.z]};const a0=v(A,-1),a1=v(A,1),b0=v(B,-1),b1=v(B,1);
+ for(let i=0;i<MN;i++){const A=MF[i],B=MF[i+1];const v=(f,sg)=>{const q=f.p.clone().addScaledVector(f.side,sg*f.w/2);return [q.x,0,q.z]};const a0=v(A,-1),a1=v(A,1),b0=v(B,-1),b1=v(B,1);
   tri(wp,a0,b0,a1);tri(wp,a1,b0,b1);wu.push(0,A.a,0,B.a,1,A.a,1,A.a,0,B.a,1,B.a);
   if(o.land){for(let t=0;t<2;t++){const k=.85+hash(i,t)*.3,pud=hash(i>>1,9+t)>.82,c=pud?[.34*k,.27*k,.2*k]:[.45*k,.32*k,.19*k];for(let j=0;j<3;j++)wc.push(...c)}}}
  const wg=new Geo(new Float32Array(wp),new Float32Array(wu));
  if(o.land){wg.c=new Float32Array(wc);const m=new Node(gpu(wg));m.p.y=.05;g.add(m)}else{const m=new Node(gpu(wg));m.water=waterU(o.water||{});g.add(m)}
  const D=[0,1.5,4,8,14,22,34,50,75,110];
- for(const sg of [-1,1]){const V=[];F.forEach(f=>{V.push(D.map(d=>{const p=f.p.clone().addScaledVector(f.side,sg*(f.w/2+d));p.y=hb(d,f.a,sg);const nn=vn(p.x*.08,p.z*.08);let c;
+ for(const sg of [-1,1]){const V=[];MF.forEach(f=>{V.push(D.map(d=>{const p=f.p.clone().addScaledVector(f.side,sg*(f.w/2+d));p.y=hb(d,f.a,sg);const nn=vn(p.x*.08,p.z*.08);let c;
    if(d<1)c=o.land?[.36,.27,.17]:[.42,.33,.21];else if(d<3&&!o.land)c=o.sand?[.78,.68,.48]:[.5,.42,.26];else c=nn>.55?[.24,.4,.2]:nn>.35?[.3,.47,.22]:[.2,.34,.18];const k=.9+hash(p.x,p.z)*.2;return {p,c:c.map(x=>x*k)}}))});
-  const bp=[],bc=[];for(let i=0;i<N;i++)for(let k=0;k<D.length-1;k++){const a=V[i][k],b=V[i+1][k],c=V[i+1][k+1],d=V[i][k+1];for(const Tr of [[a,b,c],[a,c,d]]){Tr.forEach(v=>{bp.push(v.p.x,v.p.y,v.p.z)});const cc=Tr[0].c;for(let j=0;j<3;j++)bc.push(...cc)}}
+  const bp=[],bc=[];for(let i=0;i<MN;i++)for(let k=0;k<D.length-1;k++){const a=V[i][k],b=V[i+1][k],c=V[i+1][k+1],d=V[i][k+1];for(const Tr of [[a,b,c],[a,c,d]]){Tr.forEach(v=>{bp.push(v.p.x,v.p.y,v.p.z)});const cc=Tr[0].c;for(let j=0;j<3;j++)bc.push(...cc)}}
   const bg=new Geo(new Float32Array(bp));bg.c=new Float32Array(bc);g.add(new Node(gpu(bg)))}
  return {curve:crv,L,F,wf,hb,frame(s){return F[clamp(Math.round(s*N),0,N)]},
   at(s,lat){s=clamp(s,0,1);const p=crv.getPointAt(s),t=crv.getTangentAt(s),side=new V3(-t.z,0,t.x).normalize(),w=wf(s);const q=p.addScaledVector(side,lat);q.y=Math.abs(lat)>w/2?hb(Math.abs(lat)-w/2,s*L,Math.sign(lat)):0;return q}};
@@ -596,7 +598,7 @@ cv.addEventListener('pointercancel',e=>{S&&S.up&&S.up(e)});
 function house(x,y,z,yaw,sc){const g=group();[[-1.2,-.9],[1.2,-.9],[-1.2,.9],[1.2,.9]].forEach(([a,b])=>{const st=mesh(cyl(.08,.09,2.4,5),0x5a3a1e);st.p.set(a,1.2,b);g.add(st)});const fl=mesh(box(3,.15,2.4),0x8a6a40);fl.p.y=2.3;const wl=mesh(box(2.7,1.3,2.1),0xb8925e);wl.p.y=3.0;const door=mesh(box(.6,.9,.05),0x3a2614);door.p.set(.5,2.85,1.06);const rf=mesh(cone(2.3,1.7,4),0x9a8448,{jit:.1});rf.p.y=4.5;rf.r.y=Math.PI/4;rf.s.set(1,1,.8);g.add(fl,wl,door,rf);g.p.set(x,y,z);g.r.y=yaw;g.s.set(sc,sc,sc);return g}
 function riverScene(kind){
  clearWorld();
- const C={main:{seed:3,len:250,wf:s=>16+sstep(.7,.86,s)*20,water:{speed:1}},
+ const C={main:{seed:3,len:250,wf:s=>16+sstep(.7,.86,s)*20,water:{speed:1},approach:36},
   calm:{seed:11,len:200,wf:s=>9+sstep(.82,.95,s)*14,water:{speed:.3,deep:0x2f6a5e,shal:0x8cbca0}},
   rapids:{seed:7,len:230,width:14,relief:2.2,water:{speed:3.4,foam:.55,deep:0x2f727a}},
   lower:{seed:5,len:200,wf:s=>20+sstep(.8,1,s)*8,sand:1,water:{speed:.8}},
@@ -659,6 +661,7 @@ function riverScene(kind){
 }
 function place(c,R,s,lat,T,bob=1){const p=R.at(s,lat),t=R.curve.getTangentAt(clamp(s,0,1));c.p.set(p.x,Math.sin(T*2.1)*.05*bob,p.z);c.r.y=Math.atan2(-t.x,-t.z);c.r.z=Math.sin(T*1.7)*.025*bob;return {p,t}}
 function chase(R,s,lat,o={}){const p=R.at(s,lat),t=R.curve.getTangentAt(clamp(s,0,1));camGoal={pos:p.clone().addScaledVector(t,-(o.back??10)).add(new V3(0,o.up??4.6,0)),look:p.clone().addScaledVector(t,o.ahead??16).add(new V3(0,.8,0)),k:o.k??2.5}}
+function upriverFrame(R,s,T){const p=R.at(s,0),t=R.curve.getTangentAt(s),side=new V3(-t.z,0,t.x).normalize();return {pos:p.clone().addScaledVector(t,-10).addScaledVector(side,Math.sin(T*.31)*.55).add(new V3(0,5.5+Math.sin(T*.47)*.18,0)),look:p.clone().addScaledVector(t,8).add(new V3(0,1.1,0))}}
 function ride(R,c,o){return new Promise(res=>{let s=o.s0,done=false;const t0=G.t,m0=G.map;
  place(c,R,s,0,T);if(!o.noSnap){const p=R.at(s,0),t=R.curve.getTangentAt(s);snap(p.clone().addScaledVector(t,-12).add(new V3(0,6,0)),p.clone().addScaledVector(t,14))}
  S={update(dt,T){if(!done){s=Math.min(o.s1,s+(o.s1-o.s0)*dt/o.dur);const q=(s-o.s0)/(o.s1-o.s0);G.t=t0+o.mins*q;if(o.map!==undefined)G.map=lerp(m0,o.map,q);if(s>=o.s1){done=true;res()}}
@@ -1008,8 +1011,8 @@ async function night(name,ahead,o={}){
 /* ---------- days ---------- */
 async function day1(){
  let R=riverScene('main'),c=canoe(G);world.add(c);
- S={update(dt,T){place(c,R,.03,0,T);animPaddles(c,T,.15);const a=T*.07,p=R.at(.03,0);camGoal={pos:p.clone().add(new V3(Math.sin(a)*14,5+Math.sin(T*.2),Math.cos(a)*14)),look:p.clone().add(new V3(0,1,-6)),k:1}}};
- snap(R.at(.03,0).add(new V3(0,6,14)),R.at(.06,0));
+ S={update(dt,T){place(c,R,.03,0,T);animPaddles(c,T,.15);camGoal={...upriverFrame(R,.03,T),k:1}}};
+ {const shot=upriverFrame(R,.03,T);snap(shot.pos,shot.look)}
  await titleCard();
  const load=await ask('Cassia Beach','Saruma is five days upriver, and the floods close the Ombu in six. How do we load the dugout?',[
   {id:'heavy',label:'Pack it heavy',sub:'24 rations, a tarp, the trade salt. Slow to steer and brutal to carry.'},
@@ -1127,8 +1130,10 @@ async function bowhunt(){await fade(1);const prev=G.place;G.place='Game trail';G
 /* =====================================================================
    Loop
    ===================================================================== */
-function resize(){const dpr=Math.min(window.devicePixelRatio||1,1.75),w=app.clientWidth,h=app.clientHeight;cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);cam.fov=w/h<.8?66:55}
-addEventListener('resize',resize);resize();
+function fitViewport(){const vv=window.visualViewport,h=vv&&Math.abs((vv.scale||1)-1)<.01?vv.height:window.innerHeight;app.style.setProperty('--vvh',Math.round(h)+'px')}
+function resize(){const dpr=Math.min(window.devicePixelRatio||1,1.75),w=app.clientWidth,h=app.clientHeight,cw=Math.round(w*dpr),ch=Math.round(h*dpr);if(cv.width!==cw||cv.height!==ch){cv.width=cw;cv.height=ch}cam.fov=w/h<.8?66:55}
+function viewportResize(){fitViewport();resize()}
+addEventListener('resize',viewportResize);if(window.visualViewport)window.visualViewport.addEventListener('resize',viewportResize);viewportResize();
 let last=performance.now(),hudT=0;const SPEED=clamp(+(new URLSearchParams(location.search).get('speed')||1),.25,4);
 function loop(now){
  const dt=Math.min(.05,(now-last)/1000)*SPEED;last=now;T+=dt;
