@@ -1,11 +1,99 @@
 // ---------- the apartment: walls, doors, furniture (platforms), props, spots, nav grid ----------
 // HK: the floor plan is written in "plan" metres and built HK times larger across the floor (heights, furniture tops, the cat and the staff keep
 // their real size). Raised 2026-12-05 so the staff bump into each other less. Wrap any new world x/z literal in hk().
-const HK = 1.25, hk = v => v * HK;
+const HK = 1.25, hk = v => v * HK;   // a LENGTH in plan metres -> world metres. Plan POSITIONS go through P / PO / PXZ below.
 // SCENE: per-lesson set dressing read by buildWorld (new couch, long table, tree, suitcases...). setScene() in 25-scenes.js rebuilds the static world.
 let SCENE = {};
 const ATLAS_EXTRA = [];
 const APT = { x0: hk(-6), x1: hk(6), z0: hk(-4.5), z1: hk(4.5), H: 2.7 };
+
+// ---------- LAYOUT (2026-12-07): every lesson's apartment has its own, bigger room sizes ----------
+// The plan is still written once, in plan metres. A layout stretches the floor band by band: WX/WZ are monotone piecewise-linear maps
+// with a slope >= 1 per band between the wall lines (XK/ZK); door openings (XFIX) keep slope 1 so doors stay one door wide.
+// Furniture never stretches. Touching FURN boxes form a cluster that moves rigidly, anchored by its edge nearest a wall line, so a
+// bed against a wall stays against it and a table in the middle drifts with the room. Because every slope is >= 1, gaps can only grow:
+// nothing new overlaps and nothing enters a wall. Walls and floors stretch (wallBox / stretchBox). Everything else drawn in plan space,
+// and every plan position (spots, props, lesson coordinates), moves with the cluster it sits on or beside, else with WX/WZ.
+const XK = [-6, -1.6, 3.2, 6], ZK = [-4.5, -1.8, -0.6, 4.5];
+const XFIX = [[-3.0, -2.0], [2.4, 3.4], [3.6, 4.5]];
+let LAY = { sx: [1, 1, 1], sz: [1, 1, 1], key: 'flat' }, WXT = null, WZT = null, CLUS = [], FCL = {}, DRY = false, NOWARP = false;
+const LAYOUT_HOOKS = [];   // recompute plan-derived world data (spots, doors, props, lamps...) after a layout change
+const onLayout = fn => { LAYOUT_HOOKS.push(fn); if (WXT) fn(); };
+function warpTable(K, S, fix) {
+  const v = [...new Set(K.concat(...fix))].sort((a, b) => a - b), t = [[v[0], 0]];
+  for (let i = 1; i < v.length; i++) { const a = v[i - 1], b = v[i], m = (a + b) / 2; let band = 0; while (band < K.length - 2 && m > K[band + 1]) band++;
+    t.push([b, t[i - 1][1] + (b - a) * (fix.some(([p, q]) => m > p && m < q) ? 1 : S[band])]); }
+  const off = (t[0][1] + t[t.length - 1][1]) / 2; for (const r of t) r[1] -= off; return t;
+}
+function warp1(t, v) {
+  if (v <= t[0][0]) return t[0][1] + v - t[0][0];
+  for (let i = 1; i < t.length; i++) if (v <= t[i][0]) { const [a, wa] = t[i - 1], [b, wb] = t[i]; return wa + (v - a) * (wb - wa) / (b - a); }
+  const L = t[t.length - 1]; return L[1] + v - L[0];
+}
+const WX = x => warp1(WXT, x), WZ = z => warp1(WZT, z);
+const nearK = (K, v) => Math.min(...K.map(k => Math.abs(k - v)));
+// plan offset for a plan point: the cluster it is on (or within m of), else the band warp
+function planDelta(x, z, m) {
+  let best = null, bd = 1e9;
+  if (m >= 0) for (const c of CLUS) { const ox = Math.max(c.x0 - x, 0, x - c.x1), oz = Math.max(c.z0 - z, 0, z - c.z1); if (ox <= m && oz <= m) { const d = ox + oz; if (d < bd) { bd = d; best = c; } } }
+  const dW = Math.min(nearK(XK, x), nearK(ZK, z));   // a point nearer a wall line than the furniture beside it rides the wall (a spot by a door)
+  return best && (bd === 0 || bd <= dW || dW > 0.6) ? [best.dx, best.dz] : [wallRide(XK, WX, x), wallRide(ZK, WZ, z)];
+}
+// a free point keeps its distance to the nearest wall line within 0.6 m (a spot by the door stays by the door), blending to the band warp by 1.4 m
+function wallRide(K, W, v) {
+  let k = K[0]; for (const q of K) if (Math.abs(q - v) < Math.abs(k - v)) k = q;
+  const t = Math.min(1, Math.max(0, (Math.abs(k - v) - 0.6) / 0.8)), s = t * t * (3 - 2 * t);
+  return (W(k) - k) * (1 - s) + (W(v) - v) * s;
+}
+// plan point -> world point. P for argument lists (...P(x, z)), PO for objects (...PO(x, z) or PO(x, z, 'ex', 'ez')).
+function P(x, z, m = 0.75) { const d = planDelta(x, z, m); return [hk(x + d[0]), hk(z + d[1])]; }
+function PO(x, z, kx = 'x', kz = 'z', m = 0.75) { const p = P(x, z, m); return { [kx]: p[0], [kz]: p[1] }; }
+const PXW = x => hk(WX(x)), PZW = z => hk(WZ(z));   // one axis of the plain band warp (wall lines, room edges)
+// module-level plan constants: planned({ x, z }) or planned([{ ex, ez, hx, hz, look: [x, z] }, ...]) written in plan metres,
+// re-placed in world metres after every layout change (pairs x/z, ex/ez, hx/hz and look). Plan copies live on q._p.
+function planned(o) {
+  const L = Array.isArray(o) ? o : [o], K = [['x', 'z'], ['ex', 'ez'], ['hx', 'hz']];
+  for (const q of L) { q._p = {}; for (const [a, b] of K) if (q[a] != null) { q._p[a] = q[a]; q._p[b] = q[b]; } if (q.look) q._p.look = q.look.slice(); }
+  onLayout(() => { for (const q of L) { for (const [a, b] of K) if (q._p[a] != null) [q[a], q[b]] = P(q._p[a], q._p[b]); if (q._p.look) q.look = P(q._p.look[0], q._p.look[1], -1); } });
+  return o;
+}
+// a deterministic layout per lesson: each band 1.2x-1.75x, so every apartment is bigger than the old one and no two lessons match
+function layoutFor(L) {
+  const id = L ? String(L.id) : 'menu'; let h = 2166136261; for (const ch of id) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  const R = () => { h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0; return ((h ^= h >>> 16) >>> 0) / 4294967296; };
+  const s = () => +(1.2 + R() * 0.55).toFixed(2);
+  return { sx: [s(), s(), s()], sz: [s(), s(), s()] };
+}
+function setLayout(l) {
+  LAY = { sx: l.sx, sz: l.sz, key: l.sx.join() + '/' + l.sz.join() };
+  WXT = warpTable(XK, LAY.sx, XFIX); WZT = warpTable(ZK, LAY.sz, []);
+  APT.x0 = PXW(-6); APT.x1 = PXW(6); APT.z0 = PZW(-4.5); APT.z1 = PZW(4.5);
+  // the staff walk farther in a bigger plan, so the lesson clock runs a little slower (square root of the growth) to keep timed goals fair
+  LAY.walk = Math.sqrt(((APT.x1 - APT.x0) / hk(12) + (APT.z1 - APT.z0) / hk(9)) / 2);
+}
+const clockRate = () => LESSON.rate / (LAY.walk || 1);
+// group touching FURN boxes (plan) into rigid clusters and anchor each one
+function layoutClusters(boxes) {
+  const par = boxes.map((_, i) => i), f = i => par[i] === i ? i : (par[i] = f(par[i])), g = 0.06;
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], b = boxes[j];
+    if (a.x0 <= b.x1 + g && b.x0 <= a.x1 + g && a.z0 <= b.z1 + g && b.z0 <= a.z1 + g) par[f(i)] = f(j); }
+  const by = {}; boxes.forEach((b, i) => { const r = f(i), c = by[r] || (by[r] = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, ids: [] }); c.x0 = Math.min(c.x0, b.x0); c.x1 = Math.max(c.x1, b.x1); c.z0 = Math.min(c.z0, b.z0); c.z1 = Math.max(c.z1, b.z1); c.ids.push(b.id); });
+  CLUS = Object.values(by); for (const k in FCL) delete FCL[k];
+  for (const c of CLUS) {
+    const ex = nearK(XK, c.x0) <= nearK(XK, c.x1) ? c.x0 : c.x1, ez = nearK(ZK, c.z0) <= nearK(ZK, c.z1) ? c.z0 : c.z1;
+    c.dx = WX(ex) - ex; c.dz = WZ(ez) - ez; for (const id of c.ids) FCL[id] = c;
+  }
+}
+// build the static world for the current SCENE and layout: a dry pass finds the furniture, then the real pass places it
+function buildLaidOut(l) {
+  setLayout(l); CLUS = []; for (const k in FCL) delete FCL[k];
+  DRY = true; buildWorld(); DRY = false;
+  const boxes = FURN.map(b => ({ id: b.id, x0: b.p[0], z0: b.p[1], x1: b.p[2], z1: b.p[3] }));
+  WALLS.length = 0; FURN.length = 0; for (const k in FBY) delete FBY[k];
+  layoutClusters(boxes); buildWorld();
+  NAV.w = Math.ceil((APT.x1 - APT.x0) / NAV.cs); NAV.h = Math.ceil((APT.z1 - APT.z0) / NAV.cs);
+  for (const fn of LAYOUT_HOOKS) fn();
+}
 const WALLS = [];   // {x0,x1,z0,z1} full-height colliders (cat, sight lines, camera)
 const FURN = [];    // {id,x0,x1,z0,z1,base,top,name} colliders that are also platforms for the cat
 const FBY = {};
@@ -20,11 +108,19 @@ const COLS = {
   walnut: C('#7a4e2d'), oak: C('#9b6a3c'), duvet: C('#8fb39a'), linen: C('#fbf6ea'), dresser: C('#efe4cf'), steel: C('#b9c0c6'),
   dark: C('#2a2c33'), carpet: C('#cdb89a'), sisal: C('#b9935a'), card: C('#c79a62'), leaf: C('#3f8f4f'), terra: C('#c7673f'), white: C('#ffffff')
 };
+// walls stretch with the layout: their ends follow the band warp. A wall's thickness is kept (it sits on a wall line).
 function wallBox(x0, z0, x1, z1, col, mat, y0 = 0, y1 = APT.H, collide = true) {
-  TGT = SET.room; box((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, col, 0, [mat, 0, 0, 0]);   // drawn under the plan-scale parent
-  if (collide && y0 < 0.5) WALLS.push({ x0: hk(x0), x1: hk(x1), z0: hk(z0), z1: hk(z1) });
+  const t = x1 - x0 < z1 - z0;   // runs along z
+  const X0 = t ? WX((x0 + x1) / 2) - (x1 - x0) / 2 : WX(x0), X1 = t ? X0 + (x1 - x0) : WX(x1), Z0 = t ? WZ(z0) : WZ((z0 + z1) / 2) - (z1 - z0) / 2, Z1 = t ? WZ(z1) : Z0 + (z1 - z0);
+  TGT = SET.room; stretchBox(X0, y0, Z0, X1, y1, Z1, col, [mat, 0, 0, 0]);   // drawn under the plan-scale parent
+  if (collide && y0 < 0.5) WALLS.push({ x0: hk(X0), x1: hk(X1), z0: hk(Z0), z1: hk(Z1) });
 }
-function F(id, x0, z0, x1, z1, top, base = 0, name) { const f = { id, x0: hk(x0), x1: hk(x1), z0: hk(z0), z1: hk(z1), top, base, name: name || id }; FURN.push(f); FBY[id] = f; return f; }
+// a box given in already-warped plan coordinates (no rigid offset)
+function stretchBox(x0, y0, z0, x1, y1, z1, col, uv) { NOWARP = true; box((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, col, 0, uv); NOWARP = false; }
+function F(id, x0, z0, x1, z1, top, base = 0, name) {
+  const c = FCL[id], dx = c ? c.dx : 0, dz = c ? c.dz : 0;
+  const f = { id, x0: hk(x0 + dx), x1: hk(x1 + dx), z0: hk(z0 + dz), z1: hk(z1 + dz), top, base, name: name || id, p: [x0, z0, x1, z1] }; FURN.push(f); FBY[id] = f; return f;
+}
 function BX(x0, z0, x1, z1, y0, y1, col, uv) { box((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, col, 0, uv); }
 
 // named places humans use: stand point (x,z) and facing h (0 = +z/south, PI = north, PI/2 = +x/east)
@@ -32,7 +128,7 @@ const SPOT = {
   bedM: { x: -4.45, z: -2.8, ax: -5.35, az: -3.1 }, bedD: { x: -3.55, z: -2.8, ax: -2.65, az: -3.0 },   // z puts a 1.55 m sleeper's head on the (scaled) pillows
   sofaD: { x: -4.0, z: 3.66, ax: -4.0, az: 2.85, h: Math.PI }, sofaM: { x: -3.0, z: 3.66, ax: -3.0, az: 2.85, h: Math.PI },
   chair: { x: 4.72, z: 1.3, ax: 4.2, az: 1.3, h: Math.PI / 2 },
-  cabinet: { x: -1.0, z: -3.45, h: Math.PI }, bowl: { x: -0.72, z: -2.9, h: -Math.PI / 2 }, coffee: { x: 1.3, z: -3.45, h: Math.PI }, stove: { x: -0.1, z: -3.45, h: Math.PI },
+  cabinet: { x: -1.0, z: -3.45, h: Math.PI }, bowl: { x: -0.72, z: -2.9, h: -Math.PI / 2, m: -1 }, coffee: { x: 1.3, z: -3.45, h: Math.PI }, stove: { x: -0.1, z: -3.45, h: Math.PI },
   sink: { x: 0.7, z: -3.45, h: Math.PI }, spray: { x: 2.0, z: -3.45, h: Math.PI }, fridge: { x: 2.7, z: -3.3, h: Math.PI },
   shower: { x: 4.7, z: -4.05, ax: 4.7, az: -3.3, h: 0 }, vanity: { x: 5.0, z: -2.9, h: Math.PI / 2 },
   frontDoor: { x: 2.9, z: 3.9, h: 0 }, living: { x: -0.5, z: 0.6, h: 0 }, hall: { x: 0.2, z: -1.2, h: 0 }, timeout: { x: -3.4, z: -1.6, h: 0 }
@@ -41,36 +137,50 @@ const PIANO_PLAN = { x0: 5.12, z0: -1.36, z1: -0.04, n: 36 };   // white keys al
 ATLAS_EXTRA.push(() => atlasRect('sheet', 128, 80, (g, w, h) => { g.fillStyle = '#fbf7ec'; g.fillRect(0, 0, w, h); g.fillStyle = '#d9d0bd'; g.fillRect(63, 0, 2, h); g.strokeStyle = '#3a3530'; g.lineWidth = 1;
   for (const x0 of [6, 70]) for (let s = 0; s < 3; s++) { for (let l = 0; l < 5; l++) { g.beginPath(); g.moveTo(x0, 12 + s * 24 + l * 3); g.lineTo(x0 + 52, 12 + s * 24 + l * 3); g.stroke(); }
     g.fillStyle = '#2a2622'; for (let n = 0; n < 6; n++) { const nx = x0 + 6 + n * 8, ny = 12 + s * 24 + ((n * 5 + s * 3 + x0) % 9) * 1.5; g.beginPath(); g.ellipse(nx, ny, 2.2, 1.6, -0.4, 0, TAU); g.fill(); g.fillRect(nx + 1.6, ny - 9, 1, 9); } } }));
-const BOWL = { x: hk(-1.22), z: hk(-2.9), food: 0, water: { x: hk(-1.22), z: hk(-2.45) } };
-for (const k in SPOT) { const s = SPOT[k]; for (const n of ['x', 'z', 'ax', 'az']) if (s[n] !== undefined) s[n] = hk(s[n]); }
-for (const k in DOORS) { const d = DOORS[k]; for (const n of ['x0', 'x1', 'z', 'hinge', 'inX', 'inZ', 'outX', 'outZ']) d[n] = hk(d[n]); }
+const BOWL = { x: 0, z: 0, food: 0, water: { x: 0, z: 0 } };
+// plan originals: world values are recomputed for every layout
+const SPOT_P = {}, DOORS_P = {};
+for (const k in SPOT) SPOT_P[k] = Object.assign({}, SPOT[k]);
+for (const k in DOORS) DOORS_P[k] = Object.assign({}, DOORS[k]);
+function spotFromPlan(k) { const o = SPOT_P[k], s = SPOT[k] || (SPOT[k] = {}); Object.assign(s, o);
+  const m = o.m ?? 0.75; [s.x, s.z] = P(o.x, o.z, m); if (o.ax !== undefined) [s.ax, s.az] = P(o.ax, o.az, m); }   // m: -1 = follow the floor, not nearby furniture (the bowl)
+onLayout(() => {
+  for (const k in SPOT_P) spotFromPlan(k);
+  for (const k in DOORS_P) { const o = DOORS_P[k], d = DOORS[k]; for (const n of ['x0', 'x1', 'hinge', 'inX', 'outX']) d[n] = PXW(o[n]); for (const n of ['z', 'inZ', 'outZ']) d[n] = PZW(o[n]); }
+  [BOWL.x, BOWL.z] = P(-1.22, -2.9, -1); [BOWL.water.x, BOWL.water.z] = P(-1.22, -2.45, -1);
+});
 // a 4x4 parent that stretches plan coordinates across the floor; static world drawing happens under it
 const PLANXF = new Float32Array(16); compose(PLANXF, 0, 0, 0, 0, 0, 0, HK, 1, HK);
-function pushPlan() { const m = MSTACK[msp++]; if (PARENT) M4.mul(m, PARENT, PLANXF); else m.set(PLANXF); PARENT = m; }
+function pushPlan() { const m = MSTACK[msp++]; if (PARENT) M4.mul(m, PARENT, PLANXF); else m.set(PLANXF); m.plan = true; PARENT = m; }
 
 function buildWorld() {
   const T = 0.12, H = APT.H, L = COLS;
   TGT = SET.room; pushPlan();
   // floors
-  box(0, -0.05, 0, 12.3, 0.1, 9.3, L.wood, 0, [1, 0, 0, 0]);
-  box(4.63, 0.004, -3.15, 2.74, 0.008, 2.7, L.tile, 0, [2, 0, 0, 0]);        // bathroom tile
-  box(0.83, 0.003, -3.3, 4.74, 0.006, 2.4, C('#e9dfcf'), 0, [2, 0, 0, 0]);     // kitchen tile
+  stretchBox(WX(-6) - 0.15, -0.1, WZ(-4.5) - 0.15, WX(6) + 0.15, 0, WZ(4.5) + 0.15, L.wood, [1, 0, 0, 0]);
+  stretchBox(WX(3.26), 0, WZ(-4.5), WX(6), 0.008, WZ(-1.8), L.tile, [2, 0, 0, 0]);        // bathroom tile
+  stretchBox(WX(-1.54), 0, WZ(-4.5), WX(3.2), 0.006, WZ(-2.1), C('#e9dfcf'), [2, 0, 0, 0]);     // kitchen tile
   // outer walls, split by the room they face
   wallBox(-6, -4.5 - T, -1.6, -4.5, L.wallB, 4); wallBox(-1.6, -4.5 - T, 3.2, -4.5, L.wallL, 4); wallBox(3.2, -4.5 - T, 6, -4.5, L.wallT, 6);
   wallBox(-6 - T, -4.5, -6, -0.6, L.wallB, 4); wallBox(-6 - T, -0.6, -6, 4.5, L.wallL, 4);
   wallBox(6, -4.5, 6 + T, -1.8, L.wallT, 6); wallBox(6, -1.8, 6 + T, 4.5, L.wallL, 4);
   wallBox(-6, 4.5, 2.4, 4.5 + T, L.wallL, 4); wallBox(3.4, 4.5, 6, 4.5 + T, L.wallL, 4); wallBox(2.4, 4.5, 3.4, 4.5 + T, L.wallL, 4, 2.05, H, false);
   // bedroom south wall (door gap -3..-2) and east wall: two skins, one colour per side
-  const skin = (x0, z0, x1, z1, cA, cB, alongX, y0 = 0, col = true) => {
-    if (alongX) { wallBox(x0, z0, x1, (z0 + z1) / 2, cA, 4, y0, H, col); wallBox(x0, (z0 + z1) / 2, x1, z1, cB, 4, y0, H, false); }
-    else { wallBox(x0, z0, (x0 + x1) / 2, z1, cA, 4, y0, H, col); wallBox((x0 + x1) / 2, z0, x1, z1, cB, 4, y0, H, false); }
-    if (col && y0 < 0.5) { const w = WALLS[WALLS.length - 1]; w.x0 = hk(x0); w.x1 = hk(x1); w.z0 = hk(z0); w.z1 = hk(z1); }
+  // two skins on one centre line, so they stay together however the bands stretch
+  const skin = (x0, z0, x1, z1, cA, cB, alongX, y0 = 0, col = true, mA = 4, mB = 4) => {
+    TGT = SET.room;
+    if (alongX) { const c = WZ((z0 + z1) / 2), t = (z1 - z0) / 2, X0 = WX(x0), X1 = WX(x1);
+      stretchBox(X0, y0, c - t, X1, H, c, cA, [mA, 0, 0, 0]); stretchBox(X0, y0, c, X1, H, c + t, cB, [mB, 0, 0, 0]);
+      if (col && y0 < 0.5) WALLS.push({ x0: hk(X0), x1: hk(X1), z0: hk(c - t), z1: hk(c + t) }); }
+    else { const c = WX((x0 + x1) / 2), t = (x1 - x0) / 2, Z0 = WZ(z0), Z1 = WZ(z1);
+      stretchBox(c - t, y0, Z0, c, H, Z1, cA, [mA, 0, 0, 0]); stretchBox(c, y0, Z0, c + t, H, Z1, cB, [mB, 0, 0, 0]);
+      if (col && y0 < 0.5) WALLS.push({ x0: hk(c - t), x1: hk(c + t), z0: hk(Z0), z1: hk(Z1) }); }
   };
   skin(-6, -0.66, -3.0, -0.54, L.wallB, L.wallL, true); skin(-2.0, -0.66, -1.54, -0.54, L.wallB, L.wallL, true); skin(-3.0, -0.66, -2.0, -0.54, L.wallB, L.wallL, true, 2.05, false);
-  skin(-1.66, -4.5, -1.54, -0.66, L.wallB, L.wallL, false); wallBox(-1.54, -0.675, -1.522, -0.525, L.trim, 0, 0, H, false);   // stops at the south wall; a trim post hides that wall's two-colour end
+  skin(-1.66, -4.5, -1.54, -0.66, L.wallB, L.wallL, false); stretchBox(WX(-1.6) + 0.06, 0, WZ(-0.6) - 0.075, WX(-1.6) + 0.078, H, WZ(-0.6) + 0.075, L.trim, [0, 0, 0, 0]);   // stops at the south wall; a trim post hides that wall's two-colour end
   // bathroom west + south walls (door gap 3.6..4.5)
-  skin(3.14, -4.5, 3.26, -1.86, L.wallL, L.wallT, false); wallBox(3.122, -1.875, 3.14, -1.725, L.trim, 0, 0, H, false);
-  const skinT = (x0, x1, y0, col) => { wallBox(x0, -1.86, x1, -1.8, L.wallT, 6, y0, H, col); wallBox(x0, -1.8, x1, -1.74, L.wallL, 4, y0, H, false); if (col) { const w = WALLS[WALLS.length - 1]; w.z1 = hk(-1.74); } };
+  skin(3.14, -4.5, 3.26, -1.86, L.wallL, L.wallT, false); stretchBox(WX(3.2) - 0.078, 0, WZ(-1.8) - 0.075, WX(3.2) - 0.06, H, WZ(-1.8) + 0.075, L.trim, [0, 0, 0, 0]);
+  const skinT = (x0, x1, y0, col) => skin(x0, -1.86, x1, -1.74, L.wallT, L.wallL, true, y0, col, 6, 4);
   skinT(3.14, 3.6, 0, true); skinT(4.5, 6, 0, true); skinT(3.6, 4.5, 2.05, false);
 
   TGT = SET.stat;
@@ -197,7 +307,8 @@ const WINDOWS = [
   { ax: 'x', x: -5.995, z: -2.6, y: 1.55, w: 1.9, h: 1.15 }, { ax: 'z', x: -3.5, z: 4.495, y: 1.7, w: 2.5, h: 1.0 },
   { ax: 'z', x: -1.2, z: 4.495, y: 1.45, w: 1.1, h: 1.9 }, { ax: 'x', x: 5.995, z: 1.3, y: 1.6, w: 1.7, h: 1.1 }
 ];
-for (const w of WINDOWS) { w.x = hk(w.x); w.z = hk(w.z); w.w = hk(w.w); }
+const WINDOWS_P = WINDOWS.map(w => Object.assign({}, w));
+onLayout(() => WINDOWS.forEach((w, i) => { const o = WINDOWS_P[i]; w.x = o.ax === 'x' ? PXW(o.x) : PXW(o.x); w.z = PZW(o.z); w.w = hk(o.w); }));
 function drawWindows(tod) {
   const glow = C('#ffffff', tod.winGlow);
   WINDOWS.forEach((w, i) => {
@@ -223,7 +334,7 @@ function drawDoors() {
     box(sx * w / 2, 1.02, 0, w - 0.02, 2.04, 0.05, k === 'front' ? C('#7b4a3a') : C('#f3ead8'));
     sph(sx * (w - 0.12), 1.0, 0.05, 0.035, COLS.steel); sph(sx * (w - 0.12), 1.0, -0.05, 0.035, COLS.steel);
     popXf();
-    if (k === 'front' && d.open > 0.02) { TGT = SET.dynN; put('quad', hk(2.9), 1.02, hk(4.5) + 0.12, Math.PI, 0, 0, hk(1.0), 2.04, 1, C('#f3d9a0', 0.9)); TGT = SET.dyn; }
+    if (k === 'front' && d.open > 0.02) { TGT = SET.dynN; put('quad', (DOORS.front.x0 + DOORS.front.x1) / 2, 1.02, DOORS.front.z + 0.12, Math.PI, 0, 0, DOORS.front.x1 - DOORS.front.x0, 2.04, 1, C('#f3d9a0', 0.9)); TGT = SET.dyn; }
   }
 }
 function doorBlocks(d) { return d.id === 'front' || d.open < 0.45; }
@@ -337,7 +448,7 @@ function pathClear(ax, az, bx, bz) {
   for (const k in DOORS) { const d = DOORS[k]; if (doorBlocks(d) && segBox(ax, az, bx, bz, d.x0, d.x1, d.z - 0.06 - m, d.z + 0.06 + m)) return false; if (d.open > 0.02) { const s = doorPanel(d); if (segSegNear(ax, az, bx, bz, s[0], s[1], s[2], s[3], 0.04 + m)) return false; } }
   return bx > APT.x0 && bx < APT.x1 && bz > APT.z0 && bz < APT.z1;
 }
-function roomOf(x, z) { if (x < hk(-1.6) && z < hk(-0.6)) return 'bed'; if (x > hk(3.2) && z < hk(-1.8)) return 'bath'; return 'main'; }
+function roomOf(x, z) { if (x < PXW(-1.6) && z < PZW(-0.6)) return 'bed'; if (x > PXW(3.2) && z < PZW(-1.8)) return 'bath'; return 'main'; }
 // 3D ray vs boxes for the chase camera: returns the nearest hit fraction (0..1)
 function camRay(ox, oy, oz, tx, ty, tz, skip) {
   let best = 1; const dx = tx - ox, dy = ty - oy, dz = tz - oz;
@@ -352,7 +463,7 @@ function camRay(ox, oy, oz, tx, ty, tz, skip) {
   for (const w of WALLS) test(w.x0 - m, w.x1 + m, 0, APT.H, w.z0 - m, w.z1 + m);
   for (const k in DOORS) { const d = DOORS[k]; if (d.open < 0.45) test(d.x0, d.x1, 0, 2.05, d.z - 0.1, d.z + 0.1); else if (k !== 'front') test(d.hinge - 0.08, d.hinge + 0.08, 0, 2.05, d.z - (d.x1 - d.x0), d.z); }   // open panels stand along the hinge side
   for (const b of FURN) if (b !== skip && b.top - b.base > 0.2) test(b.x0 - 0.05, b.x1 + 0.05, b.base, b.top + 0.05, b.z0 - 0.05, b.z1 + 0.05);
-  test(-1.45, 2.35, 1.5, 2.3, -4.5, -4.07);   // upper kitchen cabinets
+  const [ux0, uz0] = P(-1.45, -4.44), [ux1, uz1] = P(2.35, -4.07); test(ux0, ux1, 1.5, 2.3, uz0 - 0.3, uz1);   // upper kitchen cabinets (they ride with the counter)
   return best;
 }
 

@@ -13,7 +13,7 @@ const lessonIndex = id => LESSONS.findIndex(L => L.id === id);
     base();
     const L = LESSON; if (!L || !L.props) return;
     for (const d of L.props) { const f = FBY[d.surf]; if (!f) continue;
-      const def = Object.assign({ frag: false, annoy: 8, loud: 0.6 }, d, { x: hk(d.px), z: hk(d.pz), frag: !!d.frag });
+      const def = Object.assign({ frag: false, annoy: 8, loud: 0.6 }, d, { frag: !!d.frag }); propPlace(def);
       PROPS.push({ def, x: def.x, y: f.top, z: def.z, st: 'home', vx: 0, vy: 0, vz: 0, rot: (def.x * 7 + def.z * 3) % 6.28, tilt: 0, t: 0, shards: null, fetcher: null, by: 0 }); }
   };
   const shape = drawPropShape;

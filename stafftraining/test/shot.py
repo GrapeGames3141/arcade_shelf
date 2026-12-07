@@ -46,19 +46,19 @@ CARD_JS = r'''() => {
   // stage: both staff in the kitchen aisle behind the island, facing the cat
   const M = HUM[0], D = HUM[1];
   const stand = (h, x, z, pose) => { h.seat = null; h.pinned = false; h.x = x; h.z = z; h.y = 0; h.h = 0; h.carry = null; setPlan(h, 'photo', [stepUntil(() => false, pose)], 9); h.pose = pose; humanPoseUpdate(h, 0, true); };
-  stand(M, hk(0.5), hk(-3.4), 'shrug'); stand(D, hk(-1.12), hk(-3.36), 'facepalm');
+  stand(M, ...P(0.5, -3.4), 'shrug'); stand(D, ...P(-1.12, -3.36), 'facepalm');
   ST.tp(-0.25, -2.5, 0, 0.92); ST.step(0.4);
   const mug = PROPS.find(p => p.def.id === 'cmug');
   doKnock(mug); ST.step(0.2);
-  const camPos = [hk(-0.52), 1.24, hk(-0.86)];
+  const cp = P(-0.52, -0.86), camPos = [cp[0], 1.24, cp[1]];
   CAT.lookAt = { x: camPos[0], z: camPos[2], y: camPos[1] + 0.25 };
   ST.step(0.7);
   M.lookCat = 9; D.lookCat = 0; M.headYaw = -0.5; M.patience = 20; M.talkT = 9;
   // the mug, caught just past the edge
-  mug.st = 'fall'; mug.x = hk(-0.2); mug.z = hk(-2.05) + 0.07; mug.y = 0.88; mug.tilt = 1.0; mug.rot = 2.4; mug.vx = mug.vz = mug.vy = 0; mug.spin = 0;
+  mug.st = 'fall'; [mug.x, mug.z] = P(-0.2, -2.05); mug.z += 0.07; mug.y = 0.88; mug.tilt = 1.0; mug.rot = 2.4; mug.vx = mug.vz = mug.vy = 0; mug.spin = 0;
   CAT.pose.paw = 1; CAT.pose.pupil = 0.7; CAT.pose.eye = 1.1; CAT.blink = 3;
   window.camUpdate = () => {};
-  CAM.pos = camPos; CAM.tgt = [hk(-0.18), 1.06, hk(-2.5)]; CAM.fov = 42 * Math.PI / 180;
+  CAM.pos = camPos; const ct = P(-0.18, -2.5); CAM.tgt = [ct[0], 1.06, ct[1]]; CAM.fov = 42 * Math.PI / 180;
   document.getElementById('hud').classList.add('hidden'); document.getElementById('labels').style.display = 'none';
   G.pops = []; buildScene(); renderFrame(3);
 }'''
@@ -85,6 +85,7 @@ with sync_playwright() as p:
         ev = pg.evaluate
         def step(t): ev(f'ST.step({t})')
         def tp(x, z, h, y=None): ev(f'ST.tp({x},{z},{h}' + (f',{y})' if y is not None else ')'))
+        def tpw(x, z, h, y=None): ev(f'ST.tpw({x},{z},{h}' + (f',{y})' if y is not None else ')'))   # world coordinates
         def press(n, wait=0.6): ev(f"ST.press('{n}')"); step(wait)
         def st(): return ev('ST.state()')
         def until(cond, mx=60, act=None, dt=0.5):
@@ -108,17 +109,17 @@ with sync_playwright() as p:
           if base == 0:
               print('LESSON 1'); ev(f'ST.start({li})'); tp(-4.45, -3.75, 3.14); step(0.3)
               t = until(lambda s: s['staff'][0]['plan'] == 'feed', 90, lambda s: press('mis')); print('  marcus caved after', t, 's')
-              until(lambda s: s['bowl'] > 0, 40); shot(pg, 'b1-fed'); tp(-0.85, -2.9, -1.57); step(0.3); print('  charm =', st()['charm']); press('charm', 3.0); summary('ate')
+              until(lambda s: s['bowl'] > 0, 40); shot(pg, 'b1-fed'); ev('ST.tpw(BOWL.x + 0.46, BOWL.z, -1.57)'); step(0.3); print('  charm =', st()['charm']); press('charm', 3.0); summary('ate')
               shot(pg, 'b1-ate'); ev('ST.finish()'); step(0.1); pg.wait_for_timeout(200); pg.screenshot(path=os.path.join(OUT, 'b1-report.png')); print('  result', ev('ST.G.result')); results.append((li + 1, ev('ST.G.result') and ev('ST.G.result.win')))
           if base == 1:
               def follow(i):   # stay at their feet, like a player would
-                  if ev(f'Math.hypot(HUM[{i}].x - CAT.x, HUM[{i}].z - CAT.z)') > 1.3: ev(f'(() => {{ const h = HUM[{i}], p = navNearestFree(h.x + Math.sin(h.h) * 0.8, h.z + Math.cos(h.h) * 0.8); ST.tp(p[0] / HK, p[1] / HK, h.h + Math.PI); }})()'); step(0.2)
+                  if ev(f'Math.hypot(HUM[{i}].x - CAT.x, HUM[{i}].z - CAT.z)') > 1.3: ev(f'(() => {{ const h = HUM[{i}], p = navNearestFree(h.x + Math.sin(h.h) * 0.8, h.z + Math.cos(h.h) * 0.8); ST.tpw(p[0], p[1], h.h + Math.PI); }})()'); step(0.2)
               print('LESSON 2'); ev(f'ST.start({li})'); tp(1.3, -2.6, 3.14); step(0.3)
               t = until(lambda s: s['staff'][0]['plan'] == 'feed', 60, lambda s: press('meow' if s['staff'][0]['pat'] > 45 else 'charm', 0.9)); print('  marcus feeding after', t)
-              until(lambda s: s['bowl'] > 0, 40); tp(-0.85, -2.9, -1.57); step(0.2); press('charm', 3.0); summary('meal1'); shot(pg, 'b2-meal1')
+              until(lambda s: s['bowl'] > 0, 40); ev('ST.tpw(BOWL.x + 0.46, BOWL.z, -1.57)'); step(0.2); press('charm', 3.0); summary('meal1'); shot(pg, 'b2-meal1')
               t = until(lambda s: s['staff'][1]['pose'] == 'cook' and s['staff'][1]['plan'] == 'routine', 120); print('  dana in kitchen after', t, st()['clock'], st()['staff'][1]); tp(1.2, -2.5, 3.14); step(0.2); shot(pg, 'b2-dana')
               t = until(lambda s: s['staff'][1]['plan'] == 'feed', 90, lambda s: (follow(1), press('meow' if (s['staff'][1]['will'] or 999) < 25 and s['staff'][1]['pat'] > 25 else 'charm' if s['staff'][1]['pat'] < 45 or (s['staff'][1]['guilt'] < 55 and ev('HUM[1].knowsFed')) else 'meow', 0.9))); print('  dana feeding after', t, st()['clock'], 'knows', ev('ST.HUM.map(h=>h.knowsFed)'))
-              until(lambda s: s['bowl'] > 0, 40); tp(-0.85, -2.9, -1.57); step(0.2); press('charm', 3.0); summary('meal2'); step(40); summary('later'); shot(pg, 'b2-later'); won(li)
+              until(lambda s: s['bowl'] > 0, 40); ev('ST.tpw(BOWL.x + 0.46, BOWL.z, -1.57)'); step(0.2); press('charm', 3.0); summary('meal2'); step(40); summary('later'); shot(pg, 'b2-later'); won(li)
           if base == 2:
               print('LESSON 3'); ev(f'ST.start({li})');
               def sit(s):
@@ -128,18 +129,18 @@ with sync_playwright() as p:
               t = until(lambda s: 'laptop:Y' in s['obj'], 150, sit); print('  laptop done after', t, 'status', st()['status']); shot(pg, 'b3-laptop'); summary('laptop')
               tp(-3.5, 3.62, -1.57, 0.45); step(0.3); print('  ctx', st()['mis'], st()['charm'])
               def lapAct(s):   # ask until the lap is offered, claim it, and come back to the sofa after being carried off
-                  if s['cat']['mode'] == 'held': step(0.5); return
+                  if s['cat']['mode'] == 'held' or s['cat']['sit'] == 'lap': step(0.5); return
                   if s['cat']['sit'] != 'lap' and ev('Math.hypot(HUM[1].x - CAT.x, HUM[1].z - CAT.z)') > 1.4: tp(-3.5, 3.62, -1.57, 0.45); step(0.3); return
                   ok = ev('!!(LESSON.S.lapOk && LESSON.S.lapOk[1])')
                   press('charm' if (ok and 'CLAIM' in (s['charm'] or '')) or s['staff'][1]['pat'] < 45 else 'meow', 0.9)
-              t = until(lambda s: s['cat']['sit'] == 'lap', 120, lapAct); print('  lap after', t); shot(pg, 'b3-lap'); step(max(8, g('lapGoal')) + 1.5); summary('lap'); won(li)
+              t = until(lambda s: s['cat']['sit'] == 'lap', 120, lapAct); print('  lap after', t); shot(pg, 'b3-lap'); t = until(lambda s: 'lap:Y' in s['obj'], 150, lapAct); print('  lap held after', t); summary('lap'); won(li)
           if base == 3:
               print('LESSON 4'); ev(f'ST.start({li})')
               def soothe():   # a grumpy staffer gets slow blinks before the next complaint, as a player would
                   for k in range(2):
                       s = st(); lo = [i for i, p in enumerate(s['staff']) if p['pat'] < 45 and p['plan'] not in ('door', 'carry', 'shower')]
                       if not lo: return
-                      i = lo[0]; ev(f'(() => {{ const h = HUM[{i}], p = navNearestFree(h.x + Math.sin(h.h) * 0.7, h.z + Math.cos(h.h) * 0.7); ST.tp(p[0] / HK, p[1] / HK, h.h + Math.PI); }})()'); step(0.3)
+                      i = lo[0]; ev(f'(() => {{ const h = HUM[{i}], p = navNearestFree(h.x + Math.sin(h.h) * 0.7, h.z + Math.cos(h.h) * 0.7); ST.tpw(p[0], p[1], h.h + Math.PI); }})()'); step(0.3)
                       until(lambda s: s['staff'][i]['pat'] > 70, 25, lambda s: press('charm', 1.2))
               def rep(x, z, h, n, tag):
                   for i in range(n):
@@ -147,31 +148,33 @@ with sync_playwright() as p:
                       t = until(lambda s: any(p['plan'] == 'door' for p in s['staff']), 60, lambda s: (soothe(), tp(x, z, h), step(0.2)) if min(p['pat'] for p in s['staff']) < 30 else press('mis', 0.8))
                       who = [p['n'] for p in st()['staff'] if p['plan'] == 'door']
                       until(lambda s: not any(p['plan'] == 'door' for p in s['staff']), 40)
-                      print(f'  {tag} rep {i}: ctx {c} wait {t}s by {who} ->', st()['status'], st()['obj'])
-              rep(4.05, -1.35, 3.14, 1, 'bath'); shot(pg, 'b4-bath'); rep(-2.5, -0.15, 3.14, 3, 'bed'); shot(pg, 'b4-bed'); rep(2.9, 4.0, 0, 2, 'front'); shot(pg, 'b4-front')
+                      print(f'  {tag} rep {i} @{st()["clock"]}: ctx {c} wait {t}s by {who} ->', st()['status'], st()['obj'], 'pat', [p['pat'] for p in st()['staff']])
+              rep(4.05, -1.35, 3.14, 1, 'bath'); shot(pg, 'b4-bath'); rep(-2.5, -0.15, 3.14, 3, 'bed'); shot(pg, 'b4-bed'); rep(2.9, 4.0, 0, 1, 'front'); shot(pg, 'b4-front')
               for k in range(6):
                   if ev('ST.G.canFinish'): break
-                  rep(2.9, 4.0, 0, 1, 'more'); rep(4.05, -1.35, 3.14, 1, 'more'); rep(-2.5, -0.15, 3.14, 1, 'more')
+                  k = ev("['bed', 'bath', 'front'].find(k => ST.DOORS[k].open < 0.3) || 'bed'")   # a closed door, quickest first, as a player would pick
+                  rep(*{'bed': (-2.5, -0.15, 3.14), 'bath': (4.05, -1.35, 3.14), 'front': (2.9, 4.0, 0)}[k], 1, 'more ' + k)
               summary('doors'); won(li)
           if base == 4:
               print('LESSON 5'); ev(f'ST.start({li})')
-              def knock(x, z, h, y, n, tag):
+              def knock(x, z, h, y, n, tag, w=False):
+                  T = tpw if w else tp
                   for i in range(n):
-                      tp(x, z, h, y); step(0.3); until(lambda s: (s['mis'] or '').startswith('KNOCK'), 25, lambda s: (tp(x, z, h, y), step(0.5))); c = st()['mis']; press('mis', 0.2)
+                      T(x, z, h, y); step(0.3); until(lambda s: (s['mis'] or '').startswith('KNOCK'), 25, lambda s: (T(x, z, h, y), step(0.5))); c = st()['mis']; press('mis', 0.2)
                       if i == 0: step(0.5); shot(pg, 'b5-' + tag);
                       f0 = st()['status']; t = until(lambda s: s['status'] != f0, 45); print(f'  {tag} {i}: ctx {c} fetched after {t}s ->', st()['status'], st()['obj'], 'pat', [p['pat'] for p in st()['staff']])
               knock(-0.85, -4.25, 0, 0.92, 3, 'salt'); knock(-3.95, 2.12, 3.14, 0.42, 3, 'remote')
               # then whatever is still out (two fetches and it goes in a drawer): unbreakable things near whoever is behind
               aim = """(who) => { const h = HUM[who], ps = PROPS.filter(p => p.st === 'home' && !p.def.frag && p.y > 0.3).sort((a, b) => d2(a.x, a.z, h.x, h.z) - d2(b.x, b.z, h.x, h.z));
                 for (const p of ps.slice(0, 8)) for (let a = 0; a < 16; a++) { const hh = a / 16 * TAU, x = p.x - Math.sin(hh) * 0.24, z = p.z - Math.cos(hh) * 0.24;
-                  if (Math.abs(supportAt(x, z, p.y + 0.05).y - p.y) > 0.05) continue; ST.tp(x / HK, z / HK, hh, p.y); ST.step(0.05); if (CTX.mis && CTX.mis.prop === p) return [x / HK, z / HK, hh, p.y, p.def.id]; }
+                  if (Math.abs(supportAt(x, z, p.y + 0.05).y - p.y) > 0.05) continue; ST.tpw(x, z, hh, p.y); ST.step(0.05); if (CTX.mis && CTX.mis.prop === p) return [x, z, hh, p.y, p.def.id]; }
                 return null; }"""
               for k in range(14):
                   if ev('ST.G.canFinish') or st()['phase'] != 'play': break
                   o = st()['obj']; f = [int(x.split(':')[1]) if x.split(':')[1].isdigit() else 99 for x in o[:2]]
                   sp = ev(aim, 0 if f[0] <= f[1] else 1)
                   if not sp: print('  nothing left to knock'); break
-                  knock(sp[0], sp[1], sp[2], sp[3], 1, sp[4])
+                  knock(sp[0], sp[1], sp[2], sp[3], 1, sp[4], True)
               summary('fetch'); shot(pg, 'b5-end'); won(li)
           if base == 5:
               print('LESSON 6'); ev(f'ST.start({li})'); tp(-4.0, -3.3, 3.14, 0.56); step(0.3); print('  ctx', st()['mis'], st()['charm']); shot(pg, 'b6-start')
@@ -270,13 +273,13 @@ with sync_playwright() as p:
         def check(name, cond):
             global_ok = bool(cond); print(('PASS ' if global_ok else 'FAIL ') + name); return global_ok
         ev('ST.start(0)')
-        r = ev("(() => { ST.tp(4.05, -1.35, Math.PI); for (let i = 0; i < 4; i++) { ST.press('jump'); ST.step(0.8); } return [ST.CAT.x, ST.CAT.z]; })()"); ok &= check(f'jump at closed bathroom door stays outside {r}', r[1] > -1.8 * HK)
-        r = ev("(() => { ST.tp(-1.2, -2.6, -Math.PI / 2); for (let i = 0; i < 4; i++) { ST.press('jump'); ST.step(0.8); } return [ST.CAT.x, ST.CAT.z, ST.CAT.y]; })()"); ok &= check(f'jump at bedroom wall (dresser behind it) stays in kitchen {r}', r[0] > -1.54 * HK)
-        r = ev("(() => { ST.tp(2.9, 4.0, 0); for (let i = 0; i < 4; i++) { ST.press('jump'); ST.step(0.8); } return [ST.CAT.x, ST.CAT.z]; })()"); ok &= check(f'jump at front door stays inside {r}', r[1] < 4.5 * HK)
-        r = ev("(() => { ST.tp(-1.95, -2.5, Math.PI / 2, 0.95); ST.input({ thr: 1, steer: 0 }); ST.step(2.5); ST.input(null); return [ST.CAT.x, ST.CAT.z, ST.CAT.y]; })()"); ok &= check(f'walking off the dresser toward the wall stays in the bedroom {r}', r[0] < -1.66 * HK)
-        r = ev("(() => { ST.tp(-0.2, -1.3, -Math.PI / 2); ST.input({ thr: 1, steer: 0 }); ST.press('zoom'); for (let i = 0; i < 50; i++) stepSim(0.05); ST.input(null); return [ST.CAT.x, ST.CAT.z]; })()"); ok &= check(f'zoomies at 20 fps into a wall do not tunnel {r}', r[0] > -1.54 * HK)
-        r = ev("(() => { ST.tp(-4.0, 0.3, Math.PI); ST.input({ thr: 1, steer: 0 }); ST.press('zoom'); for (let i = 0; i < 50; i++) stepSim(0.05); ST.input(null); return [ST.CAT.x, ST.CAT.z]; })()"); ok &= check(f'zoomies into the bedroom wall from the living room {r}', r[1] > -0.54 * HK)
-        r = ev("(() => { ST.tp(-4.0, 0.6, Math.PI); for (let i = 0; i < 3; i++) { ST.press('jump'); ST.step(0.9); } return [ST.CAT.x, ST.CAT.z, ST.CAT.y]; })()"); ok &= check(f'jumping from the living room does not reach the bedroom {r}', r[1] > -0.54 * HK)
+        r = ev("(() => { ST.tp(4.05, -1.35, Math.PI); for (let i = 0; i < 4; i++) { ST.press('jump'); ST.step(0.8); } return [ST.CAT.x, ST.CAT.z]; })()"); ok &= check(f'jump at closed bathroom door stays outside {r}', r[1] > ev('PZW(-1.8)'))
+        r = ev("(() => { ST.tp(-1.2, -2.6, -Math.PI / 2); for (let i = 0; i < 4; i++) { ST.press('jump'); ST.step(0.8); } return [ST.CAT.x, ST.CAT.z, ST.CAT.y]; })()"); ok &= check(f'jump at bedroom wall (dresser behind it) stays in kitchen {r}', r[0] > ev('PXW(-1.54)'))
+        r = ev("(() => { ST.tp(2.9, 4.0, 0); for (let i = 0; i < 4; i++) { ST.press('jump'); ST.step(0.8); } return [ST.CAT.x, ST.CAT.z]; })()"); ok &= check(f'jump at front door stays inside {r}', r[1] < ev('PZW(4.5)'))
+        r = ev("(() => { ST.tp(-1.95, -2.5, Math.PI / 2, 0.95); ST.input({ thr: 1, steer: 0 }); ST.step(2.5); ST.input(null); return [ST.CAT.x, ST.CAT.z, ST.CAT.y]; })()"); ok &= check(f'walking off the dresser toward the wall stays in the bedroom {r}', r[0] < ev('PXW(-1.66)'))
+        r = ev("(() => { ST.tp(-0.2, -1.3, -Math.PI / 2); ST.input({ thr: 1, steer: 0 }); ST.press('zoom'); for (let i = 0; i < 50; i++) stepSim(0.05); ST.input(null); return [ST.CAT.x, ST.CAT.z]; })()"); ok &= check(f'zoomies at 20 fps into a wall do not tunnel {r}', r[0] > ev('PXW(-1.54)'))
+        r = ev("(() => { ST.tp(-4.0, 0.3, Math.PI); ST.input({ thr: 1, steer: 0 }); ST.press('zoom'); for (let i = 0; i < 50; i++) stepSim(0.05); ST.input(null); return [ST.CAT.x, ST.CAT.z]; })()"); ok &= check(f'zoomies into the bedroom wall from the living room {r}', r[1] > ev('PZW(-0.54)'))
+        r = ev("(() => { ST.tp(-4.0, 0.6, Math.PI); for (let i = 0; i < 3; i++) { ST.press('jump'); ST.step(0.9); } return [ST.CAT.x, ST.CAT.z, ST.CAT.y]; })()"); ok &= check(f'jumping from the living room does not reach the bedroom {r}', r[1] > ev('PZW(-0.54)'))
         r = ev("(() => { ST.tp(0.3, -1.4, Math.PI); ST.press('jump'); ST.step(1.2); return ST.CAT.y; })()"); ok &= check(f'normal jump onto the island still works y={r}', abs(r - 0.92) < 0.01)
         r = ev("(() => { ST.tp(-0.6, -3.3, Math.PI); ST.press('jump'); ST.step(1.2); return ST.CAT.y; })()"); ok &= check(f'normal jump onto the counter (against a wall) still works y={r}', abs(r - 0.92) < 0.01)
         ev('ST.start(3)')
@@ -330,8 +333,8 @@ with sync_playwright() as p:
         ev('ST.tp(4.76, -0.7, Math.PI / 2, 0.52)'); ev('ST.step(0.3)'); n0 = ev('ST.G.stats.notes'); ev("ST.press('jump')"); ev('ST.step(1.0)')
         ok &= check('bench -> keys: a landing crash', abs(ev('ST.CAT.y') - 0.76) < 0.01 and ev('ST.G.stats.notes') - n0 >= 3)
         ev('ST.tp(0.3, 0.6, 0)'); ev('ST.step(0.5)')
-        ev('ST.hack(true)'); ev('ST.step(2.4)')
-        ok &= check('hacking draws Marcus over', ev("ST.CAT.mode === 'hack' && ST.HUM[0].planName === 'hairball' && Math.hypot(ST.HUM[0].x - ST.CAT.x, ST.HUM[0].z - ST.CAT.z) < 2"))
+        d0 = ev('Math.hypot(ST.HUM[0].x - ST.CAT.x, ST.HUM[0].z - ST.CAT.z)'); ev('ST.hack(true)'); ev('ST.step(2.4)')   # the rooms are bigger now: he is on his way, not there yet
+        ok &= check('hacking draws Marcus over', ev(f"ST.CAT.mode === 'hack' && ST.HUM[0].planName === 'hairball' && Math.hypot(ST.HUM[0].x - ST.CAT.x, ST.HUM[0].z - ST.CAT.z) < {d0} - 2"))
         ev('ST.hack(false)'); ev('ST.step(2.5)')
         ok &= check('let go in time: no mess, he goes back to his routine', ev("ST.CAT.mode === 'free' && ST.G.pukes.length === 0 && ST.G.hackFalse === 1 && ST.HUM[0].planName !== 'hairball'"))
         ev('ST.step(8)'); d0 = ev('ST.CAT.dignity'); ev('ST.hack(true)'); ev('ST.step(3.8)')
@@ -380,7 +383,7 @@ with sync_playwright() as p:
         # desktop: a mouse click walks there too, and a mouse drag on the left half is still the stick
         pg2, logs2 = page_for(b, 1280, 720); e2 = pg2.evaluate
         e2('ST.setQuality(1)'); e2('ST.start(0)'); e2('ST.step(0.5)')
-        s2 = e2('(() => { ST.render(); const o = [0, 0, 0]; project(hk(-4.0), 0.56, hk(-3.0), o); return o; })()')
+        s2 = e2('(() => { ST.render(); const o = [0, 0, 0]; const p = P(-4.0, -3.0); project(p[0], 0.56, p[1], o); return o; })()')
         pg2.mouse.click(s2[0], s2[1])
         for i in range(30):
             e2('ST.step(0.5)')

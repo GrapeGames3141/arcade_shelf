@@ -1,7 +1,7 @@
 // Headless bots for lessons 7-18. Each plays its lesson the way a player could (teleporting stands in for walking)
 // and returns what it reached. Loaded by test/shot.py story.
 window.B = {
-  go(x, z, y, h) { ST.tp(x / HK, z / HK, h || 0, y); ST.step(0.15); },
+  go(x, z, y, h) { ST.tpw(x, z, h || 0, y); ST.step(0.15); },   // world coordinates; plan ones go through P()
   act(re) { const s = ST.state(); if (s.mis && re.test(s.mis)) { ST.press('mis'); return true; } if (s.charm && re.test(s.charm)) { ST.press('charm'); return true; } return false; },
   run(cond, mx, fn, dt) { dt = dt || 0.5; for (let t = 0; t < mx; t += dt) { if (ST.G.phase !== 'play' || cond()) return +t.toFixed(1); if (fn) fn(); ST.step(dt); } return -1; },
   clock() { return G.clock; }, at(h, m) { return h * 60 + m; },
@@ -15,7 +15,7 @@ window.BOTS = {
       B.run(() => m.st === 'world' && !m.spot, 120);
       B.go(m.x, m.z, m.y > 0.05 ? m.y : undefined); B.act(/PICK UP/); ST.step(0.4);
       B.go(sp.x, sp.z, FBY[sp.on].top); t[id + '_ctx'] = ST.state().mis + '/' + ST.state().charm; B.act(/LEAVE/); ST.step(0.3);
-      B.go(hk(0.5), hk(1.0)); t[id] = B.run(() => L.S.found > f0, 160);
+      B.go(...P(0.5, 1.0)); t[id] = B.run(() => L.S.found > f0, 160);
       if (ST.G.canFinish) break;
     }
     return B.out(t); },
@@ -69,7 +69,7 @@ window.BOTS = {
       if (catBusy()) return;
       const p = PROPS.filter(p => p.st === 'home' && d2(p.x, p.z, d.x, d.z) < 2.6 && p.y > 0.3).sort((a, b) => d2(a.x, a.z, d.x, d.z) - d2(b.x, b.z, d.x, d.z))[0];
       if (!p || HUM.some(h => humanSees(h))) return;
-      B.go(p.x - 0.3, p.z, p.y, Math.PI / 2); B.act(/KNOCK|TIP/); ST.step(1); B.go(hk(-4.0), hk(-3.0), undefined);
+      B.go(p.x - 0.3, p.z, p.y, Math.PI / 2); B.act(/KNOCK|TIP/); ST.step(1); B.go(...P(-4.0, -3.0), undefined);
     }, 1.5);
     return B.out(Object.assign(t, { blames: L.S.blames })); },
   niece() { const L = LESSON, S = L.S, j = L.j, t = {};
@@ -93,7 +93,7 @@ window.BOTS = {
   bird() { const L = LESSON, t = {}, it = L.drum;
     t.window = B.run(() => it.pick, 400);
     B.go(TURKEY.x - 0.45, TURKEY.z + 0.2, 0.92, Math.PI / 2); t.ctx = ST.state().mis; B.act(/STEAL/); ST.step(0.4);
-    B.go(hk(-4.4), hk(-3.3), undefined); ST.step(0.5); t.eatCtx = ST.state().charm; B.act(/EAT THE DRUM/); ST.step(3);
+    B.go(...P(-4.4, -3.3), undefined); ST.step(0.5); t.eatCtx = ST.state().charm; B.act(/EAT THE DRUM/); ST.step(3);
     B.run(() => L.phase() === 'dinner' && L.diners().length === 4, 400);
     t.scraps = B.run(() => ST.state().obj.some(o => o === 'scraps:Y'), 500, () => {
       if (L.S.scrap) { B.go(L.S.scrap.x - 0.25, L.S.scrap.z, undefined, Math.PI / 2); B.act(/EAT THE SCRAP/); ST.step(1.5); return; }
@@ -105,8 +105,8 @@ window.BOTS = {
   tree() { const L = LESSON, t = {};
     t.orn = B.run(() => ST.state().obj.includes('orn:Y'), 400, () => {
       if (catBusy()) return; const p = PROPS.find(p => p.def.shape === 'ornament' && p.st === 'home'); if (!p) return;
-      const a = angTo(hk(TREE.x), hk(TREE.z), p.x, p.z); B.go(p.x + Math.sin(a) * -0.05, p.z + Math.cos(a) * -0.05, p.y, a); if (!B.act(/ORNAMENT/)) t.miss = (t.miss || 0) + 1; }, 1.5);
-    const up = () => { if (!catBusy() && !(catOn('tree4') && CAT.y > 1.85)) B.go(hk(TREE.x), hk(TREE.z), FBY.tree4.top, 0); };
+      const a = angTo(...TW(), p.x, p.z); B.go(p.x + Math.sin(a) * -0.05, p.z + Math.cos(a) * -0.05, p.y, a); if (!B.act(/ORNAMENT/)) t.miss = (t.miss || 0) + 1; }, 1.5);
+    const up = () => { if (!catBusy() && !(catOn('tree4') && CAT.y > 1.85)) B.go(...TW(), FBY.tree4.top, 0); };
     t.top = B.run(() => ST.state().obj.includes('top:Y'), 40, up, 1); t.topY = CAT.y;
     t.tip = B.run(() => L.S.tipped, 40, () => { up(); B.act(/ROCK/); }, 1.5);
     t.raised = B.run(() => !L.S.tipped, 60);
@@ -120,7 +120,7 @@ window.BOTS = {
       if (CAT.mode === 'held') { B.squirm(); return; }
       if (catBusy()) return;
       for (const k of ['suitM', 'suitD']) if (S.open[k] && !SUIT[k].atDoor) { B.go(SUIT[k].x + 0.3, SUIT[k].z + 0.3, 0.74); if (B.act(/SUITCASE/)) return; }
-      for (const it of L.socks) if (it.st === 'world' && it.y > 0.5) { B.go(it.x + 0.25, it.z, 0.74); if (B.act(/PICK UP SOCK/)) { ST.step(0.3); B.go(hk(3.5), hk(1.0), undefined); B.act(/DROP/); } return; }
+      for (const it of L.socks) if (it.st === 'world' && it.y > 0.5) { B.go(it.x + 0.25, it.z, 0.74); if (B.act(/PICK UP SOCK/)) { ST.step(0.3); B.go(...P(3.5, 1.0), undefined); B.act(/DROP/); } return; }
     }, 3);
     B.run(() => false, 12);
     return B.out(Object.assign(t, { search: S.checkN, ready: S.ready, tasks: S.tasks.map(q => q.join(' ')) })); }

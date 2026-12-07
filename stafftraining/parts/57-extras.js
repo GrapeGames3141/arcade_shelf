@@ -6,7 +6,7 @@ const PIANO = { on: false, ph: 0, t: 0 };
 MOVES.piano = { press: 5, annoy: 2.2, wake: 9, loud: 12 };
 // semitone above the lowest C under a paw at (x,z), or -1 off the keys; the back of the keys reaches the black ones
 function pianoKeyAt(x, z) {
-  const K = PIANO_PLAN, z0 = hk(K.z0), z1 = hk(K.z1), x0 = hk(K.x0), x1 = hk(5.36);
+  const K = PIANO_PLAN, c = FCL.pianoKeys || { dx: 0, dz: 0 }, z0 = hk(K.z0 + c.dz), z1 = hk(K.z1 + c.dz), x0 = hk(K.x0 + c.dx), x1 = hk(5.36 + c.dx);
   if (x < x0 - 0.03 || x > x1 + 0.04 || z < z0 || z > z1) return -1;
   const w = (z1 - z0) / K.n, u = (z - z0) / w, i = Math.min(K.n - 1, Math.floor(u)), f = u - i, m = i % 7;
   const s = [0, 2, 4, 5, 7, 9, 11][m] + 12 * Math.floor(i / 7);

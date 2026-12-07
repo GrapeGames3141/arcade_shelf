@@ -1,7 +1,7 @@
 // ---------- Chapter 3, COMPANY: lessons 13-15 ----------
 
 // ===== 13. THE HOUSEGUEST (dog-sitting Waffles) =====
-const DOGBED = { x: hk(4.3), z: hk(3.45) }, DOGBOWL = { x: hk(3.6), z: hk(3.1) };
+const DOGBED = planned({ x: 4.3, z: 3.45 }), DOGBOWL = planned({ x: 3.6, z: 3.1 });
 const L_DOG = story({
   id: 'dog', chapter: 2, title: 'THE HOUSEGUEST', start: T(16, 0), end: T(17, 30), rate: 0.5,
   rule: 'A dog in the house is not a threat. A dog in the house is an alibi.',
@@ -10,14 +10,14 @@ const L_DOG = story({
   tod(c) { return todMix('day', 'dusk', clamp((c - T(16, 30)) / 60, 0, 1)); },
   setup() {
     placeHuman(HUM[0], { spot: 'sofaM', kind: 'seat', pose: 'tv' }); placeHuman(HUM[1], { spot: 'chair', kind: 'seat', pose: 'type' });
-    catReset(hk(-0.4), hk(-1.2), Math.PI); G.tvOn = true;
-    this.dog = addVisitor('dog', { x: hk(-2.4), z: hk(2.7), h: Math.PI }); this.dog.meter = 100; this.dog.noChip = false;
+    catReset(...P(-0.4, -1.2), Math.PI); G.tvOn = true;
+    this.dog = addVisitor('dog', { ...PO(-2.4, 2.7), h: Math.PI }); this.dog.meter = 100; this.dog.noChip = false;
     this.S = { blames: 0, bowl: 1, bedT: 0, catBlamed: false, danaBlames: 0, lastP: null, lickCd: 6, tailCd: 30, bathDog: false };
     this.obj = [{ id: 'blame', text: 'Get Waffles blamed', n: 0, of: 3 }, { id: 'bowl', text: 'Eat from his bowl' }];
     this.extra = [{ id: 'bed', text: 'Sleep in his bed for 8 seconds' }, { id: 'bath', text: 'Get him shut in the bathroom' }, { id: 'clean', text: 'Never get blamed yourself' }];
     this.events = [[T(16, 1), function () { humanSay(HUM[0], 'Who is a good boy? Waffles is a good boy.'); later(2, () => humanSay(HUM[1], 'Biscuit is ALSO a good boy. Allegedly.')); }],
       [T(16, 45), function () { if (this.S.bowl === 0) setPlan(HUM[0], 'refill', [stepGo(DOGBOWL.x - 0.5, DOGBOWL.z - 0.4), stepPose('pour', 1.2), stepDo(() => { this.S.bowl = 1; humanSay(HUM[0], 'Who ate all your food, Waffles? Did you?'); })], 2); }],
-      [T(17, 20), function () { AU.doorbell(); const p = addVisitor('priya', { x: hk(2.9), z: hk(3.7), h: Math.PI }); p.noChip = true; humanSay(p, 'Hi! Was he good?'); later(2, () => humanSay(HUM[0], 'He was PERFECT.')); later(4, () => humanSay(HUM[1], '...Mostly.')); setPlan(this.dog, 'greet', [stepGo(hk(2.9), hk(3.1)), stepDo(() => { this.dog.mood = 'excited'; humanSay(this.dog, 'WOOF WOOF'); }), stepUntil(NEVER, 'stand')], 3); }]];
+      [T(17, 20), function () { AU.doorbell(); const p = addVisitor('priya', { ...PO(2.9, 3.7), h: Math.PI }); p.noChip = true; humanSay(p, 'Hi! Was he good?'); later(2, () => humanSay(HUM[0], 'He was PERFECT.')); later(4, () => humanSay(HUM[1], '...Mostly.')); setPlan(this.dog, 'greet', [stepGo(...P(2.9, 3.1)), stepDo(() => { this.dog.mood = 'excited'; humanSay(this.dog, 'WOOF WOOF'); }), stepUntil(NEVER, 'stand')], 3); }]];
     narr('MANUAL: The staff are dog-sitting. This is not a crisis. This is an opportunity.', null, 5);
   },
   visChip(v) { return v.kind === 'dog' ? { label: 'HAPPINESS', val: v.meter, status: { happy: 'happy', excited: 'VERY happy', bow: 'wants to play', sad: 'in trouble', sleep: 'asleep' }[v.mood] || '' , color: 'var(--gold)' } : { label: 'PATIENCE', val: 100, status: 'here for Waffles' }; },
@@ -29,7 +29,7 @@ const L_DOG = story({
       if (sees && r < 0.35) { setPlan(h, 'play', [stepChase(1.1, 5, 1.8), stepFaceCat(), stepDo(() => { h.mood = 'bow'; humanSay(h, 'WOOF!'); }), stepWait(2, 'stand'), stepDo(() => { h.mood = 'happy'; })]); return; }
       if (r < 0.55 && !S.bedTaken) { setPlan(h, 'nap', [stepGo(DOGBED.x, DOGBED.z), stepDo(() => { h.mood = 'sleep'; }), stepUntil((hh, t) => t > 14 || S.bedTaken, 'stand'), stepDo(() => { h.mood = 'happy'; })]); return; }
       if (r < 0.7 && S.bowl > 0) { setPlan(h, 'eat', [stepGo(DOGBOWL.x - 0.15, DOGBOWL.z - 0.3), stepWait(3, 'stand'), stepDo(() => { S.bowl = 0; })]); return; }
-      const M = HUM[0], spots = [[M.x + 0.7, M.z - 0.6], [hk(-3.4), hk(1.4)], [hk(-4.2), hk(0.4)], [hk(0.6), hk(-1.4)], [hk(2.2), hk(2.6)]], p = pick(spots), [nx, nz] = navNearestFree(p[0], p[1]);
+      const M = HUM[0], spots = [[M.x + 0.7, M.z - 0.6], P(-3.4, 1.4), P(-4.2, 0.4), P(0.6, -1.4), P(2.2, 2.6)], p = pick(spots), [nx, nz] = navNearestFree(p[0], p[1]);
       setPlan(h, 'wander', [stepGo(nx, nz, { sp: 1.6 }), stepWait(2 + rnd() * 3, 'stand')]); return;
     }
     if (h.kind === 'guest') { setPlan(h, 'visit', [stepUntil(NEVER, 'stand')]); return; }
@@ -92,8 +92,8 @@ const L_NIECE = story({
   failText: 'The small human did not nap. She is still awake. She may never sleep again.', winText: 'She fell asleep on the couch with crackers in her hand. She asked if she can come back tomorrow. You have filed a complaint.',
   setup() {
     placeHuman(HUM[0], { spot: 'stove', pose: 'cook' }); placeHuman(HUM[1], { spot: 'sofaD', kind: 'seat', pose: 'read', carry: 'book' });
-    catReset(hk(-1.0), hk(0.6), Math.PI);
-    this.j = addVisitor('junie', { x: hk(-2.0), z: hk(2.5), h: Math.PI }); this.j.meter = 100; this.j.status = 'looking for kitty';
+    catReset(...P(-1.0, 0.6), Math.PI);
+    this.j = addVisitor('junie', { ...PO(-2.0, 2.5), h: Math.PI }); this.j.meter = 100; this.j.status = 'looking for kitty';
     this.S = { carried: 0, snack: true, ate: false, gameDone: false, curlT: 0, callT: 0, drawer: false, napping: false };
     this.obj = [{ id: 'snack', text: 'Get her to share her snack' }, { id: 'nap', text: 'Outlast her: she falls asleep' }];
     this.extra = [{ id: 'never', text: 'Never get carried' }, { id: 'curl', text: 'Curl up on her while she naps' }, { id: 'drawer', text: 'Get her to open the treat drawer' }];
@@ -107,15 +107,15 @@ const L_NIECE = story({
     const S = this.S, j = this.j;
     if (h === j) {
       if (S.napping) { setPlan(j, 'nap', [stepUntil(NEVER, 'lie')]); return; }
-      if (G.clock >= T(12, 30) && G.clock < T(12, 50) && !S.gameDone) { j.status = 'playing a board game'; setPlan(j, 'game', [stepGo(hk(-3.5), hk(1.45), { face: 0 }), stepUntil(() => G.clock >= T(12, 50), 'kneel'), stepDo(() => { S.gameDone = true; humanSay(j, 'I WON. Kitty? KITTY?'); })]); return; }
+      if (G.clock >= T(12, 30) && G.clock < T(12, 50) && !S.gameDone) { j.status = 'playing a board game'; setPlan(j, 'game', [stepGo(...P(-3.5, 1.45), { face: 0 }), stepUntil(() => G.clock >= T(12, 50), 'kneel'), stepDo(() => { S.gameDone = true; humanSay(j, 'I WON. Kitty? KITTY?'); })]); return; }
       const sees = humanSees(j);
       if (sees && !this.safe() && CAT.mode !== 'held') { j.status = 'CHASING YOU'; setPlan(j, 'chase', [stepSay(pick(['KITTY!', 'Come here, kitty!', 'I just want to HUG him!'])), stepChase(0.62, 5, 1.7), stepDo(() => this.tryGrab())]); return; }
       if (sees && this.safe()) { j.status = 'waiting for you'; const [x, z] = navNearestFree(CAT.x + 0.5, CAT.z + 0.5); setPlan(j, 'call', [stepGo(x, z), stepFaceCat(), stepSay(pick(['Kitty come DOWN!', 'I can SEE you, kitty.', 'Why is he up there?'])), stepWait(3, 'point')]); return; }
-      j.status = 'looking for kitty'; const [x, z] = navNearestFree(hk(rr(-4.5, 2.5)), hk(rr(-1.2, 3.2))); setPlan(j, 'search', [stepGo(x, z, { sp: 1.2 }), stepSay(pick(['Kitty?', 'Where did kitty GO?', 'Kiiiitty...'])), stepWait(1.5, 'stand')]); return;
+      j.status = 'looking for kitty'; const [x, z] = navNearestFree(...P(rr(-4.5, 2.5), rr(-1.2, 3.2), -1)); setPlan(j, 'search', [stepGo(x, z, { sp: 1.2 }), stepSay(pick(['Kitty?', 'Where did kitty GO?', 'Kiiiitty...'])), stepWait(1.5, 'stand')]); return;
     }
     if (h.id === 0) {
       if (G.clock < T(12, 30)) { setPlan(h, 'cook', [stepSpot('stove'), stepUntil(() => G.clock >= T(12, 30), 'cook')]); return; }
-      if (G.clock < T(12, 50)) { setPlan(h, 'game', [stepSay('Junie! Board game! Come on.'), stepGo(hk(-3.5), hk(2.6), { face: Math.PI }), stepUntil(() => G.clock >= T(12, 50), 'kneel')]); return; }
+      if (G.clock < T(12, 50)) { setPlan(h, 'game', [stepSay('Junie! Board game! Come on.'), stepGo(...P(-3.5, 2.6), { face: Math.PI }), stepUntil(() => G.clock >= T(12, 50), 'kneel')]); return; }
       setPlan(h, 'tv', [stepSeat('sofaM', 'tv'), stepUntil(NEVER, 'tv')]); return;
     }
     setPlan(h, 'watch', [stepSeat('sofaD', 'read'), stepDo(() => { h.carry = 'book'; }), stepUntil(NEVER, 'read')]);
@@ -148,7 +148,7 @@ const L_NIECE = story({
     S.meows = G.stats.meows;
     if (j.meter <= 0 && CAT.heldBy !== j) {
       S.napping = true; j.status = 'ASLEEP'; humanSay(j, '...I am not... tired...');
-      setPlan(j, 'nap', [stepWait(1.2, 'yawn'), stepGo(hk(-3.0), hk(2.85), { face: 0 }), stepDo(() => { j.x = hk(-3.0); j.z = hk(3.98); j.y = 0.45; j.h = 0; j.seat = 'sofaNap'; j.lying = true; j.awake = false; j.pose = 'lie'; objDone('nap'); pop('NAP TIME', j.x, 1.1, j.z - 0.5, 'good');
+      setPlan(j, 'nap', [stepWait(1.2, 'yawn'), stepGo(...P(-3.0, 2.85), { face: 0 }), stepDo(() => { [j.x, j.z] = P(-3.0, 3.98); j.y = 0.45; j.h = 0; j.seat = 'sofaNap'; j.lying = true; j.awake = false; j.pose = 'lie'; objDone('nap'); pop('NAP TIME', j.x, 1.1, j.z - 0.5, 'good');
         later(1.5, () => humanSay(HUM[1], 'She is out. Blanket. Quiet.')); }), stepUntil(NEVER, 'lie')], 4);
     }
   },
@@ -167,8 +167,8 @@ const L_GREG = story({
   tod(c) { return TOD.eve; }, lampsOn: ['pend', 'floor', 'hall'],
   setup() {
     placeHuman(HUM[0], { spot: 'sofaM', kind: 'seat', pose: 'sit', carry: 'mug' }); placeHuman(HUM[1], { spot: 'stove', pose: 'cook' });
-    catReset(hk(-1.2), hk(0.8), Math.PI);
-    this.g = addVisitor('greg', { x: hk(2.9), z: hk(3.7), h: Math.PI }); this.g.meter = 100;
+    catReset(...P(-1.2, 0.8), Math.PI);
+    this.g = addVisitor('greg', { ...PO(2.9, 3.7), h: Math.PI }); this.g.meter = 100;
     this.S = { lapT: 0, petted: false, sneeze: 0, sneezeT: 4, cd: [5, 5], said: {}, fine: false, photo: false, meows: 0 };
     this.obj = [{ id: 'lap', text: "Loaf on Greg's lap for 10 seconds", n: 0, of: 10 }, { id: 'pet', text: 'Greg pets you without being asked' }];
     this.extra = [{ id: 'photo', text: 'Greg asks for a photo with you' }, { id: 'fine', text: '"No, no. He\'s fine."' }, { id: 'sneeze', text: 'Ten sneezes' }];
@@ -216,7 +216,7 @@ const L_GREG = story({
       const onLap = c.sit && c.sit.kind === 'lap' && c.sit.ref === g;
       if (onLap && !S.fine) { S.fine = true; S.cd[h.id] = 15; humanSay(h, 'Biscuit, leave Greg alone--'); later(1.4, () => { humanSay(g, 'No, no. He is fine.'); extraDone('fine'); }); continue; }
       if (!onLap && d < 1.4 && g.meter > 32 && c.y < 1.3) { S.cd[h.id] = 22; DOORS.bed.keepClosed = true;
-        planCarryCat(h, { x: hk(-3.5), z: hk(-1.6) }, { sayGo: pick(['Sorry, Greg. Biscuit, come here.', 'Okay, mister. Bedroom.']), sayDone: 'Stay. Be nice.', reach: 1.4, indignity: 6, onDown: () => narr('MANUAL: Banished for pestering the guest. PAW AT DOOR. Then ignore him harder.', 'banished') }); break; }
+        planCarryCat(h, { ...PO(-3.5, -1.6) }, { sayGo: pick(['Sorry, Greg. Biscuit, come here.', 'Okay, mister. Bedroom.']), sayDone: 'Stay. Be nice.', reach: 1.4, indignity: 6, onDown: () => narr('MANUAL: Banished for pestering the guest. PAW AT DOOR. Then ignore him harder.', 'banished') }); break; }
     }
   },
   status() { return "GREG'S GUARD " + Math.round(this.g.meter) + '%'; }

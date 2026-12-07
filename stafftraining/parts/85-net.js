@@ -270,7 +270,7 @@ function guestStep(dt) {
     if (h.net) { if (d2(h.x, h.z, h.net.x, h.net.z) > 2) { h.x = h.net.x; h.z = h.net.z; h.h = h.net.h; } else { h.x += (h.net.x - h.x) * e; h.z += (h.net.z - h.z) * e; h.h += angWrap(h.net.h - h.h) * e; } }
     humanPoseUpdate(h, dt); if (h.moving) h.walkPh += dt * 9;
   }
-  G.clock += LESSON.rate * dt * 0.98; G.tod = LESSON.tod(G.clock);
+  G.clock += clockRate() * dt * 0.98; G.tod = LESSON.tod(G.clock);
   for (let i = G.narr.length - 1; i >= 0; i--) { if (i < 2) G.narr[i].t -= dt; if (G.narr[i].t <= 0) G.narr.splice(i, 1); }
   for (let i = G.pops.length - 1; i >= 0; i--) { G.pops[i].t -= dt; if (G.pops[i].t <= 0) G.pops.splice(i, 1); }
   if (G.pops.length > 12) G.pops.splice(0, G.pops.length - 12);

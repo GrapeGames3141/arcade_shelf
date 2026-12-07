@@ -3,17 +3,17 @@
 // FURN, WALLS, nav grid) only when the scene changes, so the first six lessons and the Advanced Course keep the plain apartment.
 let SCENE_KEY = '{}';
 function setScene(s) {
-  const key = JSON.stringify(s || {}); if (key === SCENE_KEY) return;
+  const lay = layoutFor(typeof LESSON !== 'undefined' ? LESSON : null), key = JSON.stringify(s || {}) + JSON.stringify(lay); if (key === SCENE_KEY) return;
   SCENE = s || {}; SCENE_KEY = key;
   WALLS.length = 0; FURN.length = 0; for (const k in FBY) delete FBY[k];
   for (const p of PRIMS) { SET.room[p].clear(); SET.stat[p].clear(); SET.room[p].uploaded = -1; SET.stat[p].uploaded = -1; }
   const kp = PARENT, km = msp, kt = TGT; PARENT = null; msp = 0;
-  buildWorld();
+  buildLaidOut(lay);
   PARENT = kp; msp = km; TGT = kt;
   navBuild();
 }
 // seats in plan coordinates (x, z, facing h, approach ax/az), scaled like SPOT
-function addSpot(name, o) { SPOT[name] = { x: hk(o.x), z: hk(o.z), h: o.h || 0, ax: o.ax !== undefined ? hk(o.ax) : undefined, az: o.az !== undefined ? hk(o.az) : undefined }; }
+function addSpot(name, o) { SPOT_P[name] = { x: o.x, z: o.z, h: o.h || 0, ax: o.ax, az: o.az }; SPOT[name] = { h: o.h || 0 }; if (WXT) spotFromPlan(name); }
 addSpot('tblN', { x: 1.7, z: -0.02, h: 0, ax: 1.15, az: -0.1 });              // Dana's work-from-home seat at the round table
 // the long dinner table (lessons 15 and 16): three seats a side
 const LT = { x0: 0.75, x1: 2.65, z0: 0.42, z1: 1.38, seatsX: [1.1, 1.7, 2.3] };

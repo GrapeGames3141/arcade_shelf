@@ -20,7 +20,7 @@ let VIS_ID = 2;
 function addVisitor(key, o) {
   const v = makeHuman(0); v.id = VIS_ID++; v.look = VLOOKS[key]; v.name = v.look.name; v.key = key; v.kind = key === 'dog' ? 'dog' : key === 'junie' ? 'child' : 'guest';
   v.pers = { annoy: 1, push: 1, sleepK: 1, cute: 1 }; v.meter = 100; v.mood = 'happy';
-  VIS.push(v); placeHuman(v, o || { x: hk(2.9), z: hk(3.6) }); return v;
+  VIS.push(v); placeHuman(v, o || PO(2.9, 3.6)); return v;
 }
 
 // ---- the dog: a golden retriever built from round parts ----

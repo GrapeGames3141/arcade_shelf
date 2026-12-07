@@ -17,7 +17,7 @@ function toast(title, text) { const t = $('toast'); t.innerHTML = '<b>' + esc(ti
 // ---------- lesson flow ----------
 function startLesson(i) {
   if (netBlocks()) return;
-  G.li = i; LESSON = LESSONS[i]; setScene(LESSON.scene); CAT.carry = null; VIS_ID = 2; G.boxAt.x = hk(-0.3); G.boxAt.z = hk(1.3); G.attempt = (G.attempt || 0) + 1; rnd = mulberry(977 + i * 131 + (TEST ? 0 : G.attempt * 17));
+  G.li = i; LESSON = LESSONS[i]; setScene(LESSON.scene); CAT.carry = null; VIS_ID = 2; [G.boxAt.x, G.boxAt.z] = P(-0.3, 1.3); G.attempt = (G.attempt || 0) + 1; rnd = mulberry(977 + i * 131 + (TEST ? 0 : G.attempt * 17));
   resetHumans(); propsReset(); BOWL.food = 0;
   for (const k in DOORS) { const d = DOORS[k]; d.open = d.tgt = k === 'bed' ? 1 : 0; d.propped = false; d.keepClosed = false; d.hold = false; d.by = null; }
   G.time = 0; G.clock = LESSON.start; G.lamps = {}; for (const k of LESSON.lampsOn) G.lamps[k] = true; G.tvOn = false; G.laptop = 'call'; G.laptopOpen = true;
@@ -44,7 +44,7 @@ function showMenu() {
 function menuScene() {
   LESSON = LESSONS[2]; setScene(LESSON.scene); CAT.carry = null; resetHumans(); propsReset(); for (const k in DOORS) { DOORS[k].open = DOORS[k].tgt = k === 'front' ? 0 : 1; DOORS[k].propped = false; }
   placeHuman(HUM[0], { spot: 'chair', kind: 'seat', pose: 'type' }); placeHuman(HUM[1], { spot: 'sofaD', kind: 'seat', pose: 'read', carry: 'book' });
-  catReset(hk(-3.2), hk(2.0), 0.6, 0.42); catSit('loaf', null); CAT.pose.loaf = 1; CAT.coat = SETTINGS.coat; G.clock = 600; G.tod = TOD.day; G.lamps = {}; G.tvOn = false; G.laptopOpen = true; G.narr = []; G.pops = []; BOWL.food = 1;
+  catReset(...P(-3.2, 2.0), 0.6, 0.42); catSit('loaf', null); CAT.pose.loaf = 1; CAT.coat = SETTINGS.coat; G.clock = 600; G.tod = TOD.day; G.lamps = {}; G.tvOn = false; G.laptopOpen = true; G.narr = []; G.pops = []; BOWL.food = 1;
 }
 function gradeRank(g) { return ['', 'C', 'B', 'A', 'A+'].indexOf(g || ''); }
 function finishLesson(win, why) {
@@ -228,7 +228,8 @@ function camSnap() { CAMS.snap = true; CAMS.h = CAT.h; }
 function camUpdate(dt) {
   if (G.phase === 'menu' || G.phase === 'brief') {
     const t = performance.now() / 1000 * (TEST ? 0 : 1), a = 0.55 + Math.sin(t * 0.07) * 0.5, wide = innerWidth > innerHeight;
-    CAM.pos = [hk(Math.sin(a) * (wide ? 7.5 : 10) + (wide ? -5.5 : 0)), (wide ? 11.5 : 12.5) * HK, hk(Math.cos(a) * (wide ? 11 : 13))]; CAM.tgt = [hk(wide ? -5.2 : 0), 0.2, hk(0.6)]; return;
+    const kx = (APT.x1 - APT.x0) / hk(12), kz = (APT.z1 - APT.z0) / hk(9), k = Math.max(kx, kz);   // frame the whole apartment, whatever its size
+    CAM.pos = [hk(Math.sin(a) * (wide ? 7.5 : 10) * k + (wide ? -5.5 * kx : 0)), (wide ? 11.5 : 12.5) * HK * k, hk(Math.cos(a) * (wide ? 11 : 13) * k)]; CAM.tgt = [hk(wide ? -5.2 * kx : 0), 0.2, hk(0.6)]; return;
   }
   const c = CAT, port = innerHeight > innerWidth * 1.1;
   // the view always swings round behind the cat (a touch drag elsewhere holds it off while the finger is down: a peek)
@@ -258,7 +259,7 @@ function buildScene() {
   const tod = G.tod || TOD.day;
   TGT = SET.dynN; drawWindows(tod);
   pushPlan();   // hand-placed world details below are in plan coordinates
-  if (CAM.pos[1] < APT.H - 0.05) box(0, APT.H + 0.05, 0, 12.3, 0.1, 9.3, C('#f4efe4'));
+  if (CAM.pos[1] < APT.H - 0.05) stretchBox(WX(-6) - 0.15, APT.H, WZ(-4.5) - 0.15, WX(6) + 0.15, APT.H + 0.1, WZ(4.5) + 0.15, C('#f4efe4'));
   put('quad', -4.4, 0.95, -0.365, 0, 0, 0, 1.14, 0.68, 1, G.tvOn ? C('#ffffff', 0.85) : C('#15171c'), G.tvOn ? ATLAS.rects.tvon : undefined);
   popXf(); TGT = SET.dyn; drawDoors(); drawProps(); drawPukes(); pushPlan();
   // laptop
@@ -290,7 +291,7 @@ function buildScene() {
   LIGHT.key = tod.key; LIGHT.sky = tod.sky; LIGHT.gnd = tod.gnd; LIGHT.fog = tod.fog; setLightDir(tod.dir[0], tod.dir[1], tod.dir[2]);
   NPL = 0; G.lamps.tv = G.tvOn; for (const k in LAMPS) if (G.lamps[k]) for (const l of LAMPS[k]) addPL(l[0], l[1], l[2], l[3], l[4], l[5], l[6]);
   if (LESSON && LESSON.lights) LESSON.lights();
-  if (G.laptopOpen && tod.dark) addPL(hk(5.3), 1.0, hk(1.3), 1.8, 0.3, 0.4, 0.6);
+  if (G.laptopOpen && tod.dark) addPL(...[P(5.3, 1.3)].map(p => [p[0], 1.0, p[1]])[0], 1.8, 0.3, 0.4, 0.6);
 }
 
 // ---------- loop ----------
@@ -309,7 +310,7 @@ function stepSim(dt) {
     simHumans(dt); propsUpdate(dt); doorsUpdate(dt); LESSON.update(dt);
     for (let i = G.later.length - 1; i >= 0; i--) { const l = G.later[i]; l.t -= dt; if (l.t <= 0) { G.later.splice(i, 1); l.f(); } }
   });
-  G.clock += LESSON.rate * dt; G.tod = LESSON.tod(G.clock);
+  G.clock += clockRate() * dt; G.tod = LESSON.tod(G.clock);
   for (let i = G.narr.length - 1; i >= 0; i--) { if (i < 2) G.narr[i].t -= dt; if (G.narr[i].t <= 0) G.narr.splice(i, 1); }
   for (let i = G.pops.length - 1; i >= 0; i--) { G.pops[i].t -= dt; if (G.pops[i].t <= 0) G.pops.splice(i, 1); }
   if (G.pops.length > 12) G.pops.splice(0, G.pops.length - 12);
@@ -339,7 +340,7 @@ function frame(now) {
 }
 
 // ---------- boot ----------
-buildAtlas(); buildWorld(); navBuild(); showMenu();
+buildAtlas(); setScene({}); showMenu();
 requestAnimationFrame(frame);
 
 // ---------- test API ----------
@@ -349,7 +350,8 @@ window.ST = {
   step(sec) { const n = Math.round(sec * 60); for (let i = 0; i < n && G.phase === 'play'; i++) { stepSim(1 / 60); camUpdate(1 / 60); } },
   render() { camUpdate(0.0001); buildScene(); renderFrame(SETTINGS.quality); hudUpdate(0.016); },
   input(o) { IN.override = o; }, press(n) { IN.press(n); }, hack(on) { IN.hk.test = !!on; },
-  tp(x, z, h, y) { x = hk(x); z = hk(z); CAT.x = x; CAT.z = z;   // test API takes plan coordinates
+  tp(x, z, h, y) { [x, z] = P(x, z); this.tpw(x, z, h, y); },   // test API takes plan coordinates (laid out per lesson); tpw takes world ones
+  tpw(x, z, h, y) { CAT.x = x; CAT.z = z;
  if (h !== undefined) CAT.h = h; CAT.y = y !== undefined ? y : topAt(x, z).y; CAT.vy = 0; CAT.vx = CAT.vz = 0; CAT.mode = 'free'; CAT.sit = null; CAT.act = null; CAT.jump = null; camSnap(); },
   setQuality(q) { SETTINGS.quality = q; }, navFree, navPath, supportAt, topAt, humanSees, finish(w) { finishLesson(w !== false, 'done'); },
   state() { return { phase: G.phase, clock: fmtClock(G.clock), cat: { x: +CAT.x.toFixed(2), z: +CAT.z.toFixed(2), y: +CAT.y.toFixed(2), h: +CAT.h.toFixed(2), mode: CAT.mode, sit: CAT.sit && CAT.sit.kind, dignity: Math.round(CAT.dignity), meals: CAT.meals }, mis: CTX.mis && CTX.mis.label, charm: CTX.charm && CTX.charm.label,

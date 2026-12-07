@@ -1,7 +1,7 @@
 // ---------- Chapter 4, HOLIDAYS: lessons 16-18 ----------
 
 // ===== 16. THE BIRD (Thanksgiving) =====
-const TURKEY = { x: hk(1.55), z: hk(-4.12), y: 0.92 };
+const TURKEY = planned({ x: 1.55, z: -4.12, y: 0.92 });
 function drawDrumstick(x, y, z, h, inMouth) { pushXf(x, y, z, h + (inMouth ? Math.PI / 2 : 0), 0, 0, 1); put('sph', 0, 0.035, 0.03, 0, 0, 0, 0.09, 0.07, 0.12, C('#b8682a')); limb(0, 0.03, -0.03, 0, 0.03, -0.11, 0.014, C('#f3e8d6')); sph(0, 0.03, -0.12, 0.02, C('#f3e8d6')); popXf(); }
 function drawScrap(x, y, z) { put('sph', x, y + 0.02, z, 0, 0, 0, 0.07, 0.03, 0.05, C('#d9a26a')); }
 const L_BIRD = story({
@@ -13,7 +13,7 @@ const L_BIRD = story({
   tod(c) { return todMix('day', 'dusk', clamp((c - T(15, 0)) / 60, 0, 1)); }, lampsOn: ['pend'],
   setup() {
     placeHuman(HUM[0], { spot: 'stove', pose: 'cook' }); placeHuman(HUM[1], { spot: 'tS0', kind: 'seat', pose: 'sit' });
-    catReset(hk(-0.8), hk(-1.0), Math.PI / 2);
+    catReset(...P(-0.8, -1.0), Math.PI / 2);
     this.rose = addVisitor('rose', { spot: 'sofaD', kind: 'seat', pose: 'read' }); this.lou = addVisitor('lou', { spot: 'sofaM', kind: 'seat', pose: 'tv' }); G.tvOn = true;
     this.drum = makeItem({ id: 'drum', name: 'DRUMSTICK', x: TURKEY.x - 0.12, z: TURKEY.z + 0.1, y: TURKEY.y + 0.05, h: 0.4, draw: drawDrumstick, pick: false }); this.items.push(this.drum);
     // resolve per person against begging, and who has given a scrap
@@ -34,12 +34,12 @@ const L_BIRD = story({
     if (seat) { setPlan(h, 'sit', [stepSeat(seat, seat === 'sofaM' ? 'tv' : seat === 'sofaD' ? 'read' : 'sit'), stepUntil(until, seat === 'sofaM' ? 'tv' : seat === 'sofaD' ? 'read' : 'sit', 25)]); return; }
     if (h.id === 0) { // Marcus cooks, with breaks that leave the bird alone
       const away = (G.clock > T(14, 14) && G.clock < T(14, 19)) || (G.clock > T(14, 27) && G.clock < T(14, 32));
-      if (away) setPlan(h, 'away', [stepGo(hk(2.0), hk(-0.3)), stepPose('reach', 3), stepUntil(() => !((G.clock > T(14, 14) && G.clock < T(14, 19)) || (G.clock > T(14, 27) && G.clock < T(14, 32))), 'stand', 8)]);
+      if (away) setPlan(h, 'away', [stepGo(...P(2.0, -0.3)), stepPose('reach', 3), stepUntil(() => !((G.clock > T(14, 14) && G.clock < T(14, 19)) || (G.clock > T(14, 27) && G.clock < T(14, 32))), 'stand', 8)]);
       else setPlan(h, 'cook', [stepSpot('stove'), stepUntil(() => (G.clock > T(14, 14) && G.clock < T(14, 19)) || (G.clock > T(14, 27) && G.clock < T(14, 32)) || until(), 'cook', 12)]);
       return;
     }
     // Dana: sets the table, then serves pie
-    const p = pick([[hk(1.7), hk(-0.3)], [hk(2.4), hk(2.0)], [hk(0.5), hk(-1.6)]]);
+    const p = pick([P(1.7, -0.3), P(2.4, 2.0), P(0.5, -1.6)]);
     setPlan(h, 'host', [stepGo(p[0], p[1]), stepPose('reach', 2.5), stepWait(1.5, 'stand')]);
   },
   hiddenFrom(h) { return this.phase() === 'dinner' && CAT.y < 0.2 && inBox(FBY.table, CAT.x, CAT.z, 0.05); },
@@ -115,9 +115,9 @@ const L_TREE = story({
   failText: 'The tree stands, fully decorated, unclimbed. Untouched. Wrong.', winText: 'The tree now stands in the bathtub. It is safer there. For it.',
   props: ORN_DEFS, tod() { return TOD.eve; }, lampsOn: ['floor', 'hall'],
   setup() {
-    placeHuman(HUM[0], { spot: 'sofaM', kind: 'seat', pose: 'read' }); placeHuman(HUM[1], { x: hk(TREE.x + 0.9), z: hk(TREE.z - 0.8), h: -0.8, pose: 'reachHi' });
-    catReset(hk(-1.6), hk(1.6), 0.6);
-    G.boxAt.x = hk(1.05); G.boxAt.z = hk(2.75);
+    placeHuman(HUM[0], { spot: 'sofaM', kind: 'seat', pose: 'read' }); placeHuman(HUM[1], { ...PO(TREE.x + 0.9, TREE.z - 0.8), h: -0.8, pose: 'reachHi' });
+    catReset(...P(-1.6, 1.6), 0.6);
+    [G.boxAt.x, G.boxAt.z] = P(1.05, 2.75);
     this.S = { orn: 0, topT: 0, rock: 0, tipped: false, tipT: 0, presT: 0, sway: 0, heir: 0 };
     this.obj = [{ id: 'orn', text: 'Knock off 8 ornaments', n: 0, of: 8 }, { id: 'top', text: 'Spend 8 seconds on top of the tree', n: 0, of: 8 }];
     this.extra = [{ id: 'tip', text: 'Tip over the whole tree' }, { id: 'presents', text: 'Nap under the tree among the presents' }, { id: 'box', text: 'Get inside a present box' }];
@@ -126,8 +126,8 @@ const L_TREE = story({
   schedule(h) {
     if (this.S.tipped) return;
     if (h.id === 0) { if (G.clock > T(18, 45) && !this.S.cocoa) { this.S.cocoa = true; setPlan(h, 'cocoa', [stepSpot('stove'), stepPose('cook', 4), stepSeat('sofaM', 'sip')]); return; } setPlan(h, 'lights', [stepSeat('sofaM', 'read'), stepUntil((hh, t) => t > 25, 'read')]); return; }
-    const a = rr(-2.6, -0.4), [x, z] = navNearestFree(hk(TREE.x) + Math.sin(a) * 1.15, hk(TREE.z) + Math.cos(a) * 1.15);
-    setPlan(h, 'decorate', [stepGo(x, z), { k: 'faceTo', x: hk(TREE.x), z: hk(TREE.z) }, stepPose('reachHi', 3.5), stepWait(1.5, 'hips')]);
+    const a = rr(-2.6, -0.4), [x, z] = navNearestFree(TW()[0] + Math.sin(a) * 1.15, TW()[1] + Math.cos(a) * 1.15);
+    setPlan(h, 'decorate', [stepGo(x, z), { k: 'faceTo', ...PO(TREE.x, TREE.z) }, stepPose('reachHi', 3.5), stepWait(1.5, 'hips')]);
   },
   context() {
     const S = this.S, c = CAT;
@@ -135,11 +135,11 @@ const L_TREE = story({
     return null;
   },
   tip() {
-    const S = this.S; S.tipped = true; S.tipT = 0; extraDone('tip'); AU.shatter(hk(TREE.x), hk(TREE.z)); AU.jingle(hk(TREE.x), hk(TREE.z)); pop('TIMBER!', hk(TREE.x) + 0.8, 1.4, hk(TREE.z), 'good');
+    const S = this.S; S.tipped = true; S.tipT = 0; extraDone('tip'); AU.shatter(TW()[0], TW()[1]); AU.jingle(TW()[0], TW()[1]); pop('TIMBER!', TW()[0] + 0.8, 1.4, TW()[1], 'good');
     for (const id of ['tree1', 'tree2', 'tree3', 'tree4', 'trunk']) { const f = FBY[id]; f.top0 = f.top; f.top = -1; }
     for (const p of PROPS) if (p.def.shape === 'ornament' && p.st === 'home') { p.st = 'fall'; p.vx = rr(0.4, 1.6); p.vz = rr(-0.8, 0.8); p.vy = rr(0, 1); p.spin = rr(-6, 6); p.by = G.time; }
-    const c = CAT; c.mode = 'flee'; c.flee = { t: 1.0, x: hk(TREE.x), z: hk(TREE.z) }; c.y = 0; c.x = hk(TREE.x) + 0.9; c.z = hk(TREE.z) - 0.4; c.sit = null; c.act = null;
-    for (const h of HUM) { humanSay(h, h.id ? 'THE TREE!' : 'NO NO NO NO--'); setPlan(h, 'tree', [stepGo(...navNearestFree(hk(TREE.x) + (h.id ? 1.0 : -1.0), hk(TREE.z) - 0.9), { sp: 2 }), { k: 'faceTo', x: hk(TREE.x), z: hk(TREE.z) }, stepPose('reach', 3.5), stepDo(() => this.raise(h))], 4); }
+    const c = CAT; c.mode = 'flee'; c.flee = { t: 1.0, ...PO(TREE.x, TREE.z) }; c.y = 0; c.x = TW()[0] + 0.9; c.z = TW()[1] - 0.4; c.sit = null; c.act = null;
+    for (const h of HUM) { humanSay(h, h.id ? 'THE TREE!' : 'NO NO NO NO--'); setPlan(h, 'tree', [stepGo(...navNearestFree(TW()[0] + (h.id ? 1.0 : -1.0), TW()[1] - 0.9), { sp: 2 }), { k: 'faceTo', ...PO(TREE.x, TREE.z) }, stepPose('reach', 3.5), stepDo(() => this.raise(h))], 4); }
   },
   raise(h) { const S = this.S; if (!S.tipped) return; S.tipped = false; S.rock = 0; for (const id of ['tree1', 'tree2', 'tree3', 'tree4', 'trunk']) FBY[id].top = FBY[id].top0; humanSay(h, 'Okay. It is up. Nobody touch it.'); later(1.5, () => humanSay(partner(h), 'It is going in the bathtub next year.')); },
   onEvent(n, d) {
@@ -155,7 +155,7 @@ const L_TREE = story({
   },
   fetchOk() { return !this.S.tipped; },
   draw() {
-    const S = this.S, t = G.time, x = hk(TREE.x), z = hk(TREE.z), sw = Math.sin(t * 7) * S.sway * 0.06;
+    const S = this.S, t = G.time, x = TW()[0], z = TW()[1], sw = Math.sin(t * 7) * S.sway * 0.06;
     // presents underneath
     for (const [dx, dz, w, col] of [[-0.45, 0.25, 0.3, '#d9442e'], [0.4, 0.35, 0.26, '#3f7fc4'], [0.15, -0.5, 0.34, '#3f8f5a'], [-0.35, -0.35, 0.22, '#e0a82e']]) { box(x + dx, w * 0.35, z + dz, w, w * 0.7, w, C(col)); box(x + dx, w * 0.35, z + dz, w + 0.004, w * 0.7 + 0.004, 0.04, C('#f6f1e6')); }
     pushXf(x, 0, z, 0, 0, S.tipped ? 1.45 : sw, 1);
@@ -167,7 +167,7 @@ const L_TREE = story({
     TGT = SET.dynN; for (let i = 0; i < 26; i++) { const k = i / 26, a = i * 2.4, r = (0.85 - k * 0.65) * HK, y = 0.2 + k * 1.7, on = (Math.sin(t * 2.2 + i * 1.7) > -0.2); sph(Math.sin(a) * r, y, Math.cos(a) * r, 0.022, C(['#ff6a5a', '#ffd84a', '#7ac4ff', '#9aff9a'][i % 4], on ? 1 : 0.2)); } TGT = SET.dyn;
     popXf();
   },
-  lights() { const t = G.time; addPL(hk(TREE.x), 1.0, hk(TREE.z) - 0.4, 3.2, 0.9 + Math.sin(t * 2.2) * 0.15, 0.55, 0.4); },
+  lights() { const t = G.time; addPL(TW()[0], 1.0, TW()[1] - 0.4, 3.2, 0.9 + Math.sin(t * 2.2) * 0.15, 0.55, 0.4); },
   staffStatus(h) { return h.planName === 'decorate' ? 'decorating' : h.planName === 'tree' ? 'SAVING THE TREE' : null; },
   status() { return 'ORNAMENTS DOWN ' + this.S.orn; }
 });
@@ -175,13 +175,15 @@ const L_TREE = story({
 // ===== 18. STAFF DO NOT TAKE VACATIONS (finale) =====
 function drawSock(x, y, z, h, inMouth) { pushXf(x, y, z, h + (inMouth ? Math.PI / 2 : 0), 0, 0, 1); put('box', 0, 0.015, 0, 0, 0, 0, 0.07, 0.03, 0.18, C('#e2607f')); put('box', 0, 0.015, 0.1, 0.5, 0, 0, 0.07, 0.03, 0.07, C('#e2607f')); popXf(); }
 function drawPassport(x, y, z, h, inMouth) { pushXf(x, y, z, h + (inMouth ? Math.PI / 2 : 0), 0, 0, 1); put('box', 0, 0.008, 0, 0, 0, 0, 0.09, 0.016, 0.13, C('#1f3a6a')); put('box', 0, 0.017, 0, 0, 0, 0, 0.04, 0.002, 0.04, C('#d9b24a')); popXf(); }
-const SUIT = { suitM: { x: hk(-4.42), z: hk(-3.27), who: 0 }, suitD: { x: hk(-3.57), z: hk(-3.27), who: 1 } };
-const PASS_HIDES = [
-  { id: 'fridge', label: 'HIDE IT UNDER THE FRIDGE', x: hk(2.74), z: hk(-3.62), look: [hk(2.74), hk(-3.15)] },
-  { id: 'sofa', label: 'HIDE IT UNDER THE COUCH', x: hk(-3.5), z: hk(3.18), look: [hk(-3.5), hk(2.7)] },
-  { id: 'bed', label: 'HIDE IT UNDER THE BED', x: hk(-4.0), z: hk(-2.2), look: [hk(-4.0), hk(-1.8)] }
-];
-const SEARCH_SPOTS = [[hk(-1.95), hk(-2.4)], [hk(-5.2), hk(-3.6)], [hk(0.6), hk(-2.4)], [hk(-2.7), hk(-3.6)], [hk(5.3), hk(1.8)], [hk(-3.4), hk(2.4)]];
+const TW = () => P(TREE.x, TREE.z);   // the Christmas tree in world metres
+const SUIT = { suitM: { x: -4.42, z: -3.27, who: 0 }, suitD: { x: -3.57, z: -3.27, who: 1 } }; planned([SUIT.suitM, SUIT.suitD]);
+const PASS_HIDES = planned([
+  { id: 'fridge', label: 'HIDE IT UNDER THE FRIDGE', x: 2.74, z: -3.62, look: [2.74, -3.15] },
+  { id: 'sofa', label: 'HIDE IT UNDER THE COUCH', x: -3.5, z: 3.18, look: [-3.5, 2.7] },
+  { id: 'bed', label: 'HIDE IT UNDER THE BED', x: -4.0, z: -2.2, look: [-4.0, -1.8] }
+]);
+const SEARCH_SPOTS_P = [[-1.95, -2.4], [-5.2, -3.6], [0.6, -2.4], [-2.7, -3.6], [5.3, 1.8], [-3.4, 2.4]], SEARCH_SPOTS = [];
+onLayout(() => { SEARCH_SPOTS.length = 0; SEARCH_SPOTS.push(...SEARCH_SPOTS_P.map(([x, z]) => P(x, z, -1))); });
 const L_VACATION = story({
   id: 'vacation', chapter: 3, title: 'STAFF DO NOT TAKE VACATIONS', start: T(6, 0), end: T(8, 40), rate: 0.85, scene: { suitcases: true },
   rule: 'Staff occasionally attempt to leave. Staff do not take vacations.',
@@ -190,9 +192,9 @@ const L_VACATION = story({
   tod(c) { return todMix('dawn', 'day', clamp((c - T(6, 30)) / 80, 0, 1)); },
   setup() {
     placeHuman(HUM[0], { spot: 'shower', kind: 'seat', pose: 'shower', outfit: 'robe' }); placeHuman(HUM[1], { spot: 'coffee', pose: 'sip', outfit: 'pj' });
-    catReset(hk(-3.0), hk(-1.4), Math.PI); DOORS.bed.open = DOORS.bed.tgt = 1;
+    catReset(...P(-3.0, -1.4), Math.PI); DOORS.bed.open = DOORS.bed.tgt = 1;
     this.socks = []; for (const k of ['suitM', 'suitM', 'suitM', 'suitD', 'suitD', 'suitD']) { const s = SUIT[k], it = makeItem({ name: 'SOCK', x: s.x + rr(-0.15, 0.15), z: s.z + rr(-0.12, 0.12), y: 0.64, h: rr(0, 6), draw: drawSock, home: k }); this.socks.push(it); this.items.push(it); }
-    this.passes = [0, 1].map(i => makeItem({ name: 'PASSPORT', x: hk(-1.95), z: hk(-2.45 + i * 0.25), y: 0.95, h: 0.2, draw: drawPassport, home: 'dresser' })); this.items.push(...this.passes);
+    this.passes = [0, 1].map(i => makeItem({ name: 'PASSPORT', ...PO(-1.95, -2.45 + i * 0.25), y: 0.95, h: 0.2, draw: drawPassport, home: 'dresser' })); this.items.push(...this.passes);
     this.S = { tasks: [['shower', 'dress', 'pack', 'passports', 'close', 'carry', 'lock'], ['breakfast', 'dress', 'pack', 'note', 'close', 'carry', 'wait']], ready: [false, false], open: { suitM: true, suitD: true }, stolen: 0, search: false, hidden: null, checkN: 0, left: false, missed: false, inSuit: null, carryCase: [null, null] };
     this.obj = [{ id: 'missed', text: 'They miss the taxi (it leaves at 8:35)' }, { id: 'passport', text: 'Hide a passport so they have to search' }];
     this.extra = [{ id: 'packed', text: 'They find you packed inside a suitcase' }, { id: 'both', text: 'Both of them search for the passport at once' }, { id: 'home', text: '"Maybe we should just stay home."' }];
@@ -205,7 +207,7 @@ const L_VACATION = story({
   catInSuit(k) { return CAT.sit && CAT.sit.kind === 'box' && catNear(SUIT[k].x, SUIT[k].z, 0.35) && CAT.y > 0.5; },
   liftOut(h, k, packed) {
     if (packed) { humanSay(h, 'WHY IS THE SUITCASE MEOWING.'); extraDone('packed'); } else humanSay(h, pick(['Biscuit. OUT.', 'You are not coming. Out.', 'That is MY suitcase.']));
-    planCarryCat(h, { x: hk(-4.0), z: hk(-1.9) }, { reach: 1.4, indignity: 3, sayDone: 'Stay out of the suitcase.' });
+    planCarryCat(h, { ...PO(-4.0, -1.9) }, { reach: 1.4, indignity: 3, sayDone: 'Stay out of the suitcase.' });
   },
   schedule(h) {
     const S = this.S; if (S.left) return;
@@ -217,24 +219,24 @@ const L_VACATION = story({
       if (HUM.every(o => o.planName === 'search')) extraDone('both'); return;
     }
     const k = this.suitOf(h), s = SUIT[k], t = this.task(h);
-    if (!t) { setPlan(h, 'wait', [stepGo(...navNearestFree(hk(2.9 + (h.id ? 0.6 : -0.6)), hk(3.4))), stepUntil(() => S.left, 'hips')]); return; }
+    if (!t) { setPlan(h, 'wait', [stepGo(...navNearestFree(...P(2.9 + (h.id ? 0.6 : -0.6), 3.4))), stepUntil(() => S.left, 'hips')]); return; }
     const end = (f) => stepDo(() => { if (f === undefined || f()) this.done(h); });
     // they are not in a hurry: left alone, they are ready at about 8:20, ten minutes before the taxi
     const gate = { passports: T(8, 0), note: T(8, 0), close: T(8, 8), lock: T(8, 14), wait: T(8, 14) }[t];
     if (gate && G.clock < gate) { const c = h.id ? ['coffee', 'sip'] : ['sofaM', 'phone']; setPlan(h, 'dawdle', [h.id ? stepSpot(c[0]) : stepSeat(c[0], c[1]), stepUntil(() => G.clock >= gate || S.search, c[1], 40)]); return; }
-    const bedPt = navNearestFree(s.x, hk(-2.0));
+    const bedPt = navNearestFree(s.x, P(-4.0, -2.0)[1]);
     switch (t) {
       case 'shower': setPlan(h, 'shower', [stepSeat('shower', 'shower'), stepUntil(() => G.clock >= T(6, 40), 'shower'), stepDo(() => { h.outfit = 'pj'; }), end()]); break;
       case 'breakfast': setPlan(h, 'breakfast', [stepSpot('coffee'), stepUntil(() => G.clock >= T(6, 45), 'sip'), end()]); break;
-      case 'dress': setPlan(h, 'dress', [stepGo(hk(-2.65), hk(-2.6), { face: Math.PI / 2 }), stepPose('reachHi', 3), stepDo(() => { h.outfit = 'day'; }), stepUntil(() => G.clock >= T(7, 10), 'reach'), end()]); break;
+      case 'dress': setPlan(h, 'dress', [stepGo(...P(-2.65, -2.6), { face: Math.PI / 2 }), stepPose('reachHi', 3), stepDo(() => { h.outfit = 'day'; }), stepUntil(() => G.clock >= T(7, 10), 'reach'), end()]); break;
       case 'pack': setPlan(h, 'pack', [stepGo(...bedPt), { k: 'faceTo', x: s.x, z: s.z }, stepDo(() => { if (this.catInSuit(k)) { this.liftOut(h, k); } }), stepPose('reach', 5), stepUntil(() => G.clock >= T(7, 45) || this.catInSuit(k), 'reach', 60), end(() => !this.catInSuit(k) && G.clock >= T(7, 45))]); break;
-      case 'passports': setPlan(h, 'passports', [stepGo(hk(-2.5), hk(-2.45), { face: Math.PI / 2 }), stepPose('reach', 1.0), stepDo(() => {
-        const here = this.passes.filter(p => p.st === 'world' && p.home === 'dresser' && d2(p.x, p.z, hk(-1.95), hk(-2.3)) < 0.5);
+      case 'passports': setPlan(h, 'passports', [stepGo(...P(-2.5, -2.45), { face: Math.PI / 2 }), stepPose('reach', 1.0), stepDo(() => {
+        const here = this.passes.filter(p => p.st === 'world' && p.home === 'dresser' && d2(p.x, p.z, ...P(-1.95, -2.3)) < 0.5);
         if (here.length === 2) { for (const p of here) p.st = 'gone'; humanSay(h, 'Passports: got them.'); this.done(h); return; }
         if (S.hidden) { humanSay(h, 'Where are the PASSPORTS?!'); later(1.5, () => humanSay(partner(h), 'They were on the DRESSER.')); S.search = true; S.checkN = 0; objDone('passport'); for (const o of HUM) if (o !== h && !busy(o) && o.planName !== 'carry') { o.plan.length = 0; o.cur = null; o.moving = false; } return; }
         // one is lying around somewhere visible: go and get it
-        const lost = this.passes.find(p => p.st === 'world' && !(d2(p.x, p.z, hk(-1.95), hk(-2.3)) < 0.5));
-        if (lost) { humanSay(h, 'Why is my passport on the FLOOR?'); h.plan.push(stepGo(...navNearestFree(lost.x, lost.z)), stepPose('bend', 0.6), stepDo(() => { lost.x = hk(-1.95); lost.z = hk(-2.3); lost.y = 0.95; })); }
+        const lost = this.passes.find(p => p.st === 'world' && !(d2(p.x, p.z, ...P(-1.95, -2.3)) < 0.5));
+        if (lost) { humanSay(h, 'Why is my passport on the FLOOR?'); h.plan.push(stepGo(...navNearestFree(lost.x, lost.z)), stepPose('bend', 0.6), stepDo(() => { [lost.x, lost.z] = P(-1.95, -2.3); lost.y = 0.95; })); }
         else if (CAT.carry && CAT.carry.item.name === 'PASSPORT') { humanSay(h, 'Is the CAT holding my PASSPORT?'); }
       })]); break;
       case 'note': setPlan(h, 'note', [stepSpot('fridge'), stepPose('reach', 3), stepSay('Note for Kyle. "Do NOT believe him about breakfast."'), end()]); break;
@@ -243,9 +245,9 @@ const L_VACATION = story({
         const mine = this.socks.filter(it => it.home === k), gone = mine.filter(it => !(it.st === 'world' && d2(it.x, it.z, s.x, s.z) < 0.45 && it.y > 0.5) && it.st !== 'packed');
         if (gone.length) { humanSay(h, 'Where are my SOCKS?'); for (const it of gone) { if (it.st === 'cat') continue; h.plan.push(stepGo(...navNearestFree(it.x, it.z)), stepPose('bend', 0.6), stepDo(() => { if (it.st === 'world') { it.st = 'held'; it.by = h; } })); } h.plan.push(stepGo(...bedPt), stepPose('reach', 0.8), stepDo(() => { for (const it of mine) if (it.st === 'held') { it.st = 'world'; it.x = s.x + rr(-0.12, 0.12); it.z = s.z + rr(-0.1, 0.1); it.y = 0.64; it.by = null; } })); return; }
         for (const it of mine) it.st = 'packed'; S.open[k] = false; AU.doorShut(); humanSay(h, 'Packed. Closed.'); this.done(h); })]); break;
-      case 'carry': setPlan(h, 'carry', [stepGo(...bedPt), stepPose('reach', 0.6), stepDo(() => { S.carryCase[h.id] = k; }), stepGo(...navNearestFree(hk(2.9 + (h.id ? 0.6 : -0.6)), hk(3.6))), stepPose('bend', 0.6), stepDo(() => { S.carryCase[h.id] = null; SUIT[k].atDoor = true; this.done(h); })]); break;
+      case 'carry': setPlan(h, 'carry', [stepGo(...bedPt), stepPose('reach', 0.6), stepDo(() => { S.carryCase[h.id] = k; }), stepGo(...navNearestFree(...P(2.9 + (h.id ? 0.6 : -0.6), 3.6))), stepPose('bend', 0.6), stepDo(() => { S.carryCase[h.id] = null; SUIT[k].atDoor = true; this.done(h); })]); break;
       case 'lock': setPlan(h, 'lock', [stepSpot('frontDoor'), stepPose('door', 2.5), stepSay('Keys, wallet, phone. Okay.'), end()]); break;
-      case 'wait': setPlan(h, 'wait', [stepGo(...navNearestFree(hk(3.5), hk(3.4))), stepPose('hips', 2), end()]); break;
+      case 'wait': setPlan(h, 'wait', [stepGo(...navNearestFree(...P(3.5, 3.4))), stepPose('hips', 2), end()]); break;
     }
   },
   onEvent(n, d) {
@@ -260,7 +262,7 @@ const L_VACATION = story({
   taxiGo() {
     const S = this.S; if (S.left) return;
     if (S.ready[0] && S.ready[1]) { S.left = true; for (const h of HUM) { setPlan(h, 'leave', [stepSpot('frontDoor'), stepDo(() => { h.hidden = true; })], 5); } humanSay(HUM[0], 'Bye, buddy! Kyle will be here at noon!'); later(3.5, () => finishLesson(false, 'left')); return; }
-    S.missed = true; objDone('missed'); AU.honk(); pop('THE TAXI LEFT', hk(2.9), 2.0, hk(3.8), 'good');
+    S.missed = true; objDone('missed'); AU.honk(); pop('THE TAXI LEFT', P(2.9, 3.8)[0], 2.0, P(2.9, 3.8)[1], 'good');
     humanSay(HUM[1], 'The taxi... LEFT?!'); later(2, () => humanSay(HUM[0], 'We could get another one... in an hour... and miss the flight...'));
     later(4.2, () => { const g = HUM.find(h => h.guilt >= 30) || (CAT.sit && CAT.sit.kind === 'lap' ? CAT.sit.ref : null); if (g) { humanSay(g, 'Maybe we should just stay home.'); extraDone('home'); } else humanSay(HUM[1], 'Unbelievable. Okay. We rebook.'); });
     later(7.5, () => finishLesson(allDone(), 'time'));
@@ -279,11 +281,11 @@ const L_VACATION = story({
     for (const k in SUIT) { const s = SUIT[k], open = S.open[k], col = C(k === 'suitM' ? '#3f6fb0' : '#c9546a');
       const carrier = HUM.find(h => S.carryCase[h.id] === k);
       if (carrier) { const p = humanHand(carrier, 0); box(p[0], p[1] - 0.2, p[2], 0.2, 0.42, 0.55, col); continue; }
-      if (s.atDoor) { const x = hk(2.9) + (k === 'suitD' ? 0.75 : -0.75); box(x, 0.28, hk(3.8), 0.24, 0.5, 0.6, col); continue; }
+      if (s.atDoor) { const [dx0, dz0] = P(2.9, 3.8), x = dx0 + (k === 'suitD' ? 0.75 : -0.75); box(x, 0.28, dz0, 0.24, 0.5, 0.6, col); continue; }
       box(s.x, 0.6, s.z, 0.78, 0.1, 0.84, col); if (open) { put('box', s.x, 0.85, s.z - 0.45, 0, 1.3, 0, 0.78, 0.04, 0.5, col); box(s.x, 0.655, s.z, 0.68, 0.01, 0.74, C('#e9e4d8')); } else box(s.x, 0.68, s.z, 0.8, 0.06, 0.86, shade(col, 0.85)); }
     for (const it of this.items) if (it.st === 'held' && it.by) { const p = humanHand(it.by, 0); it.draw(p[0], p[1] - 0.03, p[2], 0); }
     if (S.hidden) { const p = PASS_HIDES.find(q => q.id === S.hidden.spot); put('box', p.x, 0.008, p.z + (p.id === 'fridge' ? -0.08 : 0), 0.3, 0, 0, 0.09, 0.016, 0.06, C('#1f3a6a')); }   // a corner sticking out
-    TGT = SET.dynN; put('quad', hk(2.74), 1.3, hk(-3.735), 0, 0, 0, 0.16, 0.16, 1, C('#ffffff', 0.4), ATLAS.rects.note); TGT = SET.dyn;   // the cat-sitter note on the fridge
+    TGT = SET.dynN; put('quad', P(2.74, -3.735)[0], 1.3, P(2.74, -3.735)[1], 0, 0, 0, 0.16, 0.16, 1, C('#ffffff', 0.4), ATLAS.rects.note); TGT = SET.dyn;   // the cat-sitter note on the fridge
   },
   staffStatus(h) { const t = this.task(h); return h.planName === 'dawdle' ? 'dawdling' : this.S.search ? 'SEARCHING' : this.S.ready[h.id] ? 'READY TO LEAVE' : t ? { shower: 'in the shower', breakfast: 'breakfast', dress: 'getting dressed', pack: 'packing', passports: 'getting passports', note: 'writing a note', close: 'closing the suitcase', carry: 'carrying the suitcase', lock: 'locking up', wait: 'waiting by the door' }[t] : null; },
   status() { const S = this.S; return S.missed ? 'THEY MISSED THE TAXI' : (S.ready[0] && S.ready[1]) ? 'BOTH READY TO LEAVE' : 'TASKS LEFT  Marcus ' + S.tasks[0].length + '  Dana ' + S.tasks[1].length; }

@@ -44,7 +44,7 @@ const LESSONS = [
     tod(c) { return todMix('night', 'dawn', clamp((c - 335) / 55, 0, 1) * 0.9); },
     setup() {
       placeHuman(HUM[0], { spot: 'bedM', kind: 'lie', pose: 'lie', awake: false, outfit: 'pj' }); placeHuman(HUM[1], { spot: 'bedD', kind: 'lie', pose: 'lie', awake: false, outfit: 'pj' });
-      catReset(hk(-4.0), hk(-1.7), Math.PI); this.S = { first: null };
+      catReset(...P(-4.0, -1.7), Math.PI); this.S = { first: null };
       this.obj = [{ id: 'fed', text: 'Get a staff member to fill your bowl' }, { id: 'ate', text: 'Eat breakfast' }];
       this.extra = [{ id: 'one', text: 'First breakfast with only one of them woken' }, { id: 'early', text: 'Bowl filled before 5:45' }, { id: 'second', text: 'Get the other one to feed you too' }];
       narr('MANUAL: Staff are asleep. Jump on the bed and choose one.', null, 6);
@@ -82,7 +82,7 @@ const LESSONS = [
     tod(c) { return todMix('dawn', 'day', clamp((c - 420) / 50, 0, 1)); },
     setup() {
       placeHuman(HUM[0], { spot: 'coffee', pose: 'cook', outfit: 'day' }); placeHuman(HUM[1], { spot: 'shower', kind: 'seat', pose: 'shower', outfit: 'robe' });
-      catReset(hk(0.4), hk(-0.9), Math.PI); DOORS.bath.keepClosed = true;
+      catReset(...P(0.4, -0.9), Math.PI); DOORS.bath.keepClosed = true;
       this.S = { ri: [0, 0], talkCd: 4, compared: false, played: false };
       this.obj = [{ id: 'm1', text: 'Eat breakfast number one' }, { id: 'm2', text: 'Eat breakfast number two' }];
       this.extra = [{ id: 'm3', text: 'A third breakfast' }, { id: 'quiet', text: 'They never compare notes in time' }, { id: 'calm', text: 'Nobody loses their patience' }];
@@ -94,7 +94,7 @@ const LESSONS = [
       ], [
         h => ['shower', [stepSeat('shower', 'shower'), stepWait(22, 'shower')]],
         h => ['routine', [stepSpot('vanity'), stepPose('reach', 5)]],
-        h => ['routine', [stepGo(hk(-2.65), hk(-2.3), { face: Math.PI / 2 }), stepPose('reachHi', 6), stepDo(() => { h.outfit = 'day'; }), stepPose('reach', 2)]],
+        h => ['routine', [stepGo(...P(-2.65, -2.3), { face: Math.PI / 2 }), stepPose('reachHi', 6), stepDo(() => { h.outfit = 'day'; }), stepPose('reach', 2)]],
         h => ['routine', [stepSpot('coffee'), stepDo(() => { if (!h.knowsFed) narr('MANUAL: The other one is in the kitchen now, and has no idea you have eaten. Go.', 'danaKitchen', 5); }), stepPose('cook', 18)]],
         h => ['routine', [stepSeat('sofaD', 'phone'), stepDo(() => { h.carry = 'phone'; }), stepWait(36, 'phone'), stepDo(() => { h.carry = null; })]],
         h => ['routine', [stepSpot('sink'), stepPose('reach', 7)]]
@@ -132,7 +132,7 @@ const LESSONS = [
     failText: 'The meeting ended and the laptop was put away. It was never a bed.', winText: 'The laptop is a bed. It was always a bed. He simply needed to be shown.',
     setup() {
       placeHuman(HUM[0], { spot: 'chair', kind: 'seat', pose: 'type' }); placeHuman(HUM[1], { spot: 'sofaD', kind: 'seat', pose: 'read', carry: 'book' });
-      catReset(hk(1.0), hk(2.6), Math.PI / 2); G.laptop = 'call'; G.laptopOpen = true; DOORS.bath.open = DOORS.bath.tgt = 1;
+      catReset(...P(1.0, 2.6), Math.PI / 2); G.laptop = 'call'; G.laptopOpen = true; DOORS.bath.open = DOORS.bath.tgt = 1;
       this.S = { sitN: 0, removed: 0, surrender: false, lapOk: [false, false], lapT: 0, callCd: 6, meeting: false, email: false, carried: false };
       this.obj = [{ id: 'laptop', text: 'Make the laptop a bed (wear down Marcus)' }, { id: 'lap', text: 'Hold a lap for ' + (this.lapGoal || 8) + ' seconds', n: 0, of: this.lapGoal || 8 }];
       this.extra = [{ id: 'meeting', text: 'Attend the meeting' }, { id: 'email', text: 'Send an email' }, { id: 'noCarry', text: 'Never get carried out of the room' }];
@@ -143,17 +143,17 @@ const LESSONS = [
       else setPlan(h, 'read', [stepSeat('sofaD', 'read'), stepDo(() => { h.carry = 'book'; }), stepUntil(NEVER, 'read')]);
     },
     context() {
-      const c = CAT, S = this.S; if (!(c.y > 0.7 && c.x > hk(5.15) - 0.05 && d2(c.x, c.z, hk(5.5), hk(1.3)) < 0.8) || (c.sit && c.sit.kind === 'laptop')) return null;
+      const c = CAT, S = this.S; if (!(c.y > 0.7 && c.x > P(5.15, 1.3)[0] - 0.05 && d2(c.x, c.z, ...P(5.5, 1.3)) < 0.8) || (c.sit && c.sit.kind === 'laptop')) return null;
       return { mis: { label: 'SIT ON LAPTOP', fn: () => this.sitLaptop() }, charm: !S.meeting && !S.surrender ? { label: 'JOIN THE MEETING', fn: () => this.meeting() } : null };
     },
     sitLaptop() {
-      const S = this.S, M = HUM[0]; catSit('laptop', M, hk(5.5), hk(1.3), 0.785, -Math.PI / 2); S.sitN++; AU.keys();
+      const S = this.S, M = HUM[0]; catSit('laptop', M, ...P(5.5, 1.3), 0.785, -Math.PI / 2); S.sitN++; AU.keys();
       if (!S.email && !S.surrender) { S.email = true; extraDone('email'); toast('EMAIL SENT', "To: Entire Company. Subject: 'jjjjjjjkkkk;;;;lp'"); humanSay(M, line(M, 'emailOops')); }
       if (S.surrender) { objDone('laptop'); return; }
       applyStim(M, 'sitOn', 1);
       if (!S.surrender && M.pri < 2 && M.seat === 'chair') setPlan(M, 'remove', [stepWait(1.5 + rr(0, 0.8), 'typeAround'), stepSay(line(M, 'laptopOff')), stepPose('carry', 0.45),
         stepDo(() => { if (CAT.sit && CAT.sit.kind === 'laptop') { CAT.sit = null; CAT.mode = 'held'; CAT.heldBy = M; M.carry = 'cat'; S.removed++; AU.mrow(); } else M.plan.length = 0; }), stepPose('carry', 0.6),
-        stepDo(() => { if (CAT.heldBy === M) { CAT.mode = 'free'; CAT.heldBy = null; M.carry = null; CAT.x = hk(4.3); CAT.z = hk(2.2); CAT.y = 0; CAT.h = -1; narr('MANUAL: Removed. This is normal. Go back up.', 'removed'); } })], 1);
+        stepDo(() => { if (CAT.heldBy === M) { CAT.mode = 'free'; CAT.heldBy = null; M.carry = null; [CAT.x, CAT.z] = P(4.3, 2.2); CAT.y = 0; CAT.h = -1; narr('MANUAL: Removed. This is normal. Go back up.', 'removed'); } })], 1);
     },
     meeting() { const S = this.S, M = HUM[0]; S.meeting = true; CAT.h = -Math.PI / 2; catAct('stretch', 1.3, 0.4, () => { extraDone('meeting'); humanSay(M, line(M, 'meeting')); toast('MEETING CHAT', '"omg who is THAT" - "cat tax paid" - "promote him"'); applyStim(M, 'sitOn', 0.5); }); },
     surrender(M) {
@@ -188,13 +188,13 @@ const LESSONS = [
   }),
   // ===== 4 =====
   baseLesson({
-    id: 'doors', title: 'DOORS ARE A SUGGESTION', start: 840, end: 930, rate: 0.45, train: 'door',
+    id: 'doors', title: 'DOORS ARE A SUGGESTION', start: 840, end: 945, rate: 0.45, train: 'door',
     rule: 'A closed door is an insult. An open door is an option. You do not wish to go through. You wish it to be possible.',
     tips: ['Stand by a closed door and PAW AT DOOR, or meow. Staff will come.', 'When it opens, do not go through. Sit. Look at it. This teaches patience. Theirs.', 'Every open-and-decline is one rep. Three reps on a door and they stop closing it.', 'The bathroom counts for extra credit when it is occupied.'],
     failText: 'The doors stayed closed. Somewhere, a dog laughed.', winText: 'They now open doors on request and expect nothing in return. This is the foundation of civilization.',
     setup() {
       placeHuman(HUM[0], { spot: 'sofaM', kind: 'seat', pose: 'tv' }); placeHuman(HUM[1], { spot: 'shower', kind: 'seat', pose: 'shower', outfit: 'robe' });
-      catReset(hk(-0.6), hk(0.9), Math.PI); G.tvOn = true;
+      catReset(...P(-0.6, 0.9), Math.PI); G.tvOn = true;
       for (const k of ['bed', 'bath']) { DOORS[k].open = DOORS[k].tgt = 0; DOORS[k].keepClosed = true; }
       this.S = { reps: [0, 0], doorReps: { bed: 0, bath: 0, front: 0 }, total: 0, bathT: 75, side: 1, crossed: false };
       this.obj = [{ id: 'reps', text: 'Door reps (opened, then declined)', n: 0, of: this.repGoal || 5 }, { id: 'both', text: 'At least one rep from each of them' }];
@@ -252,7 +252,7 @@ const LESSONS = [
     tod(c) { return todMix('dusk', 'eve', clamp((c - 1080) / 40, 0, 1)); },
     setup() {
       placeHuman(HUM[0], { spot: 'stove', pose: 'cook', carry: 'pan' }); placeHuman(HUM[1], { spot: 'sofaD', kind: 'seat', pose: 'tv' });
-      catReset(hk(0.3), hk(1.2), Math.PI); G.tvOn = true; DOORS.bath.open = DOORS.bath.tgt = 1;
+      catReset(...P(0.3, 1.2), Math.PI); G.tvOn = true; DOORS.bath.open = DOORS.bath.tgt = 1;
       this.S = { f: [0, 0], broke: 0, total: 0 };
       this.obj = [{ id: 'f0', text: 'Marcus fetches', n: 0, of: this.fetchGoal || 3 }, { id: 'f1', text: 'Dana fetches', n: 0, of: this.fetchGoal || 3 }];
       this.extra = [{ id: 'eye', text: 'Knock something over with full eye contact' }, { id: 'clean', text: 'Nothing gets broken' }, { id: 'ten', text: 'Ten fetches in total' }];
@@ -276,7 +276,7 @@ const LESSONS = [
     tod(c) { return this.S && !this.S.lights ? TOD.night : TOD.eve; },
     setup() {
       placeHuman(HUM[0], { spot: 'bedM', kind: 'lie', pose: 'lieRead', outfit: 'pj', carry: 'phone' }); placeHuman(HUM[1], { spot: 'bedD', kind: 'lie', pose: 'lieRead', outfit: 'pj', carry: 'book' });
-      catReset(hk(-4.0), hk(-1.7), Math.PI); G.lamps.nsW = G.lamps.nsE = true;
+      catReset(...P(-4.0, -1.7), Math.PI); G.lamps.nsW = G.lamps.nsE = true;
       this.S = { lights: true, hold: 0, share: 25, wokeAfter: false, left: [false, false], face: false };
       this.obj = [{ id: 'share', text: 'Own ' + (this.shareGoal || 70) + '% of the bed' }, { id: 'settle', text: 'Loaf in the middle while they both sleep' }];
       this.extra = [{ id: 'couch', text: 'Send one of them to the couch' }, { id: 'nowake', text: 'Never wake a sleeper' }, { id: 'face', text: 'Loaf on a pillow that is in use' }];
@@ -325,8 +325,8 @@ const LESSONS = [
     update(dt) {
       const S = this.S, M = HUM[0], D = HUM[1], c = CAT;
       if (S.lights && (G.clock >= 1380 || S.early > 3)) { S.lights = false; G.lamps.nsW = G.lamps.nsE = false; AU.click(); if (G.clock < 1380) humanSay(M.awake && !S.left[0] ? M : D, 'Okay. He wins. Lights out.'); narr('Lights out. Hold the middle until they are both asleep.', null, 4); }
-      const mx = S.left[0] ? hk(-4.95) : M.x, dx = S.left[1] ? hk(-3.05) : D.x;
-      const inGap = c.mode === 'sit' && (c.sit.kind === 'bed' || c.sit.kind === 'loaf') && c.y > 0.45 && c.x > mx && c.x < dx && c.z < hk(-2.3) - 0.15 && c.z > hk(-4.4) + 0.1;
+      const mx = S.left[0] ? P(-4.95, -3.3)[0] : M.x, dx = S.left[1] ? P(-3.05, -3.3)[0] : D.x;
+      const inGap = c.mode === 'sit' && (c.sit.kind === 'bed' || c.sit.kind === 'loaf') && c.y > 0.45 && c.x > mx && c.x < dx && c.z < P(-4.0, -2.3)[1] - 0.15 && c.z > P(-4.0, -4.4)[1] + 0.1;
       for (const h of HUM) if (h.lying && h.seat === bedSpot(h) && !(h.cur && h.cur.k === 'slide')) { if (!inGap) h.bedOff = Math.max(0, h.bedOff - hk(h.awake ? 0.012 : 0.006) * dt); h.x = SPOT[bedSpot(h)].x + (h.id ? 1 : -1) * h.bedOff; }
       const k = clamp((dx - mx - hk(0.9)) / hk(0.66), 0, 1.2); S.share = Math.min(95, Math.round(25 + 60 * k));
       if (S.share >= (this.shareGoal || 70)) objDone('share');

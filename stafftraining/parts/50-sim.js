@@ -10,7 +10,8 @@ const TOD = {
 };
 function todMix(a, b, k) { const A = TOD[a], B = TOD[b], m = (x, y) => x.map((v, i) => lerp(v, y[i], k)); return { dark: k < 0.5 ? A.dark : B.dark, win: k < 0.5 ? A.win : B.win, winGlow: lerp(A.winGlow, B.winGlow, k), key: m(A.key, B.key), sky: m(A.sky, B.sky), gnd: m(A.gnd, B.gnd), fog: m(A.fog, B.fog), dir: m(A.dir, B.dir) }; }
 const LAMPS = { pend: [[-0.1, 1.75, -2.4, 4.6, 1.0, 0.78, 0.45], [0.7, 1.75, -2.4, 4.6, 1.0, 0.78, 0.45]], floor: [[-5.3, 1.5, 3.5, 5.2, 1.0, 0.75, 0.42]], nsW: [[-5.4, 0.95, -4.2, 3.4, 0.9, 0.6, 0.3]], nsE: [[-2.6, 0.95, -4.2, 3.4, 0.9, 0.6, 0.3]], bath: [[4.6, 2.2, -3.1, 4.2, 0.8, 0.85, 0.8]], tv: [[-4.4, 0.95, 0.5, 3.6, 0.3, 0.5, 0.75]], desk: [[5.3, 1.2, 1.3, 2.8, 0.55, 0.65, 0.8]], hall: [[2.9, 1.6, 4.2, 3.0, 0.9, 0.7, 0.4]] };
-for (const k in LAMPS) for (const l of LAMPS[k]) { l[0] = hk(l[0]); l[2] = hk(l[2]); l[3] = hk(l[3]); }
+const LAMPS_P = {}; for (const k in LAMPS) { LAMPS_P[k] = LAMPS[k].map(l => l.slice()); for (const l of LAMPS[k]) l[3] = hk(l[3]); }
+onLayout(() => { for (const k in LAMPS) LAMPS[k].forEach((l, i) => { [l[0], l[2]] = P(LAMPS_P[k][i][0], LAMPS_P[k][i][2]); }); });
 
 function narr(text, key, dur) { if (key) { if (G.seen[key]) return; G.seen[key] = 1; } if (TEST) (G.log = G.log || []).push(fmtClock(G.clock) + ' # ' + text); G.narr.push({ text, t: dur || clamp(2.6 + text.length * 0.045, 3, 7) }); if (G.narr.length > 3) G.narr.splice(1, 1); }
 function later(sec, f) { G.later.push({ t: sec, f }); }
@@ -116,7 +117,10 @@ const PROPDEFS = [
   ['cologne', 'COLOGNE', 'vanity', 5.76, -2.9, 'perfume', 1, 16, 0.9], ['paste', 'TOOTHPASTE', 'vanity', 5.5, -2.9, 'tube', 0, 4, 0.3],
   ['pphoto', 'PHOTO', 'piano', 5.8, -1.2, 'frame', 0, 10, 0.6], ['pcandle', 'CANDLE', 'piano', 5.8, -0.6, 'candle', 1, 12, 0.8],
   ['fresh', 'AIR FRESHENER', 'toiletTank', 3.37, -2.86, 'tube', 0, 6, 0.4]
-].map(a => ({ id: a[0], name: a[1], surf: a[2], x: hk(a[3]), z: hk(a[4]), shape: a[5], frag: !!a[6], annoy: a[7], loud: a[8] }));
+].map(a => ({ id: a[0], name: a[1], surf: a[2], px: a[3], pz: a[4], x: 0, z: 0, shape: a[5], frag: !!a[6], annoy: a[7], loud: a[8] }));
+// a prop moves with the furniture it stands on
+function propPlace(def) { const c = FCL[def.surf]; if (c) { def.x = hk(def.px + c.dx); def.z = hk(def.pz + c.dz); } else [def.x, def.z] = P(def.px, def.pz); }
+onLayout(() => { for (const d of PROPDEFS) propPlace(d); });
 const PROPS = [];
 const PLANT = { st: 'home', t: 0 };
 function propsReset() { PROPS.length = 0; for (const def of PROPDEFS) PROPS.push({ def, x: def.x, y: FBY[def.surf].top, z: def.z, st: 'home', vx: 0, vy: 0, vz: 0, rot: (def.x * 7 + def.z * 3) % 6.28, tilt: 0, t: 0, shards: null, fetcher: null, by: 0 }); PLANT.st = 'home'; PLANT.fetcher = null; }
@@ -163,11 +167,11 @@ function drawProps() {
   }
   // monstera
   const tip = PLANT.st === 'home' ? 0 : 1.35;
-  pushXf(hk(1.32), 0, hk(4.02), 2.4, tip, 0);
+  const pp = P(1.32, 4.02); pushXf(pp[0], 0, pp[1], 2.4, tip, 0);
   cyl(0, 0.2, 0, 0.2, 0.4, COLS.terra); cyl(0, 0.4, 0, 0.18, 0.02, C('#5a4030')); cyl(0, 0.7, 0, 0.02, 0.6, C('#4f7a3a'));
   for (let i = 0; i < 6; i++) { const a = i * 1.05, r = 0.22 + (i % 2) * 0.1, y = 0.75 + i * 0.09; limb(0, y - 0.15, 0, Math.sin(a) * r, y, Math.cos(a) * r, 0.01, C('#4f7a3a')); put('sph', Math.sin(a) * (r + 0.06), y + 0.02, Math.cos(a) * (r + 0.06), a, 0.5, 0, 0.3, 0.03, 0.22, COLS.leaf); }
   popXf();
-  if (PLANT.st === 'tipped') put('cyl', hk(1.32) + 0.18, 0.006, hk(4.02) - 0.52, 0, 0, 0, 0.8, 0.012, 0.6, C('#5a4030'));
+  if (PLANT.st === 'tipped') put('cyl', pp[0] + 0.18, 0.006, pp[1] - 0.52, 0, 0, 0, 0.8, 0.012, 0.6, C('#5a4030'));
 }
 function openEdgeDir(p, cx, cz) {
   const f = FBY[p.def.surf] || supportAt(p.x, p.z, p.y).f; if (!f) return [Math.sin(CAT.h), Math.cos(CAT.h), 0.3];
@@ -229,7 +233,7 @@ function propLanded(p) {
 function canFetch(h) { return h.awake && !h.hidden && !h.pinned && !h.lying && h.pri < 2 && h.planName !== 'shower' && h.planName !== 'feed'; }
 function assignFetch(p) {
   if (LESSON.noFetch) return;
-  const isPlant = p === PLANT, px = isPlant ? hk(1.32) + 0.18 : p.x, pz = isPlant ? hk(4.02) - 0.52 : p.z;
+  const isPlant = p === PLANT, pp = P(1.32, 4.02), px = isPlant ? pp[0] + 0.18 : p.x, pz = isPlant ? pp[1] - 0.52 : p.z;
   let best = null, bd = 1e9; for (const h of HUM) { if (!canFetch(h)) continue; if (LESSON.fetchOk && !LESSON.fetchOk(h, p)) continue; const d = d2(h.x, h.z, px, pz) * (humanHears(h, px, pz) < 1 ? 1.5 : 1); if (d < bd) { bd = d; best = h; } }
   if (!best) return; const h = best; p.fetcher = h;
   const tr = (SAVE.get('train', {}).fetch || [0, 0])[h.id] > 0.5;
@@ -360,9 +364,9 @@ function buildContext() {
   if (!CTX.mis) { let sl = null, sd = 0.62; for (const h of HUM) if (h.lying && !h.awake && c.y > 0.4) { const hd = humanHead(h), d = d2(hd[0], hd[2], c.x, c.z); if (d < sd) { sd = d; sl = h; } } if (sl) CTX.mis = { label: 'TAP FACE', fn: () => doTap(sl) }; }
   if (!CTX.mis && c.y < 0.1) {
     for (const k in DOORS) { const d = DOORS[k]; if (d.open < 0.3 && Math.abs(c.z - d.z) < 0.8 && c.x > d.x0 - 0.25 && c.x < d.x1 + 0.25) { CTX.mis = { label: 'PAW AT DOOR', fn: () => doPawDoor(d) }; break; } }
-    if (!CTX.mis && PLANT.st === 'home' && d2(c.x, c.z, hk(1.32), hk(4.02)) < 0.62) CTX.mis = { label: 'TIP THE PLANT', fn: doPlant };
-    if (!CTX.mis && c.x > hk(-4.78) - 0.17 && c.x < hk(-2.22) + 0.17 && c.z > hk(3.25) - 0.4 && c.z < hk(4.38) && (c.z < hk(3.25) || c.x < hk(-4.6) || c.x > hk(-2.4))) CTX.mis = { label: 'SCRATCH SOFA', fn: () => doScratch('sofa') };
-    if (!CTX.mis && d2(c.x, c.z, hk(-1.35), hk(3.72)) < 0.5) CTX.mis = { label: 'SCRATCH POST', fn: () => doScratch('post') };
+    if (!CTX.mis && PLANT.st === 'home' && d2(c.x, c.z, ...P(1.32, 4.02)) < 0.62) CTX.mis = { label: 'TIP THE PLANT', fn: doPlant };
+    if (!CTX.mis && c.x > FBY.armW.x0 - 0.17 && c.x < FBY.armE.x1 + 0.17 && c.z > FBY.sofa.z0 - 0.4 && c.z < FBY.sofaBack.z1 && (c.z < FBY.sofa.z0 || c.x < FBY.sofa.x0 || c.x > FBY.sofa.x1)) CTX.mis = { label: 'SCRATCH SOFA', fn: () => doScratch('sofa') };
+    if (!CTX.mis && d2(c.x, c.z, ...P(-1.35, 3.72)) < 0.5) CTX.mis = { label: 'SCRATCH POST', fn: () => doScratch('post') };
   }
   if (!CTX.mis) { const h = nearestHuman(h => (h.awake ? humanSees(h) || d2(h.x, h.z, c.x, c.z) < 2 : d2(h.x, h.z, c.x, c.z) < 3.2 && roomOf(h.x, h.z) === roomOf(c.x, c.z)), 6.5); if (h && losClear(h.x, h.z, c.x, c.z)) CTX.mis = { label: 'STARE', fn: () => doStare(h) }; }
   // --- charm ---
@@ -406,7 +410,7 @@ function doScratch(what) {
     else { let seen = false; for (const h of HUM) if (humanSees(h)) { seen = true; sayCd(h, 'post', 5); h.patience = Math.min(100, h.patience + 6); } if (seen) { CAT.dignity = Math.max(0, CAT.dignity - 6); pop('-DIGNITY', c.x, 0.7, c.z, 'bad'); narr('MANUAL: WARNING. Using the post in front of staff is what THEY want. This is how staff train YOU.', 'post'); } }
   });
 }
-function doPlant() { const c = CAT; c.h = angTo(c.x, c.z, hk(1.32), hk(4.02)); catAct('push', 0.9, 0.5, () => { const px = hk(1.32) + 0.08, pz = hk(4.02) - 0.22; PLANT.st = 'tipped'; PLANT.t = 0.8; AU.shatter(px, pz); pop('TIMBER!', px, 0.8, pz - 0.1, 'bad'); for (const h of HUM) { const k = clamp(1.3 - d2(h.x, h.z, px, pz) / 14, 0, 1) * humanHears(h, px, pz); if (k > 0) { applyStim(h, 'knock', k, { annoy: 24, press: 18, wake: 40 }); if (h.awake) sayCd(h, 'plant', 3, 'kn'); } } LESSON.onEvent('knock', { p: PLANT, broken: true }); }); }
+function doPlant() { const c = CAT; const pp = P(1.32, 4.02); c.h = angTo(c.x, c.z, pp[0], pp[1]); catAct('push', 0.9, 0.5, () => { const px = pp[0] + 0.08, pz = pp[1] - 0.22; PLANT.st = 'tipped'; PLANT.t = 0.8; AU.shatter(px, pz); pop('TIMBER!', px, 0.8, pz - 0.1, 'bad'); for (const h of HUM) { const k = clamp(1.3 - d2(h.x, h.z, px, pz) / 14, 0, 1) * humanHears(h, px, pz); if (k > 0) { applyStim(h, 'knock', k, { annoy: 24, press: 18, wake: 40 }); if (h.awake) sayCd(h, 'plant', 3, 'kn'); } } LESSON.onEvent('knock', { p: PLANT, broken: true }); }); }
 function doEat() { const c = CAT; c.h = angTo(c.x, c.z, BOWL.x, BOWL.z); catAct('eat', 2.4, 2.3, () => { BOWL.food = 0; c.meals++; pop('NOM', BOWL.x, 0.4, BOWL.z, 'good'); LESSON.onEvent('ate', {}); }); AU.crunch(); }
 function doGroom() { catAct('groom', 1.5, 1.4, () => { CAT.dignity = Math.min(100, CAT.dignity + G.groomAmt); G.groomT = 0; pop('+DIGNITY', CAT.x, CAT.y + 0.6, CAT.z, 'good'); narr('You meant to do that.', null, 2.5); }); }
 function doRub(h) {

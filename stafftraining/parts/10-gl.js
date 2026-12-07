@@ -100,6 +100,8 @@ const SET = { room: makeSet(), stat: makeSet(), dyn: makeSet(), dynN: makeSet(),
 const _TL = new Float32Array(16), _TM = new Float32Array(16);
 let PARENT = null, TGT = SET.dyn;
 function put(prim, px, py, pz, ry, rx, rz, sx, sy, sz, col, uv) {
+  if (DRY) return;
+  if (PARENT && PARENT.plan && !NOWARP) { const d = planDelta(px, pz, 0.03); px += d[0]; pz += d[1]; }   // plan-space drawing follows the layout (20-world.js)
   compose(_TL, px, py, pz, ry, rx, rz, sx, sy, sz);
   if (PARENT) { M4.mul(_TM, PARENT, _TL); TGT[prim].push(_TM, col, uv); } else TGT[prim].push(_TL, col, uv);
 }
@@ -110,9 +112,10 @@ const sph = (px, py, pz, r, col, sy = 1) => put('sph', px, py, pz, 0, 0, 0, r * 
 const MSTACK = []; for (let i = 0; i < 12; i++) MSTACK.push(new Float32Array(16));
 let msp = 0;
 function pushXf(px, py, pz, ry, rx = 0, rz = 0, s = 1) {
+  if (PARENT && PARENT.plan) { const d = planDelta(px, pz, 0.03); px += d[0]; pz += d[1]; }
   const m = MSTACK[msp++]; compose(_TL, px, py, pz, ry, rx, rz, s, s, s);
   if (PARENT) M4.mul(m, PARENT, _TL); else m.set(_TL);
-  PARENT = m;
+  m.plan = false; PARENT = m;
 }
 function popXf() { msp--; PARENT = msp > 0 ? MSTACK[msp - 1] : null; }
 // cylinder between two local points (limbs)
@@ -365,7 +368,7 @@ function renderFrame(q) {
   }
   gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND);
   if (Q.shadow) {
-    const ext = 8.6, L = LIGHT.dir, texel = ext * 2 / Q.shadow;
+    const ext = Math.max(8.6, Math.max(APT.x1, -APT.x0, APT.z1, -APT.z0) + 1.2), L = LIGHT.dir, texel = ext * 2 / Q.shadow;
     M4.lookAt(_lv, [L[0] * 20, L[1] * 20, L[2] * 20], [0, 0, 0], [0, 0, -1]);
     _lv[12] = Math.round(_lv[12] / texel) * texel; _lv[13] = Math.round(_lv[13] / texel) * texel;
     M4.ortho(_lp, -ext, ext, -ext, ext, 1, 45); M4.mul(LIGHT.LVP, _lp, _lv);

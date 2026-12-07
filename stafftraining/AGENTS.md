@@ -125,6 +125,18 @@ Progress is by lesson id (`PROG.open`, migrated once from the old index-based `u
   still read as before); `ST.state()` reports world ones. Bed sleepers moved to plan z -2.8 so a 1.55 m sleeper's head reaches the longer bed's pillows.
   The staff still have no avoidance between them; the extra room is what keeps them apart.
 
+- Floor plans per lesson (2026-12-07, "redraw all floor plans to make them all different sizes and bigger"): `layoutFor(lesson)` hashes the
+  lesson id into three x bands and three z bands (split at the wall lines `XK`/`ZK`), each stretched 1.2x-1.75x, so every lesson's apartment is
+  bigger than the old one and (67 of 68) a different size (about 18-23 m by 14-19 m). Door spans (`XFIX`) keep slope 1 so the doors stay the same width. Walls
+  and floors stretch (`wallBox`/`stretchBox`). Touching furniture forms rigid clusters (`layoutClusters`) that move by the warp at the edge nearest a
+  wall line, so a bed stays against its wall and nothing is stretched or pushed into another piece. `setScene` calls `buildLaidOut(layoutFor(LESSON))`.
+  Every plan position goes through the layout: `P(x, z)` -> `[X, Z]` world. It follows a furniture cluster it is on, or one within 0.75 m that is
+  nearer than any wall line. Otherwise it keeps its distance to the nearest wall line within 0.6 m and blends into the band warp by 1.4 m (`wallRide`), so a spot
+  by a door stays by the door. `m = -1` ignores clusters: the bowl and its staff spot follow the floor, not the island.
+  Also `PO(x, z[, 'ex', 'ez'])` for object fields, `PXW`/`PZW` for one-axis wall lines, `planned({...})` / `planned([...])` for module-level tables
+  (x/z, ex/ez, hx/hz and look are re-placed after every layout change), and `onLayout(fn)` for anything else derived from the plan.
+  Use `hk()` only for lengths. Never write a raw plan literal into world logic: no positional `hk(x)` is left in the lesson files.
+
 - Content and controls (2026-12-06, user: "looks like the person is naked... make sure this game doesn't do anything inappropriate"): the old
   `towel` outfit (white top, skin-coloured legs and arms) read as nudity. It is now `robe`: a full-length coloured bathrobe with matching sleeves to
   the wrist and slippers, and whoever is "in the shower" stands behind an opaque striped curtain (drawn in `buildScene` when a seat is `shower`).
@@ -187,7 +199,7 @@ Progress is by lesson id (`PROG.open`, migrated once from the old index-based `u
   Since lessons 7-18 were inserted the Advanced Course starts at index 18 (`ADV_START`); its bots pick the base from `LESSONS[i].basic`, not `i % 6`.
 
 - Coordinates: `catSit(kind, ref, x, z, ...)` takes WORLD coordinates. Values from the plan (the hand-placed numbers under `pushPlan()`)
-  must go through `hk()`. Lesson 3 once passed plan (5.5, 1.3), which put the cat on the floor behind the office chair instead of on the laptop.
+  must go through `P()`. Lesson 3 once passed plan (5.5, 1.3), which put the cat on the floor behind the office chair instead of on the laptop.
 - Human poses `phone` (scrolling, phone in front of the face) and `call` (seated, phone at the right ear, drawn edge-on with the screen to the
   cheek). Use `call` for any phone conversation, e.g. Marcus's meeting after the laptop surrenders in lesson 3.
 
