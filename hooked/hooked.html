@@ -275,13 +275,16 @@ let water=WATER_BY.willow_pond, seed=1, structs=[], glints=[], props=[];
 function shoreOff(x){if(water.boat)return 0;return 1.2+fbm1(x*.09,seed)*2.2+Math.sin(x*.05+seed)*.8}
 function isWater(x,d){return d>shoreOff(x)+.4&&x>-.5&&x<widthM+.5&&d<46}
 function buildScene(){
+  const sceneKey=water.id+":"+seed+":"+widthM.toFixed(3);
+  if(GLR&&buildScene.key===sceneKey)return;
+  buildScene.key=sceneKey;
   const r=mulberry(seed*977+water.idx*31);
   // Structure that draws fish: logs, weed beds, rocks, drop-offs. Casting near one shortens the wait and favors bigger fish.
   structs=[];const kinds={willow_pond:["lily","log","weed"],pine_lake:["weed","log","rock"],cedar_river:["rock","rock","log"],hatteras_inlet:["bar","bar","rock"],mangrove_flats:["roots","grass","grass"],cypress_bayou:["log","knees","weed"],moonlit_reservoir:["dock","timber","rock"],bluewater_offshore:["weedline","weedline","birds"]}[water.id];
   const n=Math.max(3,Math.round(widthM/12));
   for(let i=0;i<n;i++){const x=(i+.5+(r()-.5)*.6)*widthM/n;const band=i%3;const d=[10+r()*6,20+r()*8,31+r()*9][band];structs.push({x,d:Math.max(d,shoreOff(x)+4),r:2.2+r()*1.6,kind:kinds[i%kinds.length],a:r()*TAU,s:r()})}
   glints=[];for(let i=0;i<Math.round(widthM*3);i++)glints.push({x:r()*widthM,d:2+r()*44,p:r()*TAU,l:.4+r()*1.2,sp:.6+r()*1.2});
-  if(GLR){GLR.rebuild();return}renderBg(r);
+  if(GLR){GLR.rebuild(sceneKey);return}renderBg(r);
 }
 function renderBg(r){
   bgCv.width=topCv.width=cv.width;bgCv.height=topCv.height=cv.height;
@@ -1004,12 +1007,13 @@ function mkMesh(mb,dynamic){const vao=gl.createVertexArray();gl.bindVertexArray(
   const att=(name,data,size)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),dynamic?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);gl.enableVertexAttribArray(ATTR[name]);gl.vertexAttribPointer(ATTR[name],size,gl.FLOAT,false,0,0);bufs[name]=b};
   att("aPos",mb.P,3);att("aNor",mb.N,3);att("aUV",mb.T,2);att("aCol",mb.C,4);att("aExt",mb.E,4);
   const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);const big=mb.n>65535;gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,big?new Uint32Array(mb.I):new Uint16Array(mb.I),gl.STATIC_DRAW);gl.bindVertexArray(null);
-  return{vao,count:mb.I.length,itype:big?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,bufs}}
+  return{vao,count:mb.I.length,itype:big?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,bufs,ib}}
+function dropMesh(m){if(!m)return;for(const b of Object.values(m.bufs||{}))gl.deleteBuffer(b);if(m.ib)gl.deleteBuffer(m.ib);if(m.ibuf)gl.deleteBuffer(m.ibuf);if(m.vao)gl.deleteVertexArray(m.vao)}
 function addInstancing(mesh,maxN){gl.bindVertexArray(mesh.vao);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,maxN*96,gl.DYNAMIC_DRAW);
-  for(let i=0;i<6;i++){const l=ATTR.iM0+i;gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,96,i*16);gl.vertexAttribDivisor(l,1)}gl.bindVertexArray(null);mesh.ibuf=b;mesh.idata=new Float32Array(maxN*24);mesh.n=0;return mesh}
-function setInst(m,i,Mx,a,b){const o=i*24,d=m.idata;d.set(Mx,o);d.set(a,o+16);d.set(b,o+20)}
+  for(let i=0;i<6;i++){const l=ATTR.iM0+i;gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,96,i*16);gl.vertexAttribDivisor(l,1)}gl.bindVertexArray(null);mesh.ibuf=b;mesh.idata=new Float32Array(maxN*24);mesh.max=maxN;mesh.n=0;mesh.dirty=true;return mesh}
+function setInst(m,i,Mx,a,b){const o=i*24,d=m.idata;d.set(Mx,o);d.set(a,o+16);d.set(b,o+20);m.dirty=true}
 function drawMesh(m){gl.bindVertexArray(m.vao);gl.drawElements(gl.TRIANGLES,m.count,m.itype,0)}
-function drawInst(m){if(!m.n)return;gl.bindVertexArray(m.vao);gl.bindBuffer(gl.ARRAY_BUFFER,m.ibuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,m.idata,0,m.n*24);gl.drawElementsInstanced(gl.TRIANGLES,m.count,m.itype,0,m.n)}
+function drawInst(m){if(!m.n)return;gl.bindVertexArray(m.vao);if(m.dirty){gl.bindBuffer(gl.ARRAY_BUFFER,m.ibuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,m.idata,0,m.n*24);m.dirty=false}gl.drawElementsInstanced(gl.TRIANGLES,m.count,m.itype,0,m.n)}
 class MB{constructor(){this.P=[];this.N=[];this.T=[];this.C=[];this.E=[];this.I=[]}get n(){return this.P.length/3}
   v(p,n=[0,1,0],uv=[0,0],c=[1,1,1,1],e=[0,0,0,0]){this.P.push(p[0],p[1],p[2]);this.N.push(n[0],n[1],n[2]);this.T.push(uv[0],uv[1]);this.C.push(c[0],c[1],c[2],c[3]);this.E.push(e[0],e[1],e[2],e[3]);return this.n-1}
   q(a,b,c,d){this.I.push(a,b,c,a,c,d)}
@@ -1076,7 +1080,7 @@ void main(){mat4 M=mat4(iM0,iM1,iM2,iM3);vec3 p=aPos;float cd=length(iM3.xz-uCam
 const FS_TREE=GH+GLSL_NOISE+GLSL_ENV+`uniform vec3 uAmbT,uAmbB,uLeaf,uLeaf2,uBark,uRockTexAvg;uniform sampler2D uAtlas,uRockTex,uGrassTex;uniform float uHasRock,uHasGrass;in vec3 vW;in vec3 vN;in vec4 vC;in vec4 vI;in vec3 vL;in vec2 vUV;out vec4 o;
 void main(){if(uMirror>.5&&vW.y<-.02)discard;vec3 N=normalize(vN);float d=length(vW-uCam);vec3 V=normalize(uCam-vW);vec3 alb;float ao=1.,trans=0.;
   if(vC.x>.5&&vC.x<1.5&&vC.z>.5&&uHasGrass>.5){vec2 g=vec2(fract(vUV.x+vI.x*.37),.5+vUV.y*.5);vec4 t=texture(uGrassTex,g);vec2 dd=fwidth(g)*512.;float mip=max(0.,log2(max(dd.x,dd.y)));if(t.a*(1.+mip*.45)<.36)discard;alb=pow(t.rgb,vec3(2.2))*.5*(.8+.35*vI.y);ao=mix(.3,1.,vC.y*vC.y);trans=.35;if(dot(N,V)<0.)N=-N;}
-  else if(vC.x>.5&&vC.x<1.5){vec2 auv=vC.z>.5?vec2(.75+vUV.x*.25,vUV.y):vUV;vec4 t=texture(uAtlas,auv);vec2 dd=fwidth(auv)*1024.;float mip=max(0.,log2(max(dd.x,dd.y)));if(t.a*(1.+mip*.35)<.5)discard;alb=t.rgb*mix(uLeaf,uLeaf2,clamp(vI.y*.8+.3*n2(vW.xz*.7+vW.y*.5),0.,1.))*2.1;ao=mix(.35,1.,vC.y);trans=.55;if(dot(N,V)<0.)N=-N;}
+  else if(vC.x>.5&&vC.x<1.5){vec2 auv=vC.z>.5?vec2(.75+vUV.x*.25,vUV.y):vUV;vec4 t=texture(uAtlas,auv);vec2 dd=fwidth(auv)*1024.;float mip=max(0.,log2(max(dd.x,dd.y)));float edge=1.;if(vC.w>.5){vec2 tile=(vec2(fract(vUV.x*4.),vUV.y)-.5)*2.;float rim=length(tile*vec2(1.24,1.));float rough=n2(floor(vW.xz*7.+vW.y*13.)+floor(tile*8.))*.035;edge=1.-smoothstep(.84,1.02,rim+rough);}if(t.a*edge*(1.+mip*.35)<.5)discard;alb=t.rgb*mix(uLeaf,uLeaf2,clamp(vI.y*.8+.3*n2(vW.xz*.7+vW.y*.5),0.,1.))*2.1;ao=mix(.35,1.,vC.y);trans=.55;if(dot(N,V)<0.)N=-N;}
   else if(vC.x>1.5){if(!gl_FrontFacing)N=-N;float r=fb(vL.xz*6.+vL.y*5.+vI.x*9.);alb=vec3(.42,.4,.37)*(.62+.55*r);
     if(uHasRock>.5){vec3 bw=pow(abs(normalize(vL)),vec3(4.));bw/=bw.x+bw.y+bw.z;vec3 q=vL*1.3+vI.x*7.;vec3 tr=pow(texture(uRockTex,q.yz).rgb,vec3(2.2))*bw.x+pow(texture(uRockTex,q.xz).rgb,vec3(2.2))*bw.y+pow(texture(uRockTex,q.xy).rgb,vec3(2.2))*bw.z;alb=tr*(vec3(.27,.26,.24)/max(uRockTexAvg,vec3(.02)))*(.85+.3*r);}float moss=smoothstep(.55,.85,N.y)*smoothstep(.3,.7,fb(vL.xz*3.+3.));alb=mix(alb,uBark*.0+vec3(.24,.3,.14),moss*.8);alb*=1.-.4*smoothstep(.12,-.05,vW.y);ao=.75+.25*N.y;}
   else{if(!gl_FrontFacing)N=-N;float st=n2(vec2(atan(vL.z,vL.x)*6.,vL.y*60.));alb=uBark*(.65+.5*st);ao=.8;}
@@ -1378,7 +1382,7 @@ function terrH(x,d,th){if(water.boat)return -40;const s=sField(x,d);
   if(s>0){let bed=-Math.min(6,.12+s*.11+.5*Math.max(0,fbm1(x*.05+d*.03,seed+2)));for(const st of structs){const r=Math.hypot(st.x-x,st.d-d);if(r<st.r*1.5)bed+=(1-r/(st.r*1.5))*(st.kind==="rock"||st.kind==="bar"?.8:.35)}return bed}
   const ls=-s;let h=Math.min(ls,25)*(th.sandy?.025:.07)+(1-Math.exp(-ls/80))*th.hills*(.55+.45*fbm1(x*.01+d*.004,seed+9))+.35*fbm1(x*.15+d*.11,seed+4)*Math.min(1,ls/6);return Math.max(.02,h)}
 let TERR=null,TREES=null,treeKind="",curWater=null,REEDS=null;
-function buildTerrain(){const th=GLT[water.id];const mb=new MB();const NX=150,NZ=170;
+function buildTerrain(){if(TERR)dropMesh(TERR);const th=GLT[water.id];const mb=new MB();const NX=150,NZ=170;
   for(let j=0;j<=NZ;j++){const t=j/NZ,d=-30+Math.pow(t,2.1)*760;for(let i=0;i<=NX;i++){const u=i/NX*2-1,x=30+Math.sign(u)*Math.pow(Math.abs(u),1.55)*330;
     const h=terrH(x,d,th);const s=water.boat?50:sField(x,d);const slope=0;let w=[0,0,0,0];
     if(h<0)w=[0,0,0,1];else{const sand=th.sandy?clamp(1-(h-.2)/1.2,0,1):clamp(1-h/.35,0,1)*.9;w=[1-sand,sand,0,0];if(h>th.hills*.6&&th.hills>20){w=[w[0]*.5,w[1],.5,0]}}
@@ -1418,28 +1422,35 @@ function grassMesh(){const mb=new MB();const r=mulberry(5);for(let k=0;k<5;k++){
 function rockMesh(){const mb=new MB();const r=mulberry(9);const N=16;for(let i=0;i<=N;i++){const th=i/N*PI;for(let j=0;j<=N;j++){const ph=j/N*TAU;const n=[Math.cos(ph)*Math.sin(th),Math.cos(th),Math.sin(ph)*Math.sin(th)];
     const k=1+.25*noise1(ph*1.7+th*3.1,3)+.12*noise1(ph*4.3-th*5.2,7);mb.v([n[0]*k,Math.max(-.25,n[1]*k*.62),n[2]*k*1.1],n,[0,0],[2,1,0,0],[0,0,0,0])}}
   for(let i=0;i<N;i++)for(let j=0;j<N;j++){const a=i*(N+1)+j;mb.q(a,a+N+1,a+N+2,a+1)}mb.normals();return addInstancing(mkMesh(mb),420)}
-let TREEV=[],GRASS=null,ROCKS=null;
-function buildTreeVariants(kind){const out=[];for(let v=0;v<3;v++){const mb=growTree(kind,101+v*37+kind.length*7);mb.normals();
-    // leaf cards keep their crown-radial normals (normals() recomputed everything; restore for cards)
-    const m=growTree(kind,101+v*37+kind.length*7);for(let i=0;i<m.n;i++)if(m.C[i*4]>.5){mb.N[i*3]=m.N[i*3];mb.N[i*3+1]=m.N[i*3+1];mb.N[i*3+2]=m.N[i*3+2]}
-    out.push(addInstancing(mkMesh(mb),260))}return out}
+let TREEV=[],TREEF=[],GRASS=null,ROCKS=null;
+function cheapTree(kind,seed){const H=HABIT[kind]||HABIT.broad,mb=new MB(),r=mulberry(seed),cellU=H.cell*.25,top=H.conifer?1:.72+r()*.12,spread=(H.conifer?.36:H.spread*.95)*(1+r()*.16);
+  tube(mb,[[0,-.05,0],[(r()-.5)*.03,top*.52,(r()-.5)*.03],[(r()-.5)*.06,top,(r()-.5)*.06]],t=>lrp(.028,.008,t),4,{col:()=>[0,1,0,0],ext:()=>[.15,0,0,0]});
+  const card=(ox,oz,y,w,h,a,occ)=>{const dx=Math.cos(a)*w*.5,dz=Math.sin(a)*w*.5,n=[-Math.sin(a),0,Math.cos(a)],b=mb.n;
+    mb.v([ox-dx,y,oz-dz],n,[cellU,1],[1,occ,0,1],[1,0,0,0]);mb.v([ox+dx,y,oz+dz],n,[cellU+.25,1],[1,occ,0,1],[1,0,0,0]);mb.v([ox+dx,y+h,oz+dz],n,[cellU+.25,0],[1,occ,0,1],[1,0,0,0]);mb.v([ox-dx,y+h,oz-dz],n,[cellU,0],[1,occ,0,1],[1,0,0,0]);mb.q(b,b+1,b+2,b+3)};
+  const crown=(ox,oz,y,sc,h,rot,occ)=>{for(let i=0;i<4;i++)card(ox,oz,y,spread*2*sc,h,rot+i*PI/4,occ+i*.035)};
+  if(H.conifer){for(let i=0;i<4;i++)crown(0,0,.04+i*.19,1.22-i*.19,.38,PI/8+r()*.2,.52+i*.1)}
+  else{const clusters=H.droop>.5?[[-.46,-.08,.04,1.05,.67],[.43,.12,.06,1.08,.66],[-.1,.42,.14,1.1,.62],[.16,-.43,.16,1.06,.61],[0,0,.28,1.13,.56],[-.26,.28,.34,.92,.5],[.3,-.24,.38,.88,.46]]:[[-.42,-.1,.18,1.0,.54],[.4,.1,.2,1.08,.55],[-.1,.43,.27,1.08,.53],[.16,-.42,.31,1.02,.5],[0,0,.38,1.16,.5],[-.25,.27,.48,.9,.43],[.28,-.23,.52,.86,.39]];
+    for(let i=0;i<clusters.length;i++){const c=clusters[i];crown(c[0]*spread,c[1]*spread,top*c[2],c[3],top*c[4],r()*PI/4,.53+i*.035)}}return mb}
+function buildTreeVariants(kind,far){const out=[];for(let v=0;v<3;v++){const id=101+v*37+kind.length*7,mb=far?cheapTree(kind,id):growTree(kind,id);mb.normals();
+    if(!far){const m=growTree(kind,id);for(let i=0;i<m.n;i++)if(m.C[i*4]>.5){mb.N[i*3]=m.N[i*3];mb.N[i*3+1]=m.N[i*3+1];mb.N[i*3+2]=m.N[i*3+2]}}
+    out.push(addInstancing(mkMesh(mb),far?420:24))}return out}
 function placeTrees(){const th=GLT[water.id];GRASS=GRASS||grassMesh();ROCKS=ROCKS||rockMesh();
   const kinds=th.tree==="none"||th.tree==="dune"?[]:th.tree==="pine"?["pine","pine","broad"]:th.tree==="cypress"?["cypress","cypress","willow"]:th.tree==="willow"?["willow","broad","oak"]:th.tree==="mangrove"?["mangrove"]:th.tree==="oak"?["oak","broad","pine"]:["broad"];
-  TREEV=[];const cache=placeTrees.cache||(placeTrees.cache={});for(const k of new Set(kinds)){if(!cache[k])cache[k]=buildTreeVariants(k);for(const m of cache[k]){m.n=0;m.kind=k}TREEV.push(...cache[k])}
-  const r=mulberry(seed*31+5);if(kinds.length){const tries=5000*th.density;let placed=0;
-    for(let k=0;k<tries&&placed<700;k++){const x=-250+r()*560,d=-25+Math.pow(r(),1.15)*700;const s=sField(x,d);if(s>-1.2)continue;if(d<nearEdge(clamp(x,-200,260))+1&&x>-8&&x<68)continue; // the casting bank stays open behind the angler
-      const clump=fbm1(x*.02+d*.013,seed+11);if(clump<-.2&&r()<.75)continue;const far=-s;
-      const kind=kinds[Math.floor(r()*kinds.length)];const list=TREEV.filter(m=>m.kind===kind);const m=list[Math.floor(r()*list.length)];if(m.n>=260)continue;
-      const base=kind==="mangrove"?6:kind==="cypress"?17:kind==="pine"?15:kind==="willow"?10:kind==="oak"?13:11;const sz=base*(.55+r()*.65)*(far<6?.75:1)*(1+.25*clamp((far-60)/200,0,1));
-      setInst(m,m.n++,M4.trs([x,terrH(x,d,th)-.15,-d],r()*TAU,sz),[r(),r(),0,0],[0,0,0,0]);placed++}
-    // understory along the far and side waterline so the bank is clothed, not a bare wall
-    for(let k=0;k<1400&&placed<1150;k++){const x=-200+r()*460;let d=farShore(x)+1.5+r()*10;if(r()<.5){const side=r()<.5?-1:1;const xx=side<0?-4-r()*60:64+r()*60;d=nearEdge(xx)+r()*40;if(sField(xx,d)>-1)continue;const list=TREEV;const m=list[Math.floor(r()*list.length)];if(m.n>=260)continue;setInst(m,m.n++,M4.trs([xx,terrH(xx,d,th)-.1,-d],r()*TAU,3+r()*4),[r(),r()*.6+.4,0,0],[0,0,0,0]);placed++;continue}
-      const m=TREEV[Math.floor(r()*TREEV.length)];if(m.n>=260)continue;setInst(m,m.n++,M4.trs([x,terrH(x,d,th)-.1,-d],r()*TAU,3.5+r()*4.5),[r(),r()*.6+.4,0,0],[0,0,0,0]);placed++}}
+  TREEV=[];TREEF=[];const cache=placeTrees.cache||(placeTrees.cache={});for(const k of new Set(kinds)){if(!cache[k])cache[k]={near:buildTreeVariants(k,false),far:buildTreeVariants(k,true)};for(const m of[...cache[k].near,...cache[k].far]){m.n=0;m.dirty=true;m.kind=k}TREEV.push(...cache[k].near);TREEF.push(...cache[k].far)}
+  const r=mulberry(seed*31+5),desktop=!compactGL(),nearTree=(x,d)=>d<(desktop?175:108)&&Math.abs(x-30)<(desktop?150:96)+d*(desktop?.42:.27),seenTree=(x,d)=>Math.abs(x-30)<90+d*.55;
+  const addTree=(kind,x,d,y,sz,a,b)=>{if(!seenTree(x,d))return false;const choose=list=>{const open=list.filter(m=>m.kind===kind&&m.n<m.max);return open.length?open[Math.floor(r()*open.length)]:null};const m=choose(nearTree(x,d)?TREEV:TREEF)||choose(TREEF);if(!m)return false;setInst(m,m.n,M4.trs([x,y,-d],r()*TAU,sz),a,b);m.n++;return true};
+  if(kinds.length){const tries=5000*th.density;let placed=0;
+    for(let k=0;k<tries&&placed<700;k++){const x=-250+r()*560,d=-25+Math.pow(r(),1.15)*700,s=sField(x,d);if(s>-1.2)continue;if(d<nearEdge(clamp(x,-200,260))+1&&x>-8&&x<68)continue;
+      const clump=fbm1(x*.02+d*.013,seed+11);if(clump<-.2&&r()<.75)continue;const far=-s,kind=kinds[Math.floor(r()*kinds.length)],base=kind==="mangrove"?6:kind==="cypress"?17:kind==="pine"?15:kind==="willow"?10:kind==="oak"?13:11,sz=base*(.55+r()*.65)*(far<6?.75:1)*(1+.25*clamp((far-60)/200,0,1));
+      if(addTree(kind,x,d,terrH(x,d,th)-.15,sz,[r(),r(),0,0],[0,0,0,0]))placed++}
+    // A cheap far tier keeps the continuous shore and its reflected silhouette without full branch meshes.
+    for(let k=0;k<1400&&placed<1150;k++){const x=-200+r()*460;let d=farShore(x)+1.5+r()*10;if(r()<.5){const side=r()<.5?-1:1,xx=side<0?-4-r()*60:64+r()*60;d=nearEdge(xx)+r()*40;if(sField(xx,d)>-1)continue;if(addTree(kinds[Math.floor(r()*kinds.length)],xx,d,terrH(xx,d,th)-.1,3+r()*4,[r(),r()*.6+.4,0,0],[0,0,0,0]))placed++;continue}
+      if(addTree(kinds[Math.floor(r()*kinds.length)],x,d,terrH(x,d,th)-.1,3.5+r()*4.5,[r(),r()*.6+.4,0,0],[0,0,0,0]))placed++}}
   // grass on the near bank and sedge at the waterline
-  const rg=mulberry(seed*7+3);let g=0;if(!water.boat){for(let k=0;k<6000&&g<1400;k++){const x=-20+rg()*100;const ne=nearEdge(x);const d=ne-7+rg()*7.6;if(fbm1(x*.3+d*.2,seed+21)<-.35)continue;const wet=d>ne-.4;
+  const rg=mulberry(seed*7+3);let g=0;GRASS.n=0;GRASS.dirty=true;if(!water.boat){for(let k=0;k<6000&&g<1400;k++){const x=-20+rg()*100;const ne=nearEdge(x);const d=ne-7+rg()*7.6;if(fbm1(x*.3+d*.2,seed+21)<-.35)continue;const wet=d>ne-.4;
       setInst(GRASS,g++,M4.trs([x,Math.max(-.05,terrH(x,d,th))-.02,-d],rg()*TAU,(th.sandy?.7:1)*(wet?.85+rg()*.6:.32+rg()*.4)),[rg(),th.sandy?.85:.15+rg()*.5,0,0],[0,0,0,0])}}GRASS.n=g;
   // rocks where land meets water: near bank, side banks, far shore
-  const rr=mulberry(seed*13+1);let q=0;if(!water.boat){for(let k=0;k<3000&&q<420;k++){let x,d,sc;const zone=rr();if(zone<.45){x=-15+rr()*90;d=nearEdge(x)+(rr()-.65)*1.4;sc=.12+rr()*rr()*.7}else if(zone<.55){x=-150+rr()*360;d=farShore(x)+(rr()-.4)*3;sc=.8+rr()*2.2}else{const side=rr()<.5;x=side?-6-rr()*50:66+rr()*50;d=nearEdge(x)+(rr()-.5)*2;sc=.3+rr()*1.1}
+  const rr=mulberry(seed*13+1);let q=0;ROCKS.n=0;ROCKS.dirty=true;if(!water.boat){for(let k=0;k<3000&&q<420;k++){let x,d,sc;const zone=rr();if(zone<.45){x=-15+rr()*90;d=nearEdge(x)+(rr()-.65)*1.4;sc=.12+rr()*rr()*.7}else if(zone<.55){x=-150+rr()*360;d=farShore(x)+(rr()-.4)*3;sc=.8+rr()*2.2}else{const side=rr()<.5;x=side?-6-rr()*50:66+rr()*50;d=nearEdge(x)+(rr()-.5)*2;sc=.3+rr()*1.1}
       if(Math.abs(sField(x,d))>2.5)continue;setInst(ROCKS,q++,M4.trs([x,terrH(x,d,th)-sc*.12,-d],rr()*TAU,sc),[rr(),rr(),0,0],[0,0,0,0])}}ROCKS.n=q}
 // ---- framebuffers ----
 let fbW=0,fbH=0,fbWantedLDR=false,sceneFB,sceneTex,depthTex,reflFB,reflTex,reflDepth;
@@ -1496,7 +1507,7 @@ function sceneGeom(mirror){const th=GLT[water.id];
   if(!water.boat){gl.useProgram(P_TERR.p);envUniforms(P_TERR,E,mirror);U(P_TERR,"uVP",VP);U(P_TERR,"uGrass",hex3(th.grass));U(P_TERR,"uGrass2",hex3(th.grass2));U(P_TERR,"uSand",hex3(th.sand));U(P_TERR,"uRock",hex3(th.rock));U(P_TERR,"uBed",hex3(th.bed));bindMat(P_TERR,"uGround","ground",1,"uHasGround");bindMat(P_TERR,"uRockTex","rock",2,"uHasRock");
     if(mirror)gl.disable(gl.CULL_FACE);drawMesh(TERR)}
   gl.useProgram(P_TREE.p);envUniforms(P_TREE,E,mirror);U(P_TREE,"uVP",VP);TX(P_TREE,"uAtlas",ATLAS,0);bindMat(P_TREE,"uRockTex","rock",2,"uHasRock");bindMat(P_TREE,"uGrassTex","grassClump",3,"uHasGrass");gl.disable(gl.CULL_FACE);U(P_TREE,"uBark",hex3(th.bark));
-  U(P_TREE,"uNearFade",1);U(P_TREE,"uWindS",E.wind);U(P_TREE,"uLeaf",hex3(th.leaf));U(P_TREE,"uLeaf2",hex3(th.leaf2));for(const m of TREEV)drawInst(m);
+  U(P_TREE,"uNearFade",1);U(P_TREE,"uWindS",E.wind);U(P_TREE,"uLeaf",hex3(th.leaf));U(P_TREE,"uLeaf2",hex3(th.leaf2));for(const m of TREEV)drawInst(m);for(const m of TREEF)drawInst(m);
   if(ROCKS&&ROCKS.n){U(P_TREE,"uNearFade",0);U(P_TREE,"uBark",hex3(th.grass2));drawInst(ROCKS)}
   if(GRASS&&GRASS.n){U(P_TREE,"uNearFade",0);U(P_TREE,"uWindS",E.wind*2.2);U(P_TREE,"uLeaf",hex3(th.sandy?"#a8a070":th.grass));U(P_TREE,"uLeaf2",hex3(th.sandy?"#d8c890":"#b8b070"));drawInst(GRASS)}}
 function drawSky(mirror){gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.useProgram(P_SKY.p);envUniforms(P_SKY,E,mirror);U(P_SKY,"uIVP",IVP);gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);gl.depthMask(true)}
@@ -1569,7 +1580,8 @@ function reveal(f,len){const rc=document.getElementById("revCv");if(rc){const cw
 function resizeGL(){if(gl.isContextLost())throw new Error("WebGL context lost");const compact=compactGL(),cap=compact?1.15e6:2.4e6;let dpr=Math.min(compact?1.15:1.6,devicePixelRatio||1);const px=W*H*dpr*dpr;if(px>cap)dpr*=Math.sqrt(cap/px);const w=Math.max(2,Math.round(W*dpr)),h=Math.max(2,Math.round(H*dpr));if(glc.width===w&&glc.height===h)return;glc.width=w;glc.height=h;dropFB()}
 document.body.insertBefore(glc,document.body.firstChild);
 glc.addEventListener("webglcontextlost",e=>{e.preventDefault();queueMicrotask(()=>disableGL(new Error("WebGL context lost")))});
-return{render,reveal,project,pick,resizeGL,studio,fishMouth,canvas:glc,rodPose,get cam(){return{camPos,camFwd}},rebuild(){lastWater=null},dispose(){try{dropFB()}catch(_){}try{glc.remove()}catch(_){}}};
+let lastSceneKey=null;
+return{render,reveal,project,pick,resizeGL,studio,fishMouth,canvas:glc,rodPose,get cam(){return{camPos,camFwd}},rebuild(sceneKey){if(sceneKey!==undefined&&sceneKey===lastSceneKey)return;lastSceneKey=sceneKey===undefined?null:sceneKey;lastWater=null},dispose(){try{dropFB()}catch(_){}try{if(TERR)dropMesh(TERR)}catch(_){}try{glc.remove()}catch(_){}}};
 }catch(e){console.warn("Hooked: WebGL renderer unavailable, using 2D view.",e);try{glc.remove()}catch(_){}return null}
 })();
 
