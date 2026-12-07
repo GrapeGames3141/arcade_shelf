@@ -95,7 +95,7 @@ const L_BATH = story({
   setup() {
     placeHuman(HUM[0], { spot: 'bedM', kind: 'lie', pose: 'lieAwake', outfit: 'pj' }); placeHuman(HUM[1], { spot: 'stove', pose: 'cook', outfit: 'pj' });
     catReset(...P(2.2, -1.0), Math.PI / 2); DOORS.bath.open = DOORS.bath.tgt = 1;
-    this.S = { tp: 0, gives: [0, 0], said: [0, 0], rerollT: 0, showerIn: null };
+    this.S = { tp: 0, pile: 0, path: [], drag: false, gives: [0, 0], said: [0, 0], rerollT: 0, showerIn: null };
     // bathroom trips: [who, start, end, kind]
     this.trips = [[1, T(7, 2), T(7, 12), 'teeth'], [0, T(7, 13), T(7, 23), 'teeth'], [1, T(7, 26), T(7, 42), 'shower'], [0, T(7, 45), T(7, 59), 'shower'], [1, T(8, 2), T(8, 12), 'hair'], [0, T(8, 14), T(8, 24), 'shave']];
     this.obj = [{ id: 'open', text: 'Each leaves the door open for you twice', n: 0, of: 4 }, { id: 'tp', text: 'Unroll the whole toilet-paper roll' }];
@@ -136,7 +136,12 @@ const L_BATH = story({
   },
   context() {
     const c = CAT, S = this.S;
-    if (S.tp < TP.max && catNear(TP.x, TP.z, 0.75) && c.y < 0.5) return { mis: { label: 'UNROLL THE TOILET PAPER', fn: () => { c.h = angTo(c.x, c.z, TP.x, TP.z); catAct('swipe', 0.45, 0.18, () => { S.tp = Math.min(TP.max, S.tp + 0.6); AU.unroll(); pop(S.tp >= TP.max ? 'EMPTY!' : 'unroll', TP.x, 0.8, TP.z, S.tp >= TP.max ? 'good' : 'cat'); if (S.tp >= TP.max) objDone('tp'); for (const h of HUM) if (humanSees(h)) say(h, ['Really?', 'Why. WHY.', 'That was a new roll.'], 'tpsee', 6); }); } } };
+    if (S.drag) return { mis: { label: 'DROP THE PAPER', fn: () => { S.drag = false; pop('dropped', c.x, 0.6, c.z, 'cat'); } } };
+    // unrolled paper piles on the bathroom floor; the cat can grab the end (at the pile, or wherever it was dropped) and drag it through the flat
+    const pl = this.pileAt(), end = S.path.length > 1 ? S.path[S.path.length - 1] : null;
+    const drag = c.y < 0.2 && ((catNear(pl[0], pl[1], 0.7) && (S.pile > 0.05 || S.tp < TP.max)) || (end && catNear(end[0], end[1], 0.5))) ? { label: 'DRAG THE PAPER', fn: () => { S.drag = true; if (!S.path.length) S.path.push(pl.slice()); AU.unroll(); pop('got it', c.x, 0.6, c.z, 'cat'); } } : null;
+    if (S.tp < TP.max && catNear(TP.x, TP.z, 0.75) && c.y < 0.5) return { charm: drag, mis: { label: 'UNROLL THE TOILET PAPER', fn: () => { c.h = angTo(c.x, c.z, TP.x, TP.z); catAct('swipe', 0.45, 0.18, () => { const add = Math.min(0.6, TP.max - S.tp); S.tp += add; S.pile += add; AU.unroll(); pop(S.tp >= TP.max ? 'EMPTY!' : 'unroll', TP.x, 0.8, TP.z, S.tp >= TP.max ? 'good' : 'cat'); if (S.tp >= TP.max) objDone('tp'); for (const h of HUM) if (humanSees(h)) say(h, ['Really?', 'Why. WHY.', 'That was a new roll.'], 'tpsee', 6); }); } } };
+    if (drag) return { mis: drag };
     const v = HUM.find(h => h.inBath && h.pose === 'reach' && d2(h.x, h.z, SPOT.vanity.x, SPOT.vanity.z) < 0.5);
     if (v && catOn('vanity') && !S.tapDone) return { charm: { label: 'ASK FOR THE TAP', fn: () => { catAct('meow', 0.6, 0.2, () => { AU.meow(2); S.tapDone = true; humanSay(v, pick(['Fine. Drink. Weirdo.', 'You have a water bowl. Fine.'])); extraDone('tap'); pop('TAP ON', SPOT.vanity.x + 0.4, 1.1, SPOT.vanity.z, 'good'); }); } } };
     return null;
@@ -144,18 +149,39 @@ const L_BATH = story({
   tick(dt) {
     const S = this.S, v = HUM.find(h => h.inBath && h.pose === 'reach' && d2(h.x, h.z, SPOT.vanity.x, SPOT.vanity.z) < 0.5);
     if (v && catOn('vanity') && catSitting()) { S.sinkT = (S.sinkT || 0) + dt; if (S.sinkT > 2) { extraDone('sink'); say(v, ['You are IN the sink.', 'I need that sink.'], 'sink', 20); } } else S.sinkT = 0;
+    // dragging: the strip follows the cat's mouth, fed from the pile first and then straight off the roll
+    if (S.drag) { const c = CAT;
+      if (c.y > 0.25 || c.heldBy || c.mode === 'sit' || c.mode === 'hide') S.drag = false;
+      else { const last = S.path[S.path.length - 1], mx = c.x + Math.sin(c.h) * 0.2, mz = c.z + Math.cos(c.h) * 0.2, seg = d2(last[0], last[1], mx, mz);
+        if (seg > 0.25) { let need = seg - Math.min(S.pile, seg); S.pile = Math.max(0, S.pile - seg);
+          if (need > 0 && S.tp >= TP.max) { S.drag = false; pop('THE ROLL IS EMPTY', c.x, 0.6, c.z, 'cat'); }
+          else { if (need > 0) { S.tp = Math.min(TP.max, S.tp + need); if (S.tp >= TP.max) { objDone('tp'); pop('EMPTY!', TP.x, 0.8, TP.z, 'good'); } } S.path.push([mx, mz]);
+            for (const h of HUM) if (humanSees(h)) { say(h, ['He is TP-ing the apartment.', 'Is that... the toilet paper? Through the HALL?', 'Drop it. DROP IT.'], 'tpdrag', 12); break; } } } } }
     // a long strip of toilet paper gets rolled back up by whoever is free
     S.rerollT -= dt;
     if (S.tp > 1.8 && S.tp < TP.max && S.rerollT <= 0) for (const h of HUM) if (h.awake && !h.inBath && !busy(h) && d2(h.x, h.z, TP_PATH[3][0], TP_PATH[3][1]) < 4) {
-      S.rerollT = 25; setPlan(h, 'reroll', [stepSay('Who did this. I KNOW who did this.'), stepGo(...P(3.6, -2.4)), stepPose('kneel', 3), stepDo(() => { S.tp = Math.max(0, S.tp - 2.4); })], 2); break; }
+      S.rerollT = 25; setPlan(h, 'reroll', [stepSay('Who did this. I KNOW who did this.'), stepGo(...P(3.6, -2.4)), stepPose('kneel', 3), stepDo(() => this.reroll(2.4))], 2); break; }
   },
   draw() {
     // holder and roll, then the strip along the floor
     const S = this.S; put('cyl', TP.x + 0.02, TP.y, TP.z, 0, 0, Math.PI / 2, 0.02, 0.16, 0.02, COLS.steel);
     if (S.tp < TP.max) put('cyl', TP.x + 0.07, TP.y, TP.z, 0, 0, Math.PI / 2, 0.11 * (1 - S.tp / TP.max * 0.6), 0.11, 0.11 * (1 - S.tp / TP.max * 0.6), C('#fbfaf6')); else put('cyl', TP.x + 0.07, TP.y, TP.z, 0, 0, Math.PI / 2, 0.045, 0.11, 0.045, C('#c79a62'));
-    let left = S.tp, prev = [TP.x + 0.08, TP.z]; if (left > 0) { box(TP.x + 0.1, TP.y / 2, TP.z, 0.004, TP.y, 0.1, C('#fbfaf6')); left -= 0.6; }
-    for (const p of TP_PATH) { if (left <= 0) break; const L = d2(prev[0], prev[1], p[0], p[1]), k = Math.min(1, left / L), x = lerp(prev[0], p[0], k), z = lerp(prev[1], p[1], k);
-      put('box', (prev[0] + x) / 2, 0.004, (prev[1] + z) / 2, Math.atan2(x - prev[0], z - prev[1]), 0, 0, 0.1, 0.004, Math.max(0.01, L * k), C('#fbfaf6')); left -= L; prev = p; }
+    if (S.tp > 0) box(TP.x + 0.1, TP.y / 2, TP.z, 0.004, TP.y, 0.1, C('#fbfaf6'));   // the sheet hanging to the floor
+    const pl = this.pileAt(), W = C('#fbfaf6'), n = Math.min(16, Math.ceil(S.pile / 0.3));
+    for (let i = 0; i < n; i++) { const a = i * 2.39996, r = 0.04 + 0.13 * ((i * 0.618) % 1), y = 0.025 + Math.floor(i / 5) * 0.04;   // loose loops heaped on the tiles
+      put('sph', pl[0] + Math.sin(a) * r, y, pl[1] + Math.cos(a) * r, a, 0.3, 0, 0.17, 0.05, 0.12, W); }
+    const pts = S.path.slice(); if (S.drag) pts.push([CAT.x + Math.sin(CAT.h) * 0.2, CAT.z + Math.cos(CAT.h) * 0.2]);
+    for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], L = d2(a[0], a[1], b[0], b[1]); if (L < 0.01) continue;
+      put('box', (a[0] + b[0]) / 2, 0.004 + (S.drag && i === pts.length - 1 ? 0.03 : 0), (a[1] + b[1]) / 2, Math.atan2(b[0] - a[0], b[1] - a[1]), 0, 0, 0.1, 0.004, L + 0.02, W); }
+  },
+  pileAt() { return [TP.x + 0.22, TP.z]; },
+  // staff roll it back up: the strip comes in from its far end first, then the heap
+  reroll(len) {
+    const S = this.S; let left = len; S.drag = false;
+    while (left > 0 && S.path.length > 1) { const a = S.path[S.path.length - 2], b = S.path[S.path.length - 1], L = d2(a[0], a[1], b[0], b[1]);
+      if (L <= left) { S.path.pop(); left -= L; } else { const k = left / L; b[0] = lerp(b[0], a[0], k); b[1] = lerp(b[1], a[1], k); left = 0; } }
+    if (S.path.length < 2) S.path.length = 0;
+    const fromPile = Math.min(S.pile, left); S.pile -= fromPile; left -= fromPile; S.tp = Math.max(0, S.tp - (len - left));
   },
   staffStatus(h) { return h.inBath ? (h.seat === 'shower' ? 'in the shower' : 'in the bathroom') : null; },
   status() { return 'DOOR TRAINING  Marcus ' + Math.min(2, this.S.gives[0]) + '/2  Dana ' + Math.min(2, this.S.gives[1]) + '/2  ·  ROLL ' + Math.round(this.S.tp / TP.max * 100) + '%'; }
