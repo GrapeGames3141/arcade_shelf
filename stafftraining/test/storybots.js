@@ -63,7 +63,7 @@ window.BOTS = {
     }
     t.knocked = L.S.n; t.sleep = HUM.map(h => Math.round(h.sleep)); return B.out(t); },
   vet() { const L = LESSON, t = { used: [] };
-    const order = ['bed', 'basket', 'tub', 'fridge', 'tree', 'bed', 'tub', 'basket'];
+    const order = ['bed', 'cab', 'tub', 'chair', 'fridge', 'desk', 'basket', 'tree'];
     let i = 0;
     t.end = B.run(() => false, 400, () => {
       if (CAT.mode === 'held') { t.grabbed = (t.grabbed || 0) + 1; B.squirm(); return; }
