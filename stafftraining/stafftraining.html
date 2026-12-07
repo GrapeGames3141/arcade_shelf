@@ -4225,8 +4225,9 @@ const AU = {
       const len = c.sampleRate, nb = c.createBuffer(1, len, c.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       c._cat = { wave: c.createPeriodicWave(re, im), noise: nb };
     }
+    t = Math.max(t, c.currentTime + 0.03);   // a curve that starts in the past is moved to now, and would then overlap the closing setValueAtTime
     const dur = o.dur, end = t + dur, K = c._cat;
-    const out = c.createGain(); out.gain.setValueCurveAtTime(this.curve(o.env, o.gain), t, dur); out.gain.setValueAtTime(0, end + 0.01); out.connect(dest);
+    const out = c.createGain(); out.gain.setValueCurveAtTime(this.curve(o.env, o.gain), t, dur); out.gain.setValueAtTime(0, end + 0.06); out.connect(dest);
     const mouth = c.createBiquadFilter(); mouth.type = 'lowpass'; mouth.Q.value = 0.6; mouth.frequency.setValueCurveAtTime(this.curve(o.open, 1), t, dur); mouth.connect(out);
     const osc = c.createOscillator(); osc.setPeriodicWave(K.wave); osc.frequency.setValueCurveAtTime(this.curve(o.f0, o.pitch || 1), t, dur);
     // vibrato fades in over the second half, the way a held note wobbles
@@ -4910,7 +4911,7 @@ for (const name of NET_AU) {
   const f = AU[name]; if (typeof f !== 'function') continue;
   AU[name] = function (...args) {
     if (NET.role === 'host' && !NET.au) NET.auQ.push([name, args.map(a => { const r = netPack(a, 1); return r === undefined ? null : r; })]);
-    NET.au++; try { return f.apply(this, args); } finally { NET.au--; }
+    NET.au++; try { return f.apply(this, args); } catch (e) { console.warn("audio", e); } finally { NET.au--; }   // a sound must never stop the game
   };
 }
 const _netPop = pop; pop = function (text, x, y, z, cls) { _netPop(text, x, y, z, cls); if (NET.role === 'host') NET.popQ.push({ text, x: Math.round(x * 100) / 100 || 0, y: Math.round(y * 100) / 100 || 0, z: Math.round(z * 100) / 100 || 0, t: 1.5, cls: cls || '' }); };

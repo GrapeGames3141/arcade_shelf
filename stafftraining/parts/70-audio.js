@@ -46,8 +46,9 @@ const AU = {
       const len = c.sampleRate, nb = c.createBuffer(1, len, c.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       c._cat = { wave: c.createPeriodicWave(re, im), noise: nb };
     }
+    t = Math.max(t, c.currentTime + 0.03);   // a curve that starts in the past is moved to now, and would then overlap the closing setValueAtTime
     const dur = o.dur, end = t + dur, K = c._cat;
-    const out = c.createGain(); out.gain.setValueCurveAtTime(this.curve(o.env, o.gain), t, dur); out.gain.setValueAtTime(0, end + 0.01); out.connect(dest);
+    const out = c.createGain(); out.gain.setValueCurveAtTime(this.curve(o.env, o.gain), t, dur); out.gain.setValueAtTime(0, end + 0.06); out.connect(dest);
     const mouth = c.createBiquadFilter(); mouth.type = 'lowpass'; mouth.Q.value = 0.6; mouth.frequency.setValueCurveAtTime(this.curve(o.open, 1), t, dur); mouth.connect(out);
     const osc = c.createOscillator(); osc.setPeriodicWave(K.wave); osc.frequency.setValueCurveAtTime(this.curve(o.f0, o.pitch || 1), t, dur);
     // vibrato fades in over the second half, the way a held note wobbles

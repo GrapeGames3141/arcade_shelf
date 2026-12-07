@@ -312,7 +312,7 @@ for (const name of NET_AU) {
   const f = AU[name]; if (typeof f !== 'function') continue;
   AU[name] = function (...args) {
     if (NET.role === 'host' && !NET.au) NET.auQ.push([name, args.map(a => { const r = netPack(a, 1); return r === undefined ? null : r; })]);
-    NET.au++; try { return f.apply(this, args); } finally { NET.au--; }
+    NET.au++; try { return f.apply(this, args); } catch (e) { console.warn("audio", e); } finally { NET.au--; }   // a sound must never stop the game
   };
 }
 const _netPop = pop; pop = function (text, x, y, z, cls) { _netPop(text, x, y, z, cls); if (NET.role === 'host') NET.popQ.push({ text, x: Math.round(x * 100) / 100 || 0, y: Math.round(y * 100) / 100 || 0, z: Math.round(z * 100) / 100 || 0, t: 1.5, cls: cls || '' }); };
