@@ -134,7 +134,8 @@ function drawHuman(h) {
   else if (h.carry && h.carry.def) drawPropShape(h.carry, hx, hy + 0.05, hz + 0.06, 0, 0);
   popXf();
   // duvet lump over anyone lying in bed
-  if (h.lying) { const sit = h.pose === 'lieSit' || h.pose === 'lieRead'; put('sph', h.x, 0.64, h.z - (sit ? 0.36 : 0.56), 0, 0, 0, 0.74, 0.5, sit ? 1.1 : 1.5, COLS.duvet, [5, 0, 0, 0]); if (h.pillow > 0) put('sph', h.x, 0.78, h.z - 1.6 * s, 0, 0.2, 0, 0.6, 0.16, 0.4, COLS.linen); }
+  if (h.lying && h.seat === 'sofaNap') { const k = 0.48 * s * 1.55; put('sph', h.x - Math.sin(h.h) * k, h.y + 0.04, h.z - Math.cos(h.h) * k, h.h, 0, 0, 0.4, 0.2, 0.62, COLS.duvet, [5, 0, 0, 0]); }
+  else if (h.lying) { const sit = h.pose === 'lieSit' || h.pose === 'lieRead'; put('sph', h.x, 0.64, h.z - (sit ? 0.36 : 0.56), 0, 0, 0, 0.74, 0.5, sit ? 1.1 : 1.5, COLS.duvet, [5, 0, 0, 0]); if (h.pillow > 0) put('sph', h.x, 0.78, h.z - 1.6 * s, 0, 0.2, 0, 0.6, 0.16, 0.4, COLS.linen); }
 }
 
 // ---------- plans ----------

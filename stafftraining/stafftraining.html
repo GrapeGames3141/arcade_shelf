@@ -1884,7 +1884,8 @@ function drawHuman(h) {
   else if (h.carry && h.carry.def) drawPropShape(h.carry, hx, hy + 0.05, hz + 0.06, 0, 0);
   popXf();
   // duvet lump over anyone lying in bed
-  if (h.lying) { const sit = h.pose === 'lieSit' || h.pose === 'lieRead'; put('sph', h.x, 0.64, h.z - (sit ? 0.36 : 0.56), 0, 0, 0, 0.74, 0.5, sit ? 1.1 : 1.5, COLS.duvet, [5, 0, 0, 0]); if (h.pillow > 0) put('sph', h.x, 0.78, h.z - 1.6 * s, 0, 0.2, 0, 0.6, 0.16, 0.4, COLS.linen); }
+  if (h.lying && h.seat === 'sofaNap') { const k = 0.48 * s * 1.55; put('sph', h.x - Math.sin(h.h) * k, h.y + 0.04, h.z - Math.cos(h.h) * k, h.h, 0, 0, 0.4, 0.2, 0.62, COLS.duvet, [5, 0, 0, 0]); }
+  else if (h.lying) { const sit = h.pose === 'lieSit' || h.pose === 'lieRead'; put('sph', h.x, 0.64, h.z - (sit ? 0.36 : 0.56), 0, 0, 0, 0.74, 0.5, sit ? 1.1 : 1.5, COLS.duvet, [5, 0, 0, 0]); if (h.pillow > 0) put('sph', h.x, 0.78, h.z - 1.6 * s, 0, 0.2, 0, 0.6, 0.16, 0.4, COLS.linen); }
 }
 
 // ---------- plans ----------
@@ -3799,6 +3800,7 @@ const L_NIECE = story({
     if (h.id === 0) {
       if (G.clock < T(12, 30)) { setPlan(h, 'cook', [stepSpot('stove'), stepUntil(() => G.clock >= T(12, 30), 'cook')]); return; }
       if (G.clock < T(12, 50)) { setPlan(h, 'game', [stepSay('Junie! Board game! Come on.'), stepGo(...P(-3.5, 2.6), { face: Math.PI }), stepUntil(() => G.clock >= T(12, 50), 'kneel')]); return; }
+      if (S.napping) { setPlan(h, 'tv', [stepSay('I will sit over here, then.'), stepSeat('chair', 'tv'), stepUntil(NEVER, 'tv')]); return; }
       setPlan(h, 'tv', [stepSeat('sofaM', 'tv'), stepUntil(NEVER, 'tv')]); return;
     }
     setPlan(h, 'watch', [stepSeat('sofaD', 'read'), stepDo(() => { h.carry = 'book'; }), stepUntil(NEVER, 'read')]);
@@ -3811,15 +3813,16 @@ const L_NIECE = story({
       onDown: () => humanSay(j, 'Bye kitty! ...Come back.') });
   },
   onEscape() { humanSay(this.j, 'He went all WIGGLY!'); },
+  mid() { const j = this.j; return [j.x - Math.sin(j.h) * 0.45, j.z - Math.cos(j.h) * 0.45]; },   // the middle of her, lying down
   context() {
     const S = this.S, j = this.j, c = CAT;
-    if (S.napping && c.y > 0.3 && catOn(['sofa', 'armW', 'armE']) && d2(c.x, c.z, j.x, j.z - 0.3) < 0.9 && !catSitting()) return { charm: { label: 'CURL UP ON HER', fn: () => catSit('loaf', null) } };
+    if (S.napping && c.y > 0.3 && catOn(['sofa', 'armW', 'armE']) && d2(c.x, c.z, ...this.mid()) < 0.75 && !catSitting()) return { charm: { label: 'CURL UP ON HER', fn: () => catSit('loaf', null) } };
     return null;
   },
   tick(dt) {
     const S = this.S, j = this.j, c = CAT;
     if (S.napping) {
-      if (catSitting(['loaf', 'lap']) && d2(c.x, c.z, j.x, j.z - 0.3) < 0.9 && c.y > 0.3) { S.curlT += dt; if (S.curlT > 4 && !S.curl) { S.curl = true; extraDone('curl'); humanSay(HUM[1], 'Oh my god. Marcus. Get the camera.'); } }
+      if (catSitting(['loaf', 'lap']) && d2(c.x, c.z, ...this.mid()) < 0.8 && c.y > 0.3) { S.curlT += dt; if (S.curlT > 4 && !S.curl) { S.curl = true; extraDone('curl'); humanSay(HUM[1], 'Oh my god. Marcus. Get the camera.'); } }
       return;
     }
     // energy: running drains it, waiting for a cat who will not come down drains it, playing a board game does not
@@ -3831,8 +3834,8 @@ const L_NIECE = story({
     S.meows = G.stats.meows;
     if (j.meter <= 0 && CAT.heldBy !== j) {
       S.napping = true; j.status = 'ASLEEP'; humanSay(j, '...I am not... tired...');
-      setPlan(j, 'nap', [stepWait(1.2, 'yawn'), stepGo(...P(-3.0, 2.85), { face: 0 }), stepDo(() => { [j.x, j.z] = P(-3.0, 3.98); j.y = 0.45; j.h = 0; j.seat = 'sofaNap'; j.lying = true; j.awake = false; j.pose = 'lie'; objDone('nap'); pop('NAP TIME', j.x, 1.1, j.z - 0.5, 'good');
-        later(1.5, () => humanSay(HUM[1], 'She is out. Blanket. Quiet.')); }), stepUntil(NEVER, 'lie')], 4);
+      setPlan(j, 'nap', [stepWait(1.2, 'yawn'), stepGo(...P(-2.9, 2.85), { face: 0 }), stepDo(() => { [j.x, j.z] = P(-2.62, 3.62); j.y = 0.56; j.h = Math.PI / 2; j.seat = 'sofaNap'; j.lying = true; j.awake = false; j.pose = 'lie'; objDone('nap'); pop('NAP TIME', j.x, 1.1, j.z - 0.5, 'good');
+        if (HUM[0].seat === 'sofaM') this.schedule(HUM[0]); later(1.5, () => humanSay(HUM[1], 'She is out. Blanket. Quiet.')); }), stepUntil(NEVER, 'lie')], 4);
     }
   },
   finishExtras() { if (!this.S.carried) extraDone('never'); },
