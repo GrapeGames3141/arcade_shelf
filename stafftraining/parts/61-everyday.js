@@ -47,7 +47,7 @@ const L_GIFTS = story({
     const it = this.mouse, S = this.S; if (it.st !== 'world') return;
     humanSay(h, line); pop('GIFT RATING: ' + rating, it.x, it.y + 0.6, it.z, rating === 'SCREAM' ? 'good' : 'cat'); AU.ding(); if (rating === 'SCREAM') AU.oof(h, 1.6);
     S.found++; objCount('found', S.found); if (rating === 'SCREAM') objDone('scream'); if (it.spot === 'mug') extraDone('mug');
-    const o = partner(h); if (o.awake && d2(o.x, o.z, h.x, h.z) < 4 && losClear(o.x, o.z, h.x, h.z)) { extraDone('both'); later(1.2, () => humanSay(o, o.id ? 'Oh my god, he brought you a mouse.' : 'He loves you. That is love.')); }
+    const o = partner(h); if (o.awake && d2(o.x, o.z, h.x, h.z) < 4 && losClear(o.x, o.z, h.x, h.z)) { extraDone('both'); later(1.2, () => humanSay(o, o.id ? 'Aww, he brought you a mouse.' : 'He loves you. That is love.')); }
     h.guilt = Math.min(100, h.guilt + 15); it.st = 'held'; it.by = h; it.spot = null;
     setPlan(h, 'gift', [stepPose('bend', 0.5), stepGo(BASKET.x + 0.45, BASKET.z - 0.35), { k: 'faceTo', x: BASKET.x, z: BASKET.z }, stepPose('bend', 0.5), stepDo(() => { it.st = 'world'; it.x = BASKET.x; it.z = BASKET.z; it.y = 0.16; it.by = null; })], 2);
   },
@@ -247,7 +247,7 @@ const L_WFH = story({
       if (h.onCallNow && this.inCam(h)) {
         S.cam[h.id] += dt;
         if (!S.seen[h.id] && S.cam[h.id] > 1.2) { S.seen[h.id] = true; S.camAt[h.id] = G.time; AU.cam(); pop('ON CAMERA', CAT.x, CAT.y + 0.7, CAT.z, 'good'); objCount('seen', S.seen.filter(Boolean).length);
-          toast('MEETING CHAT', h.id ? '"OMG is that your cat" "CAT TAX PAID" "can he present instead"' : '"cat!" "hi kitty" "Marcus your cat is in charge now"');
+          toast('MEETING CHAT', h.id ? '"wait is that your cat" "CAT TAX PAID" "can he present instead"' : '"cat!" "hi kitty" "Marcus your cat is in charge now"');
           if (S.seen[0] && S.seen[1] && Math.abs(S.camAt[0] - S.camAt[1]) < 10) extraDone('both10'); }
         if (h.id === 0 && S.cam[0] > 6 && !S.gregAsked) { S.gregAsked = true; extraDone('greg'); toast('MEETING CHAT', 'GREG: wait. what is the cat\'s NAME'); later(1.2, () => humanSay(h, 'His name is Biscuit, Greg. Can we go back to the budget?')); }
       } else if (S.cam[h.id] > 0 && !S.seen[h.id]) S.cam[h.id] = Math.max(0, S.cam[h.id] - dt);
@@ -390,7 +390,7 @@ const L_DISC = story({
         for (const h of HUM) if (humanSees(h)) { say(h, ['Ha! He jumped!', 'Did the robot scare you?'], 'spooksee', 8); break; } }
     }
     if (D.stuck) { D.fishT = (D.fishT || 0) + dt; if (D.fishT > 8 && !HUM.some(h => h.planName === 'fish')) this.fishOut(); }   // a rescue that got interrupted is picked up again
-    if (S.riding) { c.x = D.x; c.z = D.z; c.y = 0.1; c.h = D.h; S.ride += dt; objCount('ride', Math.floor(S.ride)); const d = HUM[1]; if (humanSees(d)) { S.filmT += dt; if (S.filmT > 3 && !S.filmed) { S.filmed = true; extraDone('film'); humanSay(d, 'Oh my god. This is going on the internet.'); d.carry = 'phone'; d.pose = 'phone'; } } }
+    if (S.riding) { c.x = D.x; c.z = D.z; c.y = 0.1; c.h = D.h; S.ride += dt; objCount('ride', Math.floor(S.ride)); const d = HUM[1]; if (humanSees(d)) { S.filmT += dt; if (S.filmT > 3 && !S.filmed) { S.filmed = true; extraDone('film'); humanSay(d, 'Oh, WOW. This is going on the internet.'); d.carry = 'phone'; d.pose = 'phone'; } } }
     else if (!G.canFinish) S.ride = 0;
   },
   fishOut() {   // kneel in front of wherever it is stuck, slide it out smoothly, and send it off away from the couch

@@ -88,7 +88,7 @@ const L_DOG = story({
 const L_NIECE = story({
   id: 'niece', chapter: 2, title: 'THE SMALL HUMAN', start: T(12, 0), end: T(14, 0), rate: 0.65,
   rule: 'The small human cannot be trained. It can only be outlasted. Also it has snacks.',
-  tips: ['Dana\'s niece Junie wants to hold you. A lot. High places and the box are safe; on the floor she will catch you.', 'If she catches you, press JUMP over and over to squirm free, or wait for Dana to say "gently".', 'Running around wears her out. When her ENERGY runs out, she falls asleep on the couch.', 'She shares her crackers if you ask. Sharing makes her want you more.'],
+  tips: ['Dana\'s niece Junie wants to hold you. A lot. High places and the box are safe; on the floor she will catch you.', 'If she catches you, press JUMP over and over to squirm free, or wait for Dana to say "gently".', 'Running around wears her out. When her ENERGY runs out, she falls asleep on the couch.', 'She shares her crackers if you ask: go up to her and MEOW, or ASK FOR A CRACKER. Sharing makes her want you more.'],
   failText: 'The small human did not nap. She is still awake. She may never sleep again.', winText: 'She fell asleep on the couch with crackers in her hand. She asked if she can come back tomorrow. You have filed a complaint.',
   setup() {
     placeHuman(HUM[0], { spot: 'stove', pose: 'cook' }); placeHuman(HUM[1], { spot: 'sofaD', kind: 'seat', pose: 'read', carry: 'book' });
@@ -101,13 +101,13 @@ const L_NIECE = story({
     later(2.6, () => humanSay(HUM[1], 'Gentle hands, Junie. Gentle.'));
   },
   wriggleNeed() { return CAT.heldBy === this.j ? 5 : 0; },
-  visChip(v) { return { label: 'ENERGY', val: v.meter, status: this.S.napping ? 'ASLEEP' : v.status || '', color: 'var(--pink)' }; },
+  visChip(v) { return { label: 'ENERGY', val: v.meter, status: this.S.napping ? 'ASLEEP · RECHARGING' : v.status || '', color: 'var(--pink)' }; },
   safe() { const c = CAT; return c.y > 0.7 || (c.sit && c.sit.kind === 'box') || c.mode === 'hidden'; },
   schedule(h) {
     const S = this.S, j = this.j;
     if (h === j) {
       if (S.napping) { setPlan(j, 'nap', [stepUntil(NEVER, 'lie')]); return; }
-      if (G.clock >= T(12, 30) && G.clock < T(12, 50) && !S.gameDone) { j.status = 'playing a board game'; setPlan(j, 'game', [stepGo(...P(-3.5, 1.45), { face: 0 }), stepUntil(() => G.clock >= T(12, 50), 'kneel'), stepDo(() => { S.gameDone = true; humanSay(j, 'I WON. Kitty? KITTY?'); })]); return; }
+      if (G.clock >= T(12, 30) && G.clock < T(12, 50) && !S.gameDone) { j.status = 'playing a board game'; setPlan(j, 'game', [stepGo(...P(-3.5, 1.45), { face: 0 }), stepUntil(() => G.clock >= T(12, 50), 'boardgame'), stepDo(() => { S.gameDone = true; humanSay(j, 'I WON. Kitty? KITTY?'); })]); return; }
       const sees = humanSees(j);
       if (sees && !this.safe() && CAT.mode !== 'held') { j.status = 'CHASING YOU'; setPlan(j, 'chase', [stepSay(pick(['KITTY!', 'Come here, kitty!', 'I just want to HUG him!'])), stepChase(0.62, 5, 1.7), stepDo(() => this.tryGrab())]); return; }
       if (sees && this.safe()) { j.status = 'waiting for you'; const [x, z] = navNearestFree(CAT.x + 0.5, CAT.z + 0.5); setPlan(j, 'call', [stepGo(x, z), stepFaceCat(), stepSay(pick(['Kitty come DOWN!', 'I can SEE you, kitty.', 'Why is he up there?'])), stepWait(3, 'point')]); return; }
@@ -115,7 +115,7 @@ const L_NIECE = story({
     }
     if (h.id === 0) {
       if (G.clock < T(12, 30)) { setPlan(h, 'cook', [stepSpot('stove'), stepUntil(() => G.clock >= T(12, 30), 'cook')]); return; }
-      if (G.clock < T(12, 50)) { setPlan(h, 'game', [stepSay('Junie! Board game! Come on.'), stepGo(...P(-3.5, 2.6), { face: Math.PI }), stepUntil(() => G.clock >= T(12, 50), 'kneel')]); return; }
+      if (G.clock < T(12, 50)) { setPlan(h, 'game', [stepSay('Junie! Board game! Come on.'), stepGo(...P(-3.5, 2.6), { face: Math.PI }), stepUntil(() => G.clock >= T(12, 50), 'boardgame')]); return; }
       if (S.napping) { setPlan(h, 'tv', [stepSay('I will sit over here, then.'), stepSeat('chair', 'tv'), stepUntil(NEVER, 'tv')]); return; }
       setPlan(h, 'tv', [stepSeat('sofaM', 'tv'), stepUntil(NEVER, 'tv')]); return;
     }
@@ -129,23 +129,35 @@ const L_NIECE = story({
       onDown: () => humanSay(j, 'Bye kitty! ...Come back.') });
   },
   onEscape() { humanSay(this.j, 'He went all WIGGLY!'); },
+  cracker() {
+    const S = this.S, j = this.j, c = CAT; S.snack = false; humanSay(j, 'Kitty wants a cracker! Here, kitty!'); pop('CRACKER!', c.x, c.y + 0.6, c.z, 'good');
+    catAct('eat', 1.4, 1.3, () => { objDone('snack'); }); AU.crunch(); j.meter = Math.min(100, j.meter + 10); later(1.6, () => humanSay(HUM[1], 'Junie, kitty does not eat crackers. ...Apparently he does.'));
+  },
+  failMsg() {
+    const nap = this.S.napping, snack = !this.S.snack;
+    if (nap && !snack) return 'She napped. She never shared a single cracker. You have been out-negotiated by a small human.';
+    if (!nap && snack) return 'You got a cracker. She did not nap. She is still awake. She may never sleep again.';
+    return this.failText;
+  },
   mid() { const j = this.j; return [j.x - Math.sin(j.h) * 0.45, j.z - Math.cos(j.h) * 0.45]; },   // the middle of her, lying down
   context() {
     const S = this.S, j = this.j, c = CAT;
     if (S.napping && c.y > 0.3 && catOn(['sofa', 'armW', 'armE']) && d2(c.x, c.z, ...this.mid()) < 0.75 && !catSitting()) return { charm: { label: 'CURL UP ON HER', fn: () => catSit('loaf', null) } };
+    if (S.snack && !S.napping && c.mode !== 'held' && !catBusy() && d2(c.x, c.z, j.x, j.z) < 1.6) return { charm: { label: 'ASK FOR A CRACKER', fn: () => doMeow() } };   // the meow check in tick hands it over
     return null;
   },
   tick(dt) {
     const S = this.S, j = this.j, c = CAT;
     if (S.napping) {
-      if (catSitting(['loaf', 'lap']) && d2(c.x, c.z, ...this.mid()) < 0.8 && c.y > 0.3) { S.curlT += dt; if (S.curlT > 4 && !S.curl) { S.curl = true; extraDone('curl'); humanSay(HUM[1], 'Oh my god. Marcus. Get the camera.'); } }
+      j.meter = Math.min(100, j.meter + 2 * dt);   // recharging, unfortunately
+      if (catSitting(['loaf', 'lap']) && d2(c.x, c.z, ...this.mid()) < 0.8 && c.y > 0.3) { S.curlT += dt; if (S.curlT > 4 && !S.curl) { S.curl = true; extraDone('curl'); humanSay(HUM[1], 'Aww. Marcus. Get the camera.'); } }
       return;
     }
     // energy: running drains it, waiting for a cat who will not come down drains it, playing a board game does not
     const drain = j.planName === 'game' ? 0 : j.moving ? (j.planName === 'chase' ? 2.1 : 1.1) : j.planName === 'call' ? 1.0 : 0.35;
     j.meter = Math.max(0, j.meter - drain * dt);
     // meowing at her gets crackers, and more enthusiasm
-    if (G.stats.meows > (S.meows || 0) && S.snack && d2(c.x, c.z, j.x, j.z) < 2.8 && CAT.mode !== 'held') { S.snack = false; humanSay(j, 'Kitty wants a cracker! Here, kitty!'); pop('CRACKER!', c.x, c.y + 0.6, c.z, 'good'); catAct('eat', 1.4, 1.3, () => { objDone('snack'); }); AU.crunch(); j.meter = Math.min(100, j.meter + 10); later(1.6, () => humanSay(HUM[1], 'Junie, kitty does not eat crackers. ...Apparently he does.')); }
+    if (G.stats.meows > (S.meows || 0) && S.snack && d2(c.x, c.z, j.x, j.z) < 2.8 && CAT.mode !== 'held') this.cracker();
     if (G.stats.meows > (S.meows || 0) && !S.drawer && catNear(SPOT.cabinet.x, SPOT.cabinet.z + 0.3, 0.9) && d2(j.x, j.z, c.x, c.z) < 3.2 && j.planName !== 'game') { S.drawer = true; extraDone('drawer'); humanSay(j, 'I know where the TREATS are!'); BOWL.food = 1; later(1.8, () => humanSay(HUM[1], 'Junie, those are for SPECIAL.')); }
     S.meows = G.stats.meows;
     if (j.meter <= 0 && CAT.heldBy !== j) {
@@ -155,7 +167,15 @@ const L_NIECE = story({
     }
   },
   finishExtras() { if (!this.S.carried) extraDone('never'); },
-  draw() { const j = this.j; if (this.S.snack && !this.S.napping && j.carry !== 'cat') { const p = humanHand(j, 1); put('cyl', p[0], p[1], p[2], 0, 0, 0, 0.12, 0.05, 0.12, C('#f0c040')); } },
+  draw() {
+    // the board game on the coffee table while they play (and left out afterwards)
+    if (G.clock >= T(12, 30)) { const t = FBY.ctable; if (HUM[0].planName === 'game' && this.j.planName === 'game') this.S.boardX = clamp((HUM[0].x + this.j.x) / 2, t.x0 + 0.3, t.x1 - 0.3); const cx = this.S.boardX || (t.x0 + t.x1) / 2, cz = (t.z0 + t.z1) / 2, y = t.top, q = 0.105, cols = [C('#f2e6c8'), C('#d9534f'), C('#4a90d9'), C('#f0c040')];
+      put('box', cx, y + 0.008, cz, 0, 0, 0, 0.5, 0.016, 0.5, C('#3d6b4f'));
+      for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) put('box', cx + (a - 1.5) * q, y + 0.018, cz + (b - 1.5) * q, 0, 0, 0, q - 0.012, 0.006, q - 0.012, cols[(a + b) % 2 ? 0 : 1 + ((a * 3 + b) % 3)]);
+      const mv = Math.floor(G.clock / 2) % 4;   // the pawns hop along as the game goes on
+      [[-1.5, -1.5], [0.5, 1.5], [1.5, -0.5]].forEach(([a, b], i) => { const aa = G.clock < T(12, 50) ? ((a + 1.5 + (i === 0 ? mv : 0)) % 4) - 1.5 : a; put('cyl', cx + aa * q, y + 0.05, cz + b * q, 0, 0, 0, 0.04, 0.06, 0.04, cols[1 + i]); put('sph', cx + aa * q, y + 0.09, cz + b * q, 0, 0, 0, 0.035, 0.035, 0.035, cols[1 + i]); });
+      put('box', cx + 0.33, y + 0.02, cz - 0.05, 0.4, 0, 0, 0.04, 0.04, 0.04, C('#ffffff')); }
+    const j = this.j; if (this.S.snack && !this.S.napping && j.carry !== 'cat') { const p = humanHand(j, 1); put('cyl', p[0], p[1], p[2], 0, 0, 0, 0.12, 0.05, 0.12, C('#f0c040')); } },
   staffStatus(h) { return h.planName === 'game' ? 'board game' : h.id === 1 ? 'supervising' : null; },
   status() { return 'HER ENERGY ' + Math.round(this.j.meter) + '%  ·  CARRIED ' + this.S.carried + 'x'; }
 });

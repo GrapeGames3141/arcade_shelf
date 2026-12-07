@@ -1,3 +1,4 @@
+const BLANKET_TOP = 0.11;   // how far above a lying figure's base its blanket rests
 // ---------- the staff: rig, poses, plans (step lists), perception ----------
 const LOOKS = [
   { name: 'Marcus', nick: 'CAN OPENER', s: 1.05, wide: 1.08, skin: C('#9a6b4b'), hair: C('#1d1814'), beard: true, specs: true,
@@ -56,6 +57,7 @@ function poseTarget(h, T) {
     case 'stumble': T.lean = 0.55 + Math.sin(t * 14) * 0.15; hands(-0.5, 1.3 + Math.sin(t * 20) * 0.2, 0.2, 0.5, 1.3 + Math.cos(t * 20) * 0.2, 0.2); feet(0.25, -0.2); break;
     case 'yawn': hands(-0.34, 1.86, -0.02, 0.34, 1.86, -0.02); T.headP = -0.3; T.lean = -0.1; break;
     case 'sweep': T.lean = 0.6; T.headP = 0.2; hands(-0.05, 0.75, 0.3 + Math.sin(t * 6) * 0.1, 0.1, 0.55, 0.4 + Math.sin(t * 6) * 0.1); feet(0.05, -0.1, 0.02, 0.14); break;
+    case 'boardgame': T.hipY = 0.3; T.lean = 0.22; T.headP = 0.4; feet(-0.3, -0.3, 0.05, 0.13); hands(-0.16, 0.28 + Math.max(0, Math.sin(t * 1.3)) * 0.08, 0.36, 0.16, 0.24, 0.34); break;   // upright, reaching for the pieces now and then
     case 'kneel': T.hipY = 0.3; T.lean = 0.7; T.headP = 0.1; feet(-0.3, -0.3, 0.05, 0.13); hands(-0.2 + Math.sin(t * 5) * 0.1, 0.1, 0.4, 0.2 + Math.cos(t * 5) * 0.1, 0.1, 0.45); break;
     case 'shower': hands(-0.14, 1.66 + Math.sin(t * 6) * 0.03, 0.08, 0.14, 1.66 + Math.cos(t * 6) * 0.03, 0.08); break;
     case 'cook': hands(-0.2, 0.98, 0.34, 0.14 + Math.sin(t * 7) * 0.05, 1.02, 0.44); T.headP = 0.3; break;
@@ -140,7 +142,15 @@ function drawHuman(h) {
   else if (h.carry && h.carry.def) drawPropShape(h.carry, hx, hy + 0.05, hz + 0.06, 0, 0);
   popXf();
   // duvet lump over anyone lying in bed
-  if (h.lying && h.seat === 'sofaNap') { const k = 0.48 * s * 1.55; put('sph', h.x - Math.sin(h.h) * k, h.y + 0.04, h.z - Math.cos(h.h) * k, h.h, 0, 0, 0.4, 0.2, 0.62, COLS.duvet, [5, 0, 0, 0]); }
+  if (h.lying && h.seat === 'sofaNap') {
+    // a square throw blanket draped over her: a flat top, both sides hanging down, a folded edge at her chest
+    const g = s * 1.55, k = 0.5 * g, cx = h.x - Math.sin(h.h) * k, cz = h.z - Math.cos(h.h) * k, top = h.y + BLANKET_TOP * g, W = 0.56 * g, Ln = 0.82 * g;
+    pushXf(cx, top, cz, h.h, 0, 0);
+    put('box', 0, 0, 0, 0, 0, 0, W, 0.03, Ln, COLS.throwA); for (const t of [-0.25, 0, 0.25]) put('box', 0, 0.016, t * Ln, 0, 0, 0, W + 0.004, 0.004, 0.05 * g, COLS.throwB);
+    for (const sd of [-1, 1]) { put('box', sd * W / 2, -0.06 * g, 0, 0, 0, sd * 0.12, 0.025, 0.13 * g, Ln, COLS.throwA); put('box', sd * W / 2, -0.12 * g, 0, 0, 0, 0, 0.03, 0.025, Ln, COLS.throwB); }
+    put('cyl', 0, 0.02, -Ln / 2, 0, 0, Math.PI / 2, 0.06 * g, W + 0.02, 0.06 * g, COLS.throwB);
+    popXf();
+  }
   else if (h.lying) { const sit = h.pose === 'lieSit' || h.pose === 'lieRead'; put('sph', h.x, 0.64, h.z - (sit ? 0.36 : 0.56), 0, 0, 0, 0.74, 0.5, sit ? 1.1 : 1.5, COLS.duvet, [5, 0, 0, 0]); if (h.pillow > 0) put('sph', h.x, 0.78, h.z - 1.6 * s, 0, 0.2, 0, 0.6, 0.16, 0.4, COLS.linen); }
 }
 

@@ -155,7 +155,7 @@ const LESSONS = [
         stepDo(() => { if (CAT.sit && CAT.sit.kind === 'laptop') { CAT.sit = null; CAT.mode = 'held'; CAT.heldBy = M; M.carry = 'cat'; S.removed++; AU.mrow(); } else M.plan.length = 0; }), stepPose('carry', 0.6),
         stepDo(() => { if (CAT.heldBy === M) { CAT.mode = 'free'; CAT.heldBy = null; M.carry = null; [CAT.x, CAT.z] = P(4.3, 2.2); CAT.y = 0; CAT.h = -1; narr('MANUAL: Removed. This is normal. Go back up.', 'removed'); } })], 1);
     },
-    meeting() { const S = this.S, M = HUM[0]; S.meeting = true; CAT.h = -Math.PI / 2; catAct('stretch', 1.3, 0.4, () => { extraDone('meeting'); humanSay(M, line(M, 'meeting')); toast('MEETING CHAT', '"omg who is THAT" - "cat tax paid" - "promote him"'); applyStim(M, 'sitOn', 0.5); }); },
+    meeting() { const S = this.S, M = HUM[0]; S.meeting = true; CAT.h = -Math.PI / 2; catAct('stretch', 1.3, 0.4, () => { extraDone('meeting'); humanSay(M, line(M, 'meeting')); toast('MEETING CHAT', '"wait who is THAT" - "cat tax paid" - "promote him"'); applyStim(M, 'sitOn', 0.5); }); },
     surrender(M) {
       const S = this.S; S.surrender = true; G.laptopOpen = false; humanSay(M, line(M, 'laptopCave'));
       setPlan(M, 'work', [stepPose('facepalm', 1.3), stepDo(() => { M.carry = 'phone'; }), stepUntil(NEVER, 'call')]);

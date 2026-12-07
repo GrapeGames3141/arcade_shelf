@@ -898,7 +898,7 @@ const DOORS = {
 const COLS = {
   wood: C('#c8955c'), tile: C('#dfe9e6'), wallL: C('#f1e4cc'), wallB: C('#aebfd3'), wallT: C('#bfe0d8'), trim: C('#f7f3ea'),
   cab: C('#2f7f82'), top: C('#ead9b8'), fridge: C('#f2efe6'), sofa: C('#dba63a'), sofaD: C('#c08e2c'), navy: C('#2c3e63'),
-  walnut: C('#7a4e2d'), oak: C('#9b6a3c'), duvet: C('#8fb39a'), linen: C('#fbf6ea'), dresser: C('#efe4cf'), steel: C('#b9c0c6'),
+  walnut: C('#7a4e2d'), oak: C('#9b6a3c'), duvet: C('#8fb39a'), throwA: C('#e9a7a0'), throwB: C('#fbf1dc'), linen: C('#fbf6ea'), dresser: C('#efe4cf'), steel: C('#b9c0c6'),
   dark: C('#2a2c33'), carpet: C('#cdb89a'), sisal: C('#b9935a'), card: C('#c79a62'), leaf: C('#3f8f4f'), terra: C('#c7673f'), white: C('#ffffff')
 };
 // walls stretch with the layout: their ends follow the band warp. A wall's thickness is kept (it sits on a wall line).
@@ -1793,6 +1793,7 @@ function drawCat(c) {
 }
 
 // ===== 40-humans.js =====
+const BLANKET_TOP = 0.11;   // how far above a lying figure's base its blanket rests
 // ---------- the staff: rig, poses, plans (step lists), perception ----------
 const LOOKS = [
   { name: 'Marcus', nick: 'CAN OPENER', s: 1.05, wide: 1.08, skin: C('#9a6b4b'), hair: C('#1d1814'), beard: true, specs: true,
@@ -1851,6 +1852,7 @@ function poseTarget(h, T) {
     case 'stumble': T.lean = 0.55 + Math.sin(t * 14) * 0.15; hands(-0.5, 1.3 + Math.sin(t * 20) * 0.2, 0.2, 0.5, 1.3 + Math.cos(t * 20) * 0.2, 0.2); feet(0.25, -0.2); break;
     case 'yawn': hands(-0.34, 1.86, -0.02, 0.34, 1.86, -0.02); T.headP = -0.3; T.lean = -0.1; break;
     case 'sweep': T.lean = 0.6; T.headP = 0.2; hands(-0.05, 0.75, 0.3 + Math.sin(t * 6) * 0.1, 0.1, 0.55, 0.4 + Math.sin(t * 6) * 0.1); feet(0.05, -0.1, 0.02, 0.14); break;
+    case 'boardgame': T.hipY = 0.3; T.lean = 0.22; T.headP = 0.4; feet(-0.3, -0.3, 0.05, 0.13); hands(-0.16, 0.28 + Math.max(0, Math.sin(t * 1.3)) * 0.08, 0.36, 0.16, 0.24, 0.34); break;   // upright, reaching for the pieces now and then
     case 'kneel': T.hipY = 0.3; T.lean = 0.7; T.headP = 0.1; feet(-0.3, -0.3, 0.05, 0.13); hands(-0.2 + Math.sin(t * 5) * 0.1, 0.1, 0.4, 0.2 + Math.cos(t * 5) * 0.1, 0.1, 0.45); break;
     case 'shower': hands(-0.14, 1.66 + Math.sin(t * 6) * 0.03, 0.08, 0.14, 1.66 + Math.cos(t * 6) * 0.03, 0.08); break;
     case 'cook': hands(-0.2, 0.98, 0.34, 0.14 + Math.sin(t * 7) * 0.05, 1.02, 0.44); T.headP = 0.3; break;
@@ -1935,7 +1937,15 @@ function drawHuman(h) {
   else if (h.carry && h.carry.def) drawPropShape(h.carry, hx, hy + 0.05, hz + 0.06, 0, 0);
   popXf();
   // duvet lump over anyone lying in bed
-  if (h.lying && h.seat === 'sofaNap') { const k = 0.48 * s * 1.55; put('sph', h.x - Math.sin(h.h) * k, h.y + 0.04, h.z - Math.cos(h.h) * k, h.h, 0, 0, 0.4, 0.2, 0.62, COLS.duvet, [5, 0, 0, 0]); }
+  if (h.lying && h.seat === 'sofaNap') {
+    // a square throw blanket draped over her: a flat top, both sides hanging down, a folded edge at her chest
+    const g = s * 1.55, k = 0.5 * g, cx = h.x - Math.sin(h.h) * k, cz = h.z - Math.cos(h.h) * k, top = h.y + BLANKET_TOP * g, W = 0.56 * g, Ln = 0.82 * g;
+    pushXf(cx, top, cz, h.h, 0, 0);
+    put('box', 0, 0, 0, 0, 0, 0, W, 0.03, Ln, COLS.throwA); for (const t of [-0.25, 0, 0.25]) put('box', 0, 0.016, t * Ln, 0, 0, 0, W + 0.004, 0.004, 0.05 * g, COLS.throwB);
+    for (const sd of [-1, 1]) { put('box', sd * W / 2, -0.06 * g, 0, 0, 0, sd * 0.12, 0.025, 0.13 * g, Ln, COLS.throwA); put('box', sd * W / 2, -0.12 * g, 0, 0, 0, 0, 0.03, 0.025, Ln, COLS.throwB); }
+    put('cyl', 0, 0.02, -Ln / 2, 0, 0, Math.PI / 2, 0.06 * g, W + 0.02, 0.06 * g, COLS.throwB);
+    popXf();
+  }
   else if (h.lying) { const sit = h.pose === 'lieSit' || h.pose === 'lieRead'; put('sph', h.x, 0.64, h.z - (sit ? 0.36 : 0.56), 0, 0, 0, 0.74, 0.5, sit ? 1.1 : 1.5, COLS.duvet, [5, 0, 0, 0]); if (h.pillow > 0) put('sph', h.x, 0.78, h.z - 1.6 * s, 0, 0.2, 0, 0.6, 0.16, 0.4, COLS.linen); }
 }
 
@@ -2999,7 +3009,7 @@ const LESSONS = [
         stepDo(() => { if (CAT.sit && CAT.sit.kind === 'laptop') { CAT.sit = null; CAT.mode = 'held'; CAT.heldBy = M; M.carry = 'cat'; S.removed++; AU.mrow(); } else M.plan.length = 0; }), stepPose('carry', 0.6),
         stepDo(() => { if (CAT.heldBy === M) { CAT.mode = 'free'; CAT.heldBy = null; M.carry = null; [CAT.x, CAT.z] = P(4.3, 2.2); CAT.y = 0; CAT.h = -1; narr('MANUAL: Removed. This is normal. Go back up.', 'removed'); } })], 1);
     },
-    meeting() { const S = this.S, M = HUM[0]; S.meeting = true; CAT.h = -Math.PI / 2; catAct('stretch', 1.3, 0.4, () => { extraDone('meeting'); humanSay(M, line(M, 'meeting')); toast('MEETING CHAT', '"omg who is THAT" - "cat tax paid" - "promote him"'); applyStim(M, 'sitOn', 0.5); }); },
+    meeting() { const S = this.S, M = HUM[0]; S.meeting = true; CAT.h = -Math.PI / 2; catAct('stretch', 1.3, 0.4, () => { extraDone('meeting'); humanSay(M, line(M, 'meeting')); toast('MEETING CHAT', '"wait who is THAT" - "cat tax paid" - "promote him"'); applyStim(M, 'sitOn', 0.5); }); },
     surrender(M) {
       const S = this.S; S.surrender = true; G.laptopOpen = false; humanSay(M, line(M, 'laptopCave'));
       setPlan(M, 'work', [stepPose('facepalm', 1.3), stepDo(() => { M.carry = 'phone'; }), stepUntil(NEVER, 'call')]);
@@ -3259,7 +3269,7 @@ const L_GIFTS = story({
     const it = this.mouse, S = this.S; if (it.st !== 'world') return;
     humanSay(h, line); pop('GIFT RATING: ' + rating, it.x, it.y + 0.6, it.z, rating === 'SCREAM' ? 'good' : 'cat'); AU.ding(); if (rating === 'SCREAM') AU.oof(h, 1.6);
     S.found++; objCount('found', S.found); if (rating === 'SCREAM') objDone('scream'); if (it.spot === 'mug') extraDone('mug');
-    const o = partner(h); if (o.awake && d2(o.x, o.z, h.x, h.z) < 4 && losClear(o.x, o.z, h.x, h.z)) { extraDone('both'); later(1.2, () => humanSay(o, o.id ? 'Oh my god, he brought you a mouse.' : 'He loves you. That is love.')); }
+    const o = partner(h); if (o.awake && d2(o.x, o.z, h.x, h.z) < 4 && losClear(o.x, o.z, h.x, h.z)) { extraDone('both'); later(1.2, () => humanSay(o, o.id ? 'Aww, he brought you a mouse.' : 'He loves you. That is love.')); }
     h.guilt = Math.min(100, h.guilt + 15); it.st = 'held'; it.by = h; it.spot = null;
     setPlan(h, 'gift', [stepPose('bend', 0.5), stepGo(BASKET.x + 0.45, BASKET.z - 0.35), { k: 'faceTo', x: BASKET.x, z: BASKET.z }, stepPose('bend', 0.5), stepDo(() => { it.st = 'world'; it.x = BASKET.x; it.z = BASKET.z; it.y = 0.16; it.by = null; })], 2);
   },
@@ -3459,7 +3469,7 @@ const L_WFH = story({
       if (h.onCallNow && this.inCam(h)) {
         S.cam[h.id] += dt;
         if (!S.seen[h.id] && S.cam[h.id] > 1.2) { S.seen[h.id] = true; S.camAt[h.id] = G.time; AU.cam(); pop('ON CAMERA', CAT.x, CAT.y + 0.7, CAT.z, 'good'); objCount('seen', S.seen.filter(Boolean).length);
-          toast('MEETING CHAT', h.id ? '"OMG is that your cat" "CAT TAX PAID" "can he present instead"' : '"cat!" "hi kitty" "Marcus your cat is in charge now"');
+          toast('MEETING CHAT', h.id ? '"wait is that your cat" "CAT TAX PAID" "can he present instead"' : '"cat!" "hi kitty" "Marcus your cat is in charge now"');
           if (S.seen[0] && S.seen[1] && Math.abs(S.camAt[0] - S.camAt[1]) < 10) extraDone('both10'); }
         if (h.id === 0 && S.cam[0] > 6 && !S.gregAsked) { S.gregAsked = true; extraDone('greg'); toast('MEETING CHAT', 'GREG: wait. what is the cat\'s NAME'); later(1.2, () => humanSay(h, 'His name is Biscuit, Greg. Can we go back to the budget?')); }
       } else if (S.cam[h.id] > 0 && !S.seen[h.id]) S.cam[h.id] = Math.max(0, S.cam[h.id] - dt);
@@ -3602,7 +3612,7 @@ const L_DISC = story({
         for (const h of HUM) if (humanSees(h)) { say(h, ['Ha! He jumped!', 'Did the robot scare you?'], 'spooksee', 8); break; } }
     }
     if (D.stuck) { D.fishT = (D.fishT || 0) + dt; if (D.fishT > 8 && !HUM.some(h => h.planName === 'fish')) this.fishOut(); }   // a rescue that got interrupted is picked up again
-    if (S.riding) { c.x = D.x; c.z = D.z; c.y = 0.1; c.h = D.h; S.ride += dt; objCount('ride', Math.floor(S.ride)); const d = HUM[1]; if (humanSees(d)) { S.filmT += dt; if (S.filmT > 3 && !S.filmed) { S.filmed = true; extraDone('film'); humanSay(d, 'Oh my god. This is going on the internet.'); d.carry = 'phone'; d.pose = 'phone'; } } }
+    if (S.riding) { c.x = D.x; c.z = D.z; c.y = 0.1; c.h = D.h; S.ride += dt; objCount('ride', Math.floor(S.ride)); const d = HUM[1]; if (humanSees(d)) { S.filmT += dt; if (S.filmT > 3 && !S.filmed) { S.filmed = true; extraDone('film'); humanSay(d, 'Oh, WOW. This is going on the internet.'); d.carry = 'phone'; d.pose = 'phone'; } } }
     else if (!G.canFinish) S.ride = 0;
   },
   fishOut() {   // kneel in front of wherever it is stuck, slide it out smoothly, and send it off away from the couch
@@ -3869,7 +3879,7 @@ const L_DOG = story({
 const L_NIECE = story({
   id: 'niece', chapter: 2, title: 'THE SMALL HUMAN', start: T(12, 0), end: T(14, 0), rate: 0.65,
   rule: 'The small human cannot be trained. It can only be outlasted. Also it has snacks.',
-  tips: ['Dana\'s niece Junie wants to hold you. A lot. High places and the box are safe; on the floor she will catch you.', 'If she catches you, press JUMP over and over to squirm free, or wait for Dana to say "gently".', 'Running around wears her out. When her ENERGY runs out, she falls asleep on the couch.', 'She shares her crackers if you ask. Sharing makes her want you more.'],
+  tips: ['Dana\'s niece Junie wants to hold you. A lot. High places and the box are safe; on the floor she will catch you.', 'If she catches you, press JUMP over and over to squirm free, or wait for Dana to say "gently".', 'Running around wears her out. When her ENERGY runs out, she falls asleep on the couch.', 'She shares her crackers if you ask: go up to her and MEOW, or ASK FOR A CRACKER. Sharing makes her want you more.'],
   failText: 'The small human did not nap. She is still awake. She may never sleep again.', winText: 'She fell asleep on the couch with crackers in her hand. She asked if she can come back tomorrow. You have filed a complaint.',
   setup() {
     placeHuman(HUM[0], { spot: 'stove', pose: 'cook' }); placeHuman(HUM[1], { spot: 'sofaD', kind: 'seat', pose: 'read', carry: 'book' });
@@ -3882,13 +3892,13 @@ const L_NIECE = story({
     later(2.6, () => humanSay(HUM[1], 'Gentle hands, Junie. Gentle.'));
   },
   wriggleNeed() { return CAT.heldBy === this.j ? 5 : 0; },
-  visChip(v) { return { label: 'ENERGY', val: v.meter, status: this.S.napping ? 'ASLEEP' : v.status || '', color: 'var(--pink)' }; },
+  visChip(v) { return { label: 'ENERGY', val: v.meter, status: this.S.napping ? 'ASLEEP · RECHARGING' : v.status || '', color: 'var(--pink)' }; },
   safe() { const c = CAT; return c.y > 0.7 || (c.sit && c.sit.kind === 'box') || c.mode === 'hidden'; },
   schedule(h) {
     const S = this.S, j = this.j;
     if (h === j) {
       if (S.napping) { setPlan(j, 'nap', [stepUntil(NEVER, 'lie')]); return; }
-      if (G.clock >= T(12, 30) && G.clock < T(12, 50) && !S.gameDone) { j.status = 'playing a board game'; setPlan(j, 'game', [stepGo(...P(-3.5, 1.45), { face: 0 }), stepUntil(() => G.clock >= T(12, 50), 'kneel'), stepDo(() => { S.gameDone = true; humanSay(j, 'I WON. Kitty? KITTY?'); })]); return; }
+      if (G.clock >= T(12, 30) && G.clock < T(12, 50) && !S.gameDone) { j.status = 'playing a board game'; setPlan(j, 'game', [stepGo(...P(-3.5, 1.45), { face: 0 }), stepUntil(() => G.clock >= T(12, 50), 'boardgame'), stepDo(() => { S.gameDone = true; humanSay(j, 'I WON. Kitty? KITTY?'); })]); return; }
       const sees = humanSees(j);
       if (sees && !this.safe() && CAT.mode !== 'held') { j.status = 'CHASING YOU'; setPlan(j, 'chase', [stepSay(pick(['KITTY!', 'Come here, kitty!', 'I just want to HUG him!'])), stepChase(0.62, 5, 1.7), stepDo(() => this.tryGrab())]); return; }
       if (sees && this.safe()) { j.status = 'waiting for you'; const [x, z] = navNearestFree(CAT.x + 0.5, CAT.z + 0.5); setPlan(j, 'call', [stepGo(x, z), stepFaceCat(), stepSay(pick(['Kitty come DOWN!', 'I can SEE you, kitty.', 'Why is he up there?'])), stepWait(3, 'point')]); return; }
@@ -3896,7 +3906,7 @@ const L_NIECE = story({
     }
     if (h.id === 0) {
       if (G.clock < T(12, 30)) { setPlan(h, 'cook', [stepSpot('stove'), stepUntil(() => G.clock >= T(12, 30), 'cook')]); return; }
-      if (G.clock < T(12, 50)) { setPlan(h, 'game', [stepSay('Junie! Board game! Come on.'), stepGo(...P(-3.5, 2.6), { face: Math.PI }), stepUntil(() => G.clock >= T(12, 50), 'kneel')]); return; }
+      if (G.clock < T(12, 50)) { setPlan(h, 'game', [stepSay('Junie! Board game! Come on.'), stepGo(...P(-3.5, 2.6), { face: Math.PI }), stepUntil(() => G.clock >= T(12, 50), 'boardgame')]); return; }
       if (S.napping) { setPlan(h, 'tv', [stepSay('I will sit over here, then.'), stepSeat('chair', 'tv'), stepUntil(NEVER, 'tv')]); return; }
       setPlan(h, 'tv', [stepSeat('sofaM', 'tv'), stepUntil(NEVER, 'tv')]); return;
     }
@@ -3910,23 +3920,35 @@ const L_NIECE = story({
       onDown: () => humanSay(j, 'Bye kitty! ...Come back.') });
   },
   onEscape() { humanSay(this.j, 'He went all WIGGLY!'); },
+  cracker() {
+    const S = this.S, j = this.j, c = CAT; S.snack = false; humanSay(j, 'Kitty wants a cracker! Here, kitty!'); pop('CRACKER!', c.x, c.y + 0.6, c.z, 'good');
+    catAct('eat', 1.4, 1.3, () => { objDone('snack'); }); AU.crunch(); j.meter = Math.min(100, j.meter + 10); later(1.6, () => humanSay(HUM[1], 'Junie, kitty does not eat crackers. ...Apparently he does.'));
+  },
+  failMsg() {
+    const nap = this.S.napping, snack = !this.S.snack;
+    if (nap && !snack) return 'She napped. She never shared a single cracker. You have been out-negotiated by a small human.';
+    if (!nap && snack) return 'You got a cracker. She did not nap. She is still awake. She may never sleep again.';
+    return this.failText;
+  },
   mid() { const j = this.j; return [j.x - Math.sin(j.h) * 0.45, j.z - Math.cos(j.h) * 0.45]; },   // the middle of her, lying down
   context() {
     const S = this.S, j = this.j, c = CAT;
     if (S.napping && c.y > 0.3 && catOn(['sofa', 'armW', 'armE']) && d2(c.x, c.z, ...this.mid()) < 0.75 && !catSitting()) return { charm: { label: 'CURL UP ON HER', fn: () => catSit('loaf', null) } };
+    if (S.snack && !S.napping && c.mode !== 'held' && !catBusy() && d2(c.x, c.z, j.x, j.z) < 1.6) return { charm: { label: 'ASK FOR A CRACKER', fn: () => doMeow() } };   // the meow check in tick hands it over
     return null;
   },
   tick(dt) {
     const S = this.S, j = this.j, c = CAT;
     if (S.napping) {
-      if (catSitting(['loaf', 'lap']) && d2(c.x, c.z, ...this.mid()) < 0.8 && c.y > 0.3) { S.curlT += dt; if (S.curlT > 4 && !S.curl) { S.curl = true; extraDone('curl'); humanSay(HUM[1], 'Oh my god. Marcus. Get the camera.'); } }
+      j.meter = Math.min(100, j.meter + 2 * dt);   // recharging, unfortunately
+      if (catSitting(['loaf', 'lap']) && d2(c.x, c.z, ...this.mid()) < 0.8 && c.y > 0.3) { S.curlT += dt; if (S.curlT > 4 && !S.curl) { S.curl = true; extraDone('curl'); humanSay(HUM[1], 'Aww. Marcus. Get the camera.'); } }
       return;
     }
     // energy: running drains it, waiting for a cat who will not come down drains it, playing a board game does not
     const drain = j.planName === 'game' ? 0 : j.moving ? (j.planName === 'chase' ? 2.1 : 1.1) : j.planName === 'call' ? 1.0 : 0.35;
     j.meter = Math.max(0, j.meter - drain * dt);
     // meowing at her gets crackers, and more enthusiasm
-    if (G.stats.meows > (S.meows || 0) && S.snack && d2(c.x, c.z, j.x, j.z) < 2.8 && CAT.mode !== 'held') { S.snack = false; humanSay(j, 'Kitty wants a cracker! Here, kitty!'); pop('CRACKER!', c.x, c.y + 0.6, c.z, 'good'); catAct('eat', 1.4, 1.3, () => { objDone('snack'); }); AU.crunch(); j.meter = Math.min(100, j.meter + 10); later(1.6, () => humanSay(HUM[1], 'Junie, kitty does not eat crackers. ...Apparently he does.')); }
+    if (G.stats.meows > (S.meows || 0) && S.snack && d2(c.x, c.z, j.x, j.z) < 2.8 && CAT.mode !== 'held') this.cracker();
     if (G.stats.meows > (S.meows || 0) && !S.drawer && catNear(SPOT.cabinet.x, SPOT.cabinet.z + 0.3, 0.9) && d2(j.x, j.z, c.x, c.z) < 3.2 && j.planName !== 'game') { S.drawer = true; extraDone('drawer'); humanSay(j, 'I know where the TREATS are!'); BOWL.food = 1; later(1.8, () => humanSay(HUM[1], 'Junie, those are for SPECIAL.')); }
     S.meows = G.stats.meows;
     if (j.meter <= 0 && CAT.heldBy !== j) {
@@ -3936,7 +3958,15 @@ const L_NIECE = story({
     }
   },
   finishExtras() { if (!this.S.carried) extraDone('never'); },
-  draw() { const j = this.j; if (this.S.snack && !this.S.napping && j.carry !== 'cat') { const p = humanHand(j, 1); put('cyl', p[0], p[1], p[2], 0, 0, 0, 0.12, 0.05, 0.12, C('#f0c040')); } },
+  draw() {
+    // the board game on the coffee table while they play (and left out afterwards)
+    if (G.clock >= T(12, 30)) { const t = FBY.ctable; if (HUM[0].planName === 'game' && this.j.planName === 'game') this.S.boardX = clamp((HUM[0].x + this.j.x) / 2, t.x0 + 0.3, t.x1 - 0.3); const cx = this.S.boardX || (t.x0 + t.x1) / 2, cz = (t.z0 + t.z1) / 2, y = t.top, q = 0.105, cols = [C('#f2e6c8'), C('#d9534f'), C('#4a90d9'), C('#f0c040')];
+      put('box', cx, y + 0.008, cz, 0, 0, 0, 0.5, 0.016, 0.5, C('#3d6b4f'));
+      for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) put('box', cx + (a - 1.5) * q, y + 0.018, cz + (b - 1.5) * q, 0, 0, 0, q - 0.012, 0.006, q - 0.012, cols[(a + b) % 2 ? 0 : 1 + ((a * 3 + b) % 3)]);
+      const mv = Math.floor(G.clock / 2) % 4;   // the pawns hop along as the game goes on
+      [[-1.5, -1.5], [0.5, 1.5], [1.5, -0.5]].forEach(([a, b], i) => { const aa = G.clock < T(12, 50) ? ((a + 1.5 + (i === 0 ? mv : 0)) % 4) - 1.5 : a; put('cyl', cx + aa * q, y + 0.05, cz + b * q, 0, 0, 0, 0.04, 0.06, 0.04, cols[1 + i]); put('sph', cx + aa * q, y + 0.09, cz + b * q, 0, 0, 0, 0.035, 0.035, 0.035, cols[1 + i]); });
+      put('box', cx + 0.33, y + 0.02, cz - 0.05, 0.4, 0, 0, 0.04, 0.04, 0.04, C('#ffffff')); }
+    const j = this.j; if (this.S.snack && !this.S.napping && j.carry !== 'cat') { const p = humanHand(j, 1); put('cyl', p[0], p[1], p[2], 0, 0, 0, 0.12, 0.05, 0.12, C('#f0c040')); } },
   staffStatus(h) { return h.planName === 'game' ? 'board game' : h.id === 1 ? 'supervising' : null; },
   status() { return 'HER ENERGY ' + Math.round(this.j.meter) + '%  ·  CARRIED ' + this.S.carried + 'x'; }
 });
@@ -5162,7 +5192,7 @@ function finishLesson(win, why) {
   G.result = { win, grade, why };
   $('rTitle').textContent = 'LESSON ' + (G.li + 1) + ': ' + L.title;
   const st = $('stamp'); st.textContent = win ? grade : 'SEE ME'; st.className = win ? '' : 'fail';
-  $('rText').textContent = win ? L.winText : why === 'dignity' ? 'You ran out of dignity. You will be under the bed until tomorrow, thinking about nothing.' : L.failText;
+  $('rText').textContent = win ? L.winText : why === 'dignity' ? 'You ran out of dignity. You will be under the bed until tomorrow, thinking about nothing.' : L.failMsg ? L.failMsg() : L.failText;
   $('rObj').innerHTML = L.obj.map(o => '<li class="' + (o.done ? 'done' : 'miss') + '">' + esc(o.text) + (o.of ? ' (' + (o.n || 0) + '/' + o.of + ')' : '') + '</li>').join('');
   $('rExtra').innerHTML = L.extra.map(e => '<li class="' + (e.done ? 'done' : 'miss') + '">' + esc(e.text) + '</li>').join('');
   $('rStaff').innerHTML = HUM.map(h => '<div><b>' + h.name.toUpperCase() + ' (' + h.look.nick + ').</b> ' + esc(evalStaff(h)) + '</div>').join('');

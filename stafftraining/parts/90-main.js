@@ -61,7 +61,7 @@ function finishLesson(win, why) {
   G.result = { win, grade, why };
   $('rTitle').textContent = 'LESSON ' + (G.li + 1) + ': ' + L.title;
   const st = $('stamp'); st.textContent = win ? grade : 'SEE ME'; st.className = win ? '' : 'fail';
-  $('rText').textContent = win ? L.winText : why === 'dignity' ? 'You ran out of dignity. You will be under the bed until tomorrow, thinking about nothing.' : L.failText;
+  $('rText').textContent = win ? L.winText : why === 'dignity' ? 'You ran out of dignity. You will be under the bed until tomorrow, thinking about nothing.' : L.failMsg ? L.failMsg() : L.failText;
   $('rObj').innerHTML = L.obj.map(o => '<li class="' + (o.done ? 'done' : 'miss') + '">' + esc(o.text) + (o.of ? ' (' + (o.n || 0) + '/' + o.of + ')' : '') + '</li>').join('');
   $('rExtra').innerHTML = L.extra.map(e => '<li class="' + (e.done ? 'done' : 'miss') + '">' + esc(e.text) + '</li>').join('');
   $('rStaff').innerHTML = HUM.map(h => '<div><b>' + h.name.toUpperCase() + ' (' + h.look.nick + ').</b> ' + esc(evalStaff(h)) + '</div>').join('');

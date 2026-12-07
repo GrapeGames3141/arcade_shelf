@@ -107,7 +107,7 @@ const DOORS = {
 const COLS = {
   wood: C('#c8955c'), tile: C('#dfe9e6'), wallL: C('#f1e4cc'), wallB: C('#aebfd3'), wallT: C('#bfe0d8'), trim: C('#f7f3ea'),
   cab: C('#2f7f82'), top: C('#ead9b8'), fridge: C('#f2efe6'), sofa: C('#dba63a'), sofaD: C('#c08e2c'), navy: C('#2c3e63'),
-  walnut: C('#7a4e2d'), oak: C('#9b6a3c'), duvet: C('#8fb39a'), linen: C('#fbf6ea'), dresser: C('#efe4cf'), steel: C('#b9c0c6'),
+  walnut: C('#7a4e2d'), oak: C('#9b6a3c'), duvet: C('#8fb39a'), throwA: C('#e9a7a0'), throwB: C('#fbf1dc'), linen: C('#fbf6ea'), dresser: C('#efe4cf'), steel: C('#b9c0c6'),
   dark: C('#2a2c33'), carpet: C('#cdb89a'), sisal: C('#b9935a'), card: C('#c79a62'), leaf: C('#3f8f4f'), terra: C('#c7673f'), white: C('#ffffff')
 };
 // walls stretch with the layout: their ends follow the band warp. A wall's thickness is kept (it sits on a wall line).
