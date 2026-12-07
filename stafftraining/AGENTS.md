@@ -15,6 +15,7 @@ Test API: `window.ST`. Headless harness: `python test/shot.py menu | js ... | le
 | `00-util.js` | math, seeded RNG (`rnd`), `SAVE` (localStorage `stafftraining.*`, try/catch), mat4, `compose()` |
 | `10-gl.js` | the Doorbusters cartoon renderer relit for a room: instanced box/cyl/sph/quad/cone, sets `room` (static, no shadow), `stat`, `dyn`, `dynN` (per-frame, no shadow), `glass`; toon bands, shadow map, MSAA MRT + ink lines; procedural materials picked by `aR.x` (1 wood floor, 2 floor tile, 3 rug, 4 wall, 5 quilt, 6 wall tile, 7 stripes); `QUALITY` tiers |
 | `20-world.js` | apartment: `WALLS`, `FURN` (colliders that are also cat platforms, with `base`/`top`), `DOORS`, `SPOT` (named staff positions), static geometry, atlas art, collision (`collideCat`, `supportAt`, `topAt`), sight lines (`losClear`), camera ray, nav grid + A* for the staff |
+| `21-views.js` | the view out of each window: `paintView` draws a park (living room), the street with houses and a parked car (wide south), a tree with a bird feeder (tall south; cardinal by day, owl at night) and the city across a river (office); `view<i><tod>` rects sized to each window, one per time of day |
 | `25-scenes.js` | per-lesson set changes (`setScene`: long dinner table, beige couch, Christmas tree, suitcases on the bed), rebuilding the static world when the scene changes; extra spots (`tN0-2`, `tS0-2`, `tblN`, `door`, `tubEdge`) |
 | `30-cat.js` | cat state `CAT`, tank movement (keys, pads, bots) and stick movement (`IN.dir`), jump targeting, edge guard on furniture, zoomies, pose blending and the cat model |
 | `40-humans.js` | staff rig (two-bone IK arms and legs, named poses), plans as step lists (`go`, `seat`, `lie`, `chase`, `pose`, `say`, `do`, `until`), perception |
@@ -183,6 +184,11 @@ Progress is by lesson id (`PROG.open`, migrated once from the old index-based `u
   Ids are `<base>+<n>` so grades save separately; `train` keys are shared with the base. The menu shows each chapter as a list and the Advanced
   Course as a grid of numbered tiles; winning the last lesson of a chapter shows that chapter's certificate and starts the next; winning 68 shows the mastery one.
   Since lessons 7-18 were inserted the Advanced Course starts at index 18 (`ADV_START`); its bots pick the base from `LESSONS[i].basic`, not `i % 6`.
+
+- Coordinates: `catSit(kind, ref, x, z, ...)` takes WORLD coordinates. Values from the plan (the hand-placed numbers under `pushPlan()`)
+  must go through `hk()`. Lesson 3 once passed plan (5.5, 1.3), which put the cat on the floor behind the office chair instead of on the laptop.
+- Human poses `phone` (scrolling, phone in front of the face) and `call` (seated, phone at the right ear, drawn edge-on with the screen to the
+  cheek). Use `call` for any phone conversation, e.g. Marcus's meeting after the laptop surrenders in lesson 3.
 
 ## Test recipe
 ```

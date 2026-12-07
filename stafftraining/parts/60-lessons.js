@@ -139,7 +139,7 @@ const LESSONS = [
       narr('MANUAL: He is at the desk. Jump up and sit on the warm rectangle.', null, 6);
     },
     schedule(h) {
-      if (h.id === 0) { const p = this.S.surrender ? 'phone' : 'type'; setPlan(h, 'work', [stepSeat('chair', p), stepDo(() => { h.carry = this.S.surrender ? 'phone' : null; }), stepUntil(NEVER, p)]); }
+      if (h.id === 0) { const p = this.S.surrender ? 'call' : 'type'; setPlan(h, 'work', [stepSeat('chair', p), stepDo(() => { h.carry = this.S.surrender ? 'phone' : null; }), stepUntil(NEVER, p)]); }
       else setPlan(h, 'read', [stepSeat('sofaD', 'read'), stepDo(() => { h.carry = 'book'; }), stepUntil(NEVER, 'read')]);
     },
     context() {
@@ -147,18 +147,18 @@ const LESSONS = [
       return { mis: { label: 'SIT ON LAPTOP', fn: () => this.sitLaptop() }, charm: !S.meeting && !S.surrender ? { label: 'JOIN THE MEETING', fn: () => this.meeting() } : null };
     },
     sitLaptop() {
-      const S = this.S, M = HUM[0]; catSit('laptop', M, 5.5, 1.3, 0.77, -Math.PI / 2); S.sitN++; AU.keys();
+      const S = this.S, M = HUM[0]; catSit('laptop', M, hk(5.5), hk(1.3), 0.785, -Math.PI / 2); S.sitN++; AU.keys();
       if (!S.email && !S.surrender) { S.email = true; extraDone('email'); toast('EMAIL SENT', "To: Entire Company. Subject: 'jjjjjjjkkkk;;;;lp'"); humanSay(M, line(M, 'emailOops')); }
       if (S.surrender) { objDone('laptop'); return; }
       applyStim(M, 'sitOn', 1);
       if (!S.surrender && M.pri < 2 && M.seat === 'chair') setPlan(M, 'remove', [stepWait(1.5 + rr(0, 0.8), 'typeAround'), stepSay(line(M, 'laptopOff')), stepPose('carry', 0.45),
         stepDo(() => { if (CAT.sit && CAT.sit.kind === 'laptop') { CAT.sit = null; CAT.mode = 'held'; CAT.heldBy = M; M.carry = 'cat'; S.removed++; AU.mrow(); } else M.plan.length = 0; }), stepPose('carry', 0.6),
-        stepDo(() => { if (CAT.heldBy === M) { CAT.mode = 'free'; CAT.heldBy = null; M.carry = null; CAT.x = 4.3; CAT.z = 2.2; CAT.y = 0; CAT.h = -1; narr('MANUAL: Removed. This is normal. Go back up.', 'removed'); } })], 1);
+        stepDo(() => { if (CAT.heldBy === M) { CAT.mode = 'free'; CAT.heldBy = null; M.carry = null; CAT.x = hk(4.3); CAT.z = hk(2.2); CAT.y = 0; CAT.h = -1; narr('MANUAL: Removed. This is normal. Go back up.', 'removed'); } })], 1);
     },
     meeting() { const S = this.S, M = HUM[0]; S.meeting = true; CAT.h = -Math.PI / 2; catAct('stretch', 1.3, 0.4, () => { extraDone('meeting'); humanSay(M, line(M, 'meeting')); toast('MEETING CHAT', '"omg who is THAT" - "cat tax paid" - "promote him"'); applyStim(M, 'sitOn', 0.5); }); },
     surrender(M) {
       const S = this.S; S.surrender = true; G.laptopOpen = false; humanSay(M, line(M, 'laptopCave'));
-      setPlan(M, 'work', [stepPose('facepalm', 1.3), stepDo(() => { M.carry = 'phone'; }), stepUntil(NEVER, 'phone')]);
+      setPlan(M, 'work', [stepPose('facepalm', 1.3), stepDo(() => { M.carry = 'phone'; }), stepUntil(NEVER, 'call')]);
       if (CAT.sit && CAT.sit.kind === 'laptop') objDone('laptop'); else narr('MANUAL: He has closed it. It is still warm. Go and sit on it.', null, 5);
     },
     demandFor(h, type, m) {

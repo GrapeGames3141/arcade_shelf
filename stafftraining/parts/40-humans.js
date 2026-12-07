@@ -34,6 +34,7 @@ function poseTarget(h, T) {
     case 'read': T.hipY = 0.52; T.lean = -0.1; T.headP = 0.32; feet(0.42, 0.42, 0.02, 0.11); hands(-0.1, 0.86, 0.33, 0.1, 0.86, 0.33); break;
     case 'lapcat': T.hipY = 0.52; T.lean = -0.12; T.headP = 0.4; feet(0.42, 0.42, 0.02, 0.11); hands(-0.2, 0.72, 0.2, 0.08, 0.78, 0.3 + Math.sin(t * 3) * 0.05); break;
     case 'phone': T.hipY = 0.52; T.lean = -0.1; T.headP = 0.35; feet(0.42, 0.42, 0.02, 0.11); hands(-0.15, 0.64, 0.26, 0.06, 0.9, 0.3); break;
+    case 'call': T.hipY = 0.52; T.lean = -0.12; T.headP = 0.1; feet(0.42, 0.42, 0.02, 0.11); hands(-0.15, 0.64, 0.26, 0.15, 1.3, -0.01); break;   // seated, phone held to the right ear
     case 'type': T.hipY = 0.55; T.lean = 0.12; T.headP = 0.12; feet(0.36, 0.36, 0.02, 0.11); hands(-0.13, 0.8 + Math.sin(t * 17) * 0.012, 0.44, 0.13, 0.8 + Math.sin(t * 19 + 1) * 0.012, 0.44); break;
     case 'typeAround': T.hipY = 0.55; T.lean = 0.16; T.headP = 0.2; feet(0.36, 0.36, 0.02, 0.11); hands(-0.3, 0.8, 0.42, 0.3, 0.8 + Math.sin(t * 15) * 0.012, 0.42); break;
     case 'lie': T.rootRx = -Math.PI / 2; hands(-0.26, 0.86, 0.04, 0.3, 1.66, -0.02); T.headP = -0.05; break;
@@ -123,7 +124,10 @@ function drawHuman(h) {
   if (h.carry === 'spray') { cyl(hx, hy + 0.02, hz + 0.04, 0.035, 0.14, C('#4fb0d8')); box(hx, hy + 0.11, hz + 0.07, 0.04, 0.05, 0.09, C('#e04040')); }
   else if (h.carry === 'kibble') { put('box', hx, hy + 0.02, hz + 0.08, 0, 0, 0, 0.2, 0.3, 0.1, C('#ffffff'), ATLAS.rects.kibble); }
   else if (h.carry === 'book') { put('box', (P.lhx + P.rhx) / 2, hy + 0.04, hz + 0.03, 0, -0.5, 0, 0.26, 0.2, 0.03, C('#ffffff'), ATLAS.rects.book); }
-  else if (h.carry === 'phone') { box(hx, hy + 0.05, hz + 0.02, 0.07, 0.13, 0.012, C('#20242c')); }
+  else if (h.carry === 'phone') {
+    if (h.pose === 'call' && !h.moving) { put('box', hx + 0.006, hy + 0.04, hz + 0.02, 0, -0.25, 0, 0.016, 0.15, 0.075, C('#20242c')); put('box', hx - 0.003, hy + 0.04, hz + 0.02, 0, -0.25, 0, 0.004, 0.13, 0.062, C('#3d6fd0', 0.6)); }   // at the ear
+    else { box(hx, hy + 0.05, hz + 0.02, 0.075, 0.15, 0.014, C('#20242c')); box(hx, hy + 0.05, hz + 0.012, 0.062, 0.13, 0.004, C('#3d6fd0', 0.6)); }   // screen toward the face
+  }
   else if (h.carry === 'mug') { cyl(hx, hy + 0.04, hz + 0.05, 0.04, 0.09, C('#f1e4cc')); }
   else if (h.carry === 'pan') { put('cyl', hx, hy + 0.02, hz + 0.1, 0, 0, 0, 0.26, 0.04, 0.26, C('#30333a')); }
   else if (h.carry === 'broom') { limb(hx, hy + 0.3, hz - 0.1, hx, 0.08, hz + 0.3, 0.014, C('#b9935a')); box(hx, 0.05, hz + 0.32, 0.26, 0.08, 0.05, C('#e0b13c')); }

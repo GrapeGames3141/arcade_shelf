@@ -221,6 +221,7 @@ function buildScene() {
   popXf(); TGT = SET.dyn; drawDoors(); drawProps(); drawPukes(); pushPlan();
   // laptop
   box(5.5, 0.762, 1.3, 0.26, 0.02, 0.36, C('#c9ced6'));
+  if (G.laptopOpen) { box(5.535, 0.773, 1.3, 0.13, 0.003, 0.31, C('#2a2e36')); box(5.42, 0.773, 1.3, 0.07, 0.002, 0.11, C('#b4bac3')); }   // keys and trackpad
   if (G.laptopOpen) { put('box', 5.64, 0.89, 1.3, 0, 0, -0.18, 0.016, 0.25, 0.36, C('#c9ced6')); TGT = SET.dynN; put('quad', 5.628, 0.892, 1.3, -Math.PI / 2, -0.18, 0, 0.33, 0.22, 1, C('#ffffff', 0.8), ATLAS.rects[G.laptop]); TGT = SET.dyn; }
   else box(5.5, 0.782, 1.3, 0.26, 0.016, 0.36, C('#b9c0c6'));
   popXf();

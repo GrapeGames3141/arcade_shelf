@@ -199,8 +199,9 @@ const WINDOWS = [
 ];
 for (const w of WINDOWS) { w.x = hk(w.x); w.z = hk(w.z); w.w = hk(w.w); }
 function drawWindows(tod) {
-  const r = ATLAS.rects['win' + tod.win], glow = C('#ffffff', tod.winGlow);
-  for (const w of WINDOWS) {
+  const glow = C('#ffffff', tod.winGlow);
+  WINDOWS.forEach((w, i) => {
+    const r = ATLAS.rects['view' + i + tod.win] || ATLAS.rects['win' + tod.win];   // each window has its own view (21-views.js)
     if (w.ax === 'z') {
       put('quad', w.x, w.y, w.z - 0.01, Math.PI, 0, 0, w.w, w.h, 1, glow, r);
       box(w.x, w.y + w.h / 2, w.z - 0.03, w.w + 0.12, 0.06, 0.06, COLS.trim); box(w.x, w.y - w.h / 2, w.z - 0.05, w.w + 0.2, 0.05, 0.14, COLS.trim);
@@ -211,7 +212,7 @@ function drawWindows(tod) {
       box(w.x + s * 0.03, w.y + w.h / 2, w.z, 0.06, 0.06, w.w + 0.12, COLS.trim); box(w.x + s * 0.05, w.y - w.h / 2, w.z, 0.14, 0.05, w.w + 0.2, COLS.trim);
       box(w.x + s * 0.03, w.y, w.z - w.w / 2, 0.06, w.h, 0.06, COLS.trim); box(w.x + s * 0.03, w.y, w.z + w.w / 2, 0.06, w.h, 0.06, COLS.trim); box(w.x + s * 0.03, w.y, w.z, 0.04, w.h, 0.035, COLS.trim);
     }
-  }
+  });
 }
 function drawDoors() {
   for (const k in DOORS) {
