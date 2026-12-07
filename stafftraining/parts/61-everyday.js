@@ -423,7 +423,7 @@ const HIDES = planned([
   { id: 'tub', name: 'IN THE BATHTUB', ex: 4.7, ez: -4.07, ey: 0.56, hx: 4.7, hz: -4.07, cover: 1, low: true, look: [4.7, -3.35] },
   { id: 'cab', name: 'IN THE CABINET', ex: -5.28, ez: 2.68, ey: 0, hx: -5.72, hz: 2.68, cover: 1, low: true, look: [-4.75, 2.68] },
   { id: 'chair', name: 'BEHIND THE ARMCHAIR', ex: -1.3, ez: 2.2, ey: 0, hx: -1.36, hz: 1.92, cover: 1, low: true, look: [-0.75, 1.92] },
-  { id: 'desk', name: 'UNDER THE DESK', ex: 5.05, ez: 1.3, ey: 0, hx: 5.55, hz: 1.3, cover: 1, low: true, look: [4.55, 1.3] },
+  { id: 'desk', name: 'UNDER THE DESK', ex: 4.98, ez: 1.86, ey: 0, hx: 5.55, hz: 1.86, cover: 1, low: true, look: [4.42, 1.86] },
   { id: 'fridge', name: 'ON THE FRIDGE', ex: 2.74, ez: -4.09, ey: 1.82, open: true, cover: 0.75, look: [2.74, -3.2] },
   { id: 'tree', name: 'ON THE CAT TREE', ex: -1.05, ez: 4.02, ey: 1.26, open: true, cover: 0.35, look: [-1.05, 3.2] },
   { id: 'box', name: 'IN THE BOX', ex: 0, ez: 0, ey: 0, open: true, cover: 0.55, look: [0, 0], box: true }
@@ -457,8 +457,8 @@ const L_VET = story({
     return null;
   },
   used(s) { const S = this.S; if (!S.used[s.id]) { S.used[s.id] = true; S.nUsed++; objCount('spots', S.nUsed); } },
-  hide(s) { const S = this.S; S.hid = s; this.used(s); CAT.mode = 'hidden'; CAT.x = s.hx; CAT.z = s.hz; CAT.y = s.ey > 0.1 ? s.ey - 0.25 : 0; AU.pat(); pop('hidden', s.hx, 0.6, s.hz, 'cat'); },
-  unhide() { const S = this.S, s = S.hid; if (!s) return; S.hid = null; S.left[s.id] = G.time; CAT.mode = 'free'; CAT.x = s.ex; CAT.z = s.ez; CAT.y = s.ey; CAT.vy = 0; CAT.sit = null; },
+  hide(s) { const S = this.S; S.hid = s; this.used(s); CAT.mode = 'hidden'; CAT.hideAt = { x: s.ex, z: s.ez, y: s.ey }; CAT.x = s.hx; CAT.z = s.hz; CAT.y = s.ey > 0.1 ? s.ey - 0.25 : 0; AU.pat(); pop('hidden', s.hx, 0.6, s.hz, 'cat'); },
+  unhide() { const S = this.S, s = S.hid; if (!s) return; S.hid = null; S.left[s.id] = G.time; CAT.mode = 'free'; CAT.hideAt = null; CAT.x = s.ex; CAT.z = s.ez; CAT.y = s.ey; CAT.vy = 0; CAT.sit = null; },
   // the staff search: each picks the next spot nobody checked lately and says it out loud
   schedule(h) {
     const S = this.S; if (S.inCarrier) return;

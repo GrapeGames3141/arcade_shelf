@@ -1555,7 +1555,7 @@ const CAT = {
   dignity: 100, meals: 0, lastMove: 0
 };
 function catReset(x, z, h, y = 0) {
-  Object.assign(CAT, { x, z, y, vy: 0, h, vx: 0, vz: 0, speed: 0, mode: 'free', zoomT: 0, zoomCd: 0, edgeT: 0, idleT: 0, bump: 0, act: null, jump: null, sit: null, heldBy: null, flee: null, dignity: 100, meals: 0, lookAt: null });
+  Object.assign(CAT, { x, z, y, vy: 0, h, vx: 0, vz: 0, speed: 0, mode: 'free', zoomT: 0, zoomCd: 0, edgeT: 0, idleT: 0, bump: 0, act: null, jump: null, sit: null, heldBy: null, flee: null, dignity: 100, meals: 0, lookAt: null, hideAt: null });
   for (const k in CAT.pose) CAT.pose[k] = 0; CAT.pose.tailUp = 0.5; CAT.pose.eye = 1; CAT.pose.pupil = 0.4; CAT.pose.pawSide = 1;
 }
 const catFwd = () => [Math.sin(CAT.h), Math.cos(CAT.h)];
@@ -3634,7 +3634,7 @@ const HIDES = planned([
   { id: 'tub', name: 'IN THE BATHTUB', ex: 4.7, ez: -4.07, ey: 0.56, hx: 4.7, hz: -4.07, cover: 1, low: true, look: [4.7, -3.35] },
   { id: 'cab', name: 'IN THE CABINET', ex: -5.28, ez: 2.68, ey: 0, hx: -5.72, hz: 2.68, cover: 1, low: true, look: [-4.75, 2.68] },
   { id: 'chair', name: 'BEHIND THE ARMCHAIR', ex: -1.3, ez: 2.2, ey: 0, hx: -1.36, hz: 1.92, cover: 1, low: true, look: [-0.75, 1.92] },
-  { id: 'desk', name: 'UNDER THE DESK', ex: 5.05, ez: 1.3, ey: 0, hx: 5.55, hz: 1.3, cover: 1, low: true, look: [4.55, 1.3] },
+  { id: 'desk', name: 'UNDER THE DESK', ex: 4.98, ez: 1.86, ey: 0, hx: 5.55, hz: 1.86, cover: 1, low: true, look: [4.42, 1.86] },
   { id: 'fridge', name: 'ON THE FRIDGE', ex: 2.74, ez: -4.09, ey: 1.82, open: true, cover: 0.75, look: [2.74, -3.2] },
   { id: 'tree', name: 'ON THE CAT TREE', ex: -1.05, ez: 4.02, ey: 1.26, open: true, cover: 0.35, look: [-1.05, 3.2] },
   { id: 'box', name: 'IN THE BOX', ex: 0, ez: 0, ey: 0, open: true, cover: 0.55, look: [0, 0], box: true }
@@ -3668,8 +3668,8 @@ const L_VET = story({
     return null;
   },
   used(s) { const S = this.S; if (!S.used[s.id]) { S.used[s.id] = true; S.nUsed++; objCount('spots', S.nUsed); } },
-  hide(s) { const S = this.S; S.hid = s; this.used(s); CAT.mode = 'hidden'; CAT.x = s.hx; CAT.z = s.hz; CAT.y = s.ey > 0.1 ? s.ey - 0.25 : 0; AU.pat(); pop('hidden', s.hx, 0.6, s.hz, 'cat'); },
-  unhide() { const S = this.S, s = S.hid; if (!s) return; S.hid = null; S.left[s.id] = G.time; CAT.mode = 'free'; CAT.x = s.ex; CAT.z = s.ez; CAT.y = s.ey; CAT.vy = 0; CAT.sit = null; },
+  hide(s) { const S = this.S; S.hid = s; this.used(s); CAT.mode = 'hidden'; CAT.hideAt = { x: s.ex, z: s.ez, y: s.ey }; CAT.x = s.hx; CAT.z = s.hz; CAT.y = s.ey > 0.1 ? s.ey - 0.25 : 0; AU.pat(); pop('hidden', s.hx, 0.6, s.hz, 'cat'); },
+  unhide() { const S = this.S, s = S.hid; if (!s) return; S.hid = null; S.left[s.id] = G.time; CAT.mode = 'free'; CAT.hideAt = null; CAT.x = s.ex; CAT.z = s.ez; CAT.y = s.ey; CAT.vy = 0; CAT.sit = null; },
   // the staff search: each picks the next spot nobody checked lately and says it out loud
   schedule(h) {
     const S = this.S; if (S.inCarrier) return;
@@ -5331,7 +5331,8 @@ function camUpdate(dt) {
     const kx = (APT.x1 - APT.x0) / hk(12), kz = (APT.z1 - APT.z0) / hk(9), k = Math.max(kx, kz);   // frame the whole apartment, whatever its size
     CAM.pos = [hk(Math.sin(a) * (wide ? 7.5 : 10) * k + (wide ? -5.5 * kx : 0)), (wide ? 11.5 : 12.5) * HK * k, hk(Math.cos(a) * (wide ? 11 : 13) * k)]; CAM.tgt = [hk(wide ? -5.2 * kx : 0), 0.2, hk(0.6)]; return;
   }
-  const c = CAT, port = innerHeight > innerWidth * 1.1;
+  // a hidden cat is inside furniture: frame the hiding place from its entrance instead
+  const c = CAT.mode === 'hidden' && CAT.hideAt ? Object.assign({}, CAT, CAT.hideAt) : CAT, port = innerHeight > innerWidth * 1.1;
   // the view always swings round behind the cat (a touch drag elsewhere holds it off while the finger is down: a peek)
   if (IN.look && (G.phase !== 'play' || performance.now() - IN.look.t > 2500)) IN.look = null;   // a stuck peek never freezes the view
   const follow = IN.look && IN.look.on ? 0 : c.mode === 'held' ? 2 : 5.5;

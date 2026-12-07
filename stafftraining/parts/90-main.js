@@ -232,7 +232,8 @@ function camUpdate(dt) {
     const kx = (APT.x1 - APT.x0) / hk(12), kz = (APT.z1 - APT.z0) / hk(9), k = Math.max(kx, kz);   // frame the whole apartment, whatever its size
     CAM.pos = [hk(Math.sin(a) * (wide ? 7.5 : 10) * k + (wide ? -5.5 * kx : 0)), (wide ? 11.5 : 12.5) * HK * k, hk(Math.cos(a) * (wide ? 11 : 13) * k)]; CAM.tgt = [hk(wide ? -5.2 * kx : 0), 0.2, hk(0.6)]; return;
   }
-  const c = CAT, port = innerHeight > innerWidth * 1.1;
+  // a hidden cat is inside furniture: frame the hiding place from its entrance instead
+  const c = CAT.mode === 'hidden' && CAT.hideAt ? Object.assign({}, CAT, CAT.hideAt) : CAT, port = innerHeight > innerWidth * 1.1;
   // the view always swings round behind the cat (a touch drag elsewhere holds it off while the finger is down: a peek)
   if (IN.look && (G.phase !== 'play' || performance.now() - IN.look.t > 2500)) IN.look = null;   // a stuck peek never freezes the view
   const follow = IN.look && IN.look.on ? 0 : c.mode === 'held' ? 2 : 5.5;

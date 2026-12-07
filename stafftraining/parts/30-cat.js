@@ -14,7 +14,7 @@ const CAT = {
   dignity: 100, meals: 0, lastMove: 0
 };
 function catReset(x, z, h, y = 0) {
-  Object.assign(CAT, { x, z, y, vy: 0, h, vx: 0, vz: 0, speed: 0, mode: 'free', zoomT: 0, zoomCd: 0, edgeT: 0, idleT: 0, bump: 0, act: null, jump: null, sit: null, heldBy: null, flee: null, dignity: 100, meals: 0, lookAt: null });
+  Object.assign(CAT, { x, z, y, vy: 0, h, vx: 0, vz: 0, speed: 0, mode: 'free', zoomT: 0, zoomCd: 0, edgeT: 0, idleT: 0, bump: 0, act: null, jump: null, sit: null, heldBy: null, flee: null, dignity: 100, meals: 0, lookAt: null, hideAt: null });
   for (const k in CAT.pose) CAT.pose[k] = 0; CAT.pose.tailUp = 0.5; CAT.pose.eye = 1; CAT.pose.pupil = 0.4; CAT.pose.pawSide = 1;
 }
 const catFwd = () => [Math.sin(CAT.h), Math.cos(CAT.h)];
