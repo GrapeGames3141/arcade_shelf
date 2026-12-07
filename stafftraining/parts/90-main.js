@@ -23,7 +23,8 @@ function startLesson(i) {
   G.time = 0; G.clock = LESSON.start; G.lamps = {}; for (const k of LESSON.lampsOn) G.lamps[k] = true; G.tvOn = false; G.laptop = 'call'; G.laptopOpen = true;
   G.narr = []; G.pops = []; G.later = []; G.canFinish = false; G.groomT = 0; G.meowN = 0; G.slow = 0; G.objFlash = 0; G.paused = false;
   G.stats = { incidents: 0, indignities: 0, meows: 0, knocks: 0, zooms: 0, trips: 0, traps: 0 }; hackReset();
-  LESSON.setup(); CAT.coat = SETTINGS.coat; G.tod = LESSON.tod(G.clock); buildChips();
+  LESSON.setup(); if (CAT.mode === 'free' && CAT.y < 0.1 && !navFree(CAT.x, CAT.z)) [CAT.x, CAT.z] = navNearestFree(CAT.x, CAT.z);   // never start inside a piece of furniture
+  CAT.coat = SETTINGS.coat; G.tod = LESSON.tod(G.clock); buildChips();
   G.phase = 'play'; for (const id of ['menu', 'brief', 'pause', 'report']) $(id).classList.add('hidden'); $('hud').classList.remove('hidden');
   setText($('lessonTitle'), (i + 1) + '. ' + LESSON.title); _objKey = ''; AU.startMusic(); camSnap(); netStart(i);
 }
