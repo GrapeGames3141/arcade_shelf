@@ -1342,20 +1342,21 @@ function navLine(ax, az, bx, bz) { const n = Math.ceil(d2(ax, az, bx, bz) / 0.08
 function navPath(ax, az, bx, bz) {
   [ax, az] = navNearestFree(ax, az); [bx, bz] = navNearestFree(bx, bz);
   if (navLine(ax, az, bx, bz)) return [[bx, bz]];
-  const W = NAV.w, N = W * NAV.h, [si, sj] = navI(ax, az), [gi, gj] = navI(bx, bz), s = sj * W + si, g = gj * W + gi;
+  const W = NAV.w, N = W * NAV.h, [si, sj] = navI(ax, az), [gi, gj] = navI(bx, bz), s = sj * W + si; let g = gj * W + gi;
   const gs = new Float32Array(N).fill(1e9), fs = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), closed = new Uint8Array(N), open = [s];
-  gs[s] = 0; fs[s] = 0;
+  gs[s] = 0; fs[s] = 0; let near = s, nearH = 1e9;
   while (open.length) {
     let bi = 0; for (let k = 1; k < open.length; k++) if (fs[open[k]] < fs[open[bi]]) bi = k;
     const c = open[bi]; open[bi] = open[open.length - 1]; open.pop(); if (c === g) break; if (closed[c]) continue; closed[c] = 1;
-    const ci = c % W, cj = (c / W) | 0;
+    const ci = c % W, cj = (c / W) | 0, ch = hyp(ci - gi, cj - gj); if (ch < nearH) { nearH = ch; near = c; }
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
       if (!di && !dj) continue; const ni = ci + di, nj = cj + dj; if (ni < 0 || nj < 0 || ni >= W || nj >= NAV.h) continue; const n = nj * W + ni; if (NAV.blk[n] || closed[n]) continue;
       if (di && dj && (NAV.blk[cj * W + ni] || NAV.blk[nj * W + ci])) continue;
       const ng = gs[c] + (di && dj ? 1.414 : 1); if (ng < gs[n]) { gs[n] = ng; from[n] = c; fs[n] = ng + hyp(ni - gi, nj - gj); open.push(n); }
     }
   }
-  if (from[g] < 0) return [[bx, bz]];
+  // the goal is walled off (a pocket behind furniture): walk to the closest reachable spot, never straight through
+  if (from[g] < 0) { if (near === s) return [[ax, az]]; g = near; bx = APT.x0 + (g % W + .5) * NAV.cs; bz = APT.z0 + (((g / W) | 0) + .5) * NAV.cs; }
   const pts = []; for (let c = g; c >= 0; c = from[c]) pts.push([APT.x0 + (c % W + .5) * NAV.cs, APT.z0 + (((c / W) | 0) + .5) * NAV.cs]);
   pts.reverse(); pts[pts.length - 1] = [bx, bz];
   const out = []; let cx = ax, cz = az, i = 0;
