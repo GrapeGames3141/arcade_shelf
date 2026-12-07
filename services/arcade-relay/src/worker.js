@@ -10,7 +10,9 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/health') return new Response('ok');
     if (url.pathname === '/scores') return scores(request, env, url);
-    if (url.pathname !== '/ws') return new Response('Arcade Shelf relay', { status: 404 });
+    // a game server, not a website: keep crawlers out of it (Search Console reported its root as a 404 page)
+    if (url.pathname === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n', { headers: { 'content-type': 'text/plain', 'x-robots-tag': 'noindex' } });
+    if (url.pathname !== '/ws') return new Response('Arcade Shelf relay', { status: 404, headers: { 'x-robots-tag': 'noindex' } });
     const room = (url.searchParams.get('room') || '').toUpperCase(), game = url.searchParams.get('game') || '';
     if (!/^[A-Z2-9]{5}$/.test(room) || !/^[a-z0-9-]{1,40}$/.test(game)) return new Response('Bad room', { status: 400 });
     const origin = request.headers.get('Origin') || '';

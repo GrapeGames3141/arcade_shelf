@@ -120,6 +120,12 @@ class PagesTests(unittest.TestCase):
         self.assertIn('<title>The Arcade Shelf</title>', lobby)
         self.assertIn('href="privacy.html"', lobby)
         self.assertTrue((out / 'privacy.html').exists())
+        # a real 404 page, or Cloudflare Pages answers every unknown path with the lobby and crawlers find endless copies
+        missing = (out / '404.html').read_text(encoding='utf-8')
+        self.assertIn('<meta name="robots" content="noindex">', missing)
+        self.assertNotIn('rel="canonical"', missing)
+        self.assertEqual(re.findall(r'href="(?![a-z]+:|/)', missing), [])
+        if (out / 'sw.js').exists(): self.assertNotIn('404.html', (out / 'sw.js').read_text(encoding='utf-8'))
         self.assertIn('aria-label="The Arcade Shelf home"', lobby)
         self.assertIn('https://thearcadeshelf.com/', lobby)
         self.assertIn(f'content="Explore {active_count} free browser games at The Arcade Shelf."', lobby)

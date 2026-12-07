@@ -24,11 +24,15 @@ export default {
     }
     if (url.pathname === '/ws') {
       const code = (url.searchParams.get('room') || '').toUpperCase();
-      if (!/^[A-Z2-9]{5}$/.test(code)) return new Response('Bad room code', { status: 400 });
+      if (!/^[A-Z2-9]{5}$/.test(code)) return new Response('Bad room code', { status: 400, headers: { 'x-robots-tag': 'noindex' } });
       if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
       return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(request);
     }
-    if (url.pathname === '/' || url.pathname === '') return Response.redirect(new URL('/cartastrophe-online.html', url).toString(), 302);
+    // only the game page is for search engines: the room API and socket are not pages
+    if (url.pathname === '/robots.txt') return new Response('User-agent: *\nDisallow: /api/\nDisallow: /ws\nAllow: /cartastrophe-online\n', { headers: { 'content-type': 'text/plain' } });
+    if (url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404, headers: { 'x-robots-tag': 'noindex' } });
+    // one public address for the page (static assets also answer /cartastrophe-online.html with a redirect to it)
+    if (url.pathname === '/' || url.pathname === '') return Response.redirect(new URL('/cartastrophe-online', url).toString(), 301);
     return env.ASSETS.fetch(request);
   }
 };

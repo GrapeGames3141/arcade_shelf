@@ -273,6 +273,19 @@ def link_guides(source, infos):
         return article[:-len("</article>")] + link + "</article>"
     return re.sub(r'<article class="game-card".*?</article>', add, source, flags=re.S)
 
+def write_not_found(out):
+    """A real 404 page. Without a top-level 404.html, Cloudflare Pages treats the site as a single-page app and answers
+    every unknown path with the lobby (status 200). The lobby's relative links then resolve one folder deeper on each
+    hop, so crawlers found tens of thousands of copies such as /floppybird/paintgarage/.../barncount.html.
+    It can be served at any depth, so its links start at the site root, and it is kept out of search results."""
+    body = ('<main class="shell" style="padding:12vh 0 18vh;text-align:center"><h1>That page is not on the shelf</h1>'
+            '<p>The link may be old or mistyped.</p><p><a class="button" href="/">Browse all the games</a> &middot; <a href="/guides">Game guides</a></p></main>')
+    page = page_shell("Page not found | The Arcade Shelf", "This page does not exist on The Arcade Shelf.", "", body, 0, False,
+                      '<meta name="robots" content="noindex">\n')
+    page = page.replace(f'<link rel="canonical" href="{SITE}">\n', "")
+    page = re.sub(r'(href)="(?![a-z]+:|/|#)([^"]*)"', lambda m: f'{m.group(1)}="/{pretty(m.group(2)).removesuffix("index")}"', page)
+    (out / "404.html").write_text(page.replace('href="/index.html#', 'href="/#'), encoding="utf-8")
+
 def write_sitemap(out, infos, games):
     urls = ["", "guides.html", *INFO_PAGES] + [f'guides/{i["slug"]}.html' for i in infos] + [f"{g.name}/{entry_name(g)}" for g in games]
     (out / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
@@ -283,7 +296,7 @@ def write_sitemap(out, infos, games):
 # sw.js (root) is the service worker. The build fills its file list with every packaged file and a short content hash,
 # so an installed shelf downloads everything once and afterwards only what changed. Every page except the byte-exact
 # experiments registers it and links the app manifest, so the shelf can be installed from any page.
-OFFLINE_SKIP = {"_headers", ".nojekyll", "robots.txt", "sitemap.xml", "ads.txt", "sw.js"}
+OFFLINE_SKIP = {"_headers", ".nojekyll", "robots.txt", "sitemap.xml", "ads.txt", "sw.js", "404.html"}
 OFFLINE_FIRST = ("index.html", "arcade.css", "arcade.js", "site.webmanifest", "favicon.svg", "icon-192.png", "icon-512.png")
 OFFLINE_CDNS = ("fonts.googleapis.com", "cdnjs.cloudflare.com", "cdn.tailwindcss.com", "cdn.jsdelivr.net", "unpkg.com")
 OFFLINE_SNIPPET = ("<script id=\"arcade-offline\">(function(){if(!('serviceWorker' in navigator))return;"
@@ -405,6 +418,7 @@ def build(root=ROOT):
     source = link_guides(source, guide_infos)
     (out / "index.html").write_text(source, encoding="utf-8")
     write_sitemap(out, guide_infos, games)
+    write_not_found(out)
     if (root / "ads.txt").is_file():
         shutil.copyfile(root / "ads.txt", out / "ads.txt")
     for name in ("arcade.css", "arcade.js", ".nojekyll", "privacy.html", "_headers"):

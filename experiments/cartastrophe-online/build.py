@@ -36,7 +36,7 @@ open(P('src', 'sim.js'), 'w', encoding='utf-8', newline='\n').write(''.join(body
 head = read(P('shared', '00-head.html'))
 ui_html = read(P('client', 'online.html'))
 ui_css = read(P('client', 'online.css'))
-head = head.replace('<title>Cartastrophe</title>', '<title>Cartastrophe Online (prototype)</title>')
+head = head.replace('<title>Cartastrophe</title>', '<title>Cartastrophe Online (prototype)</title>\n<link rel="canonical" href="https://multiplayer.thearcadeshelf.com/cartastrophe-online">')
 head = head.replace('</style>', ui_css + '\n</style>')
 head = head.replace('<div id="fps"></div>', ui_html + '\n<div id="fps"></div>')
 js_parts = ['10-util.js', '20-gl.js', '30-meshes.js', '40-world.js', '50-physics.js', '60-ai.js', '70-game.js', '80-audio.js']
