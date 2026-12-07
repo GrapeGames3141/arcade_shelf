@@ -80,6 +80,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Redline 1K | `redline/redline.html` | `http://127.0.0.1:8000/redline/redline.html` |
 | Glow Trace | `glowtrace/glowtrace.html` | `http://127.0.0.1:8000/glowtrace/glowtrace.html` |
 | Floodwater Run | `floodwater-run/floodwater-run.html` | `http://127.0.0.1:8000/floodwater-run/floodwater-run.html` |
+| Nuts! | `nuts/nuts.html` | `http://127.0.0.1:8000/nuts/nuts.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 

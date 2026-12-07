@@ -82,6 +82,7 @@ The root repository uses branch `main` and has origin `https://github.com/GrapeG
 | Redline 1K | `redline\redline.html` | none yet |
 | Glow Trace | `glowtrace\glowtrace.html` | none yet |
 | Floodwater Run | `floodwater-run\floodwater-run.html` | none yet |
+| Nuts! | `nuts\nuts.html` | none yet |
 
 `experiments\Astra-demo\Astra-demo.html`, `experiments\demo\demo.html`, `experiments\procedural-demo\procedural-demo.html`, `experiments\art-demo\art-demo.html`, `experiments\rain-dragon-express\fable.html`, and `experiments\aurora-slipway\aurora-slipway.html` are explicitly curated nested arcade and Pages entrypoints. Rain Dragon Express and Aurora Slipway are copied byte-for-byte and have no shared home tab. Aurora Slipway uses ISO-8859-15 (`l9`) bytes, so preserve its Pages `no-transform` and content-type headers. The other curated entries receive the standard home tab. Their evidence, plans, build notes, and sibling experiments stay excluded. `experiments\humanoid-model-experiment\humanoid-model-experiment.html` remains a development prototype, not an arcade entry. Its historical Drive export is `human.html`; do not update that copy unless the user asks.
 
