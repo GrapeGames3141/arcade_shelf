@@ -238,18 +238,20 @@ function camUpdate(dt) {
   if (IN.look && (G.phase !== 'play' || performance.now() - IN.look.t > 2500)) IN.look = null;   // a stuck peek never freezes the view
   const follow = IN.look && IN.look.on ? 0 : c.mode === 'held' ? 2 : 5.5;
   CAMS.h += angWrap(c.h - CAMS.h) * (CAMS.snap ? 1 : 1 - Math.exp(-follow * dt));
-  const dist = port ? 2.35 : 2.05, hgt = port ? 1.2 : 1.02, skip = supportAt(c.x, c.z, c.y + 0.05).f, ox = c.x, oy = c.y + 0.42, oz = c.z;
+  // under a table: drop the view below the top so the cat stays in sight
+  const over = FURN.find(f => f.base > c.y + 0.3 && f.base < c.y + 1.2 && c.x > f.x0 && c.x < f.x1 && c.z > f.z0 && c.z < f.z1);
+  const dist = (port ? 2.35 : 2.05) * (over ? 0.8 : 1), hgt = over ? Math.max(0.2, over.base - 0.16 - c.y) : port ? 1.2 : 1.02, skip = supportAt(c.x, c.z, c.y + 0.05).f, ox = c.x, oy = c.y + 0.42, oz = c.z;
   const clear = a => camRay(ox, oy, oz, c.x - Math.sin(a) * dist, c.y + hgt, c.z - Math.cos(a) * dist, skip);
   // when the view from behind is blocked (back against a wall), swing round to the clearest side
   let bo = 0, bs = -9; const k0 = clear(CAMS.h);
-  if (k0 < (CAMS.off === 0 ? 0.3 : 0.42)) for (const o of [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1]) { const sc = Math.min(o === 0 ? k0 : clear(CAMS.h + o), 0.85) - Math.abs(o) * 0.05 + (o === CAMS.off ? 0.1 : 0); if (sc > bs) { bs = sc; bo = o; } }
+  if (k0 < (over ? 0.7 : CAMS.off === 0 ? 0.3 : 0.42)) for (const o of [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1]) { const sc = Math.min(o === 0 ? k0 : clear(CAMS.h + o), 0.85) - Math.abs(o) * 0.05 + (o === CAMS.off ? 0.1 : 0); if (sc > bs) { bs = sc; bo = o; } }
   CAMS.off = bo; CAMS.offS = CAMS.snap ? bo : damp(CAMS.offS || 0, bo, 4.5, dt);
   const ca = CAMS.h + CAMS.offS, fx = Math.sin(CAMS.h), fz = Math.cos(CAMS.h);
-  const tx = c.x + fx * 0.5 * Math.cos(CAMS.offS), ty = c.y + 0.44 + (c.mode === 'held' ? 0.5 : 0), tz = c.z + fz * 0.5 * Math.cos(CAMS.offS);
+  const tx = c.x + fx * 0.5 * Math.cos(CAMS.offS), ty = c.y + (over ? Math.min(0.44, hgt * 0.6) : 0.44) + (c.mode === 'held' ? 0.5 : 0), tz = c.z + fz * 0.5 * Math.cos(CAMS.offS);
   let px = c.x - Math.sin(ca) * dist, py = c.y + hgt, pz = c.z - Math.cos(ca) * dist;
   const k = clear(ca);
   if (k < 1) { const kk = Math.max(0.16, k - 0.07); px = ox + (px - ox) * kk; pz = oz + (pz - oz) * kk; py = oy + (py - oy) * kk + (1 - kk) * 0.45; }
-  py = Math.min(py, APT.H - 0.12);
+  py = Math.min(py, over ? over.base - 0.08 : APT.H - 0.12);
   const s = CAMS.snap ? 1 : 1 - Math.exp(-9 * dt); CAMS.snap = false;
   CAM.pos = [lerp(CAM.pos[0], px, s), lerp(CAM.pos[1], py, s), lerp(CAM.pos[2], pz, s)]; CAM.tgt = [lerp(CAM.tgt[0], tx, s), lerp(CAM.tgt[1], ty, s), lerp(CAM.tgt[2], tz, s)];
   // the smoothed camera can swing through a wall or a wardrobe on its way round: never leave it behind something
