@@ -114,13 +114,13 @@ function drawHuman(h) {
   else { const mz = L.beard ? 0.03 : 0; put('box', 0, -0.062, 0.124 + mz, 0, 0, 0, 0.022, 0.008, 0.01, C('#5a1f1f')); for (const sd of [-1, 1]) put('box', sd * 0.019, -0.057, 0.122 + mz, 0, 0, sd * 0.5, 0.02, 0.008, 0.01, C('#5a1f1f')); }   // a small smile, corners up
   if (L.beard) { put('sph', 0, -0.09, 0.0, 0, 0, 0, 0.215, 0.1, 0.17, L.hair); }
   if (L.specs) { const G2 = C('#20242c'); for (const sd of [-1, 1]) { const x = sd * 0.046; put('box', x, 0.046, 0.128, 0, 0, 0, 0.07, 0.008, 0.006, G2); put('box', x, -0.012, 0.128, 0, 0, 0, 0.07, 0.008, 0.006, G2); put('box', x - 0.035, 0.017, 0.127, 0, 0, 0, 0.008, 0.066, 0.006, G2); put('box', x + 0.035, 0.017, 0.127, 0, 0, 0, 0.008, 0.066, 0.006, G2); } put('box', 0, 0.03, 0.128, 0, 0, 0, 0.024, 0.008, 0.006, G2); }   // frames only, so the eyes show
-  pushXf(0, 0.045, 0, 0, 0, 0, 1.13);   // hair sits on the capsule head like a toy hairpiece
-  if (L.beard) { put('sph', 0, 0.045, -0.018, 0, 0, 0, 0.245, 0.2, 0.235, L.hair); }
-  if (L.short) { put('sph', 0, 0.05, -0.012, 0, 0, 0, 0.245, 0.19, 0.24, L.hair); put('sph', 0, 0.098, 0.04, 0.2, 0, 0, 0.2, 0.08, 0.16, L.hair); }
-  if (L.bald) { put('sph', 0, 0.0, -0.035, 0, 0, 0, 0.25, 0.15, 0.2, L.hair); }
-  if (L.pig) { put('sph', 0, 0.045, -0.015, 0, 0, 0, 0.25, 0.215, 0.245, L.hair); for (const sd of [-1, 1]) { sph(sd * 0.13, 0.02, -0.03, 0.055, L.hair); put('sph', sd * 0.15, -0.05, -0.04, 0, 0, sd * 0.3, 0.06, 0.12, 0.06, L.hair); sph(sd * 0.12, 0.05, -0.02, 0.022, C('#e2607f')); } }
-  if (L.bun) { put('sph', 0, 0.04, -0.02, 0, 0, 0, 0.25, 0.215, 0.245, L.hair); sph(0, 0.15, -0.05, 0.062, L.hair); put('sph', 0, -0.03, -0.07, 0, 0, 0, 0.22, 0.2, 0.14, L.hair); }
-  popXf();
+  // hair: a cap that hugs the capsule head (it is 0.25 across, its top at 0.13): a dome over the crown, a piece behind the ears, then the style
+  const H = L.hair, cap = (back = 0) => { put('sph', 0, 0.083, -0.004, 0, 0, 0, 0.272, 0.15, 0.27, H); put('sph', 0, 0.035 - back * 0.045, -0.03, 0, 0, 0, 0.27, 0.19 + back * 0.1, 0.215, H); };
+  if (L.beard) cap();
+  if (L.short) { cap(); put('sph', 0, 0.135, 0.045, 0.15, 0, 0, 0.19, 0.06, 0.15, H); }   // a little quiff at the front
+  if (L.bald) put('sph', 0, -0.025, -0.035, 0, 0, 0, 0.268, 0.11, 0.2, H);   // a fringe round the back, the top bare
+  if (L.pig) { cap(0.5); for (const sd of [-1, 1]) { sph(sd * 0.14, 0.03, -0.03, 0.05, H); put('sph', sd * 0.16, -0.04, -0.04, 0, 0, sd * 0.3, 0.055, 0.11, 0.055, H); sph(sd * 0.135, 0.06, -0.02, 0.02, C('#e2607f')); } }
+  if (L.bun) { cap(1); sph(0, 0.16, -0.045, 0.058, H); }
   popXf(); popXf();
   for (const sd of [-1, 1]) {
     const S = shoulderPt(P, sd, w), T = [sd < 0 ? P.lhx : P.rhx, sd < 0 ? P.lhy : P.rhy, sd < 0 ? P.lhz : P.rhz];
