@@ -138,7 +138,9 @@ function drawHuman(h) {
 }
 
 // ---------- plans ----------
-function setPlan(h, name, steps, pri = 0) { if (h.carry && h.carry.def && name !== h.planName) dropCarried(h); h.plan = steps.slice(); h.cur = null; h.planName = name; h.pri = pri; h.moving = false; h.path = null; }
+function setPlan(h, name, steps, pri = 0) { if (h.carry && h.carry.def && name !== h.planName) dropCarried(h); h.plan = steps.slice();
+  if (h.cur && h.cur.k === 'slide' && h.cur.t < h.cur.dur) h.plan.unshift(h.cur);   // finish climbing out of (or into) a seat first: cutting a slide short left people floating
+  h.cur = null; h.planName = name; h.pri = pri; h.moving = false; h.path = null; }
 const stepGo = (x, z, o) => Object.assign({ k: 'go', x, z }, o || {});
 const stepSpot = (n, o) => Object.assign({ k: 'go', x: SPOT[n].x, z: SPOT[n].z, face: SPOT[n].h }, o || {});
 const stepPose = (p, len) => ({ k: 'pose', p, len });
@@ -179,6 +181,7 @@ function humanStep(h, dt) {
         h.cur = { k: 'slide', x: sp.x + (c.k === 'lie' ? (h.id ? 1 : -1) * h.bedOff : 0), z: sp.z, t: 0, dur: 0.5, x0: h.x, z0: h.z, y0: h.y, y1: c.k === 'lie' ? 0.68 : 0, h: c.k === 'lie' ? 0 : sp.h, p: c.p }; continue;
       }
       case 'go': case 'chase': {
+        if (!h.seat && h.y > 0.01) h.y = Math.max(0, h.y - 2.5 * dt);   // a walker with no seat belongs on the floor
         if (c.k === 'chase') {
           c.rp = (c.rp || 0) - dt; if (c.rp <= 0) { c.rp = 0.35; h.path = navPath(h.x, h.z, CAT.x, CAT.z); h.pathI = 0; }
           const dc = d2(h.x, h.z, CAT.x, CAT.z);
