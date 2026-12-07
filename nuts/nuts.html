@@ -1,0 +1,1848 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Nuts!</title>
+<meta name="description" content="A squirrel catching game: dash across five lanes and catch acorns and pinecones in recipe order while dodging falling limbs, hawks, gusts and lightning across 50 trees.">
+<meta name="theme-color" content="#21382b">
+<style>
+  html, body { margin: 0; height: 100%; background: #21382b; overflow: hidden; }
+  body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  canvas { position: absolute; display: block; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff1ad;
+    font: 600 22px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: .04em; }
+</style>
+</head>
+<body>
+<div id="loading">Gathering nuts…</div>
+<canvas id="game" aria-label="Nuts! game"></canvas>
+<script>
+"use strict";
+// Nuts! — browser port of the Godot project "Nuts!" (E:\AI Projects\games\squirrel).
+// Logic, level generation and layout follow scripts/game.gd, game_logic.gd, level_data.gd and procedural_audio.gd.
+// All art is drawn in code at start-up; the page loads no image files.
+
+// ---------------------------------------------------------------- constants
+const W = 1080, H = 1920, SAFE_TOP = 84;
+const R = (x, y, w, h) => ({ x, y, w, h });
+const has = (r, p) => p.x >= r.x && p.y >= r.y && p.x < r.x + r.w && p.y < r.y + r.h;
+const PAUSE_RECT = R(953, SAFE_TOP, 85, 85);
+const PAUSE_MODAL_RECT = R(130, 650, 670, 520);
+const PAUSE_BUTTON_RECTS = [R(170, 815, 590, 86), R(170, 920, 590, 86), R(170, 1025, 590, 86)];
+const RESULTS_PANEL_RECT = R(50, SAFE_TOP + 30, 980, 1660);
+const RESULTS_HEADER_RECT = R(120, SAFE_TOP + 60, 840, 178);
+const RESULTS_MEDALLION_CENTER = { x: 540, y: 710 };
+const RESULTS_MEDALLION_RADIUS = 296;
+const RESULTS_RIBBON_RECT = R(175, 1040, 730, 82);
+const RESULTS_BUTTON_RECTS = [R(210, 1335, 660, 92), R(210, 1447, 660, 92), R(210, 1559, 660, 92)];
+const RESULTS_SQUIRREL_POSITION = { x: 550, y: 720 };
+const RESULTS_SQUIRREL_SCALE = 0.42;
+const RESULTS_CARRY_SIZE = 74;
+const RESULTS_CARRY_ANCHOR = { x: 640, y: 795 };
+const RESULTS_CARRY_STEP_Y = 45;
+const MAP_PAGE_LEVELS = 10, MAP_PAGE_COUNT = 5, MAP_NODE_RADIUS = 59, MAP_LABEL_GAP = 16;
+const MAP_LABEL_SIZE = { x: 188, y: 36 };
+const MAP_PREVIOUS_RECT = R(62, 228, 246, 68);
+const MAP_NEXT_RECT = R(772, 228, 246, 68);
+const SETTINGS_RECT = R(880, 92, 105, 90);
+const V = (x, y) => ({ x, y });
+const MAP_NODE_POSITIONS = [
+  [V(432,1614),V(625,1490),V(445,1358),V(647,1224),V(448,1088),V(636,952),V(450,816),V(632,682),V(466,548),V(620,408)],
+  [V(430,1608),V(650,1476),V(448,1340),V(660,1202),V(438,1060),V(660,918),V(450,774),V(665,626),V(458,482),V(650,360)],
+  [V(432,1608),V(620,1480),V(450,1344),V(640,1208),V(452,1068),V(632,930),V(462,788),V(642,646),V(470,506),V(630,370)],
+  [V(426,1610),V(642,1482),V(444,1348),V(654,1214),V(446,1074),V(650,938),V(456,798),V(650,656),V(466,516),V(640,378)],
+  [V(434,1612),V(630,1486),V(450,1350),V(646,1218),V(456,1080),V(638,944),V(464,804),V(644,664),V(472,524),V(634,386)]
+];
+const PLAY_RIGHT = 800;
+const FLOOR_Y = H - 175;
+const GROUND_LINE_Y = H - 90;
+const SQUIRREL_BASE_SCALE = 0.64;
+const SQUIRREL_FOOT_OFFSET = 208 * SQUIRREL_BASE_SCALE;
+const TITLE_CARD_RECT = R(90, 190, 900, 590);
+const TITLE_SQUIRREL_SCALE = 0.70;
+const TITLE_SQUIRREL_SOURCE_SIZE = { x: 1172, y: 1342 };
+const TITLE_SQUIRREL_POSITION = { x: W * 0.5, y: GROUND_LINE_Y - (1232 - TITLE_SQUIRREL_SOURCE_SIZE.y * 0.5) * TITLE_SQUIRREL_SCALE };
+const RESULTS_SQUIRREL_SOURCE_SIZE = { x: 1215, y: 1295 };
+const IDLE_BOB_PIXELS = 3, IDLE_BREATH_SCALE = 0.018, IDLE_BREATH_SPEED = 3, IDLE_SWAY_RADIANS = 0.018, IDLE_SWAY_SPEED = 2.4;
+const FLATTEN_HOLD_SECONDS = 1.5, POP_RECOVERY_SECONDS = 0.55;
+const ICICLE_WOBBLE_RADIANS = 0.055, BRANCH_WOBBLE_RADIANS = 0.07, BRANCH_LATERAL_SWAY_PIXELS = 5;
+const WARNING_SHADOW_Y_OFFSET = 22, WARNING_LABEL_Y_OFFSET = 338;
+const WARNING_LABEL_SIZE = { x: 224, y: 66 };
+const LANE_X = [105, 270, 435, 600, 765];
+const ACORN_NAMES = ["Oak", "Redcap", "Striped", "Gold"];
+const PINECONE_NAMES = ["Ponderosa", "Sugar Pine", "Spruce", "Fir"];
+const UI_LEAF_HEADING_SIZE = 74, UI_LEAF_BUTTON_SIZE = 42, UI_LEAF_RESULT_SIZE = 70, UI_LEAF_GEAR_SIZE = 30;
+const NIGHT_BASE_VISIBILITY = 0.24, FIREFLY_LIGHT_RADIUS = 520;
+const FIREFLY_STAGGER_Y = [350, 470, 390, 530, 430];
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const posmod = (a, b) => ((a % b) + b) % b;
+
+// ---------------------------------------------------------------- seeded RNG (stands in for Godot's RandomNumberGenerator)
+class Rng {
+  constructor(seed) { this.s = (seed >>> 0) || 1; }
+  next() { // mulberry32
+    let t = (this.s = (this.s + 0x6D2B79F5) >>> 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0);
+  }
+  randf() { return this.next() / 4294967296; }
+  randf_range(a, b) { return a + (b - a) * this.randf(); }
+  randi_range(a, b) { return a + Math.floor(this.randf() * (b - a + 1)); }
+  randi() { return this.next(); }
+}
+
+// ---------------------------------------------------------------- level data (level_data.gd)
+const LevelData = (() => {
+  const LIGHTNING_WARNING_DURATION = 0.85, LIGHTNING_FLASH_DURATION = 1.15;
+  const RECIPES = [
+    [0,1,0],[1,2,0],[2,0,1],[0,1,2,0],
+    [2,3,1,0],[1,0,3,2],[3,2,1,0],
+    [0,2,3,1,0],[3,1,0,2,1],[1,3,2,0,3],
+    [0,1,3,2,0],[2,0,1,3,2],[3,1,2,0,1],[1,2,3,0,2],[0,3,1,2,3],
+    [2,1,0,3,1],[3,0,2,1,0],[1,3,0,2,1],[0,2,1,3,0],[2,3,1,0,2],[3,1,0,2,3]
+  ];
+  const NAMES = ["First Acorns","Spring Acorns","Summer Acorns","Leafy Acorns","Pinecone Shuffle","Breezy Pinecones","Acorn Boughs","Acorn Timber!","Snowy Pinecones","Night Pinecones","Acorn Crossing","Cedar Pinecones","Bough Acorns","Needle Pinecones","Storm Acorns","Moonlit Pinecones","Frosty Pinecones","Snowcap Pinecones","Icy Pinecones","Pinecone Crown"];
+  const CANOPY_RECIPES = [
+    [0,2,1,3,0],[1,3,0,2,1],[2,0,3,1,2],[3,1,2,0,3],[0,3,1,2,0],
+    [1,0,3,2,1],[2,1,0,3,2],[3,2,1,0,3],[0,1,3,2,0],[1,3,2,0,1],
+    [2,0,1,3,2],[3,1,0,2,3],[0,2,3,1,0],[1,0,2,3,1],[2,3,0,1,2],
+    [3,0,1,2,3],[0,1,2,3,0],[1,2,3,0,1],[2,3,1,0,2],[3,1,2,0,3],
+    [0,3,2,1,0],[1,0,3,2,1],[2,1,3,0,2],[3,2,0,1,3],[0,2,1,3,0],
+    [3,0,2,1,3],[0,1,3,2,0],[1,2,0,3,1],[2,3,1,0,2],[3,1,0,2,3]
+  ];
+  const CANOPY_NAMES = ["Canopy Cadence","High Boughs","Quickstep Acorns","Pinecone Drift","Crown Tempo","Gusty Acorns","Windward Pinecones","Canopy Crosswind","Bough Breeze","Gale Gate","Hawk Watch","Owl Watch","Raptor Run","Wingbeat Way","Canopy Guard","Limb Landing","Swaying Bough","Branch Rhythm","High Perch","Crown Balance","Firefly Acorns","Moonlit Canopy Pinecones","Lantern Leaves","Night Bough","Glow Trail","Storm Signal","Thunder Bough","Lightning Run","Tempest Crown","Canopy Finale"];
+  const MAX_LEVEL = 50;
+  const SPAWN_TO_CATCH_DISTANCE = 1865;
+  const CONTINUATION_SEED_STRIDE = 104729, CONTINUATION_SEED_RETRY_STRIDE = 1009;
+  const T = (id, background, family, minor, major, ambient) => ({ id, background, family, minor, major, ambient });
+  const THEMES = [
+    T("spring","spring_oak","acorn","","",false), T("spring","spring_oak","acorn","","",false),
+    T("summer","summer_oak","acorn","","",false), T("autumn","autumn_oak","acorn","leaf","",false),
+    T("pine","pine_grove","pinecone","needle","",false), T("pine","pine_grove","pinecone","needle","",false),
+    T("autumn","autumn_oak","acorn","leaf","",false), T("storm","autumn_oak","acorn","leaf","branch",false),
+    T("winter","winter_pine","pinecone","snowflake","icicle",true), T("winter_night","winter_pine","pinecone","snowflake","icicle",true),
+    T("autumn","autumn_oak","acorn","leaf","branch",false), T("pine","pine_grove","pinecone","needle","branch",false),
+    T("autumn","autumn_oak","acorn","leaf","branch",false), T("pine","pine_grove","pinecone","needle","branch",false),
+    T("storm","autumn_oak","acorn","leaf","branch",false), T("winter_night","winter_pine","pinecone","snowflake","icicle",true),
+    T("winter","winter_pine","pinecone","snowflake","icicle",true), T("winter","winter_pine","pinecone","snowflake","icicle",true),
+    T("winter_night","winter_pine","pinecone","snowflake","icicle",true), T("winter_night","winter_pine","pinecone","snowflake","icicle",true)
+  ];
+  const levelName = n => n <= NAMES.length ? NAMES[n - 1] : CANOPY_NAMES[n - 21];
+  const recipeFor = n => n <= RECIPES.length ? RECIPES[n - 1] : CANOPY_RECIPES[n - 21];
+  function themeFor(n) {
+    if (n <= THEMES.length) return { ...THEMES[n - 1] };
+    const family = n % 2 === 1 ? "acorn" : "pinecone";
+    const theme = { id: "canopy_day", background: "high_canopy_day", family, minor: family === "acorn" ? "leaf" : "needle", major: "", ambient: false,
+      fall_speed_mode: "mixed", play_limb: true, play_limb_skin: "day", branch_mode: "stationary" };
+    if (n >= 26 && n <= 30) theme.gusts = true;
+    if (n >= 31 && n <= 35) theme.predators = true;
+    if (n >= 36 && n <= 40) { theme.id = "canopy_limb"; theme.play_limb_skin = "sway"; theme.branch_mode = "sway"; }
+    if (n >= 41 && n <= 45) { theme.id = "canopy_night"; theme.background = "high_canopy_night"; theme.night = true; theme.fireflies = true; theme.play_limb_skin = "sway"; theme.branch_mode = "sway"; }
+    if (n >= 46) {
+      theme.id = "canopy_storm"; theme.background = "high_canopy_storm"; theme.lightning = true; theme.play_limb_skin = "sway"; theme.branch_mode = "sway"; theme.finale_stage = n - 45;
+      if (n >= 47) theme.gusts = true;
+      if (n >= 48) theme.predators = true;
+      if (n >= 49) { theme.night = true; theme.fireflies = true; }
+    }
+    return theme;
+  }
+  const acornArrivalSafetyWindow = n => n <= 5 ? 1.15 : 0.65;
+  const acornArrivalTime = (spawn, speed) => spawn + SPAWN_TO_CATCH_DISTANCE / speed;
+  const limbArrivalTime = (spawn, warning, speed) => spawn + warning + SPAWN_TO_CATCH_DISTANCE / (speed * 1.15);
+  const limbConflictsTarget = (lane, width, impact, target) => Math.abs(impact - target.arrival) < 0.82 && Math.abs(lane - target.lane) < width;
+  function chooseSafeLimbLane(rng, targets, impact, width) {
+    const start = rng.randi_range(0, 4);
+    for (let o = 0; o < 5; o++) {
+      const lane = (start + o) % 5;
+      if (!targets.some(t => limbConflictsTarget(lane, width, impact, t))) return lane;
+    }
+    return start;
+  }
+  function chooseSafePredatorLane(rng, targets, impact) {
+    const start = rng.randi_range(0, 4);
+    for (let o = 0; o < 5; o++) {
+      const lane = (start + o) % 5;
+      if (!targets.some(t => limbConflictsTarget(lane, 1, impact, t))) return lane;
+    }
+    return -1;
+  }
+  const hasAcornArrivalConflict = (sched, lane, arrival, win) => sched.some(s => s.lane === lane && Math.abs(s.arrival - arrival) < win);
+  function chooseAcornLane(rng, sched, spawn, speed, avoid, minDist, win) {
+    const arrival = acornArrivalTime(spawn, speed);
+    const start = rng.randi_range(0, 4);
+    for (let o = 0; o < 5; o++) {
+      const lane = (start + o) % 5;
+      if (avoid >= 0 && Math.abs(lane - avoid) < minDist) continue;
+      if (!hasAcornArrivalConflict(sched, lane, arrival, win)) return lane;
+    }
+    for (let lane = 0; lane < 5; lane++) if (!hasAcornArrivalConflict(sched, lane, arrival, win)) return lane;
+    return start;
+  }
+  function make(levelNumber, seed = 1) {
+    const n = clamp(levelNumber, 1, MAX_LEVEL), i = n - 1;
+    const rng = new Rng(seed + n * 9817);
+    const speed = 205 + i * 19;
+    const theme = themeFor(n);
+    const recipe = recipeFor(n);
+    const res = { number: n, name: levelName(n), recipe: recipe.slice(), base_speed: speed, speed_range: 24 + i * 8, theme, events: [] };
+    const sched = [], targets = [];
+    const win = acornArrivalSafetyWindow(n);
+    let t = 1.2;
+    const fam = theme.family;
+    for (let ri = 0; ri < recipe.length; ri++) {
+      const target = recipe[ri];
+      const tw = res.speed_range * (n >= 21 ? 0.58 : 0.30);
+      const targetSpeed = speed + rng.randf_range(-tw, tw);
+      const targetLane = chooseAcornLane(rng, sched, t, targetSpeed, -1, 0, win);
+      res.events.push({ time: t, kind: "acorn", family: fam, variant: target, target: true, lane: targetLane, speed: targetSpeed });
+      sched.push({ lane: targetLane, arrival: acornArrivalTime(t, targetSpeed) });
+      targets.push({ lane: targetLane, arrival: acornArrivalTime(t, targetSpeed) });
+      if (n >= 2) {
+        const dt = t + 0.72;
+        const ds = speed + rng.randf_range(-res.speed_range * 0.65, res.speed_range * 0.65);
+        const dl = chooseAcornLane(rng, sched, dt, ds, targetLane, n <= 5 ? 1 : 0, win);
+        res.events.push({ time: dt, kind: "acorn", family: fam, variant: (target + rng.randi_range(1, 3)) % 4, target: false, lane: dl, speed: ds });
+        sched.push({ lane: dl, arrival: acornArrivalTime(dt, ds) });
+      }
+      const tenth = Math.floor(t * 10);
+      if (n >= 12 && tenth % 2 === 0) {
+        const et = t + 1.28;
+        const es = speed + rng.randf_range(-res.speed_range * 0.78, res.speed_range * 0.78);
+        const el = chooseAcornLane(rng, sched, et, es, targetLane, 0, win);
+        res.events.push({ time: et, kind: "acorn", family: fam, variant: (target + rng.randi_range(1, 3)) % 4, target: false, lane: el, speed: es });
+        sched.push({ lane: el, arrival: acornArrivalTime(et, es) });
+      }
+      if (theme.minor !== "" && tenth % 2 === 0)
+        res.events.push({ time: t + 1.05, kind: "leaf", skin: theme.minor, variant: rng.randi_range(0, 3), target: false, lane: rng.randi_range(0, 4), speed: speed * 0.72 });
+      if (n >= 14 && theme.minor !== "" && tenth % 3 === 0)
+        res.events.push({ time: t + 1.45, kind: "leaf", skin: theme.minor, variant: rng.randi_range(0, 3), target: false, lane: rng.randi_range(0, 4), speed: speed * 0.76 });
+      if (theme.major !== "" && tenth % 3 === 0) {
+        const lw = n < 10 ? 1 : rng.randi_range(1, 2);
+        const lt = t - 0.65, ls = speed * 0.80;
+        const impact = limbArrivalTime(lt, 1.35, ls);
+        const ll = chooseSafeLimbLane(rng, targets, impact, lw);
+        res.events.push({ time: lt, kind: "limb", skin: theme.major, variant: -1, target: false, lane: ll, width: lw, warning: 1.35, speed: ls });
+      }
+      const stage = theme.finale_stage || 0;
+      if (theme.gusts && ((stage === 0 && ri % 2 === 0) || (stage >= 2 && (ri === 1 || ri === 4))))
+        res.events.push({ time: t + 0.30, kind: "gust", target: false, direction: rng.randi() % 2 === 0 ? -1 : 1, warning: 1.05, duration: 0.38 });
+      if (theme.predators && ((stage === 0 && ri % 3 === 0) || (stage >= 3 && ri === 2))) {
+        const pt = t - 0.75;
+        const pImpact = pt + 1.45 + SPAWN_TO_CATCH_DISTANCE / (speed * 1.05);
+        const pl = chooseSafePredatorLane(rng, targets, pImpact);
+        if (pl >= 0) res.events.push({ time: pt, kind: "predator", target: false, lane: pl, skin: rng.randi() % 2 === 0 ? "hawk" : "owl", warning: 1.45, speed: speed * 1.05 });
+      }
+      if (theme.lightning)
+        res.events.push({ time: t + 0.25, kind: "lightning", target: false, warning: LIGHTNING_WARNING_DURATION, duration: LIGHTNING_FLASH_DURATION, variant: (ri + stage) % 3 });
+      t += Math.max(2.35, 3.6 - i * 0.08);
+    }
+    res.events.sort((a, b) => a.time - b.time);
+    return res;
+  }
+  const rating = m => m === 0 ? 3 : m === 1 ? 2 : 1;
+  const cycleDuration = def => Math.max(2.35, 3.6 - (def.number - 1) * 0.08) * def.recipe.length;
+  function eventsAreSafe(n, evs) {
+    const acorns = [], targets = [], limbs = [], predators = [], tele = [];
+    const win = acornArrivalSafetyWindow(n);
+    for (const e of evs) {
+      const skin = e.skin || "";
+      if (skin === "stick") return false;
+      if (e.kind !== "limb" && skin === "branch") return false;
+      if (e.kind === "limb" && skin !== "branch" && skin !== "icicle") return false;
+      if (e.kind === "limb" && e.warning < 1.1) return false;
+      if (e.kind === "limb") limbs.push(e);
+      if (e.kind === "gust") {
+        if ((e.warning || 0) < 1.0 || Math.abs(e.direction || 0) !== 1) return false;
+        tele.push({ start: e.time, end: e.time + e.warning });
+      }
+      if (e.kind === "lightning" && (e.warning || 0) < 0.7) return false;
+      if (e.kind === "predator") {
+        if ((e.warning || 0) < 1.2) return false;
+        if (skin !== "hawk" && skin !== "owl") return false;
+        predators.push(e);
+        tele.push({ start: e.time, end: e.time + e.warning });
+      }
+      if (e.kind === "acorn") {
+        if (e.speed <= 0) return false;
+        const arrival = acornArrivalTime(e.time, e.speed);
+        if (hasAcornArrivalConflict(acorns, e.lane, arrival, win)) return false;
+        acorns.push({ lane: e.lane, arrival });
+        if (e.target) targets.push({ lane: e.lane, arrival });
+      }
+    }
+    for (const l of limbs) {
+      const impact = limbArrivalTime(l.time, l.warning, l.speed);
+      if (targets.some(t => limbConflictsTarget(l.lane, l.width, impact, t))) return false;
+    }
+    for (const p of predators) {
+      const impact = p.time + p.warning + SPAWN_TO_CATCH_DISTANCE / Math.max(1, p.speed);
+      if (targets.some(t => limbConflictsTarget(p.lane, 1, impact, t))) return false;
+    }
+    tele.sort((a, b) => a.start - b.start);
+    for (let k = 1; k < tele.length; k++) if (tele[k].start < tele[k - 1].end + 0.18) return false;
+    return true;
+  }
+  function makeContinuation(def, seed, cycle, previous = []) {
+    const offset = cycleDuration(def) * cycle;
+    const shift = src => src.events.map(e => ({ ...e, time: e.time + offset }));
+    for (let retry = 0; retry < 96; retry++) {
+      const shifted = shift(make(def.number, seed + cycle * CONTINUATION_SEED_STRIDE + retry * CONTINUATION_SEED_RETRY_STRIDE));
+      if (eventsAreSafe(def.number, previous.concat(shifted))) return shifted;
+    }
+    return shift(make(def.number, seed + cycle * CONTINUATION_SEED_STRIDE));
+  }
+  return { MAX_LEVEL, SPAWN_TO_CATCH_DISTANCE, levelName, make, rating, makeContinuation, acornArrivalSafetyWindow, eventsAreSafe };
+})();
+
+// ---------------------------------------------------------------- recipe logic (game_logic.gd)
+class GameLogic {
+  constructor() { this.recipe = []; this.progress = 0; this.mistakes = 0; this.restarted = false; }
+  begin(recipe) { this.recipe = recipe.slice(); this.progress = 0; this.mistakes = 0; this.restarted = false; }
+  currentVariant() { return this.progress < this.recipe.length ? this.recipe[this.progress] : -1; }
+  catchObject(kind, variant) {
+    if (this.restarted) return "ignored";
+    if (kind === "limb") { this.restarted = true; this.progress = 0; return "limb"; }
+    if (kind === "acorn" && variant === this.currentVariant()) {
+      this.progress++;
+      return this.progress === this.recipe.length ? "complete" : "correct";
+    }
+    if (kind === "leaf" || kind === "acorn") { this.mistakes++; this.progress = Math.max(0, this.progress - 1); return "wrong"; }
+    return "ignored";
+  }
+  stars() { return LevelData.rating(this.mistakes); }
+  resetAfterLimb() { this.progress = 0; this.mistakes = 0; this.restarted = false; }
+}
+
+// ---------------------------------------------------------------- canvas and images
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+let viewScale = 1, viewX = 0, viewY = 0;
+function resize() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const s = Math.min(vw / W, vh / H);
+  const cw = Math.round(W * s), ch = Math.round(H * s);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.style.width = cw + "px"; canvas.style.height = ch + "px";
+  canvas.style.left = Math.floor((vw - cw) / 2) + "px"; canvas.style.top = Math.floor((vh - ch) / 2) + "px";
+  canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
+  viewScale = canvas.width / W; viewX = Math.floor((vw - cw) / 2); viewY = Math.floor((vh - ch) / 2);
+}
+window.addEventListener("resize", () => { resize(); if (artReady) draw(); });
+let artReady = false;
+resize();
+
+// ---------------------------------------------------------------- drawn art
+// Every sprite, texture and backdrop is painted into an offscreen canvas at start-up, in the same
+// layouts the Godot textures used (4-cell item strips, a 4x3 squirrel sheet, 2x2 hazard sheet).
+const img = {};
+function mk(w, h, fn) { const c = document.createElement("canvas"); c.width = w; c.height = h; fn(c.getContext("2d"), w, h); return c; }
+function mix(a, b, t) { const A = hexRGB(a), B = hexRGB(b); return rgba(lerp(A[0], B[0], t), lerp(A[1], B[1], t), lerp(A[2], B[2], t), 1); }
+function E(g, x, y, rx, ry, fill, rot = 0) { g.beginPath(); g.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), rot, 0, TAU); if (fill) { g.fillStyle = fill; g.fill(); } }
+function P(g, pts, fill, stroke, lw) {
+  g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath();
+  if (fill) { g.fillStyle = fill; g.fill(); }
+  if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw || 1; g.stroke(); }
+}
+function L(g, pts, color, lw, cap = "round") {
+  g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+  g.strokeStyle = color; g.lineWidth = lw; g.lineCap = cap; g.lineJoin = "round"; g.stroke();
+}
+function bez(p0, c1, c2, p1, t) {
+  const u = 1 - t;
+  return [u*u*u*p0[0] + 3*u*u*t*c1[0] + 3*u*t*t*c2[0] + t*t*t*p1[0], u*u*u*p0[1] + 3*u*u*t*c1[1] + 3*u*t*t*c2[1] + t*t*t*p1[1]];
+}
+// A filled curve whose width tapers from w0 to w1 (boughs, roots, branches).
+function taper(g, p0, c1, c2, p1, w0, w1, fill) {
+  const left = [], right = [], N = 24;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, a = bez(p0, c1, c2, p1, t), b = bez(p0, c1, c2, p1, Math.min(1, t + 0.01)), c = bez(p0, c1, c2, p1, Math.max(0, t - 0.01));
+    let nx = -(b[1] - c[1]), ny = b[0] - c[0]; const len = Math.hypot(nx, ny) || 1; nx /= len; ny /= len;
+    const w = lerp(w0, w1, t) / 2;
+    left.push([a[0] + nx * w, a[1] + ny * w]); right.push([a[0] - nx * w, a[1] - ny * w]);
+  }
+  P(g, left.concat(right.reverse()), fill);
+}
+
+const FUR = "#b8642c", FUR_D = "#7c3f1b", FUR_L = "#dc8a4c", BELLY = "#f2d7a6", INK = "#2a160b";
+// Ellipse lit from the upper left, with a warm highlight and a dark rim.
+function shadeE(g, x, y, rx, ry, base, rot = 0, light = 0.3, dark = 0.34) {
+  const gr = g.createRadialGradient(x - rx * 0.35, y - ry * 0.45, Math.min(rx, ry) * 0.08, x, y, Math.max(rx, ry) * 1.05);
+  gr.addColorStop(0, mix(base, "#fff3dc", light)); gr.addColorStop(0.55, base); gr.addColorStop(1, mix(base, "#1a0c04", dark));
+  E(g, x, y, rx, ry, gr, rot);
+}
+// Short fur strands around an ellipse's outline.
+function furEdge(g, x, y, rx, ry, color, n, len, from = 0, to = TAU) {
+  for (let k = 0; k < n; k++) {
+    const a = from + (to - from) * (k + 0.5) / n, c = Math.cos(a), s = Math.sin(a);
+    L(g, [[x + c * rx * 0.86, y + s * ry * 0.86], [x + c * (rx + len), y + s * (ry + len) + len * 0.25]], color, Math.max(1.5, len * 0.32));
+  }
+}
+function bushyTail(g, p0, c1, c2, p1, w) {
+  const N = 22, pts = [];
+  for (let i = 0; i <= N; i++) { const t = i / N, q = bez(p0, c1, c2, p1, t); pts.push([q[0], q[1], w * (0.45 + 0.55 * Math.sin(Math.PI * Math.min(1, t * 0.85 + 0.15))), t]); }
+  for (const [x, y, r, t] of pts) {
+    E(g, x, y, r + 5, r + 5, FUR_D);
+    for (let k = 0; k < 6; k++) { const a = k * TAU / 6 + t * 5; L(g, [[x + Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7], [x + Math.cos(a) * (r + 10), y + Math.sin(a) * (r + 10)]], FUR_D, 3.2); }
+  }
+  for (const [x, y, r] of pts) shadeE(g, x, y, r, r, FUR, 0, 0.22, 0.22);
+  const curve = () => { g.beginPath(); g.moveTo(...p0); g.bezierCurveTo(...c1, ...c2, ...p1); };
+  g.lineCap = "round";
+  g.globalAlpha = 0.55; curve(); g.strokeStyle = FUR_L; g.lineWidth = w * 0.5; g.stroke();
+  g.globalAlpha = 0.35; curve(); g.strokeStyle = "#ffe2b4"; g.lineWidth = w * 0.14; g.stroke();
+  g.globalAlpha = 0.16;
+  for (let i = 1; i < N; i += 2) {
+    const [x, y, r, t] = pts[i];
+    for (let k = -1; k <= 1; k += 2) L(g, [[x + k * r * 0.25, y - r * 0.2], [x + k * r * 0.55, y + r * 0.25]], "#5a2a0e", 2);
+  }
+  g.globalAlpha = 1;
+}
+function squirrelHead(g, x, y, r) { // side view, facing right
+  P(g, [[x - r*0.62, y - r*0.55], [x - r*0.32, y - r*1.6], [x + r*0.12, y - r*0.72]], FUR_D);
+  L(g, [[x - r*0.32, y - r*1.6], [x - r*0.36, y - r*1.82]], FUR_D, r * 0.12); // ear tuft
+  const eg = g.createLinearGradient(x, y - r*1.25, x, y - r*0.7); eg.addColorStop(0, "#f2b394"); eg.addColorStop(1, "#c9785a");
+  P(g, [[x - r*0.46, y - r*0.68], [x - r*0.32, y - r*1.25], [x - r*0.03, y - r*0.78]], eg);
+  shadeE(g, x, y, r, r * 0.92, FUR);
+  furEdge(g, x, y, r, r * 0.92, FUR, 7, r * 0.18, Math.PI * 0.55, Math.PI * 1.25);
+  shadeE(g, x + r*0.62, y + r*0.18, r*0.56, r*0.42, FUR_L, 0, 0.35, 0.15);
+  shadeE(g, x + r*0.32, y + r*0.44, r*0.5, r*0.34, BELLY, 0, 0.3, 0.12);
+  E(g, x + r*0.48, y + r*0.32, r*0.18, r*0.1, "rgba(230,120,110,0.35)");
+  E(g, x + r*1.12, y + r*0.05, r*0.14, r*0.12, INK);
+  E(g, x + r*1.08, y + r*0.0, r*0.05, r*0.04, "rgba(255,255,255,0.6)");
+  for (const k of [-1, 1]) L(g, [[x + r*0.95, y + r*0.22], [x + r*1.55, y + r*(0.12 + k*0.16)]], "rgba(60,30,15,0.45)", 1.2);
+  E(g, x + r*0.3, y - r*0.18, r*0.22, r*0.25, INK);
+  E(g, x + r*0.3, y - r*0.18, r*0.13, r*0.15, "#4a2a14");
+  E(g, x + r*0.38, y - r*0.28, r*0.08, r*0.08, "#fff");
+  E(g, x + r*0.24, y - r*0.08, r*0.035, r*0.035, "rgba(255,255,255,0.8)");
+  g.beginPath(); g.ellipse(x + r*0.3, y - r*0.2, r*0.28, r*0.3, 0, Math.PI * 1.15, Math.PI * 1.75); g.strokeStyle = "rgba(60,25,8,0.6)"; g.lineWidth = r*0.05; g.stroke();
+}
+function squirrelIdle(g, armsUp) { // 256 cell, feet on y = 232
+  bushyTail(g, [104, 220], [20, 214], [8, 78], [80, 50], 30);
+  furEdge(g, 132, 180, 46, 54, FUR_D, 9, 7, Math.PI * 0.6, Math.PI * 1.4);
+  shadeE(g, 132, 180, 46, 54, FUR);
+  const bg = g.createLinearGradient(130, 150, 170, 230); bg.addColorStop(0, "#fbe8c4"); bg.addColorStop(1, "#d9b07c");
+  E(g, 151, 192, 27, 39, bg);
+  furEdge(g, 151, 192, 27, 39, "rgba(184,100,44,0.5)", 6, 4, -0.9, 0.9);
+  E(g, 114, 213, 33, 21, FUR_D);
+  shadeE(g, 118, 211, 29, 18, FUR);
+  shadeE(g, 146, 229, 25, 6, FUR_D, 0, 0.25, 0.2);
+  if (armsUp) { L(g, [[160, 160], [188, 104]], FUR, 15); shadeE(g, 190, 100, 10, 9, FUR_D); }
+  else shadeE(g, 177, 168, 11, 9, FUR_D, 0, 0.3, 0.2);
+  squirrelHead(g, 160, 116, 34);
+}
+function squirrelRun(g, phase) { // faces right; the sheet mirrors it so run cells face left
+  const a = phase * Math.PI / 2, bob = -Math.abs(Math.sin(a)) * 7;
+  g.save(); g.translate(0, bob);
+  bushyTail(g, [80, 186], [36, 190 + Math.sin(a) * 10], [6, 128 + Math.sin(a) * 14], [34, 86 + Math.cos(a) * 10], 25);
+  shadeE(g, 92 - Math.cos(a) * 16, 222, 21, 8, FUR_D, -0.2 + Math.cos(a) * 0.3, 0.2, 0.2);
+  shadeE(g, 170 + Math.cos(a) * 18, 224, 17, 7, FUR_D, 0.2 - Math.cos(a) * 0.3, 0.2, 0.2);
+  furEdge(g, 128, 188, 62, 32, FUR_D, 10, 6, Math.PI * 1.1, Math.PI * 1.9);
+  shadeE(g, 128, 188, 62, 32, FUR, -0.12);
+  const bg = g.createLinearGradient(0, 192, 0, 216); bg.addColorStop(0, "#fbe8c4"); bg.addColorStop(1, "#d9b07c");
+  E(g, 140, 202, 40, 15, bg, -0.12);
+  shadeE(g, 94, 190, 30, 27, FUR);
+  shadeE(g, 158 - Math.cos(a) * 12, 220, 14, 7, FUR_D, 0.4, 0.2, 0.2);
+  squirrelHead(g, 186, 158, 30);
+  g.restore();
+}
+function squirrelFront(g, mode) { // 586 x 671 canvas, feet on y = 616
+  bushyTail(g, [340, 600], [540, 610], [580, 250], [440, 150], 62);
+  shadeE(g, 230, 612, 52, 18, FUR_D, 0, 0.25, 0.2); shadeE(g, 356, 612, 52, 18, FUR_D, 0, 0.25, 0.2);
+  furEdge(g, 293, 470, 128, 150, FUR_D, 18, 12, Math.PI * 0.55, Math.PI * 2.45);
+  shadeE(g, 293, 470, 128, 150, FUR);
+  const bg = g.createLinearGradient(260, 390, 330, 610); bg.addColorStop(0, "#fdeccc"); bg.addColorStop(1, "#d6aa74");
+  E(g, 293, 498, 84, 112, bg);
+  furEdge(g, 293, 498, 84, 112, "rgba(184,100,44,0.45)", 14, 7, Math.PI * 0.75, Math.PI * 2.25);
+  for (const s of [-1, 1]) {
+    P(g, [[293 + s*90, 198], [293 + s*84, 78], [293 + s*26, 160]], FUR_D);
+    L(g, [[293 + s*84, 80], [293 + s*90, 50]], FUR_D, 10); L(g, [[293 + s*84, 80], [293 + s*76, 54]], FUR_D, 7);
+    const eg = g.createLinearGradient(0, 110, 0, 180); eg.addColorStop(0, "#f2b394"); eg.addColorStop(1, "#c9785a");
+    P(g, [[293 + s*78, 182], [293 + s*76, 110], [293 + s*40, 162]], eg);
+  }
+  furEdge(g, 293, 262, 112, 104, FUR, 16, 12, Math.PI * 0.15, Math.PI * 0.85);
+  shadeE(g, 293, 262, 112, 104, FUR);
+  shadeE(g, 238, 302, 46, 36, BELLY, 0, 0.25, 0.1); shadeE(g, 348, 302, 46, 36, BELLY, 0, 0.25, 0.1);
+  for (const s of [-1, 1]) E(g, 293 + s*62, 296, 22, 13, "rgba(235,120,110,0.32)");
+  shadeE(g, 293, 306, 44, 30, BELLY, 0, 0.3, 0.1);
+  E(g, 293, 287, 15, 11, INK); E(g, 289, 283, 5, 3, "rgba(255,255,255,0.55)");
+  L(g, [[293, 296], [293, 312], [278, 322]], INK, 4); L(g, [[293, 312], [308, 322]], INK, 4);
+  for (const s of [-1, 1]) for (const k of [-1, 0, 1]) L(g, [[293 + s*38, 300 + k*6], [293 + s*104, 292 + k*16]], "rgba(60,30,15,0.4)", 1.6);
+  for (const s of [-1, 1]) {
+    E(g, 293 + s*45, 244, 19, 23, INK); E(g, 293 + s*45, 246, 12, 15, "#4a2a14");
+    E(g, 293 + s*45 + 6, 235, 7, 7, "#fff"); E(g, 293 + s*45 - 5, 254, 3, 3, "rgba(255,255,255,0.8)");
+    g.beginPath(); g.ellipse(293 + s*45, 241, 24, 27, 0, Math.PI * 1.2, Math.PI * 1.8); g.strokeStyle = "rgba(70,30,10,0.55)"; g.lineWidth = 3; g.stroke();
+  }
+  if (mode === "acorn") {
+    paintAcorn(g, 293, 420, 130, 0);
+    shadeE(g, 236, 430, 27, 21, FUR_D, 0, 0.3, 0.2); shadeE(g, 350, 430, 27, 21, FUR_D, 0, 0.3, 0.2);
+  } else {
+    shadeE(g, 236, 440, 26, 21, FUR_D, 0, 0.3, 0.2);
+    L(g, [[362, 430], [402, 396]], FUR, 34);
+    shadeE(g, 406, 392, 27, 23, FUR_D, 0, 0.3, 0.2);
+  }
+}
+const ACORN_BODY = ["#bb7136", "#d9a465", "#8064a8", "#e3ae35"], ACORN_CAP = ["#6b4426", "#c94838", "#4f3a66", "#8a5f22"];
+function paintAcorn(g, cx, cy, s, v) { // s = overall height
+  const by = cy + s * 0.08, body = ACORN_BODY[v];
+  const nut = () => { g.beginPath(); g.moveTo(cx - s*0.3, by - s*0.14); g.bezierCurveTo(cx - s*0.33, by + s*0.24, cx - s*0.08, by + s*0.4, cx, by + s*0.44);
+    g.bezierCurveTo(cx + s*0.08, by + s*0.4, cx + s*0.33, by + s*0.24, cx + s*0.3, by - s*0.14); g.closePath(); };
+  const gr = g.createRadialGradient(cx - s*0.1, by - s*0.02, s*0.02, cx, by + s*0.1, s*0.42);
+  gr.addColorStop(0, mix(body, "#ffffff", 0.35)); gr.addColorStop(0.6, body); gr.addColorStop(1, mix(body, "#000000", 0.35));
+  nut(); g.fillStyle = gr; g.fill(); g.strokeStyle = mix(body, "#000000", 0.5); g.lineWidth = s * 0.025; g.stroke();
+  if (v === 2) { g.save(); nut(); g.clip(); for (const dx of [-0.16, 0, 0.16]) L(g, [[cx + dx*s, by - s*0.2], [cx + dx*s*0.8, by + s*0.45]], "rgba(241,210,139,0.85)", s*0.05); g.restore(); }
+  if (v === 3) P(g, [[cx - s*0.1, by + s*0.02], [cx - s*0.085, by - s*0.04], [cx - s*0.07, by + s*0.02], [cx - s*0.085, by + s*0.08]], "#fff8d0");
+  E(g, cx - s*0.12, by + s*0.02, s*0.05, s*0.1, "rgba(255,255,255,0.25)", -0.3);
+  const cap = ACORN_CAP[v];
+  E(g, cx, cy - s*0.15, s*0.37, s*0.18, cap);
+  g.save(); E(g, cx, cy - s*0.15, s*0.37, s*0.18); g.clip();
+  for (let k = -6; k <= 6; k++) {
+    L(g, [[cx + k*s*0.07 - s*0.2, cy - s*0.35], [cx + k*s*0.07 + s*0.2, cy + s*0.05]], mix(cap, "#000000", 0.35), s*0.018);
+    L(g, [[cx + k*s*0.07 + s*0.2, cy - s*0.35], [cx + k*s*0.07 - s*0.2, cy + s*0.05]], mix(cap, "#ffffff", 0.2), s*0.012);
+  }
+  g.restore();
+  g.beginPath(); g.ellipse(cx, cy - s*0.15, s*0.37, s*0.18, 0, 0.1, Math.PI - 0.1); g.strokeStyle = mix(cap, "#000000", 0.45); g.lineWidth = s*0.03; g.stroke();
+  L(g, [[cx, cy - s*0.3], [cx + s*0.07, cy - s*0.45]], "#4b2e18", s*0.055);
+}
+const PINE = [["#8a5328", 0.6, 1.0], ["#c08a52", 0.44, 1.12], ["#9b4a2c", 0.42, 1.05], ["#6d5f8f", 0.54, 0.95]];
+function paintPinecone(g, cx, cy, s, v) {
+  const [c, wf, hf] = PINE[v], h = s * 0.84 * hf, w = s * wf, top = cy - h / 2, rows = 10;
+  L(g, [[cx, top + 4], [cx + s*0.04, top - s*0.07]], "#4b2e18", s*0.05);
+  E(g, cx, cy, w * 0.42, h * 0.48, mix(c, "#000000", 0.55));
+  for (let r = 0; r < rows; r++) {
+    const t = (r + 0.5) / rows, y = top + t * h;
+    const rowW = w * 0.5 * Math.pow(Math.sin(Math.PI * Math.min(0.98, 0.12 + t * 0.95)), 0.8);
+    const count = r % 2 ? 4 : 3;
+    for (let k = 0; k < count; k++) {
+      const x = cx + (k - (count - 1) / 2) * (rowW * 2 / count);
+      const rx = rowW / count * 1.25, ry = h / rows * 0.9;
+      const side = (x - cx) / Math.max(1, rowW); // darker toward the right edge
+      E(g, x, y, rx, ry, mix(c, "#000000", 0.5));
+      const gr = g.createLinearGradient(x, y - ry, x, y + ry);
+      gr.addColorStop(0, mix(c, "#000000", 0.25)); gr.addColorStop(0.7, mix(c, "#fff0d0", 0.18 - side * 0.1)); gr.addColorStop(1, mix(c, "#fff0d0", 0.4 - side * 0.15));
+      E(g, x, y + ry * 0.12, rx * 0.82, ry * 0.74, gr);
+      E(g, x - rx * 0.15, y + ry * 0.45, rx * 0.32, ry * 0.18, "rgba(255,245,220,0.45)");
+    }
+  }
+  g.globalAlpha = 0.18; E(g, cx - w * 0.18, cy - h * 0.1, w * 0.12, h * 0.35, "#ffffff"); g.globalAlpha = 1;
+}
+function paintLeaf(g, cx, cy, len, col, lobes, rot) { // points up before rotation
+  g.save(); g.translate(cx, cy); g.rotate(rot);
+  const right = [], left = [];
+  for (let i = 0; i <= 60; i++) {
+    const t = i / 60, y = len / 2 - t * len;
+    const hw = len * 0.32 * Math.pow(Math.sin(Math.PI * t), 0.9) * (1 + (lobes ? 0.24 * Math.sin(t * Math.PI * lobes * 2) : 0));
+    right.push([hw, y]); left.unshift([-hw, y]);
+  }
+  P(g, right.concat(left), col, mix(col, "#000000", 0.4), len * 0.02);
+  L(g, [[0, len * 0.62], [0, -len * 0.45]], mix(col, "#000000", 0.35), len * 0.025);
+  for (let k = 1; k <= 4; k++) { const y = len / 2 - k * len * 0.2; L(g, [[0, y], [len*0.2, y - len*0.12]], mix(col, "#000000", 0.25), len*0.012); L(g, [[0, y], [-len*0.2, y - len*0.12]], mix(col, "#000000", 0.25), len*0.012); }
+  g.restore();
+}
+function paintBird(g, owl) { // 256 square, diving head-down
+  const wing = owl ? "#8a7a68" : "#7a4a26", tip = owl ? "#4a3e32" : "#3e2414", belly = owl ? "#d9cdb8" : "#ead9b6";
+  for (const s of [-1, 1]) {
+    const x = v => 128 + s * v;
+    P(g, [[x(14), 104], [x(70), 64], [x(122), 58], [x(110), 82], [x(118), 92], [x(104), 106], [x(110), 118], [x(92), 128], [x(24), 150]], wing, tip, 3);
+    for (let k = 0; k < 4; k++) L(g, [[x(60 + k * 14), 76 + k * 6], [x(84 + k * 10), 96 + k * 9]], tip, 3);
+  }
+  P(g, [[112, 92], [98, 22], [128, 12], [158, 22], [144, 92]], owl ? "#7a6a58" : "#a0522d", tip, 3);
+  for (let k = 0; k < 3; k++) L(g, [[110 + k * 2, 40 + k * 16], [146 - k * 2, 40 + k * 16]], tip, 2);
+  E(g, 128, 124, 28, 52, wing);
+  E(g, 128, 134, 18, 38, belly);
+  for (let k = 0; k < 4; k++) L(g, [[120, 116 + k * 12], [124, 122 + k * 12]], tip, 2), L(g, [[136, 116 + k * 12], [132, 122 + k * 12]], tip, 2);
+  E(g, 128, 180, 26, 25, wing);
+  if (owl) {
+    E(g, 128, 182, 23, 21, "#efe4d0");
+    for (const s of [-1, 1]) { E(g, 128 + s * 10, 178, 8, 8, "#f0a020"); E(g, 128 + s * 10, 179, 4, 4, INK); }
+    P(g, [[124, 188], [132, 188], [128, 197]], "#c89a3a");
+  } else {
+    E(g, 128, 186, 16, 14, belly);
+    for (const s of [-1, 1]) { E(g, 128 + s * 14, 176, 5, 5, "#f0c040"); E(g, 128 + s * 14, 176, 2.4, 2.4, INK); }
+    P(g, [[121, 192], [135, 192], [128, 210]], "#f0c040", "#6a4a10", 2);
+  }
+}
+
+// Backdrops are painted at half size in 1080 x 1920 coordinates.
+const BG_PAL = {
+  spring: { sky: ["#cfe8c0", "#e9f2d0", "#a9cf8a"], leaves: ["#7fb456", "#94c562", "#6aa046"], trunk: "#6a4a30", ground: "#6f9a44", haze: "#e4f0d0", type: "oak" },
+  summer: { sky: ["#a7d3c4", "#d9ecc0", "#5f8d3c"], leaves: ["#3f7a34", "#4f8f3b", "#2f6a2c"], trunk: "#5a3e28", ground: "#4f7a2e", haze: "#cfe5c4", type: "oak", rays: true },
+  autumn: { sky: ["#f2c894", "#f6dfb0", "#b97a3a"], leaves: ["#d86f2a", "#e3a03a", "#b84a22", "#c98a2a"], trunk: "#5a3a24", ground: "#9a6a34", haze: "#f6e0bc", type: "oak" },
+  pine: { sky: ["#a8c9c4", "#d4e3d2", "#5d7d5a"], leaves: ["#2f5a44", "#3a6a4e", "#26503c"], trunk: "#4a3426", ground: "#4a5f3a", haze: "#d4e3d6", type: "pine" },
+  winter: { sky: ["#b8cde0", "#e6eef5", "#f4f8fb"], leaves: ["#2f4f50", "#36595a", "#294545"], trunk: "#3e3430", ground: "#f2f6fa", haze: "#e6eef5", type: "pine", snow: true }
+};
+function skyGrad(g, stops) { const gr = g.createLinearGradient(0, 0, 0, 1920); stops.forEach((c, i) => gr.addColorStop(i / (stops.length - 1), c)); g.fillStyle = gr; g.fillRect(0, 0, 1080, 1920); }
+// A shaded clump of small leaves: dark core, lit toward the upper left.
+function leafMass(g, x, y, r, base, rng, density = 1) {
+  const dark = mix(base, "#0a1408", 0.2), light = mix(base, "#fff6c0", 0.32);
+  E(g, x, y + r * 0.06, r, r * 0.84, dark);
+  const n = Math.min(60, Math.floor(r / 3 * density) + 10);
+  for (let k = 0; k < n; k++) {
+    const a = rng.randf() * TAU, d = Math.sqrt(rng.randf()) * r * 0.86;
+    const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d * 0.82;
+    const lit = clamp(0.5 - (Math.cos(a) + Math.sin(a)) * 0.35 * (d / r) + (rng.randf() - 0.5) * 0.3, 0, 1);
+    const col = lit < 0.35 ? mix(base, "#0a1408", 0.12) : lit < 0.7 ? base : light;
+    E(g, px, py, r * (0.2 + rng.randf() * 0.1), r * (0.14 + rng.randf() * 0.06), col, a);
+  }
+}
+function oakTree(g, x, baseY, h, trunk, leaves, rng) {
+  const tw = h * 0.09, tg = g.createLinearGradient(x - tw, 0, x + tw, 0);
+  tg.addColorStop(0, mix(trunk, "#000000", 0.3)); tg.addColorStop(0.4, mix(trunk, "#ffffff", 0.12)); tg.addColorStop(1, mix(trunk, "#000000", 0.4));
+  taper(g, [x, baseY], [x - 4, baseY - h * 0.3], [x + 6, baseY - h * 0.5], [x, baseY - h * 0.7], tw, h * 0.04, tg);
+  for (const s of [-1, 1]) taper(g, [x, baseY - h * 0.5], [x + s * h * 0.08, baseY - h * 0.58], [x + s * h * 0.14, baseY - h * 0.66], [x + s * h * 0.2, baseY - h * 0.72], h * 0.03, h * 0.01, tg);
+  for (let k = 0; k < 9; k++) {
+    const a = rng.randf() * TAU, d = rng.randf() * h * 0.2;
+    leafMass(g, x + Math.cos(a) * d * 1.3, baseY - h * 0.72 + Math.sin(a) * d * 0.8, h * (0.11 + rng.randf() * 0.07), leaves[k % leaves.length], rng, 0.8);
+  }
+}
+function pineTree(g, x, baseY, h, col, snow) {
+  g.fillStyle = "#3e2c20"; g.fillRect(x - h * 0.025, baseY - h * 0.2, h * 0.05, h * 0.2);
+  for (let k = 0; k < 5; k++) {
+    const y = baseY - h * 0.12 - k * h * 0.17, w = h * (0.3 - k * 0.05), tip = y - h * 0.3;
+    const gr = g.createLinearGradient(x - w, 0, x + w, 0);
+    gr.addColorStop(0, mix(col, "#fff6c0", 0.18)); gr.addColorStop(0.5, col); gr.addColorStop(1, mix(col, "#000000", 0.35));
+    const pts = [[x, tip]];
+    for (let j = 0; j <= 8; j++) { const t = j / 8; pts.push([x + w * (2 * t - 1) * 1, y + (j % 2 ? -h * 0.025 : 0)]); }
+    P(g, [[x - w, y], [x, tip], [x + w, y], ...pts.slice(1).reverse()], gr);
+    L(g, [[x - w * 0.9, y - 2], [x + w * 0.9, y - 2]], mix(col, "#000000", 0.45), 2);
+    if (snow) P(g, [[x - w * 0.55, y - h * 0.13], [x, tip], [x + w * 0.55, y - h * 0.13], [x + w * 0.25, y - h * 0.1], [x, y - h * 0.125], [x - w * 0.2, y - h * 0.1]], "#f4f8fb");
+  }
+}
+function forestLayers(g, pal, rng, groundY) {
+  const layers = [[0.72, 520, 18], [0.45, 700, 12], [0.14, 980, 7]];
+  layers.forEach(([haze, h, count], li) => {
+    const leaves = pal.leaves.map(c => mix(c, pal.haze, haze));
+    const trunk = mix(pal.trunk, pal.haze, haze);
+    for (let k = 0; k < count; k++) {
+      const x = (k + rng.randf() * 0.8) * (1180 / count) - 50, base = groundY + li * 40 + rng.randf() * 30, th = h * (0.75 + rng.randf() * 0.5);
+      if (pal.type === "pine") pineTree(g, x, base, th, leaves[k % leaves.length], pal.snow); else oakTree(g, x, base, th, trunk, leaves, rng);
+    }
+    const gy = groundY + li * 40 + 20, gg = g.createLinearGradient(0, gy, 0, gy + 300);
+    gg.addColorStop(0, mix(pal.ground, pal.haze, haze)); gg.addColorStop(1, mix(pal.ground, "#000000", 0.2 * (1 - haze)));
+    g.fillStyle = gg; g.fillRect(0, gy, 1080, 1920);
+    // mist between depth layers
+    const mg = g.createLinearGradient(0, gy - 260, 0, gy + 40); mg.addColorStop(0, "rgba(255,255,255,0)"); mg.addColorStop(1, mix(pal.haze, pal.haze, 0).replace(",1)", ",0.45)"));
+    g.fillStyle = mg; g.fillRect(0, gy - 260, 1080, 300);
+  });
+}
+function vignette(g, strength) {
+  const v = g.createRadialGradient(540, 820, 300, 540, 900, 1250);
+  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, `rgba(10,20,10,${strength})`);
+  g.fillStyle = v; g.fillRect(0, 0, 1080, 1920);
+}
+function paintForest(g, key) {
+  const pal = BG_PAL[key], rng = new Rng(key.length * 977 + 13);
+  g.scale(0.5, 0.5);
+  skyGrad(g, pal.sky);
+  const sun = g.createRadialGradient(780, 260, 10, 780, 260, 700);
+  sun.addColorStop(0, pal.snow ? "rgba(255,255,255,0.7)" : "rgba(255,248,210,0.75)"); sun.addColorStop(1, "rgba(255,248,210,0)");
+  g.fillStyle = sun; g.fillRect(0, 0, 1080, 1100);
+  forestLayers(g, pal, rng, 1250);
+  for (let k = 0; k < 7; k++) P(g, [[700 + k * 50, 0], [760 + k * 50, 0], [200 + k * 160, 1920], [80 + k * 160, 1920]], `rgba(255,250,215,${pal.rays ? 0.07 : 0.035})`);
+  for (let k = 0; k < 70; k++) {
+    const x = rng.randf() * 1080, y = 1480 + rng.randf() * 440;
+    if (pal.snow) { E(g, x, y, 30 + rng.randf() * 40, 8, "rgba(200,215,235,0.55)"); E(g, x - 6, y - 3, 20, 4, "rgba(255,255,255,0.8)"); continue; }
+    for (let j = -2; j <= 2; j++) L(g, [[x + j * 4, y], [x + j * 7 + (rng.randf() - 0.5) * 8, y - 18 - rng.randf() * 18]], j % 2 ? mix(pal.ground, "#000000", 0.3) : mix(pal.ground, "#fff6c0", 0.25), 3);
+    if (key === "spring" && k % 3 === 0) { const fc = ["#f6e7f0", "#f7d34a", "#e88fb0"][k % 3]; for (let p = 0; p < 5; p++) E(g, x + 10 + Math.cos(p * 1.26) * 6, y - 30 + Math.sin(p * 1.26) * 6, 5, 5, fc); E(g, x + 10, y - 30, 3, 3, "#f0b030"); }
+    if (key === "autumn" && k % 2 === 0) paintLeaf(g, x, y - 6, 22, ["#d86f2a", "#e3a03a", "#b84a22"][k % 3], 2, rng.randf() * TAU);
+  }
+  if (key === "summer" || key === "spring") for (let k = 0; k < 4; k++) { const x = 100 + rng.randf() * 880, y = 1600 + rng.randf() * 250; E(g, x, y + 12, 24, 6, "rgba(0,0,0,0.25)"); taper(g, [x, y + 12], [x, y], [x, y - 10], [x, y - 18], 10, 8, "#f2e6d0"); E(g, x, y - 20, 22, 13, "#c0402a"); E(g, x - 6, y - 24, 4, 3, "#fff"); E(g, x + 8, y - 20, 3, 2, "#fff"); }
+  vignette(g, 0.4);
+}
+function canopyClusters(g, rng, cols, wood) {
+  for (const side of [0, 1]) {
+    const wg = g.createLinearGradient(0, 300 + side * 300, 0, 440 + side * 300); wg.addColorStop(0, mix(wood, "#ffffff", 0.15)); wg.addColorStop(1, mix(wood, "#000000", 0.35));
+    taper(g, [side ? 1100 : -20, 420 + side * 300], [side ? 980 : 100, 380 + side * 300], [side ? 900 : 180, 330 + side * 300], [side ? 820 : 260, 300 + side * 300], 60, 14, wg);
+    for (let k = 0; k < 22; k++) {
+      const x = side ? 1080 - rng.randf() * 240 : rng.randf() * 240, y = rng.randf() * 1500;
+      leafMass(g, x, y, 70 + rng.randf() * 70, cols[k % cols.length], rng);
+    }
+  }
+  for (let k = 0; k < 16; k++) leafMass(g, rng.randf() * 1080, rng.randf() * 160 - 40, 90 + rng.randf() * 60, cols[k % cols.length], rng);
+}
+function paintCanopy(g, kind) {
+  const rng = new Rng(kind.length * 331 + 7);
+  g.scale(0.5, 0.5);
+  const cloud = (x, y, s, col) => { for (let j = 0; j < 6; j++) { const cx = x + (j - 2.5) * 55 * s, cy = y - Math.sin(j / 5 * Math.PI) * 40 * s; E(g, cx, cy + 10 * s, 70 * s, 42 * s, col.replace("A", "0.35")); E(g, cx, cy, 66 * s, 44 * s, col.replace("A", "0.85")); } };
+  if (kind === "day") {
+    skyGrad(g, ["#6aa8e0", "#b4daf4", "#e2f2e0"]);
+    const sun = g.createRadialGradient(820, 220, 10, 820, 220, 600); sun.addColorStop(0, "rgba(255,250,215,0.9)"); sun.addColorStop(1, "rgba(255,250,215,0)");
+    g.fillStyle = sun; g.fillRect(0, 0, 1080, 1000);
+    for (let k = 0; k < 7; k++) cloud(rng.randf() * 1080, 300 + rng.randf() * 900, 0.7 + rng.randf() * 0.6, "rgba(255,255,255,A)");
+    for (let k = 0; k < 9; k++) oakTree(g, k * 130 + 20, 1950, 520, "#7a6a5a", ["#9fc28e", "#b0cc9a"], rng);
+    canopyClusters(g, rng, ["#4f8f3b", "#5f9f45", "#3f7a34"], "#6a4a30");
+    vignette(g, 0.25);
+  } else if (kind === "night") {
+    skyGrad(g, ["#081028", "#16244a", "#1c2c48"]);
+    for (let k = 0; k < 140; k++) { const x = rng.randf() * 1080, y = rng.randf() * 1400, r = 1.2 + rng.randf() * 2.6; E(g, x, y, r, r, `rgba(255,255,230,${0.35 + rng.randf() * 0.6})`); if (r > 3.2) { L(g, [[x - 8, y], [x + 8, y]], "rgba(255,255,230,0.4)", 1); L(g, [[x, y - 8], [x, y + 8]], "rgba(255,255,230,0.4)", 1); } }
+    const glow = g.createRadialGradient(760, 360, 60, 760, 360, 340); glow.addColorStop(0, "rgba(240,235,200,0.35)"); glow.addColorStop(1, "rgba(240,235,200,0)");
+    g.fillStyle = glow; g.fillRect(300, 0, 780, 800);
+    E(g, 760, 360, 90, 90, "#f4efd0"); E(g, 735, 340, 16, 14, "rgba(200,190,150,0.5)"); E(g, 790, 390, 22, 18, "rgba(200,190,150,0.45)"); E(g, 765, 405, 10, 9, "rgba(200,190,150,0.5)");
+    for (let k = 0; k < 4; k++) cloud(rng.randf() * 1080, 500 + rng.randf() * 700, 0.8, "rgba(40,55,90,A)");
+    for (let k = 0; k < 9; k++) oakTree(g, k * 130 + 20, 1950, 520, "#141c2e", ["#1a2840", "#1e2e48"], rng);
+    canopyClusters(g, rng, ["#173a30", "#1c4236", "#122c24"], "#2a1e18");
+    vignette(g, 0.45);
+  } else {
+    skyGrad(g, ["#2e3644", "#525c6c", "#424c58"]);
+    for (let k = 0; k < 14; k++) cloud(rng.randf() * 1080, 100 + rng.randf() * 760, 1 + rng.randf() * 0.6, `rgba(${38 + k * 4},${44 + k * 4},${56 + k * 4},A)`);
+    for (let k = 0; k < 110; k++) { const x = rng.randf() * 1080, y = rng.randf() * 1920; L(g, [[x, y], [x - 14, y + 60]], "rgba(190,205,225,0.22)", 2); }
+    for (let k = 0; k < 9; k++) oakTree(g, k * 130 + 20, 1950, 520, "#2a2e34", ["#34403c", "#3a4842"], rng);
+    canopyClusters(g, rng, ["#2a443c", "#324c42", "#22382f"], "#3a2c22");
+    vignette(g, 0.5);
+  }
+}
+const TRAIL_PAL = [
+  { sky: ["#cfe8c0", "#e9f2d0", "#9cc47e"], leaves: ["#7fb456", "#94c562", "#5f9a40"], trunk: ["#4e3424", "#7a5236"], haze: "#e4f0d0", ground: "#5f8a3c" },
+  { sky: ["#a7d3c4", "#d9ecc0", "#5f8d3c"], leaves: ["#3f7a34", "#4f8f3b", "#2f6a2c"], trunk: ["#3e2a1e", "#6a4a30"], haze: "#cfe5c4", ground: "#4a7030" },
+  { sky: ["#f2c894", "#f6dfb0", "#b97a3a"], leaves: ["#d86f2a", "#e3a03a", "#b84a22"], trunk: ["#3e2818", "#6e4a2c"], haze: "#f6e0bc", ground: "#8a5e30" },
+  { sky: ["#b8cde0", "#e6eef5", "#f4f8fb"], leaves: ["#2f4f50", "#e8f0f6", "#36595a"], trunk: ["#3a302c", "#62544c"], haze: "#e6eef5", ground: "#eef3f8" },
+  { sky: ["#f0b98a", "#c98aa0", "#4a4a7a"], leaves: ["#2c5a58", "#366a66", "#244a4a"], trunk: ["#2e2420", "#5a463a"], haze: "#d8a8a8", ground: "#3a4a4a" }
+];
+function paintTrail(g, idx) {
+  const pal = TRAIL_PAL[idx], rng = new Rng(idx * 7919 + 3), nodes = MAP_NODE_POSITIONS[idx];
+  g.scale(0.5, 0.5);
+  skyGrad(g, pal.sky);
+  const sun = g.createRadialGradient(860, 200, 10, 860, 200, 700); sun.addColorStop(0, "rgba(255,248,215,0.6)"); sun.addColorStop(1, "rgba(255,248,215,0)");
+  g.fillStyle = sun; g.fillRect(0, 0, 1080, 1100);
+  for (let k = 0; k < 16; k++) {
+    const x = k * 75 - 20, h = 500 + rng.randf() * 300;
+    oakTree(g, x, 1700, h, mix(pal.trunk[0], pal.haze, 0.6), pal.leaves.map(c => mix(c, pal.haze, 0.6)), rng);
+  }
+  const gg = g.createLinearGradient(0, 1640, 0, 1920); gg.addColorStop(0, mix(pal.ground, pal.haze, 0.3)); gg.addColorStop(1, mix(pal.ground, "#000000", 0.25));
+  g.fillStyle = gg; g.fillRect(0, 1640, 1080, 400);
+  const sway = y => Math.sin(y * 0.004) * 28;
+  const barkGrad = (x0, x1) => { const tg = g.createLinearGradient(x0, 0, x1, 0); tg.addColorStop(0, mix(pal.trunk[0], "#000000", 0.25)); tg.addColorStop(0.42, pal.trunk[1]); tg.addColorStop(0.6, mix(pal.trunk[1], pal.trunk[0], 0.4)); tg.addColorStop(1, mix(pal.trunk[0], "#000000", 0.35)); return tg; };
+  for (const [ex, ey] of [[180, 1930], [330, 1940], [760, 1940], [930, 1925]]) taper(g, [540 + (ex < 540 ? -120 : 120), 1760], [540 + (ex < 540 ? -200 : 200), 1840], [ex, 1880], [ex, ey], 90, 20, barkGrad(ex - 80, ex + 80));
+  nodes.forEach((n) => {
+    const s = n.x < 540 ? -1 : 1, y = n.y + 30;
+    const bg = g.createLinearGradient(0, y - 120, 0, y + 50); bg.addColorStop(0, pal.trunk[1]); bg.addColorStop(1, mix(pal.trunk[0], "#000000", 0.3));
+    taper(g, [540 + sway(y), y + 40], [540 + s * 200, y], [540 + s * 340, y - 60], [540 + s * 470, y - 110], 70, 12, bg);
+    taper(g, [540 + sway(y), y + 30], [540 + s * 200, y - 10], [540 + s * 340, y - 70], [540 + s * 470, y - 116], 18, 3, "rgba(255,240,210,0.16)");
+    for (let k = 0; k < 5; k++) leafMass(g, 540 + s * (420 + rng.randf() * 120), y - 120 + rng.randf() * 80, 52 + rng.randf() * 36, pal.leaves[k % pal.leaves.length], rng);
+  });
+  const left = [], right = [];
+  for (let k = 0; k <= 20; k++) { const y = 1920 - k * 85, w = lerp(190, 50, k / 20); left.push([540 + sway(y) - w, y]); right.unshift([540 + sway(y) + w, y]); }
+  P(g, left.concat(right), barkGrad(350, 730));
+  for (let k = 0; k < 22; k++) {
+    const x0 = (rng.randf() - 0.5) * 300, pts = [];
+    for (let y = 1900; y > 260; y -= 50) pts.push([540 + sway(y) + x0 * lerp(1, 0.28, (1900 - y) / 1640) + Math.sin(y * 0.03 + k) * 7, y]);
+    L(g, pts, k % 3 ? "rgba(0,0,0,0.2)" : "rgba(255,235,200,0.1)", k % 3 ? 4 : 3);
+  }
+  for (const [kx, ky, kr] of [[-40, 1500, 28], [50, 1120, 20], [-20, 760, 16]]) { E(g, 540 + sway(ky) + kx, ky, kr, kr * 1.4, mix(pal.trunk[0], "#000000", 0.5)); E(g, 540 + sway(ky) + kx, ky + 4, kr * 0.6, kr * 0.95, "#140a05"); }
+  for (let k = 0; k < 26; k++) leafMass(g, 200 + rng.randf() * 680, 60 + rng.randf() * 320, 90 + rng.randf() * 70, pal.leaves[k % pal.leaves.length], rng);
+  for (let k = 0; k < 6; k++) { const x = 80 + rng.randf() * 920, y = 1760 + rng.randf() * 140; if (Math.abs(x - 540) < 260) continue; E(g, x, y, 34, 18, mix(pal.ground, "#7a7a70", 0.6)); E(g, x - 8, y - 6, 18, 7, "rgba(255,255,255,0.25)"); }
+  vignette(g, 0.42);
+}
+// Re-draws a painted sheet with a soft drop shadow so items stand out against busy backdrops.
+function withShadow(c, blur = 9, dy = 4, alpha = 0.42) {
+  return mk(c.width, c.height, g => { g.shadowColor = `rgba(25,12,4,${alpha})`; g.shadowBlur = blur; g.shadowOffsetY = dy; g.drawImage(c, 0, 0); });
+}
+function paintArt() {
+  const sheetCell = 256;
+  img.squirrel_sheet = mk(sheetCell * 4, sheetCell * 3, g => {
+    const cell = (i, fn) => { g.save(); g.translate((i % 4) * sheetCell, Math.floor(i / 4) * sheetCell); g.beginPath(); g.rect(0, 0, sheetCell, sheetCell); g.clip(); fn(); g.restore(); };
+    for (let p = 0; p < 4; p++) cell(p, () => { g.translate(sheetCell, 0); g.scale(-1, 1); squirrelRun(g, p); });
+    cell(8, () => squirrelIdle(g, false));
+    cell(9, () => { g.translate(128, 232); g.scale(1.15, 0.6); g.translate(-128, -232); squirrelIdle(g, false); });
+    cell(10, () => {
+      g.save(); g.translate(128, 232); g.scale(1.3, 0.24); g.translate(-128, -232); squirrelIdle(g, false); g.restore();
+      for (let k = 0; k < 3; k++) { const x = 92 + k * 36, y = 176 - (k % 2) * 10; P(g, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(j => [x + Math.cos(j * Math.PI / 5 - Math.PI / 2) * (j % 2 ? 5 : 12), y + Math.sin(j * Math.PI / 5 - Math.PI / 2) * (j % 2 ? 5 : 12)]), "#ffe58b"); }
+    });
+    cell(11, () => { g.translate(128, 232); g.scale(0.88, 1.12); g.translate(-128, -232); squirrelIdle(g, true); });
+  });
+  img.squirrel_title = mk(586, 671, g => squirrelFront(g, "acorn"));
+  img.squirrel_results = mk(608, 648, g => { g.translate(11, 14); squirrelFront(g, "wave"); });
+  img.acorn_strip = withShadow(mk(1024, 256, g => { for (let v = 0; v < 4; v++) paintAcorn(g, v * 256 + 128, 128, 200, v); }));
+  img.pinecone_strip = withShadow(mk(1024, 256, g => { for (let v = 0; v < 4; v++) paintPinecone(g, v * 256 + 128, 132, 230, v); }));
+  img.leaf_strip = withShadow(mk(1024, 256, g => {
+    [["#6f9f3a", 3], ["#e0892e", 3], ["#c0392b", 5], ["#8a5a2c", 0]].forEach(([c, lobes], v) => paintLeaf(g, v * 256 + 128, 128, 190, c, lobes, 0.5));
+  }));
+  img.leaf_yellow = withShadow(mk(256, 256, g => paintLeaf(g, 128, 128, 190, "#e8c13a", 2, -0.4)));
+  img.needle = withShadow(mk(256, 256, g => {
+    for (let k = 0; k < 16; k++) { const a = -2.6 + k * 0.14, l = 90 + (k % 3) * 14; L(g, [[128, 190], [128 + Math.cos(a) * l, 190 + Math.sin(a) * l]], ["#3f7a3c", "#5a9a4a", "#2f6030"][k % 3], 5); }
+    E(g, 128, 194, 12, 9, "#7a4a26");
+  }));
+  img.branch = withShadow(mk(300, 276, g => {
+    taper(g, [6, 180], [100, 160], [200, 130], [294, 110], 44, 12, "#6a4428");
+    taper(g, [6, 176], [100, 156], [200, 126], [294, 106], 18, 4, "#8f6038");
+    taper(g, [120, 158], [140, 110], [160, 80], [170, 50], 16, 4, "#6a4428");
+    taper(g, [210, 132], [230, 160], [250, 190], [270, 214], 12, 3, "#6a4428");
+    E(g, 80, 172, 9, 6, "#3e2616");
+    paintLeaf(g, 172, 40, 60, "#6f9f3a", 0, 0.5); paintLeaf(g, 272, 222, 54, "#c9702a", 0, 2.4); paintLeaf(g, 290, 98, 50, "#8fae3e", 0, 1.3);
+  }));
+  img.seasonal_hazards = withShadow(mk(512, 512, g => {
+    g.save(); g.translate(128, 384); // snowflake (cell 2)
+    for (let k = 0; k < 6; k++) { g.save(); g.rotate(k * Math.PI / 3); L(g, [[0, 0], [0, -96]], "#eaf6ff", 9); L(g, [[0, -50], [-24, -74]], "#eaf6ff", 7); L(g, [[0, -50], [24, -74]], "#eaf6ff", 7); L(g, [[0, -80], [-14, -94]], "#eaf6ff", 5); L(g, [[0, -80], [14, -94]], "#eaf6ff", 5); g.restore(); }
+    E(g, 0, 0, 14, 14, "#ffffff"); g.restore();
+    const ig = g.createLinearGradient(330, 0, 430, 0); ig.addColorStop(0, "#b8e2f4"); ig.addColorStop(0.5, "#f4fcff"); ig.addColorStop(1, "#8ec8e4");
+    P(g, [[322, 268], [434, 268], [394, 340], [384, 500], [374, 360], [356, 420], [348, 330]], ig, "#7ab4d4", 3); // icicle (cell 3)
+  }));
+  img.limb_day = mk(800, 340, g => paintBough(g, true));
+  img.limb_sway = mk(800, 340, g => paintBough(g, false));
+  img.hawk = withShadow(mk(256, 256, g => paintBird(g, false)));
+  img.owl = withShadow(mk(256, 256, g => paintBird(g, true)));
+  img.lightning = mk(256, 512, g => {
+    const rng = new Rng(4242), main = []; let x = 128, y = 0;
+    while (y < 512) { main.push([x, y]); y += 30 + rng.randf() * 34; x = clamp(x + rng.randf_range(-44, 44), 30, 226); }
+    const branches = [main, ...[3, 6].map(i => { const b = [main[i]]; let [bx, by] = main[i]; for (let k = 0; k < 4; k++) { bx += (i === 3 ? -1 : 1) * (14 + rng.randf() * 22); by += 26 + rng.randf() * 22; b.push([bx, by]); } return b; })];
+    g.shadowColor = "#9fd0ff"; g.shadowBlur = 26;
+    for (const b of branches) L(g, b, "rgba(170,210,255,0.6)", b === main ? 16 : 9);
+    g.shadowBlur = 0;
+    for (const b of branches) { L(g, b, "#dff1ff", b === main ? 7 : 4); L(g, b, "#ffffff", b === main ? 2.5 : 1.5); }
+  });
+  img.fireflies = mk(128, 128, g => {
+    const halo = g.createRadialGradient(64, 64, 4, 64, 64, 62); halo.addColorStop(0, "rgba(240,255,170,0.35)"); halo.addColorStop(1, "rgba(240,255,170,0)");
+    g.fillStyle = halo; g.fillRect(0, 0, 128, 128);
+    for (const [x, y] of [[50, 56], [74, 44], [80, 76], [56, 84], [64, 64], [40, 72]]) {
+      const d = g.createRadialGradient(x, y, 0, x, y, 12); d.addColorStop(0, "rgba(255,255,220,1)"); d.addColorStop(0.35, "rgba(230,255,120,0.9)"); d.addColorStop(1, "rgba(200,255,90,0)");
+      g.fillStyle = d; g.fillRect(x - 12, y - 12, 24, 24);
+    }
+  });
+  img.plaque = mk(512, 192, g => {
+    const gr = g.createLinearGradient(0, 20, 0, 172); gr.addColorStop(0, "#c98a4e"); gr.addColorStop(1, "#8f5a30");
+    g.beginPath(); g.roundRect ? g.roundRect(10, 22, 492, 148, 74) : g.rect(10, 22, 492, 148); g.fillStyle = gr; g.fill();
+    g.save(); g.clip(); for (let k = 0; k < 9; k++) L(g, Array.from({ length: 12 }, (_, j) => [j * 48, 40 + k * 16 + Math.sin(j * 0.9 + k) * 5]), "rgba(80,44,20,0.22)", 2); g.restore();
+    g.strokeStyle = "#5a361e"; g.lineWidth = 8; g.stroke();
+  });
+  img.leaf_green = mk(192, 128, g => paintLeaf(g, 96, 64, 168, "#5e9a3c", 3, Math.PI / 2));
+  img.leaf_amber = mk(192, 128, g => paintLeaf(g, 96, 64, 168, "#e0952e", 3, Math.PI / 2));
+  img.pause_log = mk(176, 176, g => {
+    E(g, 88, 88, 82, 82, "#5a3a22"); E(g, 88, 88, 68, 68, "#d9a96a");
+    for (const r of [56, 42, 28, 14]) { g.beginPath(); g.arc(86, 90, r, 0, TAU); g.strokeStyle = "#b07a44"; g.lineWidth = 3; g.stroke(); }
+    g.fillStyle = "#4a2a16"; g.fillRect(62, 54, 18, 70); g.fillRect(96, 54, 18, 70);
+  });
+  img.bark = mk(256, 256, g => {
+    const rng = new Rng(77); g.fillStyle = "#6e4529"; g.fillRect(0, 0, 256, 256);
+    for (let k = 0; k < 46; k++) {
+      const x0 = rng.randf() * 256, amp = 3 + rng.randf() * 6, lw = 2 + rng.randf() * 5, c = rng.randf() < 0.6 ? "rgba(40,22,10,0.45)" : "rgba(170,120,80,0.35)";
+      for (const off of [-256, 0, 256]) L(g, Array.from({ length: 17 }, (_, j) => [x0 + off + Math.sin(j / 16 * TAU * 2 + k) * amp, j * 16]), c, lw);
+    }
+  });
+  img.moss = mk(256, 256, g => {
+    const rng = new Rng(91); g.fillStyle = "#56703a"; g.fillRect(0, 0, 256, 256);
+    for (let k = 0; k < 220; k++) {
+      const x = rng.randf() * 256, y = rng.randf() * 256, r = 4 + rng.randf() * 10, c = ["rgba(111,138,69,0.5)", "rgba(63,90,42,0.5)", "rgba(138,160,85,0.5)"][k % 3];
+      for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) E(g, x + ox, y + oy, r, r * 0.8, c);
+    }
+  });
+  for (const key of Object.keys(BG_PAL)) img["bg_" + key] = mk(540, 960, g => paintForest(g, key));
+  for (const kind of ["day", "night", "storm"]) img["bg_canopy_" + kind] = mk(540, 960, g => paintCanopy(g, kind));
+  for (let i = 0; i < 5; i++) img["trail_" + (i + 1)] = mk(540, 960, g => paintTrail(g, i));
+}
+function paintBough(g, day) { // the squirrel's feet rest on y = 250
+  const top = x => 250 - Math.sin(x / 800 * Math.PI) * 6;
+  const pts = [];
+  for (let x = -20; x <= 820; x += 20) pts.push([x, top(x)]);
+  for (let x = 820; x >= -20; x -= 20) pts.push([x, top(x) + 70 - (x > 700 ? (x - 700) * 0.25 : 0)]);
+  E(g, 400, 330, 430, 12, "rgba(0,0,0,0.25)");
+  const gr = g.createLinearGradient(0, 245, 0, 322);
+  gr.addColorStop(0, day ? "#c08a56" : "#8a6a4c"); gr.addColorStop(0.18, day ? "#a8784a" : "#7a5a40"); gr.addColorStop(1, day ? "#3e2616" : "#261a12");
+  P(g, pts, gr, day ? "#3a2414" : "#22160e", 3);
+  g.save(); P(g, pts); g.clip();
+  for (let k = 0; k < 9; k++) L(g, Array.from({ length: 22 }, (_, j) => [j * 40 - 20, top(j * 40) + 12 + k * 7 + Math.sin(j * 0.7 + k * 1.9) * 3]), k % 3 ? "rgba(30,16,8,0.32)" : "rgba(255,230,190,0.14)", k % 3 ? 2.5 : 1.5);
+  for (let k = 0; k < 26; k++) { const x = k * 32 + 6, y = top(x) + 30 + (k % 3) * 12; L(g, [[x, y], [x + 18, y + 2]], "rgba(20,10,4,0.4)", 2); }
+  g.restore();
+  L(g, Array.from({ length: 22 }, (_, j) => [j * 40 - 20, top(j * 40) + 3]), day ? "rgba(255,225,180,0.45)" : "rgba(220,200,170,0.25)", 3);
+  for (const [kx, kr] of [[300, 18], [620, 12]]) { E(g, kx, 285, kr, kr * 0.58, day ? "#3e2616" : "#1e140c"); E(g, kx, 285, kr * 0.5, kr * 0.28, day ? "#8a5a34" : "#5a4030"); g.beginPath(); g.ellipse(kx, 285, kr * 1.4, kr * 0.85, 0, 0, TAU); g.strokeStyle = "rgba(30,16,8,0.4)"; g.lineWidth = 2; g.stroke(); }
+  if (!day) for (let x = 0; x < 800; x += 22) { E(g, x + 10, top(x) + 3, 15, 6, x % 44 ? "#4a6a34" : "#5a7a3e"); E(g, x + 6, top(x) + 1, 6, 2.5, "rgba(170,200,120,0.5)"); }
+  const leafCols = day ? ["#5f9f45", "#7fb456", "#4f8f3b"] : ["#3f6a40", "#4f7a48", "#2f5a38"];
+  for (const [cx, cy] of [[40, 226], [770, 222]]) { taper(g, [cx - 20, cy + 26], [cx - 10, cy + 10], [cx, cy], [cx + 10, cy - 14], 8, 3, day ? "#6a4428" : "#3a2818"); for (let k = 0; k < 11; k++) paintLeaf(g, cx + (k - 5) * 12, cy + Math.abs(k - 5) * 3 - 4, 46, leafCols[k % 3], 2, (k - 5) * 0.33); }
+}
+const BACKGROUNDS = { spring_oak: "bg_spring", summer_oak: "bg_summer", autumn_oak: "bg_autumn", pine_grove: "bg_pine", winter_pine: "bg_winter",
+  high_canopy_day: "bg_canopy_day", high_canopy_night: "bg_canopy_night", high_canopy_storm: "bg_canopy_storm" };
+
+// Godot modulates textures by multiplying their colour. A scratch canvas does the same here.
+const scratch = document.createElement("canvas");
+const sctx = scratch.getContext("2d");
+function drawTinted(im, sx, sy, sw, sh, dx, dy, dw, dh, tint) {
+  if (!im) return;
+  const [r, g, b, a] = tint || [1, 1, 1, 1];
+  if (r >= 0.999 && g >= 0.999 && b >= 0.999) {
+    const pa = ctx.globalAlpha; ctx.globalAlpha = pa * a;
+    ctx.drawImage(im, sx, sy, sw, sh, dx, dy, dw, dh);
+    ctx.globalAlpha = pa; return;
+  }
+  const m = ctx.getTransform(), sc = Math.hypot(m.a, m.b); // device pixels per local unit
+  const pw = Math.max(1, Math.min(1024, Math.ceil(Math.abs(dw) * sc)));
+  const ph = Math.max(1, Math.min(1024, Math.ceil(Math.abs(dh) * sc)));
+  if (scratch.width < pw) scratch.width = pw;
+  if (scratch.height < ph) scratch.height = ph;
+  sctx.globalCompositeOperation = "source-over";
+  sctx.clearRect(0, 0, pw, ph);
+  sctx.drawImage(im, sx, sy, sw, sh, 0, 0, pw, ph);
+  sctx.globalCompositeOperation = "multiply";
+  sctx.fillStyle = `rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})`;
+  sctx.fillRect(0, 0, pw, ph);
+  sctx.globalCompositeOperation = "destination-in";
+  sctx.drawImage(im, sx, sy, sw, sh, 0, 0, pw, ph);
+  sctx.globalCompositeOperation = "source-over";
+  const pa = ctx.globalAlpha; ctx.globalAlpha = pa * a;
+  ctx.drawImage(scratch, 0, 0, pw, ph, dx, dy, dw, dh);
+  ctx.globalAlpha = pa;
+}
+function tintedCanvas(im, r, g, b) {
+  const c = document.createElement("canvas");
+  c.width = im.width; c.height = im.height;
+  const x = c.getContext("2d");
+  x.drawImage(im, 0, 0);
+  x.globalCompositeOperation = "multiply";
+  x.fillStyle = `rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})`;
+  x.fillRect(0, 0, c.width, c.height);
+  x.globalCompositeOperation = "destination-in";
+  x.drawImage(im, 0, 0);
+  return c;
+}
+let barkPattern = null, mossPattern = null;
+function buildPatterns() {
+  if (img.bark) barkPattern = ctx.createPattern(tintedCanvas(img.bark, 1.0, 0.82, 0.63), "repeat");
+  if (img.moss) mossPattern = ctx.createPattern(tintedCanvas(img.moss, 0.66, 0.88, 0.62), "repeat");
+}
+
+// ---------------------------------------------------------------- colour helpers
+function col(hex, a = 1) {
+  const h = hex.replace("#", "");
+  const n = parseInt(h.length === 3 ? h.split("").map(c => c + c).join("") : h.slice(0, 6), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+function rgba(r, g, b, a) { return `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${a})`; }
+function hexRGB(hex) {
+  if (hex[0] !== "#") { const m = hex.match(/[\d.]+/g).map(Number); return [m[0] / 255, m[1] / 255, m[2] / 255]; } // rgb()/rgba()
+  const n = parseInt(hex.slice(1, 7), 16); return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
+// ---------------------------------------------------------------- drawing primitives (Godot CanvasItem equivalents)
+const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+function text(str, x, y, size, color = "#fff", align = "left", width = -1) {
+  ctx.font = `600 ${size}px ${FONT}`;
+  ctx.fillStyle = color;
+  ctx.textBaseline = "alphabetic";
+  if (align === "center" && width > 0) {
+    ctx.textAlign = "center";
+    const mw = ctx.measureText(str).width;
+    if (mw > width) { // keep long labels inside their plaque
+      ctx.save(); ctx.translate(x + width / 2, y); ctx.scale(width / mw, 1); ctx.fillText(str, 0, 0); ctx.restore();
+    } else ctx.fillText(str, x + width / 2, y);
+  } else { ctx.textAlign = "left"; ctx.fillText(str, x, y); }
+}
+function circle(x, y, r, color) { if (r <= 0) return; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = color; ctx.fill(); }
+function arc(x, y, r, a0, a1, color, width) { ctx.beginPath(); ctx.arc(x, y, Math.max(0, r), a0, a1); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(); }
+function line(x0, y0, x1, y1, color, width) { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = "butt"; ctx.stroke(); }
+function rect(r, color) { ctx.fillStyle = color; ctx.fillRect(r.x, r.y, r.w, r.h); }
+function rrPath(x, y, w, h, rad) {
+  rad = Math.max(0, Math.min(rad, w / 2, h / 2));
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, rad);
+  else { ctx.moveTo(x + rad, y); ctx.arcTo(x + w, y, x + w, y + h, rad); ctx.arcTo(x + w, y + h, x, y + h, rad); ctx.arcTo(x, y + h, x, y, rad); ctx.arcTo(x, y, x + w, y, rad); ctx.closePath(); }
+}
+// StyleBoxFlat: background inside a border drawn on the inner edge of the rect.
+function styleBox(r, bg, radius, border, bw) {
+  if (r.w <= 0 || r.h <= 0) return;
+  rrPath(r.x, r.y, r.w, r.h, radius);
+  ctx.fillStyle = bg; ctx.fill();
+  if (bw > 0) {
+    rrPath(r.x + bw / 2, r.y + bw / 2, r.w - bw, r.h - bw, Math.max(0, radius - bw / 2));
+    ctx.strokeStyle = border; ctx.lineWidth = bw; ctx.stroke();
+  }
+}
+function grow(r, d) { return R(r.x - d, r.y - d, r.w + d * 2, r.h + d * 2); }
+
+function texturedPanel(r, color, radius = 28) {
+  styleBox(r, col("#5b3b29", 0.98), radius, col("#f4d98a", 0.62), 4);
+  const inset = grow(r, -17);
+  const innerRadius = Math.max(7, radius - 11);
+  if (mossPattern && inset.w > 0 && inset.h > 0) {
+    ctx.save();
+    rrPath(inset.x, inset.y, inset.w, inset.h, innerRadius); ctx.clip();
+    const m = new DOMMatrix([2, 0, 0, 2, inset.x, inset.y]);
+    if (barkPattern) { barkPattern.setTransform(m); ctx.globalAlpha = 0.62; ctx.fillStyle = barkPattern; ctx.fillRect(inset.x, inset.y, inset.w, inset.h); }
+    mossPattern.setTransform(m); ctx.globalAlpha = 0.34; ctx.fillStyle = mossPattern; ctx.fillRect(inset.x, inset.y, inset.w, inset.h);
+    ctx.restore();
+  }
+  const [cr, cg, cb] = hexRGB(color.hex);
+  styleBox(inset, rgba(cr, cg, cb, color.a * 0.54), innerRadius, col("#f4d98a", 0.18), 1);
+}
+const C = (hex, a = 1) => ({ hex, a });
+function panel(r, color = C("#253d32", 0.9)) { texturedPanel(r, color); }
+function woodPanel(r, color = C("#253d32", 0.9)) {
+  panel(r, color);
+  const inset = 17;
+  line(r.x + inset, r.y + inset, r.x + r.w - inset, r.y + inset, col("#f2d489", 0.34), 4);
+  line(r.x + inset, r.y + r.h - inset, r.x + r.w - inset, r.y + r.h - inset, col("#1f3028", 0.48), 5);
+  for (let ring = 0; ring < 3; ring++) {
+    const y = r.y + 30 + ring * 19;
+    arc(r.x + 56, y, 34, -1.35, 1.35, col("#c98a4a", 0.15), 2);
+    arc(r.x + r.w - 56, y, 34, Math.PI - 1.35, Math.PI + 1.35, col("#c98a4a", 0.15), 2);
+  }
+}
+function uiLeaf(im, cx, cy, size, rotation) {
+  if (!im) return;
+  const aspect = im.width / Math.max(1, im.height);
+  const w = size * aspect, h = size;
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(rotation);
+  ctx.drawImage(im, -w / 2, -h / 2, w, h);
+  ctx.restore();
+}
+function leafButton(r, label, enabled, color) {
+  woodPanel(r, enabled ? color : C("#596257", 0.94));
+  // One surface: a soft top sheen inside the button instead of a separate plaque on top of it.
+  const inner = grow(r, -17), sheen = ctx.createLinearGradient(0, inner.y, 0, inner.y + inner.h);
+  sheen.addColorStop(0, `rgba(255,236,190,${enabled ? 0.22 : 0.08})`); sheen.addColorStop(0.5, "rgba(255,236,190,0)"); sheen.addColorStop(1, "rgba(30,15,5,0.18)");
+  rrPath(inner.x, inner.y, inner.w, inner.h, 11); ctx.fillStyle = sheen; ctx.fill();
+  uiLeaf(img.leaf_green, r.x + 36, r.y + r.h * 0.5, UI_LEAF_BUTTON_SIZE, -0.55);
+  uiLeaf(img.leaf_amber, r.x + r.w - 36, r.y + r.h * 0.5, UI_LEAF_BUTTON_SIZE, 0.55);
+  text(label, r.x, r.y + r.h * 0.66, 29, enabled ? "#fff" : "#d3d8ce", "center", r.w);
+}
+function natureHeading(r, label) {
+  woodPanel(r, C("#704229", 0.98));
+  uiLeaf(img.leaf_green, r.x + 58, r.y + r.h * 0.5, UI_LEAF_HEADING_SIZE, -0.55);
+  uiLeaf(img.leaf_amber, r.x + r.w - 58, r.y + r.h * 0.5, UI_LEAF_HEADING_SIZE, 0.55);
+  text(label, r.x, r.y + 115, 58, "#fff3b7", "center", r.w);
+}
+function treeRing(c, radius) {
+  circle(c.x, c.y, radius + 18, col("#523321", 0.98));
+  circle(c.x, c.y, radius + 11, col("#73472c", 0.98));
+  circle(c.x, c.y, radius + 4, col("#9a6037", 0.98));
+  circle(c.x, c.y, radius - 4, col("#bd7c47", 0.98));
+  circle(c.x, c.y, radius - 20, col("#d7a66a", 0.98));
+  circle(c.x - 7, c.y + 6, radius * 0.32, col("#e4bd81", 0.18));
+  for (let notch = 0; notch < 16; notch++) {
+    const a = TAU * notch / 16, ca = Math.cos(a), sa = Math.sin(a);
+    line(c.x + ca * (radius - 8), c.y + sa * (radius - 8), c.x + ca * (radius + 15), c.y + sa * (radius + 15), col("#6d4129", 0.88), 7);
+  }
+}
+function settingsGear(cx, cy, radius) {
+  for (let tooth = 0; tooth < 8; tooth++) {
+    const a = TAU * tooth / 8;
+    line(cx + Math.cos(a) * (radius - 2), cy + Math.sin(a) * (radius - 2), cx + Math.cos(a) * (radius + 8), cy + Math.sin(a) * (radius + 8), "#d79b56", 7);
+  }
+  circle(cx, cy, radius, col("#6f472d", 0.95));
+  circle(cx, cy, radius * 0.72, col("#d79b56", 0.92));
+  circle(cx, cy, radius * 0.42, "#3f6946");
+  uiLeaf(img.leaf_green, cx - radius * 0.56, cy - radius * 0.34, UI_LEAF_GEAR_SIZE, -0.55);
+}
+function medallion(cx, cy, radius, unlocked, completed) {
+  circle(cx, cy, radius, unlocked ? col("#8d5a33", 0.78) : col("#45514b", 0.92));
+  arc(cx, cy, radius - 4, 0, TAU, unlocked ? col("#f3d58c", 0.58) : col("#a6b0a3", 0.42), 3);
+  circle(cx, cy, radius - 9, unlocked ? col("#a76c3e", 0.76) : col("#58645d", 0.9));
+  arc(cx, cy, radius - 12, 0, TAU, col("#56331f", 0.65), 3);
+  circle(cx, cy, radius - 15, completed ? col("#d9a15c", 0.62) : unlocked ? col("#b57842", 0.58) : col("#69746c", 0.72));
+  arc(cx, cy, radius - 19, 0, TAU, unlocked ? col("#f5d893", 0.25) : col("#c7d0c2", 0.2), 2);
+}
+function shadowEllipse(cx, cy, rx, ry, color) { ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, TAU); ctx.fillStyle = color; ctx.fill(); }
+
+// Collectible strips hold four variants side by side; Godot draws each cell into a 144 px square.
+const DIM_TINT = [0.42, 0.46, 0.42, 0.85];
+function collectible(cx, cy, rotation, variant, scale, family, dimmed, world) {
+  const im = img[family === "pinecone" ? "pinecone_strip" : "acorn_strip"];
+  if (!im) return;
+  const cw = im.width / 4;
+  let tint = dimmed ? DIM_TINT.slice() : [1, 1, 1, 1];
+  if (world) { tint[0] *= world[0]; tint[1] *= world[1]; tint[2] *= world[2]; }
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(rotation); ctx.scale(scale, scale);
+  drawTinted(im, variant * cw, 0, cw, im.height, -72, -72, 144, 144, tint);
+  ctx.restore();
+}
+function hazard(cx, cy, rotation, skin, variant, scale, world) {
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(rotation); ctx.scale(scale, scale);
+  const tint = world ? [world[0], world[1], world[2], 1] : null;
+  if (skin === "leaf" && posmod(variant, 4) === 3 && img.leaf_yellow) {
+    drawTinted(img.leaf_yellow, 0, 0, img.leaf_yellow.width, img.leaf_yellow.height, -78, -78, 156, 156, tint);
+  } else {
+    const im = skin === "leaf" ? img.leaf_strip : skin === "needle" ? img.needle : skin === "branch" ? img.branch : img.seasonal_hazards;
+    if (im) {
+      let sx = 0, sy = 0, sw = im.width, sh = im.height;
+      if (skin === "leaf") { sw = im.width / 4; sx = (variant % 4) * sw; }
+      else if (skin !== "needle" && skin !== "branch") {
+        const idx = skin === "snowflake" ? 2 : 3;
+        sw = im.width / 2; sh = im.height / 2; sx = (idx % 2) * sw; sy = Math.floor(idx / 2) * sh;
+      }
+      drawTinted(im, sx, sy, sw, sh, -78, -78, 156, 156, tint);
+    }
+  }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- audio (procedural_audio.gd)
+const Audio = (() => {
+  let ac = null, master = null, music = null, buffers = {};
+  const RATE = 22050;
+  function make(samples, rate) { const b = ac.createBuffer(1, samples.length, rate); b.copyToChannel(samples, 0); return b; }
+  function musicLoop() {
+    const notes = [261.63, 329.63, 392.0, 329.63, 293.66, 349.23, 440.0, 349.23];
+    const per = Math.floor(0.5 * RATE), s = new Float32Array(per * notes.length);
+    notes.forEach((f, step) => {
+      for (let i = 0; i < per; i++) {
+        const t = i / RATE;
+        const tone = Math.sin(TAU * f * t) * 0.13 + Math.sin(TAU * f * 0.5 * t) * 0.05;
+        s[step * per + i] = tone * (0.75 + 0.25 * Math.sin(Math.PI * t / 0.5));
+      }
+    });
+    return make(s, RATE);
+  }
+  function cue(kind) {
+    const spec = { catch: [740, 0.12], wrong: [175, 0.22], limb: [72, 0.42], button: [440, 0.08] };
+    const [f, d] = spec[kind] || spec.button;
+    const n = Math.floor(d * RATE), s = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const t = i / RATE, env = Math.exp(-7 * t / d);
+      let w = Math.sin(TAU * f * t);
+      if (kind === "limb") w = Math.sin(TAU * f * t) + Math.sin(TAU * f * 0.51 * t) * 0.7;
+      s[i] = w * env * 0.28;
+    }
+    return make(s, RATE);
+  }
+  function unlock() {
+    if (ac) { if (ac.state === "suspended") ac.resume(); return; }
+    const A = window.AudioContext || window.webkitAudioContext;
+    if (!A) return;
+    ac = new A(); master = ac.createGain(); master.connect(ac.destination);
+    buffers.music = musicLoop();
+    for (const k of ["catch", "wrong", "limb", "button"]) buffers[k] = cue(k);
+    applySettings();
+  }
+  function applySettings() {
+    if (!ac) return;
+    if (save.music && !music) {
+      music = ac.createBufferSource(); music.buffer = buffers.music; music.loop = true; music.connect(master); music.start();
+    } else if (!save.music && music) { music.stop(); music.disconnect(); music = null; }
+  }
+  function sfx(kind) {
+    if (!ac || !save.sfx || !buffers[kind]) return;
+    const src = ac.createBufferSource(); src.buffer = buffers[kind]; src.connect(master); src.start();
+  }
+  function suspend(on) { if (ac) on ? ac.suspend() : ac.resume(); }
+  return { unlock, applySettings, sfx, suspend };
+})();
+
+// ---------------------------------------------------------------- save
+const SAVE_KEY = "nuts.save.v1";
+let save = { version: 1, unlocked: 1, ratings: {}, music: true, sfx: true, haptics: true };
+try {
+  const parsed = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+  if (parsed && parsed.version === 1) save = Object.assign(save, parsed);
+} catch (e) {}
+function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
+
+// ---------------------------------------------------------------- game state
+const TEST = new URLSearchParams(location.search);
+let screen = "title", levelNumber = 1, mapPage = 1, definition = { theme: {}, recipe: [], events: [] };
+const logic = new GameLogic();
+let events = [], drops = [], particles = [];
+let elapsed = 0, eventCursor = 0, scheduleSeed = 0, scheduleCycle = 0, scheduledTail = [];
+let playerLane = 2, playerX = LANE_X[2], playerTargetX = playerX;
+let lightningFlash = 0, paused = false, recoverPhase = 0, recoverTime = 0;
+let statusText = "", statusTime = 0, idleTime = 0, uiTime = 0;
+let crossingTime = 0, crossingTargetPage = 1, crossingStartPage = 1;
+let background = "bg_summer";
+const rng = new Rng(84519);
+let hideHud = TEST.has("shot");
+
+// AnimatedSprite2D stand-in. Rightward motion mirrors the intact left-run cells.
+const ANIMS = { idle: { frames: [8], fps: 5, loop: true }, run_left: { frames: [0,1,2,3], fps: 8, loop: true }, run_right: { frames: [0,1,2,3], fps: 8, loop: true },
+  flatten: { frames: [9,10], fps: 5, loop: false }, pop: { frames: [9,11,8], fps: 5, loop: false } };
+const squirrel = { x: playerX, y: GROUND_LINE_Y - SQUIRREL_FOOT_OFFSET, scale: SQUIRREL_BASE_SCALE, rotation: 0, flip: false, visible: false, anim: "idle", frame: 0, t: 0, playing: true };
+function play(name) {
+  if (squirrel.anim !== name) { squirrel.anim = name; squirrel.frame = 0; squirrel.t = 0; }
+  squirrel.playing = true;
+}
+function animate(dt) {
+  const a = ANIMS[squirrel.anim];
+  if (!squirrel.playing) return;
+  squirrel.t += dt;
+  while (squirrel.t >= 1 / a.fps) {
+    squirrel.t -= 1 / a.fps;
+    if (squirrel.frame + 1 < a.frames.length) squirrel.frame++;
+    else if (a.loop) squirrel.frame = 0;
+    else { squirrel.playing = false; break; }
+  }
+}
+
+const theme = () => definition.theme || {};
+const mapPageFirst = page => (page - 1) * MAP_PAGE_LEVELS + 1;
+const mapCanNavigate = dir => { const t = mapPage + dir; if (t < 1 || t > MAP_PAGE_COUNT) return false; return dir < 0 || save.unlocked >= mapPageFirst(t); };
+const branchYOffset = () => theme().branch_mode === "sway" ? Math.sin(elapsed * 1.65) * 16 : 0;
+const playSurfaceY = () => GROUND_LINE_Y + branchYOffset();
+const catchY = () => playSurfaceY() - (GROUND_LINE_Y - FLOOR_Y);
+const itemName = v => (theme().family === "pinecone" ? PINECONE_NAMES : ACORN_NAMES)[v];
+
+function feedback(msg) { statusText = msg; statusTime = 1.35; }
+function haptic(ms) { if (save.haptics && userTouched && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} }
+function spark(x, y, color, count) {
+  for (let i = 0; i < count; i++) particles.push({ x, y, vx: rng.randf_range(-250, 250), vy: rng.randf_range(-300, -50), life: rng.randf_range(0.3, 0.8), color });
+}
+
+function resetSquirrelVisual() {
+  idleTime = 0;
+  squirrel.x = playerX; squirrel.y = playSurfaceY() - SQUIRREL_FOOT_OFFSET;
+  squirrel.scale = SQUIRREL_BASE_SCALE; squirrel.rotation = 0;
+}
+function applyIdleVisual(dt) {
+  idleTime += dt;
+  const breath = 1 + Math.sin(idleTime * IDLE_BREATH_SPEED) * IDLE_BREATH_SCALE;
+  squirrel.scale = SQUIRREL_BASE_SCALE * breath;
+  squirrel.x = playerX;
+  squirrel.y = playSurfaceY() - SQUIRREL_FOOT_OFFSET + Math.sin(idleTime * IDLE_SWAY_SPEED) * IDLE_BOB_PIXELS;
+  squirrel.rotation = Math.sin(idleTime * IDLE_SWAY_SPEED) * IDLE_SWAY_RADIANS;
+}
+
+function resetSchedule() {
+  events = definition.events.map(e => ({ ...e }));
+  elapsed = 0; eventCursor = 0; scheduleCycle = 0;
+  scheduledTail = definition.events.map(e => ({ ...e }));
+}
+function queueContinuationCycle() {
+  scheduleCycle++;
+  const cont = LevelData.makeContinuation(definition, scheduleSeed, scheduleCycle, scheduledTail);
+  events.push(...cont);
+  scheduledTail = cont;
+  if (eventCursor > 48) { events = events.slice(eventCursor); eventCursor = 0; }
+}
+
+function startLevel(n) {
+  levelNumber = clamp(n, 1, LevelData.MAX_LEVEL);
+  const seed = 7000 + levelNumber * 31;
+  definition = LevelData.make(levelNumber, seed);
+  background = BACKGROUNDS[definition.theme.background] || "bg_summer";
+  logic.begin(definition.recipe);
+  scheduleSeed = seed;
+  drops = []; particles = []; lightningFlash = 0;
+  resetSchedule();
+  playerLane = 2; playerX = LANE_X[2]; playerTargetX = playerX;
+  resetSquirrelVisual(); play("idle");
+  paused = false;
+  mapPage = clamp(Math.floor((levelNumber - 1) / MAP_PAGE_LEVELS) + 1, 1, MAP_PAGE_COUNT);
+  screen = "play";
+  feedback(`Level ${levelNumber}: ${definition.name}`);
+  statusTime = 1.8;
+}
+
+function setLane(l) { playerLane = clamp(l, 0, 4); playerTargetX = LANE_X[playerLane]; }
+
+function spawnEvent(e) {
+  if (e.kind === "gust" || e.kind === "lightning") {
+    drops.push({ kind: e.kind, phase: "warning", warning: e.warning, duration: e.duration, direction: e.direction || 0, variant: e.variant || 0, age: 0, y: -120 });
+    return;
+  }
+  const bx = LANE_X[e.lane];
+  const d = { kind: e.kind, family: e.family || theme().family, skin: e.skin || "", variant: e.variant ?? -1, lane: e.lane, base_x: bx, x: bx, y: -120,
+    speed: e.speed, rotation: 0, wobble: rng.randf_range(-0.45, 0.45), seed: rng.randf_range(0, 9), age: 0, scale: 1, bob: 0,
+    phase: "warning", warning: e.warning || 0, width: e.width || 1, shadow: 0 };
+  if (d.kind !== "limb" && d.kind !== "predator") d.phase = "falling";
+  drops.push(d);
+}
+
+function resolveGust(dir) {
+  for (const f of drops) {
+    if (Math.abs(dir) !== 1 || (f.kind !== "acorn" && f.kind !== "leaf") || f.phase !== "falling") continue;
+    const next = f.lane + dir;
+    if (next < 0 || next >= LANE_X.length) continue;
+    f.lane = next; f.base_x = LANE_X[next]; f.x = f.base_x;
+  }
+}
+
+function moveDrop(d, dt) {
+  d.age += dt;
+  if (d.kind === "gust") {
+    if (d.phase === "warning" && d.age >= d.warning) { resolveGust(d.direction); d.phase = "active"; d.age = 0; }
+    else if (d.phase === "active" && d.age >= d.duration) d.y = H + 200;
+    return;
+  }
+  if (d.kind === "lightning") {
+    if (d.phase === "warning" && d.age >= d.warning) { lightningFlash = d.duration; d.phase = "active"; d.age = 0; }
+    else if (d.phase === "active" && d.age >= d.duration) d.y = H + 200;
+    return;
+  }
+  if (d.kind === "predator") {
+    if (d.phase === "warning") {
+      d.y = lerp(-120, 220, clamp(d.age / d.warning, 0, 1)); d.x = d.base_x;
+      if (d.age >= d.warning) { d.phase = "falling"; d.age = 0; }
+    } else if (d.phase === "falling") d.y += d.speed * dt;
+    return;
+  }
+  if (d.kind === "limb") {
+    if (d.phase === "warning") {
+      d.shadow = Math.min(1, d.age / d.warning);
+      if (d.age >= d.warning) { d.phase = "falling"; d.age = 0; }
+      return;
+    }
+    d.y += d.speed * dt * (1 + d.age * 0.32);
+    if (d.skin === "icicle") d.rotation = Math.sin(d.age * 2.8 + d.seed) * ICICLE_WOBBLE_RADIANS;
+    else d.rotation = Math.sin(d.age * 2.15 + d.seed) * BRANCH_WOBBLE_RADIANS;
+    d.x = d.base_x + Math.sin(d.age * 2.4 + d.seed) * (d.skin === "branch" ? BRANCH_LATERAL_SWAY_PIXELS : 18);
+  } else if (d.kind === "leaf") {
+    d.y += d.speed * dt;
+    d.rotation += dt * (2.4 + d.wobble);
+    d.x = d.base_x + Math.sin(d.age * 5.2 + d.seed) * 54;
+    d.scale = 0.82 + Math.sin(d.age * 6 + d.seed) * 0.16;
+  } else {
+    d.y += d.speed * dt * (1 + Math.min(d.age * 0.028, 0.26));
+    d.rotation += dt * (1.7 + d.wobble);
+    d.x = d.base_x + Math.sin(d.age * 2.2 + d.seed) * 20;
+    d.bob = Math.sin(d.age * 4.4 + d.seed) * 5;
+  }
+}
+
+function limbHitsPlayer(d) {
+  if (d.phase !== "falling") return false;
+  const half = 72 + 74 * ((d.width || 1) - 1);
+  return d.y > catchY() - 100 && d.y < catchY() + 85 && Math.abs(d.x - playerX) < half;
+}
+function limbHit(d) {
+  drops = [];
+  for (let i = 0; i < 22; i++) particles.push({ x: playerX, y: catchY(), vx: rng.randf_range(-390, 390), vy: rng.randf_range(-380, -80), life: rng.randf_range(0.45, 0.95), color: "#8d5533" });
+  logic.catchObject("limb", -1);
+  resetSquirrelVisual(); play("flatten");
+  screen = "recover"; recoverPhase = 0; recoverTime = 0;
+  feedback(d.kind === "predator" ? "WING HIT!" : "TIMBER!");
+  Audio.sfx("limb"); haptic(120);
+}
+function catchDrop(d) {
+  const outcome = logic.catchObject(d.kind, d.variant);
+  if (outcome === "correct") {
+    Audio.sfx("catch"); feedback("Nice! " + itemName(d.variant));
+    spark(d.x, catchY(), ["#bb7136", "#c94838", "#8064a8", "#e3ae35"][d.variant], 10); haptic(18);
+  } else if (outcome === "complete") {
+    Audio.sfx("catch"); finishLevel();
+  } else if (outcome === "wrong") {
+    Audio.sfx("wrong"); feedback("Oops - one nut slipped away");
+    spark(d.x, catchY(), "#d85840", 8); haptic(45);
+  }
+}
+function finishLevel() {
+  const stars = logic.stars(), key = String(levelNumber);
+  save.ratings[key] = Math.max(save.ratings[key] || 0, stars);
+  save.unlocked = Math.min(LevelData.MAX_LEVEL, Math.max(save.unlocked, levelNumber + 1));
+  writeSave();
+  screen = "results"; drops = [];
+  resetSquirrelVisual(); play("pop");
+  feedback("Recipe complete!");
+  spark(playerX, catchY(), "#ffe58b", 24); haptic(45);
+}
+
+function updatePlay(dt) {
+  lightningFlash = Math.max(0, lightningFlash - dt);
+  elapsed += dt;
+  if (eventCursor >= events.length) queueContinuationCycle();
+  while (eventCursor < events.length && events[eventCursor].time <= elapsed) { spawnEvent(events[eventCursor]); eventCursor++; }
+  if (eventCursor >= events.length) queueContinuationCycle();
+  const step = dt * 1320;
+  playerX = Math.abs(playerTargetX - playerX) <= step ? playerTargetX : playerX + Math.sign(playerTargetX - playerX) * step;
+  if (Math.abs(playerX - playerTargetX) > 12) {
+    resetSquirrelVisual();
+    squirrel.flip = playerTargetX > playerX;
+    play(playerTargetX < playerX ? "run_left" : "run_right");
+  } else {
+    if (squirrel.anim !== "idle") play("idle");
+    squirrel.flip = playerLane === 4;
+    applyIdleVisual(dt);
+  }
+  for (const d of drops.slice()) {
+    moveDrop(d, dt);
+    if ((d.kind === "limb" || d.kind === "predator") && d.phase === "falling" && limbHitsPlayer(d)) { limbHit(d); return; }
+    if (d.kind === "acorn" || d.kind === "leaf") {
+      if (d.y > catchY() - 90 && d.y < catchY() + 90 && Math.abs(d.x - playerX) < 79) {
+        catchDrop(d);
+        drops = drops.filter(o => o !== d);
+        if (screen !== "play") return;
+      } else if (d.y > H + 170) drops = drops.filter(o => o !== d);
+    } else if (d.y > H + 170) drops = drops.filter(o => o !== d);
+  }
+}
+function updateRecovery(dt) {
+  recoverTime += dt;
+  if (recoverPhase === 0) {
+    if (squirrel.frame >= ANIMS.flatten.frames.length - 1) { recoverPhase = 1; recoverTime = 0; }
+  } else if (recoverPhase === 1 && recoverTime >= FLATTEN_HOLD_SECONDS) {
+    recoverPhase = 2; recoverTime = 0;
+    resetSquirrelVisual(); play("pop");
+    statusText = "Shake it off!"; statusTime = Math.max(statusTime, 0.6);
+  } else if (recoverPhase === 2 && recoverTime >= POP_RECOVERY_SECONDS) {
+    screen = "play"; recoverPhase = 0; recoverTime = 0;
+    resetSchedule(); drops = []; logic.resetAfterLimb();
+    resetSquirrelVisual(); play("idle");
+    statusText = "Try again!"; statusTime = 1.2;
+  }
+}
+
+function mapCrossingPath(forward) {
+  return forward ? [V(690, 344), V(790, 278), V(938, 286), V(1110, 246)] : [V(390, 344), V(290, 278), V(142, 286), V(-30, 246)];
+}
+function bezier(p, t) {
+  const u = 1 - t;
+  return V(u*u*u*p[0].x + 3*u*u*t*p[1].x + 3*u*t*t*p[2].x + t*t*t*p[3].x, u*u*u*p[0].y + 3*u*u*t*p[1].y + 3*u*t*t*p[2].y + t*t*t*p[3].y);
+}
+function bezierDeriv(p, t) {
+  const u = 1 - t;
+  return V(3*u*u*(p[1].x-p[0].x) + 6*u*t*(p[2].x-p[1].x) + 3*t*t*(p[3].x-p[2].x), 3*u*u*(p[1].y-p[0].y) + 6*u*t*(p[2].y-p[1].y) + 3*t*t*(p[3].y-p[2].y));
+}
+function updateMapCrossing(dt) {
+  if (crossingTime <= 0) return;
+  crossingTime = Math.max(0, crossingTime - dt);
+  const progress = 1 - crossingTime / 0.6;
+  const fwd = crossingTargetPage > crossingStartPage;
+  const path = mapCrossingPath(fwd);
+  const p = bezier(path, progress), tan = bezierDeriv(path, progress);
+  squirrel.visible = true; squirrel.x = p.x; squirrel.y = p.y;
+  squirrel.scale = SQUIRREL_BASE_SCALE * 0.42;
+  squirrel.rotation = clamp(Math.atan2(tan.y, tan.x) * 0.16, -0.12, 0.12);
+  squirrel.flip = fwd;
+  play(fwd ? "run_right" : "run_left");
+  if (crossingTime <= 0) { mapPage = crossingTargetPage; squirrel.visible = false; }
+}
+function beginTreeCrossing(target) {
+  if (target === mapPage || target < 1 || target > MAP_PAGE_COUNT) return;
+  if (target > mapPage && save.unlocked < mapPageFirst(target)) return;
+  crossingStartPage = mapPage; crossingTargetPage = target; crossingTime = 0.6;
+}
+
+function update(dt) {
+  uiTime += dt;
+  updateMapCrossing(dt);
+  if (crossingTime <= 0) squirrel.visible = screen === "play" || screen === "recover";
+  if (statusTime > 0) statusTime -= dt;
+  if (screen === "play" && !paused) updatePlay(dt);
+  else if (screen === "recover") updateRecovery(dt);
+  if (!(screen === "play" && paused)) animate(dt);
+  for (const p of particles) { p.life -= dt; p.vy += 620 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+  particles = particles.filter(p => p.life > 0);
+}
+
+// ---------------------------------------------------------------- input
+let userTouched = false;
+function press(p) {
+  userTouched = true;
+  Audio.unlock();
+  if (screen === "map" && crossingTime > 0) return;
+  if (screen === "play") {
+    if (paused) pauseClick(p);
+    else if (has(PAUSE_RECT, p)) { paused = true; Audio.sfx("button"); }
+    else setLane(clamp(Math.round((p.x - LANE_X[0]) / 165), 0, 4));
+  } else if (screen === "title") screen = "map";
+  else if (screen === "map") mapClick(p);
+  else if (screen === "results") resultsClick(p);
+  else if (screen === "settings") settingsClick(p);
+}
+function drag(p) {
+  if (screen === "play" && !paused && !has(PAUSE_RECT, p)) setLane(clamp(Math.round((p.x - LANE_X[0]) / 165), 0, 4));
+}
+function pauseClick(p) {
+  if (has(PAUSE_BUTTON_RECTS[0], p)) paused = false;
+  else if (has(PAUSE_BUTTON_RECTS[1], p)) startLevel(levelNumber);
+  else if (has(PAUSE_BUTTON_RECTS[2], p)) { paused = false; screen = "map"; }
+  Audio.sfx("button");
+}
+function resultsClick(p) {
+  if (has(RESULTS_BUTTON_RECTS[0], p) && levelNumber < LevelData.MAX_LEVEL) startLevel(levelNumber + 1);
+  else if (has(RESULTS_BUTTON_RECTS[1], p)) startLevel(levelNumber);
+  else if (has(RESULTS_BUTTON_RECTS[2], p)) screen = "map";
+  else return;
+  Audio.sfx("button");
+}
+function settingsClick(p) {
+  if (has(R(175, 620, 730, 76), p)) { save.music = !save.music; Audio.applySettings(); }
+  else if (has(R(175, 725, 730, 76), p)) save.sfx = !save.sfx;
+  else if (has(R(175, 830, 730, 76), p)) save.haptics = !save.haptics;
+  else screen = "map";
+  writeSave(); Audio.sfx("button");
+}
+function mapNodePosition(n) {
+  const page = clamp(Math.floor((n - 1) / MAP_PAGE_LEVELS), 0, MAP_NODE_POSITIONS.length - 1);
+  return MAP_NODE_POSITIONS[page][posmod(n - 1, MAP_PAGE_LEVELS)];
+}
+function mapClick(p) {
+  if (has(SETTINGS_RECT, p)) { screen = "settings"; Audio.sfx("button"); return; }
+  if (mapCanNavigate(-1) && has(MAP_PREVIOUS_RECT, p)) { beginTreeCrossing(mapPage - 1); Audio.sfx("button"); return; }
+  if (mapCanNavigate(1) && has(MAP_NEXT_RECT, p)) { beginTreeCrossing(mapPage + 1); Audio.sfx("button"); return; }
+  const first = mapPageFirst(mapPage), last = Math.min(first + MAP_PAGE_LEVELS, LevelData.MAX_LEVEL + 1);
+  for (let n = first; n < last; n++) {
+    const q = mapNodePosition(n);
+    if (Math.hypot(p.x - q.x, p.y - q.y) < MAP_NODE_RADIUS + 22 && n <= save.unlocked) { Audio.sfx("button"); startLevel(n); return; }
+  }
+}
+function toGame(e) { return V((e.clientX - viewX) * (W / parseFloat(canvas.style.width)), (e.clientY - viewY) * (H / parseFloat(canvas.style.height))); }
+let pointerDown = false;
+window.addEventListener("pointerdown", e => {
+  if (e.target.closest && e.target.closest("#arcade-home")) return;
+  if (e.button !== undefined && e.button !== 0) return;
+  pointerDown = true; press(toGame(e));
+});
+window.addEventListener("pointermove", e => { if (pointerDown) drag(toGame(e)); });
+window.addEventListener("pointerup", () => { pointerDown = false; });
+window.addEventListener("pointercancel", () => { pointerDown = false; });
+window.addEventListener("keydown", e => {
+  const k = e.key;
+  if (k === "ArrowLeft" || k === "a" || k === "A") { if (screen === "play" && !paused) setLane(playerLane - 1); }
+  else if (k === "ArrowRight" || k === "d" || k === "D") { if (screen === "play" && !paused) setLane(playerLane + 1); }
+  else if (k === "Escape" || k === "p" || k === "P") { if (screen === "play") { paused = !paused; Audio.unlock(); } }
+  else if (k === "Enter" || k === " ") {
+    Audio.unlock();
+    if (screen === "title") screen = "map";
+    else if (screen === "results") { if (levelNumber < LevelData.MAX_LEVEL) startLevel(levelNumber + 1); else screen = "map"; }
+    else if (screen === "map" && crossingTime <= 0) startLevel(Math.min(save.unlocked, LevelData.MAX_LEVEL));
+    else if (screen === "play" && paused) paused = false;
+  } else return;
+  e.preventDefault();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { if (screen === "play") paused = true; Audio.suspend(true); }
+  else Audio.suspend(false);
+});
+
+// ---------------------------------------------------------------- night, fireflies, lightning
+function fireflyCenters() {
+  const out = [];
+  for (let lane = 0; lane < LANE_X.length; lane++) {
+    const ph = lane * 1.43;
+    const x = LANE_X[lane] + Math.sin(elapsed * (1 + lane * 0.07) + ph) * 34 + Math.sin(elapsed * 2.37 + ph * 0.61) * 12;
+    const y = FIREFLY_STAGGER_Y[lane] + Math.cos(elapsed * (1.18 + lane * 0.05) + ph) * 42 + Math.sin(elapsed * 0.63 + ph * 0.47) * 18;
+    const left = lane === 0 ? 70 : (LANE_X[lane - 1] + LANE_X[lane]) * 0.5 + 12;
+    const right = lane === LANE_X.length - 1 ? PLAY_RIGHT - 70 : (LANE_X[lane] + LANE_X[lane + 1]) * 0.5 - 12;
+    out.push(V(clamp(x, left, right), clamp(y, SAFE_TOP + 150, 900)));
+  }
+  return out;
+}
+function nightVisibility(x, y) {
+  const th = theme();
+  if (!th.night && !th.lightning) return 1;
+  if (lightningFlash > 0) return 1;
+  let v = NIGHT_BASE_VISIBILITY;
+  if (!th.fireflies) return v;
+  for (const c of fireflyCenters()) {
+    const prox = 1 - clamp(Math.hypot(x - c.x, y - c.y) / FIREFLY_LIGHT_RADIUS, 0, 1);
+    const s = prox * prox * (3 - 2 * prox);
+    v = Math.max(v, lerp(NIGHT_BASE_VISIBILITY, 1, s));
+  }
+  return v;
+}
+function nightModulate(x, y) { const v = nightVisibility(x, y); return v >= 1 ? null : [v, Math.min(1, v * 1.04), Math.min(1, v * 1.16)]; }
+function drawFireflies() {
+  const cs = fireflyCenters();
+  cs.forEach((p, i) => {
+    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 2.8 + i * 1.9);
+    if (img.fireflies) {
+      const s = 156 + pulse * 12;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.sin(elapsed * 0.7 + i) * 0.055);
+      ctx.globalAlpha = 0.64 + pulse * 0.18; ctx.drawImage(img.fireflies, -s / 2, -s / 2, s, s);
+      ctx.restore();
+    } else circle(p.x, p.y, 9, col("#f4ffac", 0.92));
+  });
+}
+function lightningWarningStrength() {
+  let s = 0;
+  for (const d of drops) if (d.kind === "lightning" && d.phase === "warning") s = Math.max(s, clamp(d.age / Math.max(0.001, d.warning || 1), 0, 1));
+  return s;
+}
+function lightningVariant() { const d = drops.find(d => d.kind === "lightning"); return d ? posmod(d.variant || 0, 3) : 0; }
+function lightningBoltRects() {
+  switch (lightningVariant()) {
+    case 1: return [R(270, SAFE_TOP + 20, 480, 930), R(30, SAFE_TOP + 300, 300, 560)];
+    case 2: return [R(145, SAFE_TOP + 20, 480, 930), R(5, SAFE_TOP + 220, 290, 600), R(500, SAFE_TOP + 260, 270, 560)];
+    default: return [R(20, SAFE_TOP + 30, 470, 920), R(430, SAFE_TOP + 250, 310, 590)];
+  }
+}
+function drawLightning() {
+  const warn = lightningWarningStrength(), flash = clamp(lightningFlash * 4.6, 0, 1);
+  if (warn <= 0 && flash <= 0) return;
+  if (img.lightning) {
+    const variant = lightningVariant();
+    const alpha = Math.max(warn * (0.13 + 0.05 * Math.sin(elapsed * 12)), flash * 0.88);
+    lightningBoltRects().forEach((r, bi) => {
+      const mirror = (bi + variant) % 2 === 1 ? -1 : 1;
+      const rot = (-0.07 + bi * 0.09) * (variant === 1 ? -1 : 1);
+      ctx.save(); ctx.translate(r.x + r.w / 2, r.y + r.h / 2); ctx.rotate(rot); ctx.scale(mirror, 1);
+      drawTinted(img.lightning, 0, 0, img.lightning.width, img.lightning.height, -r.w / 2, -r.h / 2, r.w, r.h, [0.86, 0.94, 1.0, Math.max(0, alpha * (1 - bi * 0.16))]);
+      ctx.restore();
+    });
+  }
+  if (flash > 0) rect(R(0, SAFE_TOP, PLAY_RIGHT, H - SAFE_TOP), rgba(0.88, 0.95, 1.0, 0.18 + flash * 0.42));
+}
+
+// ---------------------------------------------------------------- screens
+function drawTitle() {
+  woodPanel(TITLE_CARD_RECT, C("#234538", 0.91));
+  text("Nuts!", 0, 410, 164, "#fff1ad", "center", W);
+  text("Catch the acorns in recipe order", 0, 500, 39, "#fff9dd", "center", W);
+  text("Drag the squirrel through five lanes", 0, 558, 30, "#d8ecc8", "center", W);
+  leafButton(R(265, 610, 550, 112), "TAP TO PLAY", true, C("#b76a39"));
+}
+function mapLabelRect(p) {
+  const clear = MAP_NODE_RADIUS + MAP_LABEL_GAP;
+  const x = p.x < W * 0.5 ? p.x - MAP_LABEL_SIZE.x - clear : p.x + clear;
+  return R(x, p.y - MAP_LABEL_SIZE.y * 0.5, MAP_LABEL_SIZE.x, MAP_LABEL_SIZE.y);
+}
+function drawMap() {
+  if (crossingTime > 0) {
+    const path = mapCrossingPath(crossingTargetPage > crossingStartPage);
+    ctx.beginPath();
+    for (let s = 0; s <= 16; s++) { const q = bezier(path, s / 16); s ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); }
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.strokeStyle = col("#493023", 0.78); ctx.lineWidth = 15; ctx.stroke();
+    ctx.strokeStyle = col("#b17a45", 0.64); ctx.lineWidth = 4; ctx.stroke();
+    ctx.lineCap = "butt";
+  }
+  woodPanel(R(55, SAFE_TOP, 970, 116), C("#234238", 0.86));
+  text(`TREE ${mapPage} TRAIL`, 92, SAFE_TOP + 82, 49, "#fff0ac");
+  text("ROOTS TO CROWN", 596, SAFE_TOP + 76, 23, "#d7e9cc");
+  medallion(942, 141, 38, true, false);
+  settingsGear(942, 141, 24);
+  const first = mapPageFirst(mapPage), last = Math.min(first + MAP_PAGE_LEVELS, LevelData.MAX_LEVEL + 1);
+  for (let n = first; n < last; n++) {
+    const p = mapNodePosition(n);
+    const unlocked = n <= save.unlocked;
+    const stars = save.ratings[String(n)] || 0;
+    medallion(p.x, p.y, MAP_NODE_RADIUS, unlocked, stars > 0);
+    arc(p.x, p.y, MAP_NODE_RADIUS, 0, TAU, col("#fff0b4", 0.74), 4);
+    if (n === save.unlocked) arc(p.x, p.y, MAP_NODE_RADIUS + 12 + Math.sin(uiTime * 4) * 4, 0, TAU, col("#fff3a8", 0.88), 4);
+    text(String(n), p.x - 60, p.y + 14, 40, "#fff", "center", 120);
+    for (let slot = 0; slot < 3; slot++) collectible(p.x - 29 + slot * 29, p.y + 82, 0, slot, 0.19, "acorn", slot >= stars);
+    const lr = mapLabelRect(p);
+    panel(lr, C("#315544", 0.74));
+    text(LevelData.levelName(n), lr.x + 6, lr.y + 25, 19, "#f6f2ce", "center", lr.w - 12);
+  }
+  if (mapCanNavigate(-1)) leafButton(MAP_PREVIOUS_RECT, "PREVIOUS TREE", true, C("#6c8757"));
+  if (mapCanNavigate(1)) leafButton(MAP_NEXT_RECT, "NEXT TREE", true, C("#6c8757"));
+}
+function drawSettings() {
+  woodPanel(R(105, 420, 870, 760));
+  text("SETTINGS", 0, 545, 70, "#fff0ac", "center", W);
+  leafButton(R(175, 620, 730, 76), "MUSIC     " + (save.music ? "ON" : "OFF"), save.music, C("#648957"));
+  leafButton(R(175, 725, 730, 76), "SOUND EFFECTS     " + (save.sfx ? "ON" : "OFF"), save.sfx, C("#648957"));
+  leafButton(R(175, 830, 730, 76), "VIBRATION     " + (save.haptics ? "ON" : "OFF"), save.haptics, C("#648957"));
+  text("Tap outside a switch to return", 0, 1030, 31, "#d5e6ca", "center", W);
+}
+function drawResults() {
+  const stars = logic.stars();
+  woodPanel(RESULTS_PANEL_RECT, C("#214337", 0.91));
+  natureHeading(RESULTS_HEADER_RECT, "RECIPE COMPLETE!");
+  treeRing(RESULTS_MEDALLION_CENTER, RESULTS_MEDALLION_RADIUS);
+  for (let li = 0; li < 6; li++) {
+    const a = TAU * li / 6 + 0.24;
+    uiLeaf(li % 2 === 0 ? img.leaf_amber : img.leaf_green, RESULTS_MEDALLION_CENTER.x + Math.cos(a) * (RESULTS_MEDALLION_RADIUS + 26),
+      RESULTS_MEDALLION_CENTER.y + Math.sin(a) * (RESULTS_MEDALLION_RADIUS + 26), UI_LEAF_RESULT_SIZE, a + 0.4);
+  }
+  woodPanel(RESULTS_RIBBON_RECT, C("#8d512f", 0.97));
+  text(`LEVEL ${levelNumber}  •  ${definition.name}`, RESULTS_RIBBON_RECT.x + 20, RESULTS_RIBBON_RECT.y + 55, 31, "#fff4cb", "center", RESULTS_RIBBON_RECT.w - 40);
+  for (let slot = 0; slot < 3; slot++) collectible(430 + slot * 110, 1178, 0, slot, 0.58, "acorn", slot >= stars);
+  text(`${logic.mistakes} mistake${logic.mistakes === 1 ? "" : "s"}`, 0, 1280, 32, "#f7dfb9", "center", W);
+  const more = levelNumber < LevelData.MAX_LEVEL;
+  leafButton(RESULTS_BUTTON_RECTS[0], more ? "NEXT LEVEL" : "ALL 50 LEVELS COMPLETE", more, C("#ba6e3d"));
+  leafButton(RESULTS_BUTTON_RECTS[1], "RETRY LEVEL", true, C("#9a5637"));
+  leafButton(RESULTS_BUTTON_RECTS[2], "TREE TRAIL", true, C("#5f8958"));
+}
+function drawGoal() {
+  woodPanel(R(824, 235, 228, 790), C("#244239", 0.93));
+  text("GOAL", 850, 292, 36, "#fff0aa");
+  const fam = theme().family || "acorn";
+  for (let i = 0; i < logic.recipe.length; i++) {
+    const y = 920 - i * 125;
+    const state = i < logic.progress ? "held" : i === logic.progress ? "current" : "waiting";
+    if (state === "current") circle(938, y, 56 + Math.sin(elapsed * 5) * 5, col("#fff2a8", 0.24));
+    collectible(938, y, 0, logic.recipe[i], 0.72, fam, state === "held");
+    text(String(i + 1), 850, y + 12, 25, "#fff");
+  }
+}
+function drawDrop(d) {
+  if (d.kind === "gust") {
+    const right = d.direction >= 0;
+    text(d.phase === "warning" ? (right ? "WIND ->" : "<- WIND") : "GUST " + (right ? "RIGHT" : "LEFT"), 74, 450, 42, "#e7f4bf");
+    return;
+  }
+  if (d.kind === "lightning") return;
+  if (d.kind === "predator") {
+    const im = d.skin === "hawk" ? img.hawk : img.owl;
+    const m = nightModulate(d.x, d.y);
+    if (im) drawTinted(im, 0, 0, im.width, im.height, d.x - 110, d.y - 110, 220, 220, m ? [m[0], m[1], m[2], 1] : null);
+    if (d.phase === "warning") text("LOOK UP!", d.x - 100, 270, 31, "#fff2a6", "center", 200);
+    return;
+  }
+  if (d.kind === "limb") {
+    if (d.phase !== "falling") {
+      const s = clamp(d.shadow || 0, 0, 1);
+      const sx = clamp(d.base_x, 92, PLAY_RIGHT - 92), sy = playSurfaceY() - WARNING_SHADOW_Y_OFFSET;
+      const sw = 152 + 132 * d.width * s;
+      shadowEllipse(sx, sy, sw, 24 + 26 * s, col("#17140e", 0.26 + 0.42 * s));
+      shadowEllipse(sx, sy + 3, sw * 0.64, 11 + 12 * s, col("#080806", 0.20 + 0.28 * s));
+      const lx = clamp(d.base_x - WARNING_LABEL_SIZE.x * 0.5, 24, PLAY_RIGHT - WARNING_LABEL_SIZE.x - 18);
+      const lr = R(lx, playSurfaceY() - WARNING_LABEL_Y_OFFSET, WARNING_LABEL_SIZE.x, WARNING_LABEL_SIZE.y);
+      styleBox(lr, col("#4f2f22", 0.96), 16, col("#f6d978", 0.92), 3);
+      text("INCOMING!", lr.x, lr.y + 46, 31, "#fff2a6", "center", lr.w);
+    } else hazard(d.x, d.y, d.rotation, d.skin, d.variant, 1.35 * d.width, nightModulate(d.x, d.y));
+  } else if (d.kind === "leaf") hazard(d.x, d.y, d.rotation, d.skin, d.variant, d.scale, nightModulate(d.x, d.y));
+  else collectible(d.x, d.y + d.bob, d.rotation, d.variant, 1, d.family, false, nightModulate(d.x, d.y + d.bob));
+}
+function finaleLabel() {
+  if (levelNumber !== LevelData.MAX_LEVEL) return "";
+  return `FINALE PHASE ${clamp(logic.progress + 1, 1, logic.recipe.length)} / ${logic.recipe.length}`;
+}
+function drawGame() {
+  const th = theme();
+  if (th.play_limb) {
+    const im = th.play_limb_skin === "day" ? img.limb_day : img.limb_sway;
+    if (im) ctx.drawImage(im, 0, playSurfaceY() - 250, PLAY_RIGHT, 340);
+  }
+  if (th.night) drawFireflies();
+  else if (!th.lightning && !th.ambient) {
+    for (let i = 0; i < 22; i++) { // drifting pollen / light motes
+      const x = posmod(i * 197 + Math.sin(elapsed * 0.4 + i) * 40 + elapsed * (6 + i % 4 * 3), PLAY_RIGHT);
+      const y = posmod(i * 331 - elapsed * (14 + i % 5 * 5), H);
+      const a = 0.25 + 0.25 * Math.sin(elapsed * 1.7 + i * 2.1), r = 3 + i % 3;
+      ctx.globalAlpha = a * 0.5; circle(x, y, r * 3, "#fff6c8"); ctx.globalAlpha = a; circle(x, y, r, "#fffbe6"); ctx.globalAlpha = 1;
+    }
+  }
+  if (th.lightning) {
+    ctx.strokeStyle = "rgba(200,215,235,0.35)"; ctx.lineWidth = 2.5; ctx.beginPath();
+    for (let i = 0; i < 70; i++) { const x = posmod(i * 151 - elapsed * 120, PLAY_RIGHT + 60), y = posmod(i * 277 + elapsed * 1150, H); ctx.moveTo(x, y); ctx.lineTo(x - 12, y + 46); }
+    ctx.stroke();
+  }
+  drawLightning();
+  if (th.ambient) {
+    for (let i = 0; i < 28; i++) {
+      const x = (i * 137 + elapsed * (18 + (i % 4) * 7)) % PLAY_RIGHT;
+      const y = (i * 83 + elapsed * (55 + (i % 5) * 8)) % H;
+      circle(x, y, 2 + (i % 3), col("#eaf7ff", 0.72));
+    }
+  }
+  if (!hideHud) {
+    drawGoal();
+    woodPanel(R(38, SAFE_TOP, 505, 94), C("#244338", 0.88));
+    text(`LEVEL ${levelNumber}  ${definition.name}`, 65, SAFE_TOP + 62, 31, "#fff0b0", "center", 0);
+    if (finaleLabel()) text(finaleLabel(), 80, SAFE_TOP + 132, 27, "#fff2a6");
+    if (img.pause_log) ctx.drawImage(img.pause_log, PAUSE_RECT.x, PAUSE_RECT.y, PAUSE_RECT.w, PAUSE_RECT.h);
+  }
+  for (const d of drops) drawDrop(d);
+  for (const p of particles) { const r = 7 * p.life + 2; ctx.globalAlpha = 0.35; circle(p.x, p.y, r * 2.2, p.color); ctx.globalAlpha = 1; circle(p.x, p.y, r, p.color); circle(p.x - r * 0.3, p.y - r * 0.3, r * 0.4, "rgba(255,255,240,0.8)"); }
+  if (statusTime > 0 && !hideHud) {
+    panel(R(80, 1290, 700, 90), C("#315443", 0.93));
+    text(statusText, 105, 1350, 35, "#fff5cc", "center", 650);
+  }
+  if (paused) {
+    woodPanel(PAUSE_MODAL_RECT, C("#203b34", 0.96));
+    text("PAUSED", 0, 790, 72, "#fff0ac", "center", W);
+    leafButton(PAUSE_BUTTON_RECTS[0], "RESUME", true, C("#69895a"));
+    leafButton(PAUSE_BUTTON_RECTS[1], "RETRY", true, C("#a4653b"));
+    leafButton(PAUSE_BUTTON_RECTS[2], "TREE TRAIL", true, C("#5f8958"));
+  }
+}
+
+function drawSquirrel() {
+  const sh = img.squirrel_sheet;
+  if (!squirrel.visible || !sh) return;
+  const cw = sh.width / 4, chh = sh.height / 3;
+  const idx = ANIMS[squirrel.anim].frames[squirrel.frame];
+  const size = 512 * squirrel.scale; // packed cells are 512 px in the source sheet
+  if (crossingTime <= 0) { const k = squirrel.scale / SQUIRREL_BASE_SCALE; shadowEllipse(squirrel.x, playSurfaceY() + 2, 92 * k, 13 * k, "rgba(20,10,4,0.32)"); }
+  ctx.save(); ctx.translate(squirrel.x, squirrel.y); ctx.rotate(squirrel.rotation); ctx.scale(squirrel.flip ? -1 : 1, 1);
+  ctx.drawImage(sh, (idx % 4) * cw, Math.floor(idx / 4) * chh, cw, chh, -size / 2, -size / 2, size, size);
+  ctx.restore();
+}
+function drawCarryStack() {
+  const im = img[theme().family === "pinecone" ? "pinecone_strip" : "acorn_strip"];
+  if (!im) return;
+  const cw = im.width / 4;
+  for (let i = 0; i < 5; i++) {
+    const playStack = i < logic.progress && i < logic.recipe.length && screen === "play";
+    const resultsStack = i < logic.recipe.length && screen === "results";
+    if (!playStack && !resultsStack) continue;
+    const wobble = Math.sin(elapsed * 5 + i * 1.7) * 0.11;
+    let x, y, rot;
+    if (screen === "results") {
+      x = RESULTS_CARRY_ANCHOR.x + (i % 2) * 10 - 4; y = RESULTS_CARRY_ANCHOR.y - i * RESULTS_CARRY_STEP_Y;
+      rot = wobble + (i % 2 === 0 ? -0.08 : 0.08);
+    } else {
+      const side = playerLane === 4 ? -1 : 1;
+      x = playerX + side * (76 + (i % 2) * 11); y = playSurfaceY() - SQUIRREL_FOOT_OFFSET - 56 - i * 42;
+      rot = wobble * side;
+    }
+    const k = 74 / cw;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+    ctx.drawImage(im, logic.recipe[i] * cw, 0, cw, im.height, -cw * k / 2, -im.height * k / 2, cw * k, im.height * k);
+    ctx.restore();
+  }
+}
+
+function draw() {
+  ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
+  if (TEST.get("shot") === "sheet") { ctx.fillStyle = "#7a9a80"; ctx.fillRect(0, 0, W, H); ctx.drawImage(img.squirrel_sheet, 0, 0, W, W * 0.75); ctx.drawImage(img.acorn_strip, 0, 860, W, W / 4); ctx.drawImage(img.pinecone_strip, 0, 1130, W, W / 4); ctx.drawImage(img.leaf_strip, 0, 1400, W, W / 4); ctx.drawImage(img.hawk, 0, 1660, 260, 260); ctx.drawImage(img.owl, 270, 1660, 260, 260); ctx.drawImage(img.seasonal_hazards, 540, 1660, 260, 260); ctx.drawImage(img.branch, 810, 1660, 270, 248); return; }
+  ctx.fillStyle = "#4d4d4d"; ctx.fillRect(0, 0, W, H);
+  const bg = img[screen === "map" ? "trail_" + mapPage : background];
+  if (bg) { ctx.globalAlpha = 0.9; ctx.drawImage(bg, 0, 0, W, H); ctx.globalAlpha = 1; }
+  rect(R(0, 0, W, H), col("#173f37", 0.16));
+  if (screen === "title") drawTitle();
+  else if (screen === "map") drawMap();
+  else if (screen === "settings") drawSettings();
+  else if (screen === "results") drawResults();
+  else drawGame();
+  // Child sprites draw over the canvas layer, as in the Godot scene tree.
+  if (screen === "play" || screen === "recover" || crossingTime > 0) drawSquirrel();
+  if (screen === "title" && img.squirrel_title) {
+    const w = TITLE_SQUIRREL_SOURCE_SIZE.x * TITLE_SQUIRREL_SCALE, h = TITLE_SQUIRREL_SOURCE_SIZE.y * TITLE_SQUIRREL_SCALE;
+    ctx.drawImage(img.squirrel_title, TITLE_SQUIRREL_POSITION.x - w / 2, TITLE_SQUIRREL_POSITION.y - h / 2, w, h);
+  }
+  if (screen === "results" && img.squirrel_results) {
+    const w = RESULTS_SQUIRREL_SOURCE_SIZE.x * RESULTS_SQUIRREL_SCALE, h = RESULTS_SQUIRREL_SOURCE_SIZE.y * RESULTS_SQUIRREL_SCALE;
+    ctx.drawImage(img.squirrel_results, RESULTS_SQUIRREL_POSITION.x - w / 2, RESULTS_SQUIRREL_POSITION.y - h / 2, w, h);
+  }
+  drawCarryStack();
+}
+
+// ---------------------------------------------------------------- loop
+let last = 0, running = false;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+  last = now;
+  if (canvas.width < 2 || canvas.height < 2) return;
+  update(dt); draw();
+}
+// ?shot=title|map|play|results[&level=N][&t=seconds][&hud=0] poses a still frame for screenshots.
+function poseShot() {
+  const kind = TEST.get("shot"), lvl = clamp(parseInt(TEST.get("level") || "1", 10) || 1, 1, LevelData.MAX_LEVEL);
+  hideHud = TEST.get("hud") === "0";
+  if (kind === "map") { save = { ...save, unlocked: lvl }; mapPage = Math.floor((lvl - 1) / MAP_PAGE_LEVELS) + 1; screen = "map"; }
+  else if (kind === "play" || kind === "results") {
+    startLevel(lvl);
+    const until = parseFloat(TEST.get("t") || "6");
+    for (let t = 0; t < until; t += 1 / 60) { window.__nuts.catchNext(); update(1 / 60); if (kind === "results" && screen === "results") break; }
+  }
+  draw();
+}
+new Promise(resolve => setTimeout(() => { paintArt(); resolve(); }, 20)).then(() => {
+  buildPatterns();
+  artReady = true;
+  resize();
+  document.getElementById("loading").remove();
+  if (TEST.has("test") || TEST.has("shot")) {
+    // Headless hooks: step the simulation deterministically instead of relying on rAF.
+    window.__nuts = {
+      step(seconds, dt = 1 / 60) { for (let t = 0; t < seconds; t += dt) update(dt); draw(); return this.state(); },
+      start(n) { startLevel(n); draw(); return this.state(); },
+      lane(l) { setLane(l); },
+      press(x, y) { press(V(x, y)); draw(); return this.state(); },
+      unlockAll() { save.unlocked = LevelData.MAX_LEVEL; },
+      hud(on) { hideHud = !on; draw(); },
+      validate() { const bad = []; for (let n = 1; n <= LevelData.MAX_LEVEL; n++) { const d = LevelData.make(n, 7000 + n * 31); if (!LevelData.eventsAreSafe(n, d.events)) bad.push(n); } return bad; },
+      state() { return { screen, levelNumber, progress: logic.progress, mistakes: logic.mistakes, recipe: logic.recipe.slice(), drops: drops.length, playerLane, elapsed, mapPage, unlocked: save.unlocked, paused }; },
+      catchNext() { // simple bot: wait for the next target in a lane clear of hazards and wrong nuts
+        const want = logic.currentVariant(), cy = catchY();
+        const danger = lane => drops.some(o => o.lane === lane && (
+          ((o.kind === "limb" || o.kind === "predator") && (o.phase === "warning" || o.y < cy + 90) && Math.abs(lane - o.lane) < (o.width || 1)) ||
+          ((o.kind === "leaf" || (o.kind === "acorn" && o.variant !== want)) && o.y > cy - 260 && o.y < cy + 90)));
+        const d = drops.filter(o => o.kind === "acorn" && o.variant === want && o.phase === "falling" && o.y < cy + 60).sort((a, b) => b.y - a.y)[0];
+        if (d && d.y > cy - 520 && !drops.some(o => (o.kind === "limb" || o.kind === "predator") && o.phase === "falling" && o.lane === d.lane && o.y > cy - 600 && o.y < cy + 90)) { setLane(d.lane); return true; }
+        if (danger(playerLane)) { for (const l of [2, 1, 3, 0, 4]) if (!danger(l)) { setLane(l); break; } }
+        return !!d;
+      }
+    };
+    if (TEST.has("shot")) { poseShot(); return; }
+    draw();
+    if (!TEST.has("raf")) return;
+  }
+  running = true;
+  last = performance.now();
+  requestAnimationFrame(frame);
+});
+</script>
+</body>
+</html>
