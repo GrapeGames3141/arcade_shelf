@@ -328,7 +328,7 @@ function netBlocks() { if (NET.seat >= 0 && NET.present.size > 1 && !netIsHost()
 // ---------- lobby wiring ----------
 function netInit() {
   if (!$('netBtn')) return;
-  $('netBtn').onclick = () => { AU.init(); $('net').classList.toggle('hidden'); $('netName').value = netName(); netLobby(); };
+  $('netBtn').onclick = () => { AU.init(); openSheet('net'); $('netName').value = netName(); netLobby(); };
   $('netName').addEventListener('input', () => SAVE.set('name', netCleanName($('netName').value)));
   $('netName').addEventListener('change', () => { $('netName').value = netName(); netSend({ k: 'nm', pid: NET.pid, nm: netName(), coat: SETTINGS.coat }); netLobby(); });
   for (const id of ['netName', 'netCode']) $(id).addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { if (id === 'netCode') $('netJoinBtn').click(); else $(id).blur(); } });

@@ -191,6 +191,13 @@ Progress is by lesson id (`PROG.open`, migrated once from the old index-based `u
 - Human poses `phone` (scrolling, phone in front of the face) and `call` (seated, phone at the right ear, drawn edge-on with the screen to the
   cheek). Use `call` for any phone conversation, e.g. Marcus's meeting after the laptop surrenders in lesson 3.
 
+## Front page (2026-12-07)
+- The manual's front page fits one screen at every size (no page scroll): CONTINUE (the first open lesson without a grade),
+  five chapter tabs with progress, one page of lessons (cards for chapters; the Advanced Course as numbered tiles, 20 per page),
+  swipe or arrow keys or the pager to flip pages and chapters, and a dock of three sheets: YOUR CAT (coat), FRIENDS (co-op
+  lobby, `#net`) and SETTINGS (sound, quality, unlock, how to play). A tap outside an open sheet closes it. `MENU.tab/page`,
+  `menuTabs()`, `menuFlip(d)`, `openSheet(id)` in 90-main.js. Brief and report keep their buttons pinned at the bottom.
+
 ## Co-op (85-net.js, 2026-12-07)
 - Same relay and lobby pattern as Blindfire: `wss://relay.thearcadeshelf.com/ws?game=stafftraining&room=CODE`, persistent `pid`
   (localStorage `stafftraining.pid`), the room's creator hosts (else the lowest seat). The relay allows 4 seats for `stafftraining`

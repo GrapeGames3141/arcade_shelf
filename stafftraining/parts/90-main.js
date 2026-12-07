@@ -95,23 +95,59 @@ function togglePause() {
   if (G.paused) { $('pRule').textContent = LESSON.rule; $('pTips').innerHTML = LESSON.tips.map(t => '<li>' + esc(t) + '</li>').join('') + LESSON.extra.map(e => '<li><i>Extra credit' + (e.done ? ' (done)' : '') + ': ' + esc(e.text) + '</i></li>').join(''); syncButtons(); }
 }
 function syncButtons() { for (const id of ['sndBtn', 'pSnd']) $(id).textContent = 'SOUND: ' + (SETTINGS.sound ? 'ON' : 'OFF'); for (const id of ['qBtn', 'pQ']) $(id).textContent = 'QUALITY: ' + QUALITY[SETTINGS.quality].name; }
+// the manual's front page fits one screen: CONTINUE, chapter tabs, one page of lessons (swipe or arrows), and a dock of sheets
+const MENU = { tab: -1, page: 0 };
+const ADV_PER = 20;
+function menuTabs() { const t = CHAPTERS.map((ch, c) => ({ name: ch.title.replace(' TRAINING', '').replace(' LIFE', ''), from: c ? CHAPTER_END[c - 1] + 1 : 0, to: CHAPTER_END[c] })); t.push({ name: 'ADVANCED', from: ADV_START, to: LESSONS.length - 1, adv: true }); return t; }
+function menuNext() { for (let i = 0; i < LESSONS.length; i++) if (isOpen(i) && !PROG.grades[LESSONS[i].id]) return i; let last = 0; for (let i = 0; i < LESSONS.length; i++) if (isOpen(i)) last = i; return last; }
+function menuPages(T) { return T.adv ? Math.ceil((T.to - T.from + 1) / ADV_PER) : 1; }
 function buildMenu() {
-  const item = (L, i) => { const open = isOpen(i), g = PROG.grades[L.id]; return '<button data-i="' + i + '" class="' + (open ? '' : 'locked') + '"><span class="n">' + (i + 1) + '</span><span class="t">' + L.title + '</span>' + (g ? '<span class="g">' + g + '</span>' : open ? '' : '<span>&#128274;</span>') + '</button>'; };
-  const tile = (L, i) => { const open = isOpen(i), g = PROG.grades[L.id]; return '<button data-i="' + i + '" title="' + esc(L.title) + '" class="tile' + (open ? '' : ' locked') + (g ? ' done' : '') + '"><span class="n">' + (i + 1) + '</span>' + (g ? '<span class="g">' + g + '</span>' : open ? '' : '<span class="lk">&#128274;</span>') + '</button>'; };
-  let html = '', from = 0;
-  CHAPTERS.forEach((ch, c) => { html += '<div class="sec">' + ch.title + '</div>' + LESSONS.slice(from, CHAPTER_END[c] + 1).map((L, j) => item(L, j + from)).join(''); from = CHAPTER_END[c] + 1; });
-  html += '<div class="sec">ADVANCED COURSE <small>' + (LESSONS.length - ADV_START) + ' lessons, each harder than the last</small></div><div class="grid">' + LESSONS.slice(ADV_START).map((L, j) => tile(L, j + ADV_START)).join('') + '</div>';
-  $('toc').innerHTML = html;
-  for (const b of $('toc').querySelectorAll('button[data-i]')) b.onclick = () => { const i = +b.dataset.i; if (isOpen(i)) showBrief(i); };
-  $('coats').innerHTML = COATS.map((c, i) => { const hex = a => '#' + a.slice(0, 3).map(v => ('0' + Math.round(v * 255).toString(16)).slice(-2)).join(''); return '<button data-i="' + i + '" title="' + c.name + '" class="' + (i === SETTINGS.coat ? 'on' : '') + '" style="background:' + hex(c.body) + '"><i style="background:' + hex(c.chest) + '"></i></button>'; }).join('');
+  const tabs = menuTabs(), next = menuNext();
+  if (MENU.tab < 0) { MENU.tab = tabs.findIndex(t => next >= t.from && next <= t.to); MENU.page = tabs[MENU.tab].adv ? Math.floor((next - tabs[MENU.tab].from) / ADV_PER) : 0; }
+  const T = tabs[MENU.tab], np = menuPages(T); MENU.page = clamp(MENU.page, 0, np - 1);
+  const anyDone = LESSONS.some(L => PROG.grades[L.id]);
+  $('contBtn').querySelector('.k').textContent = (anyDone || next ? 'CONTINUE' : 'START') + ' · LESSON ' + (next + 1);
+  $('contBtn').querySelector('.t').textContent = LESSONS[next].title; $('contBtn').onclick = () => showBrief(next);
+  $('chTabs').innerHTML = tabs.map((t, k) => { const n = t.to - t.from + 1, d = LESSONS.slice(t.from, t.to + 1).filter(L => PROG.grades[L.id]).length, open = isOpen(t.from);
+    return '<button role="tab" data-k="' + k + '" class="' + (k === MENU.tab ? 'on' : '') + (open ? '' : ' locked') + '">' + t.name + '<small>' + (open ? d + '/' + n : '&#128274;') + '</small></button>'; }).join('');
+  for (const b of $('chTabs').children) b.onclick = () => { MENU.tab = +b.dataset.k; MENU.page = 0; buildMenu(); };
+  const ids = []; for (let i = T.from; i <= T.to; i++) ids.push(i);
+  const show = T.adv ? ids.slice(MENU.page * ADV_PER, MENU.page * ADV_PER + ADV_PER) : ids;
+  const card = i => { const L = LESSONS[i], open = isOpen(i), g = PROG.grades[L.id];
+    return '<button data-i="' + i + '" title="' + esc(L.title) + '" class="' + (T.adv ? 'tile' : 'card') + (open ? '' : ' locked') + (g ? ' done' : '') + (i === next ? ' next' : '') + '"><span class="n">' + (i + 1) + '</span>' + (T.adv ? '' : '<span class="t">' + esc(L.title) + '</span>') + (g ? '<span class="g">' + g + '</span>' : open ? '' : '<span class="lk">&#128274;</span>') + '</button>'; };
+  $('toc').className = 'toc ' + (T.adv ? 'grid' : 'cards' + (show.length <= 3 ? ' few' : ''));
+  $('toc').innerHTML = show.map(card).join('') + (T.adv ? '' : '<div class="chNote">' + esc(CHAPTERS[MENU.tab].title) + ' · ' + (T.to - T.from + 1) + ' lessons</div>');
+  for (const b of $('toc').querySelectorAll('button[data-i]')) b.onclick = () => { if (Date.now() - (MENU.swiped || 0) < 350) return; const i = +b.dataset.i; if (isOpen(i)) showBrief(i); else toast('LOCKED', 'Pass lesson ' + i + ' to open this one.'); };
+  $('pager').classList.toggle('hidden', np < 2);
+  $('pgDots').innerHTML = Array.from({ length: np }, (_, k) => '<i class="' + (k === MENU.page ? 'on' : '') + '"></i>').join('');
+  const hex = a => '#' + a.slice(0, 3).map(v => ('0' + Math.round(v * 255).toString(16)).slice(-2)).join('');
+  $('coats').innerHTML = COATS.map((c, i) => '<button data-i="' + i + '" title="' + c.name + '" class="' + (i === SETTINGS.coat ? 'on' : '') + '" style="background:' + hex(c.body) + '"><i style="background:' + hex(c.chest) + '"></i></button>').join('');
   for (const b of $('coats').children) b.onclick = () => { SETTINGS.coat = +b.dataset.i; SAVE.set('coat', SETTINGS.coat); CAT.coat = SETTINGS.coat; buildMenu(); };
+  const co = COATS[SETTINGS.coat]; $('catSw').style.background = 'linear-gradient(180deg,' + hex(co.body) + ' 58%,' + hex(co.chest) + ' 58%)'; $('coatName').textContent = co.name;
   $('unlockBtn').classList.toggle('hidden', !!PROG.all); syncButtons();
+}
+function menuFlip(d) {   // swipe or arrow: the next page of the Advanced Course, else the next chapter
+  const tabs = menuTabs(), np = menuPages(tabs[MENU.tab]);
+  if (MENU.page + d >= 0 && MENU.page + d < np) MENU.page += d;
+  else { const t = MENU.tab + d; if (t < 0 || t >= tabs.length) return; MENU.tab = t; MENU.page = d > 0 ? 0 : menuPages(tabs[t]) - 1; }
+  buildMenu(); const el = $('toc'); el.classList.remove('in-l', 'in-r'); void el.offsetWidth; el.classList.add(d > 0 ? 'in-r' : 'in-l');
+}
+function openSheet(id) { for (const s of ['sheetCat', 'net', 'sheetSet']) $(s).classList.toggle('hidden', s !== id || !$(s).classList.contains('hidden')); }
+{
+  $('pgPrev').onclick = () => menuFlip(-1); $('pgNext').onclick = () => menuFlip(1);
+  $('catBtn').onclick = () => openSheet('sheetCat'); $('setBtn').onclick = () => openSheet('sheetSet');
+  for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('.sheet').classList.add('hidden');
+  // a tap anywhere outside an open sheet closes it (the dock buttons switch sheets instead)
+  $('menu').addEventListener('pointerdown', e => { if (e.target.closest('.sheet') || e.target.closest('.dock')) return; for (const s of document.querySelectorAll('#menu .sheet')) s.classList.add('hidden'); }, true);
+  let sx = 0, sy = 0, down = false; const toc = $('toc');
+  toc.addEventListener('pointerdown', e => { down = true; sx = e.clientX; sy = e.clientY; });
+  addEventListener('pointerup', e => { if (!down) return; down = false; const dx = e.clientX - sx, dy = e.clientY - sy; if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) { MENU.swiped = Date.now(); menuFlip(dx < 0 ? 1 : -1); } });
+  addEventListener('keydown', e => { if (G.phase !== 'menu' || e.target.tagName === 'INPUT') return; if (e.key === 'ArrowRight') menuFlip(1); else if (e.key === 'ArrowLeft') menuFlip(-1); else if (e.key === 'Enter') $('contBtn').click(); });
 }
 {
   const snd = () => { SETTINGS.sound = !SETTINGS.sound; SAVE.set('sound', SETTINGS.sound); AU.init(); AU.setOn(SETTINGS.sound); syncButtons(); };
   const q = () => { SETTINGS.quality = (SETTINGS.quality + 1) % QUALITY.length; SAVE.set('quality', SETTINGS.quality); syncButtons(); };
   $('sndBtn').onclick = snd; $('pSnd').onclick = snd; $('qBtn').onclick = q; $('pQ').onclick = q;
-  $('howBtn').onclick = () => $('how').classList.toggle('hidden');
   $('unlockBtn').onclick = () => { PROG.all = true; SAVE.set('prog', PROG); buildMenu(); };
   $('how').innerHTML = '<b>MOVE</b> W/S walk, A/D turn. Or click a spot and the cat walks there; click furniture to jump onto it. On a phone, use the joystick in the bottom-left corner: push up to walk, lean it left or right to curve, pull it back to turn around. Drag anywhere else to peek around.<br><b>JUMP</b> (Space) hops onto whatever is in front of you. At the edge of furniture, keep pushing to hop down.<br><b>MEOW</b> (Q) gets louder if you repeat it. <b>ZOOM</b> (Shift) is zoomies.<br><b>HAIRBALL</b> (hold H) starts the hacking, and everyone drops what they are doing to watch. Let go in time. Hold it too long and it comes up for real: no dignity, no patience, and somebody has to clean it.<br>The <b>PIANO</b> by the desk plays when you walk on the keys. It is noise, and noise gets results.<br><b>MISCHIEF</b> (E) and <b>CHARM</b> (F) change with what is nearby. The buttons always say what they will do.<br><br>Each staff member has <b>PATIENCE</b> and <b>RESOLVE</b>. Mischief wears down both. Charm restores patience and builds guilt, and guilty staff give in faster. Break their resolve before you break their patience. If patience runs out there are consequences, and one of them is a spray bottle.';
   $('bBack').onclick = showMenu; $('pauseBtn').onclick = togglePause; $('pResume').onclick = togglePause;
