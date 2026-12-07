@@ -250,6 +250,9 @@ function camUpdate(dt) {
   py = Math.min(py, APT.H - 0.12);
   const s = CAMS.snap ? 1 : 1 - Math.exp(-9 * dt); CAMS.snap = false;
   CAM.pos = [lerp(CAM.pos[0], px, s), lerp(CAM.pos[1], py, s), lerp(CAM.pos[2], pz, s)]; CAM.tgt = [lerp(CAM.tgt[0], tx, s), lerp(CAM.tgt[1], ty, s), lerp(CAM.tgt[2], tz, s)];
+  // the smoothed camera can swing through a wall or a wardrobe on its way round: never leave it behind something
+  const kc = camRay(ox, oy, oz, CAM.pos[0], CAM.pos[1], CAM.pos[2], skip);
+  if (kc < 1) { const kk = Math.max(0.16, kc - 0.07); CAM.pos = [ox + (CAM.pos[0] - ox) * kk, oy + (CAM.pos[1] - oy) * kk + (1 - kk) * 0.3, oz + (CAM.pos[2] - oz) * kk]; }
 }
 
 // ---------- per-frame scene ----------

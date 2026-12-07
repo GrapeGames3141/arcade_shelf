@@ -475,6 +475,9 @@ function camRay(ox, oy, oz, tx, ty, tz, skip) {
   for (const w of WALLS) test(w.x0 - m, w.x1 + m, 0, APT.H, w.z0 - m, w.z1 + m);
   for (const k in DOORS) { const d = DOORS[k]; if (d.open < 0.45) test(d.x0, d.x1, 0, 2.05, d.z - 0.1, d.z + 0.1); else if (k !== 'front') test(d.hinge - 0.08, d.hinge + 0.08, 0, 2.05, d.z - (d.x1 - d.x0), d.z); }   // open panels stand along the hinge side
   for (const b of FURN) if (b !== skip && b.top - b.base > 0.2) test(b.x0 - 0.05, b.x1 + 0.05, b.base, b.top + 0.05, b.z0 - 0.05, b.z1 + 0.05);
+  // people block the view too (not one the cat is standing in, or the one holding it), so the camera never ends up inside a pair of legs
+  for (const h of HUM.concat(VIS)) { if (h.hidden || h.lying || h === CAT.heldBy) continue; const r = 0.24, top = h.y + 1.75 * ((h.look && h.look.s) || 1);
+    if (Math.abs(ox - h.x) < r && Math.abs(oz - h.z) < r && oy < top) continue; test(h.x - r, h.x + r, h.y, top, h.z - r, h.z + r); }
   const [ux0, uz0] = P(-1.45, -4.44), [ux1, uz1] = P(2.35, -4.07); test(ux0, ux1, 1.5, 2.3, uz0 - 0.3, uz1);   // upper kitchen cabinets (they ride with the counter)
   return best;
 }
