@@ -76,7 +76,7 @@ const L_GIFTS = story({
     if (it.st === 'world' && !it.spot && !(d2(it.x, it.z, BASKET.x, BASKET.z) < 0.3)) for (const h of HUM) if (h.awake && !busy(h) && h.planName !== 'nap' && d2(h.x, h.z, it.x, it.z) < 0.9 && losClear(h.x, h.z, it.x, it.z)) { this.found(h, 'MEH', pick(['Oh. A mouse. Great.', 'Is this... a gift? Okay.', 'Thanks, I guess?'])); break; }
   },
   draw() {
-    const it = this.mouse; pushPlan(); put('cyl', -0.5, 0.08, 3.98, 0, 0, 0, 0.36, 0.16, 0.3, C('#c9a46a')); put('cyl', -0.5, 0.165, 3.98, 0, 0, 0, 0.3, 0.01, 0.24, C('#8a6a3a')); popXf();   // toy basket
+    const it = this.mouse; const bx = BASKET.x / HK, bz = BASKET.z / HK; pushPlan(); NOWARP = true; put('cyl', bx, 0.08, bz, 0, 0, 0, 0.36, 0.16, 0.3, C('#c9a46a')); put('cyl', bx, 0.165, bz, 0, 0, 0, 0.3, 0.01, 0.24, C('#8a6a3a')); NOWARP = false; popXf();   // toy basket, exactly where the mouse goes back
     if (it.st === 'held' && it.by) { const p = humanHand(it.by, 0); it.draw(p[0], p[1] - 0.05, p[2], it.by.h); }
   },
   status() { return 'GIFTS FOUND ' + this.S.found; }
@@ -99,7 +99,7 @@ const L_BATH = story({
     // bathroom trips: [who, start, end, kind]
     this.trips = [[1, T(7, 2), T(7, 12), 'teeth'], [0, T(7, 13), T(7, 23), 'teeth'], [1, T(7, 26), T(7, 42), 'shower'], [0, T(7, 45), T(7, 59), 'shower'], [1, T(8, 2), T(8, 12), 'hair'], [0, T(8, 14), T(8, 24), 'shave']];
     this.obj = [{ id: 'open', text: 'Each leaves the door open for you twice', n: 0, of: 4 }, { id: 'tp', text: 'Unroll the whole toilet-paper roll' }];
-    this.extra = [{ id: 'sink', text: 'Sit in the sink while it is in use' }, { id: 'tap', text: 'Get the tap turned on for you' }, { id: 'shower', text: "Stay in the bathroom for Dana's whole shower" }];
+    this.extra = [{ id: 'sink', text: 'Sit in the sink while it is in use' }, { id: 'tap', text: 'Get the tap turned on for you' }, { id: 'shower', text: 'Stay in the bathroom for a whole shower' }];
     narr('MANUAL: Morning. They will each visit the bathroom, and they will each close the door. This will not stand.', null, 6);
   },
   trained(h) { return this.S.gives[h.id] >= 2; },
@@ -111,7 +111,9 @@ const L_BATH = story({
       // a cat already inside gets carried out first: the point is getting let IN
       if (!this.trained(h) && roomOf(CAT.x, CAT.z) === 'bath' && !catBusy() && CAT.mode !== 'held') { tr.done = false; planCarryCat(h, { x: dr.outX, z: dr.outZ + 0.6 }, { sayGo: pick(['Out. I need the bathroom.', 'Nope. Out you go.']), indignity: 3, pri: 1 }); return; }
       const open = this.trained(h), steps = [stepSay(pick(shower ? ['Shower time.', 'Okay. Shower.'] : ['Bathroom. Two minutes.', 'Gotta get ready.'])), stepDo(() => { DOORS.bath.keepClosed = !open; h.inBath = true; if (open && !this.S.said[h.id]++) later(2.5, () => humanSay(h, "I don't even close it anymore.")); })];
-      if (shower) steps.push(stepDo(() => { h.outfit = 'robe'; }), stepSeat('shower', 'shower'), stepDo(() => { if (h.id === 1) this.S.showerIn = roomOf(CAT.x, CAT.z) === 'bath' ? 'in' : 'out'; }), stepUntil(() => { if (h.id === 1 && roomOf(CAT.x, CAT.z) !== 'bath') this.S.showerIn = 'out'; return G.clock >= end; }, 'shower'), stepDo(() => { h.outfit = 'day'; if (h.id === 1 && this.S.showerIn === 'in' && roomOf(CAT.x, CAT.z) === 'bath') extraDone('shower'); this.S.showerIn = null; }));
+      if (shower) steps.push(stepDo(() => { h.outfit = 'robe'; }), stepSeat('shower', 'shower'), stepDo(() => { this.S.showerIn = { t: G.time, inT: 0, tot: 0 }; }), stepUntil(() => { const w = this.S.showerIn, dt = G.time - w.t; w.t = G.time; w.tot += dt; if (roomOf(CAT.x, CAT.z) === 'bath') w.inT += dt; return G.clock >= end; }, 'shower'),
+        stepDo(() => { h.outfit = 'day'; const w = this.S.showerIn;   // in for (nearly) the whole shower: a few seconds at the door while they let you in still counts
+          if (w && roomOf(CAT.x, CAT.z) === 'bath' && w.inT >= w.tot * 0.8) { extraDone('shower'); humanSay(h, pick(['You watched the WHOLE shower. Why.', 'Thank you for supervising.'])); } this.S.showerIn = null; }));
       else steps.push(stepSpot('vanity'), stepUntil(() => G.clock >= end, 'reach'));
       steps.push(stepDo(() => { h.inBath = false; DOORS.bath.keepClosed = false; DOORS.bath.tgt = 1; }));
       setPlan(h, 'bath', steps, 1); return;
@@ -154,7 +156,10 @@ const L_BATH = story({
       if (c.y > 0.25 || c.heldBy || c.mode === 'sit' || c.mode === 'hide') S.drag = false;
       else { const last = S.path[S.path.length - 1], mx = c.x + Math.sin(c.h) * 0.2, mz = c.z + Math.cos(c.h) * 0.2, seg = d2(last[0], last[1], mx, mz);
         if (seg > 0.25) { let need = seg - Math.min(S.pile, seg); S.pile = Math.max(0, S.pile - seg);
-          if (need > 0 && S.tp >= TP.max) { S.drag = false; pop('THE ROLL IS EMPTY', c.x, 0.6, c.z, 'cat'); }
+          if (need > 0 && S.tp >= TP.max) {   // nothing left on the roll: the strip tears free and trails behind the cat like a tail
+            if (!S.torn) { S.torn = true; pop('RIPPED IT OFF', c.x, 0.6, c.z, 'good'); AU.unroll(); }
+            S.path.push([mx, mz]); let cut = seg;
+            while (cut > 0 && S.path.length > 2) { const a = S.path[0], b = S.path[1], L = d2(a[0], a[1], b[0], b[1]); if (L <= cut) { S.path.shift(); cut -= L; } else { const k = cut / L; a[0] = lerp(a[0], b[0], k); a[1] = lerp(a[1], b[1], k); cut = 0; } } }
           else { if (need > 0) { S.tp = Math.min(TP.max, S.tp + need); if (S.tp >= TP.max) { objDone('tp'); pop('EMPTY!', TP.x, 0.8, TP.z, 'good'); } } S.path.push([mx, mz]);
             for (const h of HUM) if (humanSees(h)) { say(h, ['He is TP-ing the apartment.', 'Is that... the toilet paper? Through the HALL?', 'Drop it. DROP IT.'], 'tpdrag', 12); break; } } } } }
     // a long strip of toilet paper gets rolled back up by whoever is free
@@ -166,7 +171,7 @@ const L_BATH = story({
     // holder and roll, then the strip along the floor
     const S = this.S; put('cyl', TP.x + 0.02, TP.y, TP.z, 0, 0, Math.PI / 2, 0.02, 0.16, 0.02, COLS.steel);
     if (S.tp < TP.max) put('cyl', TP.x + 0.07, TP.y, TP.z, 0, 0, Math.PI / 2, 0.11 * (1 - S.tp / TP.max * 0.6), 0.11, 0.11 * (1 - S.tp / TP.max * 0.6), C('#fbfaf6')); else put('cyl', TP.x + 0.07, TP.y, TP.z, 0, 0, Math.PI / 2, 0.045, 0.11, 0.045, C('#c79a62'));
-    if (S.tp > 0) box(TP.x + 0.1, TP.y / 2, TP.z, 0.004, TP.y, 0.1, C('#fbfaf6'));   // the sheet hanging to the floor
+    if (S.tp > 0 && !S.torn) box(TP.x + 0.1, TP.y / 2, TP.z, 0.004, TP.y, 0.1, C('#fbfaf6'));   // the sheet hanging to the floor
     const pl = this.pileAt(), W = C('#fbfaf6'), n = Math.min(16, Math.ceil(S.pile / 0.3));
     for (let i = 0; i < n; i++) { const a = i * 2.39996, r = 0.04 + 0.13 * ((i * 0.618) % 1), y = 0.025 + Math.floor(i / 5) * 0.04;   // loose loops heaped on the tiles
       put('sph', pl[0] + Math.sin(a) * r, y, pl[1] + Math.cos(a) * r, a, 0.3, 0, 0.17, 0.05, 0.12, W); }
@@ -180,7 +185,7 @@ const L_BATH = story({
     const S = this.S; let left = len; S.drag = false;
     while (left > 0 && S.path.length > 1) { const a = S.path[S.path.length - 2], b = S.path[S.path.length - 1], L = d2(a[0], a[1], b[0], b[1]);
       if (L <= left) { S.path.pop(); left -= L; } else { const k = left / L; b[0] = lerp(b[0], a[0], k); b[1] = lerp(b[1], a[1], k); left = 0; } }
-    if (S.path.length < 2) S.path.length = 0;
+    if (S.path.length < 2) { S.path.length = 0; S.torn = false; }
     const fromPile = Math.min(S.pile, left); S.pile -= fromPile; left -= fromPile; S.tp = Math.max(0, S.tp - (len - left));
   },
   staffStatus(h) { return h.inBath ? (h.seat === 'shower' ? 'in the shower' : 'in the bathroom') : null; },
@@ -261,7 +266,7 @@ const L_WFH = story({
 // ===== 10. THE COUCH WAS ALWAYS YOURS =====
 const COUCH_IDS = ['sofa', 'sofaBack', 'armW', 'armE'];
 const L_COUCH = story({
-  id: 'couch', chapter: 1, title: 'THE COUCH WAS ALWAYS YOURS', start: T(13, 0), end: T(14, 30), rate: 0.5, scene: { newCouch: true },
+  id: 'couch', chapter: 1, title: 'THE COUCH WAS ALWAYS YOURS', start: T(13, 0), end: T(14, 45), rate: 0.5, scene: { newCouch: true },
   rule: 'Furniture rules are drafts. You are the editor.',
   tips: ['The new couch came with a new rule: NO CAT ON THE COUCH. Get on it anyway. While they watch, their resolve wears down.', 'Each time they lift you off, the rule hardens a little. Charm softens it. A lap counts double.', 'The plastic wrap crinkles. They find this hilarious, which is guilt.', 'Once one of them lays down "the cat blanket", the rule is broken. Then take a proper nap on the couch.'],
   failText: 'The couch remains a cat-free zone. For now.', winText: 'The couch has a cat blanket on it. The blanket is beige, to match. The couch is yours.',

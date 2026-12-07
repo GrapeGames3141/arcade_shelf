@@ -76,7 +76,7 @@ const clockRate = () => LESSON.rate / (LAY.walk || 1);
 const GLUE = [['fridge', 'counter'], ['lamp', 'armW'], ['tree1', 'treeHi']];
 // group touching FURN boxes (plan) into rigid clusters and anchor each one
 function layoutClusters(boxes) {
-  const par = boxes.map((_, i) => i), f = i => par[i] === i ? i : (par[i] = f(par[i])), g = 0.06;
+  const par = boxes.map((_, i) => i), f = i => par[i] === i ? i : (par[i] = f(par[i])), g = 0.35;   // a chair pulled up to a table or desk moves with it
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], b = boxes[j];
     if (a.x0 <= b.x1 + g && b.x0 <= a.x1 + g && a.z0 <= b.z1 + g && b.z0 <= a.z1 + g || GLUE.some(([p, q]) => a.id === p && b.id === q || a.id === q && b.id === p)) par[f(i)] = f(j); }
   const by = {}; boxes.forEach((b, i) => { const r = f(i), c = by[r] || (by[r] = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, ids: [] }); c.x0 = Math.min(c.x0, b.x0); c.x1 = Math.max(c.x1, b.x1); c.z0 = Math.min(c.z0, b.z0); c.z1 = Math.max(c.z1, b.z1); c.ids.push(b.id); });
@@ -128,7 +128,7 @@ function BX(x0, z0, x1, z1, y0, y1, col, uv) { box((x0 + x1) / 2, (y0 + y1) / 2,
 // named places humans use: stand point (x,z) and facing h (0 = +z/south, PI = north, PI/2 = +x/east)
 const SPOT = {
   bedM: { x: -4.45, z: -2.8, ax: -5.35, az: -3.1 }, bedD: { x: -3.55, z: -2.8, ax: -2.65, az: -3.0 },   // z puts a 1.55 m sleeper's head on the (scaled) pillows
-  sofaD: { x: -4.0, z: 3.66, ax: -4.0, az: 2.85, h: Math.PI }, sofaM: { x: -3.0, z: 3.66, ax: -3.0, az: 2.85, h: Math.PI },
+  sofaD: { x: -4.0, z: 3.5, ax: -4.0, az: 2.85, h: Math.PI }, sofaM: { x: -3.0, z: 3.5, ax: -3.0, az: 2.85, h: Math.PI },
   chair: { x: 4.72, z: 1.3, ax: 4.2, az: 1.3, h: Math.PI / 2 },
   cabinet: { x: -1.0, z: -3.45, h: Math.PI }, bowl: { x: -0.72, z: -2.9, h: -Math.PI / 2, m: -1 }, coffee: { x: 1.3, z: -3.45, h: Math.PI }, stove: { x: -0.1, z: -3.45, h: Math.PI },
   sink: { x: 0.7, z: -3.45, h: Math.PI }, spray: { x: 2.0, z: -3.45, h: Math.PI }, fridge: { x: 2.7, z: -3.3, h: Math.PI },
@@ -230,7 +230,7 @@ function buildWorld() {
   if (SCENE.longTable) buildLongTable(L); else {
   F('table', 1.18, 0.38, 2.22, 1.42, 0.74, 0.68, 'TABLE'); put('cyl', 1.7, 0.71, 0.9, 0, 0, 0, 1.12, 0.06, 1.12, L.oak); cyl(1.7, 0.34, 0.9, 0.05, 0.68, L.walnut); put('cyl', 1.7, 0.02, 0.9, 0, 0, 0, 0.5, 0.04, 0.5, L.walnut);
   F('tleg', 1.6, 0.8, 1.8, 1.0, 0.68, 0, 'TABLE');
-  for (const [id, z, s] of [['chairN', -0.02, 1], ['chairS', 1.82, -1]]) {
+  for (const [id, z, s] of [['chairN', 0.1, 1], ['chairS', 1.7, -1]]) {
     F(id, 1.48, z - 0.2, 1.92, z + 0.2, 0.46, 0, 'CHAIR'); BX(1.48, z - 0.2, 1.92, z + 0.2, 0.42, 0.46, C('#4f7a6c'));
     for (const [dx, dz] of [[-0.19, -0.17], [0.19, -0.17], [-0.19, 0.17], [0.19, 0.17]]) BX(1.7 + dx - 0.02, z + dz - 0.02, 1.7 + dx + 0.02, z + dz + 0.02, 0, 0.42, L.walnut);
     BX(1.48, z - s * 0.2 - 0.02, 1.92, z - s * 0.2 + 0.02, 0.46, 0.95, C('#4f7a6c'));
