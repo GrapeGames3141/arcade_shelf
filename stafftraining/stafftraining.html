@@ -3496,21 +3496,24 @@ const L_DISC = story({
       const sp = 0.42, nx = D.x + Math.sin(D.h) * sp * dt, nz = D.z + Math.cos(D.h) * sp * dt;
       if (this.blocked(nx, nz)) { D.h += (Math.PI * 0.5 + rnd() * Math.PI * 0.7) * (rnd() < 0.5 ? 1 : -1); if (D.bumpCd <= 0) { AU.thud(D.x, D.z, 0.25); D.bumpCd = 0.5; } }
       else { D.x = nx; D.z = nz; }
-      D.turn += dt; if (D.turn > 6 + rnd() * 4) { D.turn = 0; D.h += rr(-1.2, 1.2); }   // wander so it covers the room
+      D.free = (D.free || 0) - dt; D.turn += dt; if (D.free <= 0 && D.turn > 6 + rnd() * 4) { D.turn = 0; D.h += rr(-1.2, 1.2); }   // wander so it covers the room (not straight after a rescue)
       // under the couch it gets stuck
-      if (inBox(FBY.sofa, D.x, D.z, -0.1)) { D.stuckT += dt; if (D.stuckT > 1.8) { D.stuck = true; AU.beep(); pop('STUCK', D.x, 0.5, D.z, 'cat'); extraDone('stuck'); this.fishOut(); } } else D.stuckT = 0;
+      if (D.free <= 0 && inBox(FBY.sofa, D.x, D.z, -0.1)) { D.stuckT += dt; if (D.stuckT > 1.8) { D.stuck = true; AU.beep(); pop('STUCK', D.x, 0.5, D.z, 'cat'); extraDone('stuck'); this.fishOut(); } } else D.stuckT = 0;
       for (const b of this.bumps) if (!S.hit[b.id] && d2(D.x, D.z, b.x, b.z) < b.r) { if (b.hit()) { S.hit[b.id] = true; S.knocked++; objCount('knock', S.knocked); pop('THE DISC GOT ' + b.name + '!', b.x, 0.8, b.z, 'good'); for (const h of HUM) if (h.awake && humanHears(h, b.x, b.z) > 0.4) say(h, ['The Disc! No!', 'Who programmed this thing?', 'Did the Disc just-- okay.'], 'discbump', 4); } D.h += Math.PI * 0.7; }
       // bumping the cat makes it jump
       if (!S.riding && c.y < 0.12 && c.mode !== 'act' && D.spookCd <= 0 && d2(c.x, c.z, D.x, D.z) < 0.34) { D.spookCd = 6; D.h += Math.PI; if (c.sit) catRelease(); catAct('spooked', 0.8, 0.1); indignity(6); pop('SPOOKED', c.x, c.y + 0.6, c.z, 'bad'); narr('MANUAL: The Disc has asserted dominance. Groom immediately and pretend that did not happen.', 'spook');
         for (const h of HUM) if (humanSees(h)) { say(h, ['Ha! He jumped!', 'Did the robot scare you?'], 'spooksee', 8); break; } }
     }
+    if (D.stuck) { D.fishT = (D.fishT || 0) + dt; if (D.fishT > 8 && !HUM.some(h => h.planName === 'fish')) this.fishOut(); }   // a rescue that got interrupted is picked up again
     if (S.riding) { c.x = D.x; c.z = D.z; c.y = 0.1; c.h = D.h; S.ride += dt; objCount('ride', Math.floor(S.ride)); const d = HUM[1]; if (humanSees(d)) { S.filmT += dt; if (S.filmT > 3 && !S.filmed) { S.filmed = true; extraDone('film'); humanSay(d, 'Oh my god. This is going on the internet.'); d.carry = 'phone'; d.pose = 'phone'; } } }
     else if (!G.canFinish) S.ride = 0;
   },
-  fishOut() {
-    const D = this.D, h = HUM.find(h => h.awake && !busy(h)) || HUM[0];
-    setPlan(h, 'fish', [stepSay(pick(['The Disc is stuck under the couch again.', 'Hang on, Disc. I am coming.'])), stepGo(...P(-3.5, 2.8)), { k: 'faceTo', ...PO(-3.5, 3.6) }, stepPose('kneel', 3),
-      stepDo(() => { D.stuck = false; D.stuckT = 0; [D.x, D.z] = P(-3.5, 2.95); D.h = Math.PI; humanSay(h, 'There you go, buddy.'); })], 2);
+  fishOut() {   // kneel in front of wherever it is stuck, slide it out smoothly, and send it off away from the couch
+    const D = this.D, h = HUM.find(h => h.awake && !busy(h)) || HUM[0], sf = FBY.sofa, ox = clamp(D.x, sf.x0 + 0.3, sf.x1 - 0.3), oz = sf.z0 - 0.3;
+    D.fishT = 0; let from = null;
+    setPlan(h, 'fish', [stepSay(pick(['The Disc is stuck under the couch again.', 'Hang on, Disc. I am coming.'])), stepGo(...navNearestFree(ox, sf.z0 - 0.75)), { k: 'faceTo', x: ox, z: sf.z0 + 0.2 }, stepPose('kneel', 0.6),
+      stepUntil((hh, t) => { from = from || [D.x, D.z]; const k = Math.min(1, t / 1.6), e = k * k * (3 - 2 * k); D.x = lerp(from[0], ox, e); D.z = lerp(from[1], oz, e); D.h = Math.PI; return k >= 1; }, 'kneel'),
+      stepDo(() => { D.stuck = false; D.stuckT = 0; D.h = Math.PI; D.free = 4; D.turn = 0; humanSay(h, 'There you go, buddy.'); })], 2);
   },
   draw() {
     const D = this.D, S = this.S;
