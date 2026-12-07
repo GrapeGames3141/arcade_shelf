@@ -13,7 +13,7 @@ const L_BIRD = story({
   tod(c) { return todMix('day', 'dusk', clamp((c - T(15, 0)) / 60, 0, 1)); }, lampsOn: ['pend'],
   setup() {
     placeHuman(HUM[0], { spot: 'stove', pose: 'cook' }); placeHuman(HUM[1], { spot: 'tS0', kind: 'seat', pose: 'sit' });
-    catReset(...P(-0.8, -1.0), Math.PI / 2);
+    catReset(...P(-0.15, -0.75), Math.PI);   // clear of the sideboard, facing the turkey
     this.rose = addVisitor('rose', { spot: 'sofaD', kind: 'seat', pose: 'read' }); this.lou = addVisitor('lou', { spot: 'sofaM', kind: 'seat', pose: 'tv' }); G.tvOn = true;
     this.drum = makeItem({ id: 'drum', name: 'DRUMSTICK', x: TURKEY.x - 0.12, z: TURKEY.z + 0.1, y: TURKEY.y + 0.05, h: 0.4, draw: drawDrumstick, pick: false }); this.items.push(this.drum);
     // resolve per person against begging, and who has given a scrap
