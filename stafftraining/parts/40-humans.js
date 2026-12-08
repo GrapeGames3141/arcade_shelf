@@ -27,7 +27,7 @@ function poseTarget(h, T) {
     const sw = Math.sin(h.walkPh), k = h.shuffle ? 0.45 : 1; T.lfz = sw * 0.3 * k; T.rfz = -sw * 0.3 * k; T.lfy = 0.02 + Math.max(0, Math.cos(h.walkPh)) * 0.07 * k; T.rfy = 0.02 + Math.max(0, -Math.cos(h.walkPh)) * 0.07 * k;
     T.hipY = 0.89 + Math.abs(Math.cos(h.walkPh)) * 0.02; T.lean = h.shuffle ? 0.16 : 0.05;
     if (h.shuffle) { T.headP = 0.3; hands(-0.24, 0.8, 0.05, 0.24, 0.8, 0.05); } else { T.lhz = -sw * 0.2; T.rhz = sw * 0.2; }
-    if (h.carry === 'cat' || h.carry === 'disc') hands(-0.1, 1.1, 0.34, 0.1, 1.1, 0.34); else if (h.carry) { T.rhx = 0.2; T.rhy = 1.0; T.rhz = 0.26; }
+    if (h.carry === 'cat' || h.carry === 'disc' || h.carry === 'stool') hands(-0.1, 1.1, 0.34, 0.1, 1.1, 0.34); else if (h.carry) { T.rhx = 0.2; T.rhy = 1.0; T.rhz = 0.26; }
     return;
   }
   switch (p) {
@@ -155,7 +155,9 @@ function drawHuman(h) {
 }
 
 // ---------- plans ----------
-function setPlan(h, name, steps, pri = 0) { if (h.carry && h.carry.def && name !== h.planName) dropCarried(h); h.plan = steps.slice();
+function setPlan(h, name, steps, pri = 0) { if (h.carry && h.carry.def && name !== h.planName) dropCarried(h);
+  if (h.carry === 'stool') { h.carry = null; Object.assign(STOOL, { st: 'placed', by: null, x: h.x, z: h.z, h: h.h }); }   /* interrupted on the way: set the step stool down here */
+  h.plan = steps.slice();
   if (h.cur && h.cur.k === 'slide' && h.cur.t < h.cur.dur) h.plan.unshift(h.cur);   // finish climbing out of (or into) a seat first: cutting a slide short left people floating
   h.cur = null; h.planName = name; h.pri = pri; h.moving = false; h.path = null; }
 const stepGo = (x, z, o) => Object.assign({ k: 'go', x, z }, o || {});

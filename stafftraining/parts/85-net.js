@@ -211,7 +211,7 @@ function netSendSnap(extra) {
   const props = {}; PROPS.forEach((p, i) => { const r = ch('p' + i, packEnt(p)); if (r) props[i] = r; });
   const doors = {}; for (const k in DOORS) { const r = ch('d' + k, packEnt(DOORS[k])); if (r) doors[k] = r; }
   const cats = [netCatState(CAT, false, 0, NET.pid)]; for (const s of NET.slots.values()) { const st = netCatState(s.c, s.ha, s.ep, s.pid); st.hk = s.e.hack ? s.e.hack.t : 0; st.hkc = s.e.hackCd || 0; cats.push(st); }
-  const g = ch('g', { clock: G.clock, lamps: G.lamps, tvOn: G.tvOn, laptop: G.laptop, laptopOpen: G.laptopOpen, canFinish: G.canFinish, boxAt: netPack(G.boxAt, 1), stats: netPack(G.stats, 1), pukes: netPack(G.pukes, 1), food: BOWL.food, plant: netPack(PLANT, 1), seen: G.seen });
+  const g = ch('g', { clock: G.clock, lamps: G.lamps, tvOn: G.tvOn, laptop: G.laptop, laptopOpen: G.laptopOpen, canFinish: G.canFinish, boxAt: netPack(G.boxAt, 1), stats: netPack(G.stats, 1), pukes: netPack(G.pukes, 1), food: BOWL.food, plant: netPack(PLANT, 1), stool: netPack(STOOL, 1), seen: G.seen });
   // lesson state kept on the lesson itself besides S (the robot vacuum's this.D, and the like) travels too
   const lx = {}; for (const k in LESSON) { if (k === 'S' || k === 'obj' || k === 'extra') continue; const v = LESSON[k]; if (v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype) lx[k] = netPack(v, 1); }
   const narr = ch('narr', G.narr.map(n => n.text)), les = ch('les', { obj: LESSON.obj.map(o => [o.done ? 1 : 0, o.n || 0]), extra: LESSON.extra.map(e => e.done ? 1 : 0), S: netPack(LESSON.S || {}, 1), X: lx });
@@ -232,7 +232,7 @@ function netApplySnap(m) {
   (m.vis || []).forEach((o, i) => { if (o && !VIS[i] && o.key) addVisitor(o.key); });
   (m.hum || []).forEach((o, i) => HUM[i] && ent(HUM[i], o, true)); (m.vis || []).forEach((o, i) => VIS[i] && ent(VIS[i], o, true));
   for (const i in m.props || {}) if (PROPS[i]) ent(PROPS[i], m.props[i]); for (const k in m.doors || {}) if (DOORS[k]) ent(DOORS[k], m.doors[k]);
-  if (m.g) { const g = netUnpack(m.g); Object.assign(G, { clock: g.clock, lamps: g.lamps, tvOn: g.tvOn, laptop: g.laptop, laptopOpen: g.laptopOpen, canFinish: g.canFinish, stats: g.stats, pukes: g.pukes || [], seen: g.seen || {} }); Object.assign(G.boxAt, g.boxAt || {}); BOWL.food = g.food; Object.assign(PLANT, g.plant || {}); }
+  if (m.g) { const g = netUnpack(m.g); Object.assign(G, { clock: g.clock, lamps: g.lamps, tvOn: g.tvOn, laptop: g.laptop, laptopOpen: g.laptopOpen, canFinish: g.canFinish, stats: g.stats, pukes: g.pukes || [], seen: g.seen || {} }); Object.assign(G.boxAt, g.boxAt || {}); BOWL.food = g.food; Object.assign(PLANT, g.plant || {}); if (g.stool) Object.assign(STOOL, g.stool); }
   if (m.narr) G.narr = m.narr.map(text => ({ text, t: clamp(2.6 + text.length * 0.045, 3, 7) }));
   if (m.les) { m.les.obj.forEach((o, i) => { const L = LESSON.obj[i]; if (L) { if (o[0] && !L.done) G.objFlash = 1.2; L.done = !!o[0]; L.n = o[1]; } }); m.les.extra.forEach((e, i) => { if (LESSON.extra[i]) LESSON.extra[i].done = !!e; }); if (m.les.S) LESSON.S = Object.assign(LESSON.S || {}, netUnpack(m.les.S)); for (const k in m.les.X || {}) LESSON[k] = Object.assign(LESSON[k] || {}, netUnpack(m.les.X[k])); }
   for (const p of m.pops || []) G.pops.push(p);

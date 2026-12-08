@@ -138,7 +138,7 @@ function tipPos(t) { const f = FBY[t.f]; return [(f.x0 + f.x1) / 2, (f.z0 + f.z1
 function tipMess(t) { const [x, z] = tipPos(t), k = t.kind === 'lamp' ? 0.75 : 0.5; return [x + Math.sin(t.ry) * k, z + Math.cos(t.ry) * k]; }   // where the dirt (or the lamp's middle) ends up
 function tipOver(t) { if (t.st !== 'home') return false; t.st = 'tipped'; const f = FBY[t.f]; if (t.top0 === undefined) t.top0 = f.top; f.top = 0.14; AU.shatter(...tipMess(t)); return true; }
 function tipUp(t) { t.st = 'home'; t.fetcher = null; if (t.top0 !== undefined) FBY[t.f].top = t.top0; }
-function propsReset() { PROPS.length = 0; for (const def of PROPDEFS) PROPS.push({ def, x: def.x, y: FBY[def.surf].top, z: def.z, st: 'home', vx: 0, vy: 0, vz: 0, rot: (def.x * 7 + def.z * 3) % 6.28, tilt: 0, t: 0, shards: null, fetcher: null, by: 0 }); for (const t of TIPS) tipUp(t); }
+function propsReset() { PROPS.length = 0; for (const def of PROPDEFS) PROPS.push({ def, x: def.x, y: FBY[def.surf].top, z: def.z, st: 'home', vx: 0, vy: 0, vz: 0, rot: (def.x * 7 + def.z * 3) % 6.28, tilt: 0, t: 0, shards: null, fetcher: null, by: 0 }); for (const t of TIPS) tipUp(t); stoolReset(); }
 const PCOL = { mug: C('#f1e4cc'), glass: C('#cfe9f2'), orange: C('#f08a24'), pot: C('#c7673f'), vase: C('#5a8fc4'), candle: C('#f3e3c0'), perfume: C('#e9a7c8'), dish: C('#e8e2f2'), globe: C('#cfe9f2'), tube: C('#f6f1e6'), salt: C('#f7f7f2') };
 function drawPropShape(p, x, y, z, ry, rx) {
   const s = p.def.shape; pushXf(x, y, z, ry, rx, 0);
@@ -181,6 +181,7 @@ function drawProps() {
     drawPropShape(p, p.x, p.y, p.z, p.rot, p.tilt);
   }
   for (const t of TIPS) drawTip(t);
+  drawStool();
 }
 function drawTip(t) {
   const [x, z] = tipPos(t), tip = t.st === 'home' ? 0 : t.kind === 'lamp' ? 1.48 : 1.35;
@@ -330,7 +331,33 @@ function retaliate(h) {
   if (LESSON.retaliate && LESSON.retaliate(h)) return;
   if (h.id === 1) planSpray(h); else planTimeout(h);
 }
-function catReachable() { return CAT.y < 1.3 && CAT.mode !== 'held'; }
+// up high (a wall shelf, the bookshelf, the fridge) the cat is out of arm's reach: someone has to fetch the step stool and climb up
+function catReachable(h) { return CAT.mode !== 'held' && CAT.y < (h && h.y > 0.2 ? 2.45 : 1.3); }
+const STOOL = { x: 0, z: 0, h: 0.3, st: 'home', by: null }, STOOL_TOP = 0.42;
+function stoolReset() { [STOOL.x, STOOL.z] = P(3.0, -3.56); STOOL.h = 0.3; STOOL.st = 'home'; STOOL.by = null; }
+const STOOL_LINES = ['Oh, you think you\'re clever. Where\'s the step stool?', 'Fine. FINE. Getting the stool.', 'Nope. I have a stool. I have a STOOL.', 'Don\'t you move. I\'m getting the stool.'];
+const stepDown = () => stepDo(h => { if (h.y > 0.05) h.plan.unshift({ k: 'slide', x: h.x, z: h.z, x0: h.x, z0: h.z, y0: h.y, y1: 0, dur: 0.4 }); });
+// goes in a grab plan just before the grab: if the cat is up high, fetch the stool, carry it over, climb up and reach
+function stepStool(r = 0.9) {
+  return stepDo(h => {
+    if (CAT.y < 1.3 || CAT.y > 2.45 || CAT.mode === 'held' || h.y > 0.2 || (STOOL.st === 'held' && STOOL.by !== h)) return;
+    const near = d2(h.x, h.z, STOOL.x, STOOL.z) < 0.5;
+    narr('MANUAL: Up high, they need the step stool to reach you. Jump down while they fetch it.', 'stool');
+    h.plan.unshift(stepSay(pick(STOOL_LINES)), ...(near ? [] : [stepGo(STOOL.x, STOOL.z)]), { k: 'faceTo', x: STOOL.x, z: STOOL.z }, stepPose('crouch', 0.35),
+      stepDo(() => { STOOL.st = 'held'; STOOL.by = h; h.carry = 'stool'; }), stepChase(r, 10, 1.6),
+      stepDo(() => { if (h.carry !== 'stool') return; h.carry = null; STOOL.st = 'placed'; STOOL.by = null; STOOL.x = h.x; STOOL.z = h.z; STOOL.h = h.h;
+        if (!h.chaseOk || CAT.y < 1.3 || CAT.mode === 'held') return; h.plan.unshift({ k: 'slide', x: h.x, z: h.z, x0: h.x, z0: h.z, y0: 0, y1: STOOL_TOP, dur: 0.45 }, stepFaceCat(), stepPose('reachHi', 0.35)); }));
+  });
+}
+function drawStool() {
+  const s = STOOL; if (G.phase === 'menu') return; let x = s.x, y = 0, z = s.z, a = s.h, tilt = 0;
+  if (s.st === 'held' && s.by) { const h = s.by, [lx, ly, lz] = humanHand(h, 1), [rx, ry, rz] = humanHand(h, 0); x = (lx + rx) / 2; z = (lz + rz) / 2; y = (ly + ry) / 2 - 0.3; a = h.h; tilt = 0.25; }
+  const FR = C('#e9e6df'), TR = C('#2f8a8c');
+  pushXf(x, y, z, a, tilt, 0);
+  for (const sx of [-0.15, 0.15]) { limb(sx, 0, -0.14, sx, STOOL_TOP - 0.02, -0.06, 0.016, FR); limb(sx, 0, 0.16, sx, STOOL_TOP - 0.02, 0.02, 0.016, FR); }   // splayed legs
+  box(0, STOOL_TOP - 0.015, -0.02, 0.34, 0.03, 0.24, TR); box(0, 0.2, 0.1, 0.32, 0.025, 0.12, TR);   // top and the step
+  popXf();
+}
 function planSpray(h) {
   setPlan(h, 'spray', [stepSay(line(h, 'sprayGo')), stepSpot('spray'), stepPose('reach', 0.35), stepDo(() => { h.carry = 'spray'; }), stepChase(2.3, 9, 2.1), stepFaceCat(), stepPose('spray', 0.3),
     stepDo(() => { if (d2(h.x, h.z, CAT.x, CAT.z) < 3.4 && losClear(h.x, h.z, CAT.x, CAT.z) && CAT.mode !== 'held') { humanSay(h, line(h, 'spray')); sprayCat(h); } else humanSay(h, line(h, 'sprayMiss')); }), stepPose('spray', 0.5), stepDo(() => { h.carry = null; })], 4);
@@ -341,10 +368,10 @@ function sprayCat(h) {
 }
 function indignity(n, why) { CAT.dignity = Math.max(0, CAT.dignity - n); G.groomT = 7; G.groomAmt = n * 0.5; G.stats.indignities++; narr('MANUAL: After any embarrassment, groom at once. It looks like you meant it.', 'groom'); }
 function planTimeout(h, dest) {
-  setPlan(h, 'carry', [stepSay(line(h, 'carryGo')), stepChase(1.45, 8, 2.0), stepFaceCat(), stepPose('reach', 0.25), stepDo(() => {
-    if (!h.chaseOk || !catReachable() || d2(h.x, h.z, CAT.x, CAT.z) > 1.7) { humanSay(h, line(h, 'sprayMiss')); h.plan.length = 0; return; }
+  setPlan(h, 'carry', [stepSay(line(h, 'carryGo')), stepChase(1.45, 8, 2.0), stepStool(), stepFaceCat(), stepPose('reach', 0.25), stepDo(() => {
+    if (!h.chaseOk || !catReachable(h) || d2(h.x, h.z, CAT.x, CAT.z) > 1.7) { humanSay(h, line(h, 'sprayMiss')); h.plan.length = 0; h.plan.push(stepDown()); return; }
     if (CAT.sit) { const s = CAT.sit; CAT.sit = null; onCatLeftSit(s); } CAT.mode = 'held'; CAT.heldBy = h; CAT.act = null; CAT.jump = null; CAT.zoomT = 0; h.carry = 'cat'; humanSay(h, line(h, 'carry')); indignity(12); AU.mrow();
-    const inBed = roomOf(h.x, h.z) === 'bed', sp = dest || (inBed ? SPOT.living : SPOT.timeout); h.plan.unshift(stepGo(sp.x, sp.z, { sp: 1.9 })); DOORS.bed.keepClosed = true; DOORS.bed.propped = false;
+    const inBed = roomOf(h.x, h.z) === 'bed', sp = dest || (inBed ? SPOT.living : SPOT.timeout); h.plan.unshift(stepDown(), stepGo(sp.x, sp.z, { sp: 1.9 })); DOORS.bed.keepClosed = true; DOORS.bed.propped = false;
   }), stepPose('bend', 0.4), stepDo(() => { putCatDown(h); humanSay(h, line(h, 'carryDone')); }), stepDo(() => { if (LESSON.afterTimeout) LESSON.afterTimeout(h); })], 4);
 }
 function putCatDown(h) { if (CAT.heldBy !== h) return; narr('MANUAL: You have been put in time-out. PAW AT DOOR until someone cracks.', 'timeout'); const p = catSpotBy(h, 0.5); CAT.x = p.x; CAT.z = p.z; CAT.y = 0; CAT.mode = 'free'; CAT.heldBy = null; h.carry = null; }

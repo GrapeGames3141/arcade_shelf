@@ -446,7 +446,7 @@ const CARRIER = planned({ x: -0.6, z: 1.7 });
 const L_VET = story({
   id: 'vet', chapter: 1, title: 'THE CARRIER', start: T(8, 0), end: T(8, 55), rate: 0.3,
   rule: 'The carrier is a myth. Do not be found inside the myth.',
-  tips: ['The vet appointment is at 9:15. If you are still free at 8:55, they are late and they reschedule.', 'HIDE under the bed or the desk, in the laundry, the bathtub or the cabinet, or behind the armchair. Listen: they tell each other where they are going to look next.', 'Move after they have checked a spot. The fridge top is high: they can see you, but they cannot reach you.', 'If you are grabbed, press JUMP over and over to squirm free. Do not go to the treat bag.'],
+  tips: ['The vet appointment is at 9:15. If you are still free at 8:55, they are late and they reschedule.', 'HIDE under the bed or the desk, in the laundry, the bathtub or the cabinet, or behind the armchair. Listen: they tell each other where they are going to look next.', 'Move after they have checked a spot. The fridge top is high: they have to go and fetch the step stool to reach you. Jump down while they do.', 'If you are grabbed, press JUMP over and over to squirm free. Do not go to the treat bag.'],
   failText: 'Shut in the carrier. This lesson did not happen. We do not speak of what happened next.', winText: 'They were late. They rescheduled for Thursday. You have two days to prepare.',
   tod(c) { return todMix('dawn', 'day', clamp((c - T(8, 0)) / 20, 0, 1)); },
   setup() {
@@ -492,7 +492,7 @@ const L_VET = story({
   spotted(h, s) {
     const S = this.S; humanSay(h, pick(['FOUND HIM.', 'THERE you are.', 'Gotcha.']));
     if (S.hid) { const k = S.hid; this.unhide(); { const p = catSpotBy(h, 0.4); CAT.x = p.x; CAT.z = p.z; } CAT.y = 0; }
-    if (CAT.y > 1.3) { humanSay(h, 'Get DOWN from there.'); setPlan(h, 'wait', [stepUntil((hh, t) => t > 6 || CAT.y < 1.3, 'point')], 2); return; }
+    if (CAT.y > 1.3) humanSay(h, 'Get DOWN from there.');   /* up high: the grab plan fetches the step stool first */
     this.grab(h);
   },
   grab(h) {
@@ -523,7 +523,7 @@ const L_VET = story({
       const s = this.hideOf(), cover = s ? s.cover : 0, d = d2(h.x, h.z, c.x, c.z);
       if (G.clock < T(8, 3)) continue;   // a head start while they pretend nothing is happening
       S.see[h.id] += dt * (1 - cover) * (d < 3 ? 0.55 : d < 6 ? 0.32 : 0.15);
-      if (S.see[h.id] >= 1) { S.see[h.id] = 0; if (c.y > 1.3) { if (say(h, ['I see you up there.', 'He is on the FRIDGE.', 'Come down, buddy. Please.'], 'high', 8)) h.patience -= 4; } else this.spotted(h, s); }
+      if (S.see[h.id] >= 1) { S.see[h.id] = 0; if (c.y > 1.3 && say(h, ['I see you up there.', 'He is on the FRIDGE.', 'Come down, buddy. Please.'], 'high', 8)) h.patience -= 4; this.spotted(h, s); }
     }
   },
   onDeadline() { if (this.S.inCarrier) return finishLesson(false, 'carrier'); objDone('free'); if (catOn('fridge')) extraDone('fridge'); humanSay(HUM[1], 'We are late. I am calling them.'); finishLesson(allDone(), 'time'); },

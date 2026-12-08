@@ -68,11 +68,11 @@ function catEscape(h) {
 // carry the cat somewhere (a visitor or a staffer); onDown runs after it is set down. Returns false if the cat cannot be reached.
 function planCarryCat(h, dest, o) {
   o = o || {};
-  setPlan(h, 'carry', [o.sayGo ? stepSay(o.sayGo) : stepWait(0.1), stepChase(o.reach || 1.3, o.chaseMax || 8, o.speed || 1.9), stepFaceCat(), stepPose('reach', 0.25), stepDo(() => {
-    if (!h.chaseOk || !catReachable() || d2(h.x, h.z, CAT.x, CAT.z) > (o.reach || 1.3) + 0.4) { if (o.onMiss) o.onMiss(); h.plan.length = 0; return; }
+  setPlan(h, 'carry', [o.sayGo ? stepSay(o.sayGo) : stepWait(0.1), stepChase(o.reach || 1.3, o.chaseMax || 8, o.speed || 1.9), stepStool(), stepFaceCat(), stepPose('reach', 0.25), stepDo(() => {
+    if (!h.chaseOk || !catReachable(h) || d2(h.x, h.z, CAT.x, CAT.z) > (o.reach || 1.3) + 0.4) { if (o.onMiss) o.onMiss(); h.plan.length = 0; h.plan.push(stepDown()); return; }
     if (CAT.sit) { const s = CAT.sit; CAT.sit = null; onCatLeftSit(s); } CAT.mode = 'held'; CAT.heldBy = h; CAT.act = null; CAT.jump = null; CAT.zoomT = 0; h.carry = 'cat'; AU.mrow();
     if (o.sayHold) humanSay(h, o.sayHold); if (o.indignity) indignity(o.indignity); if (o.onGrab) o.onGrab();
-    h.plan.unshift(dest ? stepGo(dest.x, dest.z, { sp: o.walk || 1.6 }) : stepWait(o.hold || 4, 'carry'));
+    h.plan.unshift(stepDown(), dest ? stepGo(dest.x, dest.z, { sp: o.walk || 1.6 }) : stepWait(o.hold || 4, 'carry'));
   }), stepPose('bend', 0.4), stepDo(() => { if (CAT.heldBy !== h) return; const p = { x: h.x + Math.sin(h.h) * 0.5, z: h.z + Math.cos(h.h) * 0.5 }; collideCat(p, CATK.R, 0); CAT.x = p.x; CAT.z = p.z; CAT.y = 0; CAT.mode = 'free'; CAT.heldBy = null; h.carry = null; if (o.sayDone) humanSay(h, o.sayDone); if (o.onDown) o.onDown(); })], o.pri || 3);
   return true;
 }

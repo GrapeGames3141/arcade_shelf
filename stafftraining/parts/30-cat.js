@@ -30,17 +30,20 @@ function catJump() {
   const c = CAT; if (c.mode === 'held' && LESSON && LESSON.onWriggle) { LESSON.onWriggle(); return false; }   // squirm free (55-systems.js)
   if (catBusy() || c.mode === 'hidden') return false;
   if (c.sit) catRelease();
-  const [fx, fz] = catFwd();
+  // straight ahead first, then a little to either side: a narrow wall shelf is easy to miss by a few degrees
+  for (const off of [0, 0.2, -0.2, 0.4, -0.4]) { const fx = Math.sin(c.h + off), fz = Math.cos(c.h + off);
   for (const dist of [0.3, 0.5, 0.7, 0.9, 1.1, 1.3]) {
     const px = c.x + fx * dist, pz = c.z + fz * dist; const t = topAt(px, pz, c.y + CATK.jumpRise);
     if (t.f && t.y > c.y + 0.12) {
+      if (off && t.f.top < 0.3) continue;   /* only aim off to the side for something worth climbing */
       const b = t.f, mx = Math.min(0.14, (b.x1 - b.x0) / 2), mz = Math.min(0.14, (b.z1 - b.z0) / 2);
       const lx = clamp(px + fx * 0.16, b.x0 + mx, b.x1 - mx), lz = clamp(pz + fz * 0.16, b.z0 + mz, b.z1 - mz);
       if (!pathClear(c.x, c.z, lx, lz)) break;   // that furniture is on the far side of a wall or a closed door
       const tt = topAt(lx, lz, c.y + CATK.jumpRise);
       startJump(lx, tt.y, lz, true); return true;
     }
-  }
+  } }
+  const [fx, fz] = catFwd();
   // nothing to climb: pounce forward
   let hop = 0.9; while (hop > 0.05 && !pathClear(c.x, c.z, c.x + fx * (hop + CATK.R), c.z + fz * (hop + CATK.R))) hop -= 0.15;   // shorten the pounce to stop short of a wall
   hop = Math.max(0, hop);

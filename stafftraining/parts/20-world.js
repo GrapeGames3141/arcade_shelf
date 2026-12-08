@@ -462,7 +462,7 @@ function collideCat(p, r, y) {
       p.x = cx + dx / d * r; p.z = cz + dz / d * r; return true;
     };
     // furniture first, walls and doors last: in a gap too narrow for the cat (behind the fridge) a wall must win, never be crossed
-    for (const b of FURN) if (y + 0.3 > b.base && y + 0.05 < b.top) push(b.x0, b.x1, b.z0, b.z1);
+    for (const b of FURN) if (y + (b.id.startsWith('wshelf') ? 0.46 : 0.3) > b.base && y + 0.05 < b.top) push(b.x0, b.x1, b.z0, b.z1);   // 0.46 for a wall shelf: the cat's head, so it cannot walk in under one
     for (const w of WALLS) push(w.x0, w.x1, w.z0, w.z1);
     for (const k in DOORS) { const d = DOORS[k]; if (doorBlocks(d)) push(d.x0, d.x1, d.z - 0.06, d.z + 0.06); if (d.open > 0.02) { const s = doorPanel(d); pushSeg(p, r + 0.03, s[0], s[1], s[2], s[3]); } }
   }
