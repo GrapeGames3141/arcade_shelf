@@ -11,7 +11,8 @@ const lessonIndex = id => LESSONS.findIndex(L => L.id === id);
   const base = propsReset;
   propsReset = function () {
     base();
-    const L = LESSON; if (!L || !L.props) return;
+    const L = LESSON; if (L && L.hideProps) for (let i = PROPS.length - 1; i >= 0; i--) if (L.hideProps.includes(PROPS[i].def.id)) PROPS.splice(i, 1);   // clear a surface for the lesson's own set dressing
+    if (!L || !L.props) return;
     for (const d of L.props) { const f = FBY[d.surf]; if (!f) continue;
       const def = Object.assign({ frag: false, annoy: 8, loud: 0.6 }, d, { frag: !!d.frag }); propPlace(def);
       PROPS.push({ def, x: def.x, y: f.top, z: def.z, st: 'home', vx: 0, vy: 0, vz: 0, rot: (def.x * 7 + def.z * 3) % 6.28, tilt: 0, t: 0, shards: null, fetcher: null, by: 0 }); }

@@ -27,7 +27,7 @@ function poseTarget(h, T) {
     const sw = Math.sin(h.walkPh), k = h.shuffle ? 0.45 : 1; T.lfz = sw * 0.3 * k; T.rfz = -sw * 0.3 * k; T.lfy = 0.02 + Math.max(0, Math.cos(h.walkPh)) * 0.07 * k; T.rfy = 0.02 + Math.max(0, -Math.cos(h.walkPh)) * 0.07 * k;
     T.hipY = 0.89 + Math.abs(Math.cos(h.walkPh)) * 0.02; T.lean = h.shuffle ? 0.16 : 0.05;
     if (h.shuffle) { T.headP = 0.3; hands(-0.24, 0.8, 0.05, 0.24, 0.8, 0.05); } else { T.lhz = -sw * 0.2; T.rhz = sw * 0.2; }
-    if (h.carry === 'cat' || h.carry === 'disc' || h.carry === 'stool') hands(-0.1, 1.1, 0.34, 0.1, 1.1, 0.34); else if (h.carry) { T.rhx = 0.2; T.rhy = 1.0; T.rhz = 0.26; }
+    if (h.carry === 'cat' || h.carry === 'disc' || h.carry === 'stool' || h.carry === 'pie') hands(-0.1, 1.1, 0.34, 0.1, 1.1, 0.34); else if (h.carry) { T.rhx = 0.2; T.rhy = 1.0; T.rhz = 0.26; }
     return;
   }
   switch (p) {
@@ -66,7 +66,7 @@ function poseTarget(h, T) {
     case 'arms': hands(0.12, 1.12, 0.18, -0.12, 1.08, 0.2); T.headP = 0.2; break;
     case 'wave': hands(-0.25, 0.84, 0.02, 0.36, 1.6 + Math.sin(t * 9) * 0.05, 0.1); break;
   }
-  if ((h.carry === 'cat' || h.carry === 'disc') && p !== 'carry') hands(-0.1, 1.1, 0.34, 0.1, 1.1, 0.34);
+  if ((h.carry === 'cat' || h.carry === 'disc' || h.carry === 'pie') && p !== 'carry') hands(-0.1, 1.1, 0.34, 0.1, 1.1, 0.34);
 }
 const _PT = {};
 function humanPoseUpdate(h, dt, snap) { poseTarget(h, _PT); if (!h.P || snap) { h.P = Object.assign({}, _PT); return; } const k = h.moving ? 18 : 9; for (const n in _PT) h.P[n] = damp(h.P[n], _PT[n], n === 'rootRx' ? 7 : k, dt); }
@@ -145,6 +145,7 @@ function drawHuman(h) {
     if (h.pose === 'call' && !h.moving) { put('box', hx + 0.006, hy + 0.04, hz + 0.02, 0, -0.25, 0, 0.016, 0.15, 0.075, C('#20242c')); put('box', hx - 0.003, hy + 0.04, hz + 0.02, 0, -0.25, 0, 0.004, 0.13, 0.062, C('#3d6fd0', 0.6)); }   // at the ear
     else { box(hx, hy + 0.05, hz + 0.02, 0.075, 0.15, 0.014, C('#20242c')); box(hx, hy + 0.05, hz + 0.012, 0.062, 0.13, 0.004, C('#3d6fd0', 0.6)); }   // screen toward the face
   }
+  else if (h.carry === 'pie') { drawPie((P.lhx + P.rhx) / 2, hy + 0.02, hz + 0.04, 0); }
   else if (h.carry === 'mug') { cyl(hx, hy + 0.04, hz + 0.05, 0.04, 0.09, C('#f1e4cc')); }
   else if (h.carry === 'pan') { put('cyl', hx, hy + 0.02, hz + 0.1, 0, 0, 0, 0.26, 0.04, 0.26, C('#30333a')); }
   else if (h.carry === 'broom') { limb(hx, hy + 0.3, hz - 0.1, hx, 0.08, hz + 0.3, 0.014, C('#b9935a')); box(hx, 0.05, hz + 0.32, 0.26, 0.08, 0.05, C('#e0b13c')); }

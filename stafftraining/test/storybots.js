@@ -103,9 +103,9 @@ window.BOTS = {
     t.pet = B.run(() => ST.G.canFinish, 60);
     return B.out(Object.assign(t, { meter: g.meter, stage: L.S.stage, sneezes: L.S.sneeze })); },
   bird() { const L = LESSON, t = {}, it = L.drum;
-    t.window = B.run(() => it.pick, 400);
-    B.go(TURKEY.x - 0.45, TURKEY.z + 0.2, 0.92, Math.PI / 2); t.ctx = ST.state().mis; B.act(/STEAL/); ST.step(0.4);
-    B.go(...P(-4.4, -3.3), undefined); ST.step(0.5); t.eatCtx = ST.state().charm; B.act(/EAT THE DRUM/); ST.step(3);
+    // win over the guests on the sofa first (Rose needs a few seconds between rubs)
+    t.guests = B.run(() => L.won('rose') && L.won('lou'), 300, () => { if (catBusy()) return; const k = L.won('lou') ? 'rose' : 'lou', g = L[k]; if (!g.seat) return;
+      const p = navNearestFree(g.x + Math.sin(g.h) * 0.8, g.z + Math.cos(g.h) * 0.8); B.go(p[0], p[1], undefined, angTo(p[0], p[1], g.x, g.z)); B.act(/RUB ON/); ST.step(3.4); }, 0.5);
     B.run(() => L.phase() === 'dinner' && L.diners().length === 4, 400);
     t.scraps = B.run(() => ST.state().obj.some(o => o === 'scraps:Y'), 500, () => {
       if (L.S.scrap) { B.go(L.S.scrap.x - 0.25, L.S.scrap.z, undefined, Math.PI / 2); B.act(/EAT THE SCRAP/); ST.step(1.5); return; }
@@ -113,7 +113,11 @@ window.BOTS = {
       if (!ds.length) return; const k = L.knees(ds[0]); B.go(k[0], k[1], undefined); B.act(/BEG/);
     }, 1.1);
     t.hidden = HUM.map(h => L.hiddenFrom(h));
-    return B.out(t); },
+    // dessert: when the pie comes out nobody watches the island
+    t.window = B.run(() => it.pick, 600);
+    B.go(TURKEY.x - 0.45, TURKEY.z + 0.2, 0.92, Math.PI / 2); t.ctx = ST.state().mis; B.act(/STEAL/); ST.step(0.4);
+    B.go(...P(-4.4, -3.3), undefined); ST.step(0.5); t.eatCtx = ST.state().charm; B.act(/EAT THE DRUM/); ST.step(3);
+    return B.out(Object.assign(t, { like: L.S.like, pie: L.S.pie })); },
   tree() { const L = LESSON, t = {};
     t.orn = B.run(() => ST.state().obj.includes('orn:Y'), 400, () => {
       if (catBusy()) return; const p = PROPS.find(p => p.def.shape === 'ornament' && p.st === 'home'); if (!p) return;

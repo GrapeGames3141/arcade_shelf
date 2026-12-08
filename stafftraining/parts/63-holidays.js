@@ -1,33 +1,45 @@
 // ---------- Chapter 4, HOLIDAYS: lessons 16-18 ----------
 
 // ===== 16. THE BIRD (Thanksgiving) =====
-const TURKEY = planned({ x: 1.55, z: -4.12, y: 0.92 });
+const PIEK = planned({ x: 1.55, z: -4.12 });   // the pie cools on the counter where the turkey used to be
+const TURKEY = planned({ x: 0.215, z: -2.16, y: 0.92 });   // on the kitchen island
 function drawDrumstick(x, y, z, h, inMouth) { pushXf(x, y, z, h + (inMouth ? Math.PI / 2 : 0), 0, 0, 1); put('sph', 0, 0.035, 0.03, 0, 0, 0, 0.09, 0.07, 0.12, C('#b8682a')); limb(0, 0.03, -0.03, 0, 0.03, -0.11, 0.014, C('#f3e8d6')); sph(0, 0.03, -0.12, 0.02, C('#f3e8d6')); popXf(); }
+// the pie: a crust, a filling, a lattice and (n of 8) slices left
+function drawPie(x, y, z, cut) { put('cyl', x, y + 0.025, z, 0, 0, 0, 0.3, 0.05, 0.3, C('#d9a15c')); put('cyl', x, y + 0.052, z, 0, 0, 0, 0.26, 0.012, 0.26, C('#c98a3a'));
+  for (let i = -1; i <= 1; i++) { put('box', x + i * 0.07, y + 0.06, z, 0, 0, 0, 0.022, 0.012, 0.24, C('#e6b673')); put('box', x, y + 0.06, z + i * 0.07, 0, 0, 0, 0.24, 0.012, 0.022, C('#e6b673')); }
+}
 function drawScrap(x, y, z) { put('sph', x, y + 0.02, z, 0, 0, 0, 0.07, 0.03, 0.05, C('#d9a26a')); }
 const L_BIRD = story({
   id: 'bird', chapter: 3, title: 'THE BIRD', start: T(14, 0), end: T(16, 0), rate: 0.65, scene: { longTable: true },
   rule: 'Some staff are family. Family is weaker.',
-  tips: ['The turkey rests on the counter while they cook. When nobody is watching the kitchen, STEAL A DRUMSTICK and run.', 'At dinner, get under the table. Nobody can see you there. BEG at each pair of knees.', 'Grandpa Lou gives in fast. Grandma Rose does not, and she scolds anyone who feeds you.', 'Eat your scraps before someone notices them on the floor.'],
+  tips: ['Before dinner, win over the guests: go to Grandma Rose and Grandpa Lou and RUB on them. Lou is easy. Rose takes patience: do not rush her.', 'A guest you have not won over gives no scraps and will not share a chair.', 'At dinner, get under the table. Nobody can see you there. BEG at each pair of knees.', 'The turkey rests on the kitchen island. When Dana brings out the pie, every eye is on the pie: STEAL A DRUMSTICK and run.'],
   failText: 'Not a single scrap. Thanksgiving was something that happened to other cats.', winText: 'Grandpa Lou has been banned from the kitchen. He winked at you on the way out.',
-  props: [{ id: 'gravy', name: 'GRAVY BOAT', surf: 'table', px: 1.95, pz: 0.75, shape: 'gravy', frag: 1, annoy: 18, loud: 0.8 }],
+  props: [{ id: 'gravy', name: 'GRAVY BOAT', surf: 'table', px: 1.7, pz: 0.64, shape: 'gravy', frag: 1, annoy: 18, loud: 0.8 }],
+  hideProps: ['cmug', 'or1', 'or2', 'or3', 'keys', 'mail', 'vase', 'puzzle', 'mag', 'tcandle', 'shaker'],   // the island holds the turkey, the table holds dinner
   tod(c) { return todMix('day', 'dusk', clamp((c - T(15, 0)) / 60, 0, 1)); }, lampsOn: ['pend'],
   setup() {
+    { const isl = FBY.island; TURKEY.x = (isl.x0 + isl.x1) / 2 + 0.2; TURKEY.z = (isl.z0 + isl.z1) / 2; TURKEY.y = isl.top; }   // the island moves with the scene, so centre the bird on it here
     placeHuman(HUM[0], { spot: 'stove', pose: 'cook' }); placeHuman(HUM[1], { spot: 'tS0', kind: 'seat', pose: 'sit' });
     catReset(...P(-0.15, -0.75), Math.PI);   // clear of the sideboard, facing the turkey
     this.rose = addVisitor('rose', { spot: 'sofaD', kind: 'seat', pose: 'read' }); this.lou = addVisitor('lou', { spot: 'sofaM', kind: 'seat', pose: 'tv' }); G.tvOn = true;
     this.drum = makeItem({ id: 'drum', name: 'DRUMSTICK', x: TURKEY.x - 0.12, z: TURKEY.z + 0.1, y: TURKEY.y + 0.05, h: 0.4, draw: drawDrumstick, pick: false }); this.items.push(this.drum);
     // resolve per person against begging, and who has given a scrap
     this.res = { 0: 24, 1: 32, rose: 52, lou: 14 }; this.base = Object.assign({}, this.res);
-    this.S = { scraps: 0, gave: {}, roseBegs: 0, turkey: false, chased: null, chairT: 0, blockT: {}, roseCd: 0 };
-    this.obj = [{ id: 'scraps', text: 'Eat 3 scraps from under the table', n: 0, of: 3 }, { id: 'turkey', text: 'Steal from the turkey' }];
+    this.S = { scraps: 0, gave: {}, roseBegs: 0, turkey: false, chased: null, chairT: 0, blockT: {}, roseCd: 0, like: { rose: 0, lou: 0 }, rubAt: { rose: -9, lou: -9 }, pie: 'kitchen', pieT: -99 };
+    this.obj = [{ id: 'guests', text: 'Win over both guests before dinner', n: 0, of: 2 }, { id: 'scraps', text: 'Eat 3 scraps from under the table', n: 0, of: 3 }, { id: 'turkey', text: 'Steal a drumstick from the turkey' }];
     this.extra = [{ id: 'all', text: 'A scrap from every person at the table' }, { id: 'chair', text: 'Sit in an empty chair at dinner' }, { id: 'gravy', text: 'Knock over the gravy boat' }];
     this.events = [[T(14, 1), function () { humanSay(this.rose, 'Somebody keep an eye on that bird. The CAT is circling.'); later(2.2, () => humanSay(this.lou, 'He is fine, Rose. Look at that face.')); }],
-      [T(14, 40), function () { humanSay(HUM[1], 'Dinner! Everybody sit!'); this.drum.pick = false; }],
-      [T(15, 45), function () { humanSay(HUM[0], 'Pie in the living room!'); }]];
-    narr('MANUAL: There is a bird on the counter the size of a dog. Make a plan.', null, 5);
+      [T(14, 40), function () { humanSay(HUM[1], 'Dinner! Everybody sit!'); this.drum.pick = false; const L = this.S.like;
+        if (L.rose < 100) later(1.5, () => humanSay(this.rose, 'Keep that cat away from my plate.')); if (L.lou < 100) later(3.2, () => humanSay(this.lou, 'I do not know him well enough to share.'));
+        if (L.rose < 100 || L.lou < 100) narr('MANUAL: A guest you did not win over will not feed you or share a chair. There is always the pie.', 'cold', 6); }],
+      [T(15, 30), function () { humanSay(HUM[1], 'Who wants PIE? Stay sitting, I will bring it.'); }]];
+    narr('MANUAL: Guests! Win them over before dinner. Then there is a bird on the island the size of a dog.', null, 5);
   },
-  phase() { return G.clock < T(14, 40) ? 'cook' : G.clock < T(15, 45) ? 'dinner' : 'pie'; },
-  seat(h) { const ph = this.phase(), k = h.key || h.id; if (ph === 'dinner') return { 0: 'tS1', 1: 'tS0', rose: 'tN0', lou: 'tN2' }[k]; if (ph === 'pie') return { 0: 'chair', 1: null, rose: 'sofaD', lou: 'sofaM' }[k]; return { rose: 'sofaD', lou: 'sofaM' }[k] || null; },
+  phase() { return G.clock < T(14, 40) ? 'cook' : G.clock < T(15, 30) ? 'dinner' : 'pie'; },
+  seat(h) { const ph = this.phase(), k = h.key || h.id; if (ph === 'dinner' || (ph === 'pie' && (k !== 1 || this.S.pie === 'table'))) return { 0: 'tS1', 1: 'tS0', rose: 'tN0', lou: 'tN2' }[k]; return { rose: 'sofaD', lou: 'sofaM' }[k] || null; },
+  won(k) { return this.S.like[k] >= 100; },
+  // while the pie comes out, and for a while after it lands, nobody looks at the kitchen
+  pieWindow() { const S = this.S; return S.pie === 'carried' || (S.pie === 'table' && G.time - S.pieT < 16); },
   schedule(h) {
     const ph = this.phase(), seat = this.seat(h), until = () => this.phase() !== ph;
     if (h === this.lou && ph === 'cook' && G.clock >= T(14, 18) && !this.S.louTaste) { this.S.louTaste = true; setPlan(h, 'taste', [stepSay('Just gonna... check on the gravy.'), stepSpot('stove'), stepPose('cook', 5), stepSay('Needs salt. Do not tell Rose.')]); return; }
@@ -38,7 +50,11 @@ const L_BIRD = story({
       else setPlan(h, 'cook', [stepSpot('stove'), stepUntil(() => (G.clock > T(14, 14) && G.clock < T(14, 19)) || (G.clock > T(14, 27) && G.clock < T(14, 32)) || until(), 'cook', 12)]);
       return;
     }
-    // Dana: sets the table, then serves pie
+    // Dana: sets the table, then brings the pie from the kitchen and serves it
+    if (ph === 'pie' && this.S.pie === 'kitchen') { const S = this.S, t = FBY.table, cx = (t.x0 + t.x1) / 2 + 0.25, cz = (t.z0 + t.z1) / 2;
+      setPlan(h, 'pie', [stepGo(...navNearestFree(PIEK.x, PIEK.z + 0.7)), { k: 'faceTo', x: PIEK.x, z: PIEK.z }, stepPose('reach', 1.2), stepDo(() => { h.carry = 'pie'; S.pie = 'carried'; narr('MANUAL: PIE. Every eye in the house is on the pie. Nobody is watching the bird.', 'pie', 6); }),
+        stepGo(...navNearestFree(cx, t.z0 - 0.45)), { k: 'faceTo', x: cx, z: cz }, stepPose('reach', 1.0),
+        stepDo(() => { h.carry = null; S.pie = 'table'; S.pieT = G.time; AU.click(); pop('PIE!', cx, 1.1, cz, 'good'); humanSay(h, 'Apple pie! Pass your plates.'); later(2, () => humanSay(this.lou, 'Biggest piece for me.')); }), stepPose('reach', 2.5), stepSay('There. Everybody has pie.')], 2); return; }
     const p = pick([P(1.7, -0.3), P(2.4, 2.0), P(0.5, -1.6)]);
     setPlan(h, 'host', [stepGo(p[0], p[1]), stepPose('reach', 2.5), stepWait(1.5, 'stand')]);
   },
@@ -48,7 +64,8 @@ const L_BIRD = story({
   context() {
     const S = this.S, c = CAT, it = this.drum;
     if (c.carry) { if (!S.chased || d2(S.chased.x, S.chased.z, c.x, c.z) > 2.2) return { charm: { label: 'EAT THE DRUMSTICK', fn: () => { catDrop(true); it.st = 'gone'; catAct('eat', 2.2, 2.1, () => { if (!S.turkey) { S.turkey = true; objDone('turkey'); pop('TURKEY!', c.x, c.y + 0.6, c.z, 'good'); } }); AU.crunch(); } } }; return null; }
-    if (it.st === 'world' && !S.turkey && catOn('counter') && catNear(it.x, it.z, 0.55)) return { mis: { label: 'STEAL A DRUMSTICK', fn: () => { catPick(it); this.onSteal(); } } };
+    if (it.st === 'world' && !S.turkey && catOn('island') && catNear(it.x, it.z, 0.55)) return { mis: { label: 'STEAL A DRUMSTICK', fn: () => { catPick(it); this.onSteal(); } } };
+    if (this.phase() === 'cook' && !c.carry) for (const k of ['rose', 'lou']) { const g = this[k]; if (!this.won(k) && g.seat && d2(c.x, c.z, g.x, g.z) < 1.15 && g.planName !== 'taste') return { charm: { label: 'RUB ON ' + g.name.toUpperCase(), fn: () => this.rub(k) } }; }
     if (S.scrap && catNear(S.scrap.x, S.scrap.z, 0.5) && c.y < 0.2) return { charm: { label: 'EAT THE SCRAP', fn: () => { const sc = S.scrap; S.scrap = null; catAct('eat', 1.4, 1.3, () => { S.scraps++; objCount('scraps', S.scraps); S.gave[sc.from] = true; if (['0', '1', 'rose', 'lou'].every(k => S.gave[k])) extraDone('all'); }); AU.crunch(); } } };
     if (this.phase() === 'dinner' && c.y < 0.2) {
       let best = null, bd = 0.85; for (const h of this.diners()) { const k = this.knees(h), d = d2(c.x, c.z, k[0], k[1]); if (d < bd && !(S.blockT[h.key || h.id] > G.time)) { bd = d; best = h; } }
@@ -56,8 +73,20 @@ const L_BIRD = story({
     }
     return null;
   },
+  // winning over the guests: Lou melts, Rose needs a slow, polite campaign (rubbing again too soon sets her back)
+  rub(k) {
+    const S = this.S, g = this[k], c = CAT; c.h = angTo(c.x, c.z, g.x, g.z);
+    catAct('rub', 0.9, 0.4, () => {
+      AU.purr(0.8); const since = G.time - S.rubAt[k]; S.rubAt[k] = G.time;
+      if (k === 'rose' && since < 3) { S.like.rose = Math.max(0, S.like.rose - 10); say(g, ['Too much. Shoo.', 'Personal space, mister.', 'Do not push your luck.'], 'roseRush', 2); pop('TOO PUSHY', g.x, 1.4, g.z, 'bad'); narr('MANUAL: Grandma Rose does not like to be rushed. Rub, wait a few seconds, rub again.', 'roserush', 5); return; }
+      S.like[k] = Math.min(100, S.like[k] + (k === 'lou' ? 40 : 21)); pop('♥', c.x, c.y + 0.5, c.z, 'good');
+      if (this.won(k)) { humanSay(g, k === 'lou' ? 'Oh, I like this guy. He can sit with me any time.' : 'Well. ...You have nice manners. For a cat.'); pop('WON OVER', g.x, 1.5, g.z, 'good'); objCount('guests', ['rose', 'lou'].filter(q => this.won(q)).length); }
+      else say(g, k === 'lou' ? ['Hey there, little guy.', 'Look at you!'] : ['Hmph.', '...That is a soft cat.', 'Do not get fur on my slacks.'], 'rub' + k, 2);
+    });
+  },
   beg(h) {
     const S = this.S, k = String(h.key || h.id); CAT.h = angTo(CAT.x, CAT.z, h.x, h.z);
+    if ((k === 'rose' || k === 'lou') && !this.won(k)) { catAct('rub', 0.9, 0.4, () => { say(h, k === 'rose' ? ['I do not feed strange cats.', 'Absolutely not. We have not been introduced.'] : ['Sorry, pal. I do not know you.', 'Who is THAT under there?'], 'begCold', 3); pop('NOT WON OVER', CAT.x, 0.6, CAT.z, 'bad'); }); return; }
     catAct('rub', 0.9, 0.4, () => {
       AU.purr(0.8); if (k === 'rose') S.roseBegs++;
       const amt = { lou: 7, 0: 8, 1: 7, rose: S.roseBegs > 5 ? 14 : 3 }[k]; this.res[k] -= amt; pop('♥', CAT.x, CAT.y + 0.5, CAT.z, 'good');
@@ -71,24 +100,26 @@ const L_BIRD = story({
   },
   onSteal() {
     const S = this.S; S.stoleAt = G.time;
+    if (this.pieWindow()) { narr('MANUAL: Clean getaway. They are busy with pie. Find somewhere quiet and EAT THE DRUMSTICK.', 'pieSteal', 5); return; }
     for (const h of HUM.concat([this.rose])) if (h.awake && d2(h.x, h.z, CAT.x, CAT.z) < 7 && losClear(h.x, h.z, CAT.x, CAT.z)) { this.chase(h); break; }
   },
   chase(h) {
-    const S = this.S; if (S.chased) return; S.chased = h; humanSay(h, 'THE CAT HAS THE TURKEY!');
+    const S = this.S; if (S.chased) return; S.chased = h; humanSay(h, 'THE CAT HAS THE TURKEY!'); if (h === this.rose) S.like.rose = Math.max(0, S.like.rose - 30);
     setPlan(h, 'chase', [stepChase(0.8, 7, 2.2), stepDo(() => { S.chased = null; if (h.chaseOk && CAT.carry && CAT.carry.item === this.drum) { const it = catDrop(true); it.st = 'held'; it.by = h; humanSay(h, 'GIVE me that. Thank you.'); h.plan.unshift(stepGo(TURKEY.x - 0.2, TURKEY.z + 0.75), stepPose('reach', 0.8), stepDo(() => { it.st = 'world'; it.by = null; it.x = TURKEY.x - 0.12; it.z = TURKEY.z + 0.1; it.y = TURKEY.y + 0.05; })); } else humanSay(h, 'He is GONE. With the DRUMSTICK.'); })], 3);
   },
   onEvent(n, d) { if (n === 'knock' && d.p && d.p.def && d.p.def.id === 'gravy') { extraDone('gravy'); later(0.8, () => humanSay(this.rose, 'The GRAVY. That was my mother\'s boat.')); } },
   tick(dt) {
     const S = this.S, it = this.drum, c = CAT;
     // the bird can be taken whenever nobody who would stop you is looking at the kitchen
-    if (it.st === 'world' && !S.turkey) it.pick = !HUM.concat([this.rose]).some(h => humanSees(h) && d2(h.x, h.z, c.x, c.z) < 6) && this.phase() === 'cook';
-    if (c.carry && c.carry.item === it && !S.chased) for (const h of HUM.concat([this.rose])) if (humanSees(h) && d2(h.x, h.z, c.x, c.z) < 6 && !busy(h)) { this.chase(h); break; }
+    if (it.st === 'world' && !S.turkey) it.pick = this.pieWindow() || (!HUM.concat([this.rose]).some(h => humanSees(h) && d2(h.x, h.z, c.x, c.z) < 6) && this.phase() === 'cook');
+    if (c.carry && c.carry.item === it && !S.chased && !this.pieWindow()) for (const h of HUM.concat([this.rose])) if (humanSees(h) && d2(h.x, h.z, c.x, c.z) < 6 && !busy(h)) { this.chase(h); break; }
     // an empty chair at dinner
-    if (this.phase() === 'dinner' && (catOn('chairN1') || catOn('chairS2')) && catSitting()) { S.chairT += dt; if (S.chairT > 3 && !S.chair) { S.chair = true; extraDone('chair'); humanSay(this.lou, 'Should we set a place for him?'); later(1.5, () => humanSay(this.rose, 'No.')); } } else S.chairT = 0;
+    if (this.phase() !== 'cook' && (catOn('chairN1') || catOn('chairS2')) && catSitting()) { if (!this.won('rose') || !this.won('lou')) { S.chairT = 0; if (!S.chairNo) { S.chairNo = true; const who = this.won('lou') ? this.rose : this.lou; humanSay(who, 'Down. That chair is not for cats.'); pop('NOT WON OVER', CAT.x, 1.2, CAT.z, 'bad'); later(8, () => { S.chairNo = false; }); } } else S.chairT += dt; if (S.chairT > 3 && !S.chair) { S.chair = true; extraDone('chair'); humanSay(this.lou, 'Should we set a place for him?'); later(1.5, () => humanSay(this.rose, 'No.')); } } else S.chairT = 0;
     // a scrap left too long gets picked up
     if (S.scrap && !S.scrap.t) S.scrap.t = G.time; if (S.scrap && G.time - S.scrap.t > 14) { S.scrap = null; humanSay(HUM[1], 'Who dropped food under here?'); }
   },
-  visChip(v) { return { label: 'RESOLVE', val: clamp(this.res[v.key] / this.base[v.key] * 100, 0, 100), status: v.key === 'lou' ? 'soft touch' : 'watching the bird', color: v.key === 'lou' ? 'var(--gold)' : 'var(--red)' }; },
+  visChip(v) { if (this.phase() === 'cook' || !this.won(v.key)) return { label: 'LIKES YOU', val: this.S.like[v.key], status: this.won(v.key) ? 'won over' : this.phase() === 'cook' ? (v.key === 'lou' ? 'easy to charm' : 'do not rush her') : 'not won over', color: 'var(--pink)' };
+    return { label: 'RESOLVE', val: clamp(this.res[v.key] / this.base[v.key] * 100, 0, 100), status: v.key === 'lou' ? 'soft touch' : 'watching the bird', color: v.key === 'lou' ? 'var(--gold)' : 'var(--red)' }; },
   draw() {
     const S = this.S;
     // the turkey on its platter (minus whatever was stolen)
@@ -96,7 +127,16 @@ const L_BIRD = story({
     if (this.drum.st === 'held' && this.drum.by) { const p = humanHand(this.drum.by, 0); this.drum.draw(p[0], p[1] - 0.03, p[2], 0); }
     put('sph', TURKEY.x + 0.13, TURKEY.y + 0.1, TURKEY.z - 0.08, 0.4, 0, 0, 0.1, 0.07, 0.12, C('#b8682a'));
     if (S.scrap) drawScrap(S.scrap.x, 0, S.scrap.z);
-    if (this.phase() === 'dinner') for (const h of this.diners()) { const sp = SPOT[h.seat]; put('cyl', sp.x + Math.sin(sp.h) * 0.42, 0.75, sp.z + Math.cos(sp.h) * 0.42, 0, 0, 0, 0.26, 0.012, 0.26, C('#f6f3ea')); }
+    // plates: dinner on them, then pie once it has been served
+    const ph = this.phase(), t = FBY.table, ty = t.top;
+    if (ph !== 'cook') for (const k of ['tS0', 'tS1', 'tN0', 'tN2']) { const sp = SPOT[k], px = sp.x + Math.sin(sp.h) * 0.42, pz = sp.z + Math.cos(sp.h) * 0.42, f = Math.sin(sp.h) , g = Math.cos(sp.h);
+      put('cyl', px, ty + 0.008, pz, 0, 0, 0, 0.26, 0.012, 0.26, C('#f6f3ea'));
+      if (ph === 'dinner') { put('sph', px - 0.05, ty + 0.03, pz + 0.02 * g, 0.3, 0, 0, 0.11, 0.035, 0.07, C('#c98a52')); put('sph', px + 0.05, ty + 0.035, pz - 0.03 * g, 0, 0, 0, 0.08, 0.05, 0.08, C('#f2ead2')); put('sph', px + 0.055, ty + 0.06, pz - 0.03 * g, 0, 0, 0, 0.03, 0.012, 0.03, C('#8a5a34'));
+        for (let i = 0; i < 4; i++) put('box', px + 0.01 + i * 0.015, ty + 0.022, pz + 0.07 * g, 0.4 + i * 0.2, 0, 0, 0.09, 0.012, 0.014, C('#4f8a3a')); }
+      else if (S.pie === 'table') put('box', px, ty + 0.03, pz, sp.h + 0.785, 0, 0, 0.09, 0.04, 0.09, C('#d9a15c')); }
+    if (ph !== 'cook') { put('cyl', (t.x0 + t.x1) / 2 - 0.2, ty + 0.03, (t.z0 + t.z1) / 2, 0, 0, 0, 0.2, 0.06, 0.2, C('#f2ead2')); put('sph', (t.x0 + t.x1) / 2 - 0.2, ty + 0.07, (t.z0 + t.z1) / 2, 0, 0, 0, 0.16, 0.06, 0.16, C('#f7f1dc')); }   // the mashed potatoes
+    if (S.pie === 'table') drawPie((t.x0 + t.x1) / 2 + 0.25, ty, (t.z0 + t.z1) / 2, true);
+    else if (S.pie === 'kitchen') drawPie(PIEK.x, FBY.counter.top, PIEK.z, false);
   },
   staffStatus(h) { return h.planName === 'chase' ? 'CHASING THE TURKEY' : this.phase() === 'dinner' && h.seat ? 'eating' : null; },
   status() { return 'SCRAPS ' + this.S.scraps + (this.S.turkey ? '  ·  TURKEY: YES' : ''); }
