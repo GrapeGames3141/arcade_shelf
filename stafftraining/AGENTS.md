@@ -55,7 +55,7 @@ Test API: `window.ST`. Headless harness: `python test/shot.py menu | js ... | le
 | 3 | `laptop` | sit on the laptop, get removed, repeat until Marcus gives up; claim a lap for 8 s | laptop 230, lap 85 |
 | 4 | `doors` | paw or meow at a closed door, then do not go through: one rep; staff take turns; 3 reps props a door | 60 / 78 x 0.85^reps, occupied bathroom 50 |
 | 5 | `fetch` | knock sturdy things down, staff put them back; an item is put away after its 2nd fetch | none (fetch is a reaction) |
-| 6 | `bed` | STRETCH between them to push them outward, LOAF to hold; 70 % share, then stay until both sleep | none |
+| 6 | `bed` | both start asleep (lights out, 11:00); each STRETCH pushes a sleeper outward and stirs them (wake 26 x sleepK, Dana wakes on the 3rd in a row); LOAF in the gap restores sleep 9/s (1.5/s otherwise). A woken staffer takes back 60 % of their push, braces (push x0.35) and drifts back 0.03/s; spam-stretching gets you ejected. 70 % share, then loaf while both sleep (2026-12-08, user: too easy) | none |
 Lesson length is `(end - start) / rate` seconds (about 165-200 s). FINISH appears once the main objectives are done; staying on earns extra credit.
 Grade: 62 + 10 per extra credit + up to 4 for dignity + up to 4 for staff patience - 4 per meltdown; A+ 96, A 86, B 76.
 

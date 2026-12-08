@@ -178,9 +178,10 @@ with sync_playwright() as p:
               summary('fetch'); shot(pg, 'b5-end'); won(li)
           if base == 5:
               print('LESSON 6'); ev(f'ST.start({li})'); tp(-4.0, -3.3, 3.14, 0.56); step(0.3); print('  ctx', st()['mis'], st()['charm']); shot(pg, 'b6-start')
-              t = until(lambda s: 'share:Y' in s['obj'], 60, lambda s: press('mis', 1.1)); print('  share reached after', t, st()['status'], 'pat', [p['pat'] for p in st()['staff']]); shot(pg, 'b6-share')
+              def pace(s): press('mis', 1.1); press('mis', 1.1); press('charm', 7)   # they start asleep: two stretches, then loaf so they settle
+              t = until(lambda s: 'share:Y' in s['obj'], 60, pace); print('  share reached after', t, st()['status'], 'pat', [p['pat'] for p in st()['staff']]); shot(pg, 'b6-share')
               print('  ctx', st()['mis'], st()['charm']); press('charm', 0.5); print('  sit', st()['cat']['sit'])
-              t = until(lambda s: 'settle:Y' in s['obj'], 200, None, 2); print('  settled after', t); summary('bed'); shot(pg, 'b6-settle'); won(li)
+              t = until(lambda s: 'settle:Y' in s['obj'], 200, lambda s: pace(s) if s['status'].find('BED') >= 0 and int(s['status'].split('%')[0].split()[-1]) < 70 else press('charm', 2)); print('  settled after', t); summary('bed'); shot(pg, 'b6-settle'); won(li)
         print('RESULTS', results)
         errs(logs)
 
