@@ -424,7 +424,7 @@ function buildContext() {
     if (!CTX.mis && c.x > FBY.armW.x0 - 0.17 && c.x < FBY.armE.x1 + 0.17 && c.z > FBY.sofa.z0 - 0.4 && c.z < FBY.sofaBack.z1 && (c.z < FBY.sofa.z0 || c.x < FBY.sofa.x0 || c.x > FBY.sofa.x1)) CTX.mis = { label: 'SCRATCH SOFA', fn: () => doScratch('sofa') };
     if (!CTX.mis && d2(c.x, c.z, ...P(-1.35, 3.72)) < 0.5) CTX.mis = { label: 'SCRATCH POST', fn: () => doScratch('post') };
   }
-  if (!CTX.mis) { const h = nearestHuman(h => (h.awake ? humanSees(h) || d2(h.x, h.z, c.x, c.z) < 2 : d2(h.x, h.z, c.x, c.z) < 3.2 && roomOf(h.x, h.z) === roomOf(c.x, c.z)), 6.5); if (h && losClear(h.x, h.z, c.x, c.z)) CTX.mis = { label: 'STARE', fn: () => doStare(h) }; }
+  if (!CTX.mis) { const h = nearestHuman(h => h.awake && (humanSees(h) || d2(h.x, h.z, c.x, c.z) < 2), 6.5); /* asleep, they cannot feel it */ if (h && losClear(h.x, h.z, c.x, c.z)) CTX.mis = { label: 'STARE', fn: () => doStare(h) }; }
   // --- charm ---
   if (BOWL.food > 0 && d2(c.x, c.z, BOWL.x, BOWL.z) < 0.6 && c.y < 0.1) CTX.charm = { label: 'EAT', fn: doEat };
   else if (G.groomT > 0) CTX.charm = { label: 'GROOM', fn: doGroom };
@@ -456,6 +456,14 @@ function doKnock(p) {
   G.stats.knocks++;
 }
 function doTap(h) { const c = CAT, hd = humanHead(h); c.h = angTo(c.x, c.z, hd[0], hd[2]); catAct('tap', 0.5, 0.2, () => { applyStim(h, 'tap', 1); AU.pat(); pop('pat', hd[0], 1.0, hd[2], 'cat'); }); }
+// stared at for too long: they come over, pick the cat up and set it down looking the other way (someone stuck in bed or on a call just turns away)
+function stareTurn(h) {
+  if (h.stareTurnAt > G.time - 6) return; h.stareTurnAt = G.time;
+  const free = h.awake && !h.hidden && !h.pinned && !h.lying && h.pri < 2 && !['shower', 'feed', 'call', 'carry'].includes(h.planName) && catReachable(h) && CAT.y < 1.6;
+  if (!free) { if (CAT.sit && CAT.sit.kind === 'stare') { const s = CAT.sit; CAT.sit = null; CAT.mode = 'free'; onCatLeftSit(s); } h.lookCat = 0; humanSay(h, h.id ? 'I am not looking at you. La la la.' : 'Nope. Not looking. Turning around.'); pop('IGNORED', h.x, 1.8, h.z, 'bad'); h.stareT = 4; return; }
+  planCarryCat(h, null, { reach: 1.4, hold: 1.0, sayGo: h.id ? 'Okay. Enough. Come here.' : 'Alright, staring contest is over.', sayHold: 'Look at something else, bud.', indignity: 4, pri: 2,
+    onDown: () => { CAT.h = angTo(h.x, h.z, CAT.x, CAT.z); h.stareT = 4; narr('MANUAL: Picked up and pointed at a wall. The Stare works in short doses.', 'stareturn', 5); } });
+}
 function doStare(h) { const c = CAT; c.h = angTo(c.x, c.z, h.x, h.z); catSit('stare', h); narr('MANUAL: The Stare is slow and deeply upsetting. Keep it short: after a few seconds it costs patience.', 'stare'); }
 function doPawDoor(d) { const c = CAT; c.h = c.z > d.z ? Math.PI : 0; catAct('scratch', 0.7, 0.25, () => { AU.scratch(); pop('scritch', c.x, 0.5, d.z, 'cat'); for (const h of HUM) { const dd = d2(h.x, h.z, c.x, c.z), k = clamp(1.3 - dd / 9, 0.25, 1) * (h.planName === 'shower' ? 0.6 : 1); applyStim(h, 'paw', k, { door: d }); } LESSON.onEvent('paw', { d }); }); }
 function doScratch(what) {
@@ -507,11 +515,12 @@ function simCat(dt) {
     const s = c.sit;
     if (s.kind === 'stare') { const h = s.ref; if (h && !h.hidden && d2(h.x, h.z, c.x, c.z) < 7 && losClear(h.x, h.z, c.x, c.z)) {
       // the stare wears thin: after 5 s on someone awake it costs patience (more the longer it goes); h.stareT only fades while you do something else
-      if (h.awake) { h.stareT = (h.stareT || 0) + dt; h.stareAt = G.time; }
-      const tired = h.awake && h.stareT > 5;
-      applyStim(h, 'stare', dt, tired ? { press: 2.5, annoy: Math.min(9, 3 + (h.stareT - 5) * 0.9) } : {});
-      if (tired) { if (sayCd(h, 'stareMad', 7)) narr('MANUAL: A stare loses its power after a few seconds. Try something else, and charm them back.', 'staretired'); }
-      else if (h.awake && s.t > 1.5 && humanSees(h)) sayCd(h, 'stare', 9); } }
+      // a sleeper cannot feel a stare at all; once they are tired of it it pushes nothing, only costs patience, and soon they pick you up and turn you around
+      if (h.awake) { h.stareT = (h.stareT || 0) + dt; h.stareAt = G.time;
+        const tired = h.stareT > 5;
+        applyStim(h, 'stare', dt, tired ? { press: 0, annoy: Math.min(9, 3 + (h.stareT - 5) * 0.9) } : {});
+        if (tired) { if (sayCd(h, 'stareMad', 7)) narr('MANUAL: A stare loses its power after a few seconds. Try something else, and charm them back.', 'staretired'); if (h.stareT > 8) stareTurn(h); }
+        else if (s.t > 1.5 && humanSees(h)) sayCd(h, 'stare', 9); } } }
     else if (s.kind === 'lap' && s.ref) { applyStim(s.ref, 'purr', dt); AU.purrHold(); }
     else if (s.kind === 'box') { c.dignity = Math.min(100, c.dignity + 5 * dt); for (const h of HUM) if (humanSees(h)) applyStim(h, 'boxCute', dt); }
     else if (s.kind === 'belly' && s.t > 6) catRelease();

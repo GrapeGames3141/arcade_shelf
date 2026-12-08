@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 OUT = os.path.join(HERE, 'out'); os.makedirs(OUT, exist_ok=True)
 scen = sys.argv[1] if len(sys.argv) > 1 else 'menu'
-PORT = 8771
+PORT = int(os.environ.get('ST_PORT', 8771))
 HK = 1.25   # the game's floor-plan scale (parts/20-world.js); ST.tp takes plan coordinates, ST.state() reports world ones
 
 def serve():
@@ -198,6 +198,23 @@ with sync_playwright() as p:
             if r['phase'] == 'play': pg.evaluate('ST.finish()')
             shot(pg, f's-{lid}')
         print('RESULTS', res); errs(logs)
+
+    elif scen == 'exploit':
+        # lazy strategies (test/exploitbots.js): stare, meow, mash, charm and idle each played for a whole lesson; a win is a cheese to fix
+        which = [int(a) for a in sys.argv[2:] if a.isdigit()] or list(range(0, 19))
+        kinds = [a for a in sys.argv[2:] if not a.isdigit()] or ['stare', 'meow', 'mash', 'charm', 'idle']
+        pg, logs = page_for(b, 640, 360); pg.evaluate('ST.setQuality(0)')
+        xb = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'exploitbots.js'), encoding='utf-8').read()
+        wins = []
+        for li in which:
+            pg.evaluate(xb); lid = pg.evaluate(f'ST.LESSONS[{li}].id'); row = []
+            for k in kinds:
+                pg.evaluate(f'ST.start({li})'); r = pg.evaluate(f"XB.play('{k}', 900)")
+                row.append(f"{k}:{'WIN' if r['win'] else '-'}"); 
+                if r['win']: wins.append((li + 1, lid, k, r['clock']))
+                if pg.evaluate('ST.G.phase') == 'play': pg.evaluate('ST.finish()')
+            print(f'LESSON {li+1} {lid}:', ' '.join(row), flush=True)
+        print('CHEESE', wins); errs(logs)
 
     elif scen == 'mobile':
         # real loop (no ?test), real taps and a real joystick drag
