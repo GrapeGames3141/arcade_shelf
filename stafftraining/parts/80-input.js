@@ -68,7 +68,7 @@ addEventListener('blur', () => { IN.k = {}; IN.hk.key = IN.hk.btn = false; });
     } else {
       const [cx, cy] = fixedCentre();
       if (IN.joy.id !== null || hyp(e.clientX - cx, e.clientY - cy) > R * 2.1) {
-        // anywhere else: drag sideways to peek around; the view swings back behind the cat on release (the buttons stop their own touches)
+        // anywhere else: drag sideways to turn the cat and the view with it (sitting, held or mid-jump it is only a peek that swings back on release) (the buttons stop their own touches)
         // a peek only starts once the finger really moves sideways, and lets go on its own if the release is ever missed
         if (!IN.look) { IN.look = { id: e.pointerId, x: e.clientX, x0: e.clientX, on: false, t: performance.now() }; try { T.setPointerCapture(e.pointerId); } catch (err) { } }
         return;
@@ -79,7 +79,7 @@ addEventListener('blur', () => { IN.k = {}; IN.hk.key = IN.hk.btn = false; });
   });
   T.addEventListener('pointermove', e => {
     const ck = IN.click; if (ck && e.pointerId === ck.id && !ck.moved && hyp(e.clientX - ck.x, e.clientY - ck.y) > 6) { ck.moved = true; if (IN.joy.id === ck.id) { IN.auto = null; base.style.display = 'block'; } }
-    if (IN.look && e.pointerId === IN.look.id) { const L = IN.look; L.t = performance.now(); if (!L.on && Math.abs(e.clientX - L.x0) > 12) { L.on = true; L.x = e.clientX; } if (L.on) { CAMS.h -= (e.clientX - L.x) * 0.0085; L.x = e.clientX; } e.preventDefault(); return; }
+    if (IN.look && e.pointerId === IN.look.id) { const L = IN.look; L.t = performance.now(); if (!L.on && Math.abs(e.clientX - L.x0) > 12) { L.on = true; L.x = e.clientX; } if (L.on) { const d = (e.clientX - L.x) * 0.0085; CAMS.h -= d; if (CAT.mode === 'free') CAT.h -= d; L.x = e.clientX; }   /* the drag turns the cat too, so the view stays where you leave it */ e.preventDefault(); return; }
     if (e.pointerId !== IN.joy.id) return; e.preventDefault(); joyMove(e.clientX, e.clientY);
   });
   const end = e => {
