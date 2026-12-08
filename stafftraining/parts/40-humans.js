@@ -3,7 +3,7 @@ const BLANKET_TOP = 0.11;   // how far above a lying figure's base its blanket r
 const LOOKS = [
   { name: 'Marcus', nick: 'CAN OPENER', s: 1.05, wide: 1.08, skin: C('#9a6b4b'), hair: C('#1d1814'), beard: true, specs: true,
     day: { top: C('#4f8a5b'), pants: C('#3a4a66'), shoe: C('#e9e4d8'), mat: 0 }, pj: { top: C('#7f9ac4'), pants: C('#56607a'), shoe: C('#5b4a44'), mat: 7 }, robe: { top: C('#5d7fa8'), pants: C('#5d7fa8'), shoe: C('#3e4f66'), mat: 7 }, voice: 118 },
-  { name: 'Dana', nick: 'THE LAP', s: 0.95, wide: 0.94, skin: C('#e6b48e'), hair: C('#7a3b24'), bun: true,
+  { name: 'Dana', nick: 'THE LAP', s: 0.95, wide: 0.94, skin: C('#e6b48e'), hair: C('#7a3b24'), updo: true,
     day: { top: C('#d7a02c'), pants: C('#2f3340'), shoe: C('#c9546a'), mat: 0 }, pj: { top: C('#b79ad6'), pants: C('#8a79b0'), shoe: C('#f0c9d6'), mat: 7 }, robe: { top: C('#e98fae'), pants: C('#e98fae'), shoe: C('#f6d3df'), mat: 7 }, voice: 232 }
 ];
 const HUM = [];
@@ -111,16 +111,24 @@ function drawHuman(h) {
   }
   const talk = h.talkT > 0 ? 0.5 + 0.5 * Math.sin(t * 24) : asleep ? 0.6 + 0.3 * Math.sin(t * 1.6 + h.id) : 0;
   if (talk > 0.05 || ang > 0.3 || asleep) put('box', 0, -0.058, 0.123, 0, 0, 0, 0.045 + ang * 0.01, 0.008 + talk * 0.03, 0.01, C('#5a1f1f'));
-  else { const mz = L.beard ? 0.03 : 0; put('box', 0, -0.062, 0.124 + mz, 0, 0, 0, 0.022, 0.008, 0.01, C('#5a1f1f')); for (const sd of [-1, 1]) put('box', sd * 0.019, -0.057, 0.122 + mz, 0, 0, sd * 0.5, 0.02, 0.008, 0.01, C('#5a1f1f')); }   // a small smile, corners up
+  else { const mz = 0; put('box', 0, -0.062, 0.124 + mz, 0, 0, 0, 0.022, 0.008, 0.01, C('#5a1f1f')); for (const sd of [-1, 1]) put('box', sd * 0.019, -0.057, 0.122 + mz, 0, 0, sd * 0.5, 0.02, 0.008, 0.01, C('#5a1f1f')); }   // a small smile, corners up
   if (L.beard) { put('sph', 0, -0.09, 0.0, 0, 0, 0, 0.215, 0.1, 0.17, L.hair); }
   if (L.specs) { const G2 = C('#20242c'); for (const sd of [-1, 1]) { const x = sd * 0.046; put('box', x, 0.046, 0.128, 0, 0, 0, 0.07, 0.008, 0.006, G2); put('box', x, -0.012, 0.128, 0, 0, 0, 0.07, 0.008, 0.006, G2); put('box', x - 0.035, 0.017, 0.127, 0, 0, 0, 0.008, 0.066, 0.006, G2); put('box', x + 0.035, 0.017, 0.127, 0, 0, 0, 0.008, 0.066, 0.006, G2); } put('box', 0, 0.03, 0.128, 0, 0, 0, 0.024, 0.008, 0.006, G2); }   // frames only, so the eyes show
   // hair: a cap that hugs the capsule head (it is 0.25 across, its top at 0.13): a dome over the crown, a piece behind the ears, then the style
-  const H = L.hair, cap = (back = 0) => { put('sph', 0, 0.083, -0.004, 0, 0, 0, 0.272, 0.15, 0.27, H); put('sph', 0, 0.035 - back * 0.045, -0.03, 0, 0, 0, 0.27, 0.19 + back * 0.1, 0.215, H); };
+  const H = L.hair, cap = (back = 0) => { put('sph', 0, 0.083, -0.004, 0, 0, 0, 0.272, 0.15, 0.27, H); put('sph', 0, 0.035 - back * 0.045, -0.03, 0, 0, 0, 0.27, 0.19 + back * 0.1, 0.215, H);
+    if (back) put('sph', 0, -0.055, -0.05, 0, 0, 0, 0.266, 0.17, 0.2, H); };   // long hair also covers the nape, so no skin shows under it at the back
   if (L.beard) cap();
   if (L.short) { cap(); put('sph', 0, 0.135, 0.045, 0.15, 0, 0, 0.19, 0.06, 0.15, H); }   // a little quiff at the front
   if (L.bald) put('sph', 0, -0.025, -0.035, 0, 0, 0, 0.268, 0.11, 0.2, H);   // a fringe round the back, the top bare
   if (L.pig) { cap(0.5); for (const sd of [-1, 1]) { sph(sd * 0.14, 0.03, -0.03, 0.05, H); put('sph', sd * 0.16, -0.04, -0.04, 0, 0, sd * 0.3, 0.055, 0.11, 0.055, H); sph(sd * 0.135, 0.06, -0.02, 0.02, C('#e2607f')); } }
   if (L.bun) { cap(1); sph(0, 0.16, -0.045, 0.058, H); }
+  if (L.updo) {   // Dana: a messy top bun with a scrunchie, side-swept bangs and two face-framing wisps
+    cap(1); const S2 = C('#f08cab');
+    sph(0, 0.19, -0.04, 0.072, H); sph(0.035, 0.215, -0.055, 0.045, H); sph(-0.03, 0.205, -0.02, 0.04, H);
+    put('cyl', 0, 0.162, -0.04, 0.25, 0, 0, 0.112, 0.036, 0.112, S2);
+    put('sph', 0.025, 0.098, 0.088, 0, 0, -0.38, 0.2, 0.06, 0.075, H); put('sph', -0.06, 0.112, 0.08, 0, 0, 0.2, 0.11, 0.05, 0.07, H);
+    for (const sd of [-1, 1]) put('sph', sd * 0.116, 0.0, 0.072, 0, 0, sd * 0.18, 0.024, 0.12, 0.036, H);
+  }
   popXf(); popXf();
   for (const sd of [-1, 1]) {
     const S = shoulderPt(P, sd, w), T = [sd < 0 ? P.lhx : P.rhx, sd < 0 ? P.lhy : P.rhy, sd < 0 ? P.lhz : P.rhz];
