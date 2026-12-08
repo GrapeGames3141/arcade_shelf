@@ -205,14 +205,14 @@ const L_NIECE = story({
 const L_GREG = story({
   id: 'greg', chapter: 2, title: 'NOT A CAT PERSON', start: T(19, 0), end: T(20, 30), rate: 0.5, scene: { longTable: true },
   rule: 'Every room contains one person who does not want you. That is your person.',
-  tips: ["Greg is allergic and not a cat person. Rushing at him, staring at him or meowing at him raises his GUARD.", 'Ignore him. Sit near him with your back turned. Loaf. Groom. His guard drops.', 'When his guard is low enough, CLAIM GREG\'S LAP. Too early and he leaps up.', 'The staff will carry you off to the bedroom if you pester their guest. Paw at the door to get back out.'],
+  tips: ["Greg is allergic and not a cat person. Rushing at him, staring at him or meowing at him raises his GUARD.", 'Work your way closer. Loaf just outside his PERSONAL SPACE (the ring on the floor) with your back turned. Every few sneezes he gives up a little ground and moves away, less each time.', 'Inside the ring before he is ready, he likes you less. After four moves he lets you close: CLAIM GREG\'S LAP.', 'The staff will carry you off to the bedroom if you pester their guest. Paw at the door to get back out.'],
   failText: 'Greg remained not a cat person. He sneezed politely and left early.', winText: 'Greg has adopted two cats. He sends photos. Daily.',
   tod(c) { return TOD.eve; }, lampsOn: ['pend', 'floor', 'hall'],
   setup() {
     placeHuman(HUM[0], { spot: 'sofaM', kind: 'seat', pose: 'sit', carry: 'mug' }); placeHuman(HUM[1], { spot: 'stove', pose: 'cook' });
     catReset(...P(-1.2, 0.8), Math.PI);
     this.g = addVisitor('greg', { ...PO(2.9, 3.7), h: Math.PI }); this.g.meter = 100;
-    this.S = { lapT: 0, petted: false, sneeze: 0, sneezeT: 4, cd: [5, 5], said: {}, fine: false, photo: false, meows: 0 };
+    this.S = { lapT: 0, petted: false, sneeze: 0, sneezeT: 4, cd: [5, 5], said: {}, fine: false, photo: false, meows: 0, stage: 0, near: 0, closeCd: 0 };
     this.obj = [{ id: 'lap', text: "Loaf on Greg's lap for 10 seconds", n: 0, of: 10 }, { id: 'pet', text: 'Greg pets you without being asked' }];
     this.extra = [{ id: 'photo', text: 'Greg asks for a photo with you' }, { id: 'fine', text: '"No, no. He\'s fine."' }, { id: 'sneeze', text: 'Ten sneezes' }];
     later(0.4, () => { AU.doorbell(); humanSay(this.g, 'Hey! Thanks for having me. Just so you know, I am allergic. And honestly? Not a cat person.'); });
@@ -225,8 +225,19 @@ const L_GREG = story({
     if (h === this.g && !this.S.said[seat]) { this.S.said[seat] = true; if (seat === 'tN1') later(0.5, () => humanSay(HUM[1], 'Dinner! Sit, sit.')); }
     setPlan(h, 'sit', [stepSeat(seat, 'sit'), stepUntil(() => G.clock >= next, 'sit')]);
   },
-  visChip(v) { return { label: 'GUARD', val: v.meter, status: v.meter > 70 ? 'not a cat person' : v.meter > 40 ? 'wavering' : v.meter > 20 ? 'curious' : 'smitten', color: 'var(--red)' }; },
-  lapOK() { return this.g.meter < 22; },
+  visChip(v) { return { label: 'GUARD', val: v.meter, status: this.S.stage >= 4 ? (v.meter > 22 ? 'almost' : 'smitten') : v.meter > 70 ? 'not a cat person' : v.meter > 40 ? 'wavering' : 'curious', color: 'var(--red)' }; },
+  // working closer: his personal space shrinks with each retreat, and so does the retreat
+  space() { return [2.2, 1.7, 1.25, 0.85, 0][Math.min(4, this.S.stage)]; },
+  lapOK() { return this.S.stage >= 4 && this.g.meter < 22; },
+  retreat() {
+    const S = this.S, g = this.g, c = CAT, dist = [2.4, 1.7, 1.1, 0.6][S.stage]; S.stage++; S.near = 0;
+    const lines = [['Okay. I am just gonna... move. Over here.', 'Personal space, buddy.'], ['Again? Fine. A little over.', 'You are persistent. I will give you that.'], ['...I am running out of room here.', 'Okay. Okay. A bit.'], ['Fine. FINE. You can come over. Do not tell anyone.', 'I give up. Come here, then.']][S.stage - 1];
+    humanSay(g, pick(lines)); pop(S.stage >= 4 ? 'HE IS READY' : 'GAVE UP GROUND', g.x, 1.6, g.z, 'good');
+    if (S.stage >= 4) { g.meter = Math.min(g.meter, 30); narr("MANUAL: He has run out of places to retreat to. Ignore him a moment longer, then CLAIM GREG'S LAP.", 'gregready', 5); return; }
+    narr('MANUAL: He moved away. Less far this time. Follow, slowly, and loaf at the edge of his space again.', 'gregmove');
+    const dx = g.x - c.x, dz = g.z - c.z, l = Math.hypot(dx, dz) || 1; const [tx, tz] = navNearestFree(g.x + dx / l * dist, g.z + dz / l * dist);
+    setPlan(g, 'retreat', [stepGo(tx, tz), stepFaceCat(), stepWait(7 - S.stage, 'stand')], 2);
+  },
   context() {
     const g = this.g, c = CAT;
     if (g.seat && c.y > 0.3 && d2(c.x, c.z, g.x, g.z) < 1.0 && !(c.sit && c.sit.kind === 'lap')) return { charm: { label: "CLAIM GREG'S LAP", fn: () => { if (this.lapOK()) doLap(g); else { g.meter = Math.min(100, g.meter + 18); humanSay(g, pick(['Nope. Nope nope nope.', 'Whoa, no, buddy. Allergic.'])); AU.sneeze(g); pop('TOO SOON', g.x, 1.5, g.z, 'bad'); } } } };
@@ -240,8 +251,12 @@ const L_GREG = story({
       if (c.sit && c.sit.kind === 'stare') g.meter += 18 * dt;
       if (G.stats.meows > S.meows && d < 3.5) { g.meter += 12; say(g, ['Why is it yelling at me?', 'Is it... talking to me?'], 'meow', 5); }
       const ignoring = d < 2.6 && face > 1.7 && (catSitting(['loaf', 'sit', 'box']) || (c.act && c.act.name === 'groom') || c.idleT > 1.5);
-      if (ignoring) g.meter -= (d < 1.6 && catSitting(['loaf']) ? 10 : 6) * dt;
+      const R = this.space(), floor = [62, 46, 32, 20, 0][Math.min(4, S.stage)];
+      if (ignoring && d >= R) g.meter = Math.max(Math.min(g.meter, floor), g.meter - (d < R + 0.6 && catSitting(['loaf']) ? 10 : 6) * dt);
       if (d > 4.5) g.meter += 0.8 * dt;
+      // too close before he is ready: he likes you less
+      S.closeCd -= dt;
+      if (S.stage < 4 && d < R && c.y < 1.3 && c.mode !== 'act') { g.meter += 14 * dt; S.near = Math.max(0, S.near - dt * 0.5); if (S.closeCd <= 0) { S.closeCd = 4; humanSay(g, pick(['Too close. Too close.', 'Whoa. Back up, buddy.', 'Nope. That is my space.'])); pop('TOO CLOSE', g.x, 1.5, g.z, 'bad'); narr('MANUAL: Too close, too soon. Back off to the edge of his space and loaf with your back to him.', 'gregclose', 6); } }
     }
     S.meows = G.stats.meows;
     if (c.sit && c.sit.kind === 'lap' && c.sit.ref === g) { g.meter = Math.max(0, g.meter - 3 * dt); S.lapT += dt; objCount('lap', Math.floor(S.lapT)); if (S.lapT > 6 && g.meter < 12 && !S.photo) { S.photo = true; extraDone('photo'); humanSay(g, 'Can I... get a picture with him? For my mom.'); } }
@@ -252,17 +267,24 @@ const L_GREG = story({
     if (g.meter < 22 && said('g22')) { humanSay(g, 'Okay, he is a little cute. A LITTLE.'); narr("MANUAL: Greg's guard is down. Claim his lap.", null, 4); }
     if (!S.petted && g.meter < 15 && (d < 0.85 || (c.sit && c.sit.ref === g))) { S.petT = (S.petT || 0) + dt; if (S.petT > 1.5) { S.petted = true; objDone('pet'); humanSay(g, '...Okay. He is soft. That is just a fact.'); pop('PETTED BY GREG', c.x, c.y + 0.7, c.z, 'good'); AU.purr(2); } }
     // sneezing near the cat
-    S.sneezeT -= dt; if (d < 1.9 && S.sneezeT <= 0) { S.sneezeT = rr(3, 5.5); S.sneeze++; AU.sneeze(g); humanSay(g, pick(['ACHOO!', 'AH-CHOO!', 'Hhh-CHOO. Sorry.'])); if (S.sneeze >= 10) extraDone('sneeze'); }
+    // sneezing near the cat; sneezes at the edge of his space, while you ignore him, wear him down until he moves away
+    const R = this.space(), edge = S.stage < 4 && d >= R && d < R + 0.8 && catSitting(['loaf', 'sit', 'box']) && face > 1.7 && g.planName !== 'retreat';
+    S.sneezeT -= dt; if (d < Math.max(1.9, R + 0.8) && S.sneezeT <= 0) { S.sneezeT = rr(2.5, 4); S.sneeze++; AU.sneeze(g); humanSay(g, pick(['ACHOO!', 'AH-CHOO!', 'Hhh-CHOO. Sorry.'])); if (S.sneeze >= 10) extraDone('sneeze');
+      if (edge) { S.near++; pop('sneeze ' + S.near + '/3', g.x, 1.45, g.z, 'cat'); if (S.near >= 3) this.retreat(); } }
     // the mortified staff carry you away from their guest
     for (const h of HUM) {
       S.cd[h.id] -= dt; if (S.cd[h.id] > 0 || busy(h) || !humanSees(h)) continue;
       const onLap = c.sit && c.sit.kind === 'lap' && c.sit.ref === g;
       if (onLap && !S.fine) { S.fine = true; S.cd[h.id] = 15; humanSay(h, 'Biscuit, leave Greg alone--'); later(1.4, () => { humanSay(g, 'No, no. He is fine.'); extraDone('fine'); }); continue; }
-      if (!onLap && d < 1.4 && g.meter > 32 && c.y < 1.3) { S.cd[h.id] = 22; DOORS.bed.keepClosed = true;
+      if (!onLap && d < Math.min(1.4, this.space()) && g.meter > 32 && c.y < 1.3) { S.cd[h.id] = 22; DOORS.bed.keepClosed = true;
         planCarryCat(h, { ...PO(-3.5, -1.6) }, { sayGo: pick(['Sorry, Greg. Biscuit, come here.', 'Okay, mister. Bedroom.']), sayDone: 'Stay. Be nice.', reach: 1.4, indignity: 6, onDown: () => narr('MANUAL: Banished for pestering the guest. PAW AT DOOR. Then ignore him harder.', 'banished') }); break; }
     }
   },
-  status() { return "GREG'S GUARD " + Math.round(this.g.meter) + '%'; }
+  draw() {   // his personal space, a faint ring on the floor that shrinks as he gives ground
+    const S = this.S, g = this.g, R = this.space(); if (S.stage >= 4 || CAT.sit && CAT.sit.kind === 'lap') return;
+    for (let i = 0; i < 40; i++) { const a = i / 40 * TAU; put('box', g.x + Math.sin(a) * R, 0.03, g.z + Math.cos(a) * R, a, 0, 0, 0.12, 0.012, 0.035, C(S.closeCd > 2.5 ? '#d9534f' : '#f0c040')); }
+  },
+  status() { return "GREG'S GUARD " + Math.round(this.g.meter) + '%  ·  CLOSER ' + Math.min(4, this.S.stage) + '/4'; }
 });
 
 const STORY_COMPANY = [L_DOG, L_NIECE, L_GREG];

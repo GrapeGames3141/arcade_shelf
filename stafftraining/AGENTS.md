@@ -73,7 +73,7 @@ Planned in `levels-plan.md`; all twelve inserted after Basic Training, before th
 | 12 | `vet` | hide (bed, laundry, tub, fridge, cat tree, box) and move when someone heads your way; JUMP to squirm free; still free at 8:55 |
 | 13 | `dog` | knock things over near Waffles so he gets blamed (3); eat his food |
 | 14 | `niece` | outlast Junie's energy until she naps; get a cracker. Extra: knock the TREAT BAG (lesson prop on the counter, `fetchOk` keeps staff off it) and Junie runs over, spills treats (`S.treats`), EAT THE TREATS |
-| 15 | `greg` | ignore Greg nearby (sit, back turned) to lower his guard; then his lap, then he pets you |
+| 15 | `greg` | work closer: loaf back-turned at the edge of his personal space (yellow floor ring, `space()`); 3 sneezes there and he retreats (`retreat()`, less far each time, ring shrinks, guard floor drops). Inside the ring before stage 4 raises guard. After 4 retreats, lap then pet |
 | 16 | `bird` | steal a drumstick when the kitchen is empty (Marcus steps away 14:14-14:19 and 14:27-14:32); beg under the table (unseen there); Lou gives fast, Rose scolds |
 | 17 | `tree` | knock off 8 ornaments (re-hung = fetch); 8 s on top in total; ROCK THE TREE 3x to tip it |
 | 18 | `vacation` | they dawdle and are ready about 8:20; hide a passport (search), sit in suitcases, move socks, trip a suitcase carrier; taxi leaves 8:35 |

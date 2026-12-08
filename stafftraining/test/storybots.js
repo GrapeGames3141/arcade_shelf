@@ -96,11 +96,12 @@ window.BOTS = {
     return B.out(Object.assign(t, { energy: j.meter, carried: S.carried })); },
   greg() { const L = LESSON, g = L.g, t = {};
     // loaf near him with your back turned
-    t.guard = B.run(() => g.meter < 20, 300, () => { if (catBusy() || CAT.mode === 'held') return; const dd = d2(CAT.x, CAT.z, g.x, g.z);
-      if (dd < 1.6 || dd > 2.5 || !catSitting()) { const a = rr(0, TAU); const x = g.x + Math.sin(a) * 2.0, z = g.z + Math.cos(a) * 2.0; const p = navNearestFree(x, z); B.go(p[0], p[1], undefined, a); ST.press('charm'); } }, 1);
+    // work closer: loaf at the edge of his personal space, back turned, until he has retreated four times
+    t.guard = B.run(() => L.S.stage >= 4 && g.meter < 20, 400, () => { if (catBusy() || CAT.mode === 'held' || g.planName === 'retreat') return; const R = L.space(), dd = d2(CAT.x, CAT.z, g.x, g.z);
+      if (dd < R || dd > R + 0.75 || !catSitting()) { for (let k = 0; k < 12; k++) { const a = rr(0, TAU); const x = g.x + Math.sin(a) * (R + 0.35), z = g.z + Math.cos(a) * (R + 0.35); const p = navNearestFree(x, z); const pd = d2(p[0], p[1], g.x, g.z); if (pd < R + 0.05 || pd > R + 0.7) continue; B.go(p[0], p[1], undefined, angTo(g.x, g.z, p[0], p[1])); ST.press('charm'); break; } } }, 1);
     t.lap = B.run(() => ST.state().obj.includes('lap:Y'), 120, () => { if (CAT.sit && CAT.sit.kind === 'lap') return; const sp = SPOT[g.seat] || { x: g.x, z: g.z }; B.go(g.x + 0.45, g.z, sp.y || 0.45, -Math.PI / 2); B.act(/GREG/); }, 1.5);
     t.pet = B.run(() => ST.G.canFinish, 60);
-    return B.out(Object.assign(t, { meter: g.meter })); },
+    return B.out(Object.assign(t, { meter: g.meter, stage: L.S.stage, sneezes: L.S.sneeze })); },
   bird() { const L = LESSON, t = {}, it = L.drum;
     t.window = B.run(() => it.pick, 400);
     B.go(TURKEY.x - 0.45, TURKEY.z + 0.2, 0.92, Math.PI / 2); t.ctx = ST.state().mis; B.act(/STEAL/); ST.step(0.4);
