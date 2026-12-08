@@ -72,7 +72,7 @@ Planned in `levels-plan.md`; all twelve inserted after Basic Training, before th
 | 11 | `disc` | swat the robot vacuum into 3 things (it turns the way you face); ride it 10 s |
 | 12 | `vet` | hide (bed, laundry, tub, fridge, cat tree, box) and move when someone heads your way; JUMP to squirm free; still free at 8:55 |
 | 13 | `dog` | knock things over near Waffles so he gets blamed (3); eat his food |
-| 14 | `niece` | outlast Junie's energy until she naps; get a cracker |
+| 14 | `niece` | outlast Junie's energy until she naps; get a cracker. Extra: knock the TREAT BAG (lesson prop on the counter, `fetchOk` keeps staff off it) and Junie runs over, spills treats (`S.treats`), EAT THE TREATS |
 | 15 | `greg` | ignore Greg nearby (sit, back turned) to lower his guard; then his lap, then he pets you |
 | 16 | `bird` | steal a drumstick when the kitchen is empty (Marcus steps away 14:14-14:19 and 14:27-14:32); beg under the table (unseen there); Lou gives fast, Rose scolds |
 | 17 | `tree` | knock off 8 ornaments (re-hung = fetch); 8 s on top in total; ROCK THE TREE 3x to tip it |

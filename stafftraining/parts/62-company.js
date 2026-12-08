@@ -90,16 +90,18 @@ const L_DOG = story({
 // ===== 14. THE SMALL HUMAN =====
 const L_NIECE = story({
   id: 'niece', chapter: 2, title: 'THE SMALL HUMAN', start: T(12, 0), end: T(14, 0), rate: 0.65,
+  // the treat bag on the kitchen counter: knock it down and Junie, who knows exactly what that crinkle means, runs over and tears it open
+  props: [{ id: 'treats', name: 'TREAT BAG', surf: 'counter', px: 1.0, pz: -3.98, shape: 'treats', frag: 0, annoy: 4, loud: 0.4 }],
   rule: 'The small human cannot be trained. It can only be outlasted. Also it has snacks.',
-  tips: ['Dana\'s niece Junie wants to hold you. A lot. High places and the box are safe; on the floor she will catch you.', 'If she catches you, press JUMP over and over to squirm free, or wait for Dana to say "gently".', 'Running around wears her out. When her ENERGY runs out, she falls asleep on the couch.', 'She shares her crackers if you ask: go up to her and MEOW, or ASK FOR A CRACKER. Sharing makes her want you more.'],
+  tips: ['Dana\'s niece Junie wants to hold you. A lot. High places and the box are safe; on the floor she will catch you.', 'If she catches you, press JUMP over and over to squirm free, or wait for Dana to say "gently".', 'Running around wears her out. When her ENERGY runs out, she falls asleep on the couch.', 'She shares her crackers if you ask: go up to her and MEOW, or ASK FOR A CRACKER. Sharing makes her want you more.', 'There is a bag of treats on the kitchen counter. KNOCK it off while she is around and she will open it for you.'],
   failText: 'The small human did not nap. She is still awake. She may never sleep again.', winText: 'She fell asleep on the couch with crackers in her hand. She asked if she can come back tomorrow. You have filed a complaint.',
   setup() {
     placeHuman(HUM[0], { spot: 'stove', pose: 'cook' }); placeHuman(HUM[1], { spot: 'sofaD', kind: 'seat', pose: 'read', carry: 'book' });
     catReset(...P(-1.0, 0.6), Math.PI);
     this.j = addVisitor('junie', { ...PO(-2.0, 2.5), h: Math.PI }); this.j.meter = 100; this.j.status = 'looking for kitty';
-    this.S = { carried: 0, snack: true, ate: false, gameDone: false, curlT: 0, callT: 0, drawer: false, napping: false };
+    this.S = { carried: 0, snack: true, ate: false, gameDone: false, curlT: 0, callT: 0, drawer: false, napping: false, treats: null };
     this.obj = [{ id: 'snack', text: 'Get her to share her snack' }, { id: 'nap', text: 'Outlast her: she falls asleep' }];
-    this.extra = [{ id: 'never', text: 'Never get carried' }, { id: 'curl', text: 'Curl up on her while she naps' }, { id: 'drawer', text: 'Get her to open the treat drawer' }];
+    this.extra = [{ id: 'never', text: 'Never get carried' }, { id: 'curl', text: 'Curl up on her while she naps' }, { id: 'drawer', text: 'Knock the treat bag down so she opens it' }];
     later(0.8, () => humanSay(this.j, 'KITTY! Hi kitty! Can I hold him?'));
     later(2.6, () => humanSay(HUM[1], 'Gentle hands, Junie. Gentle.'));
   },
@@ -131,6 +133,21 @@ const L_NIECE = story({
       onGrab: () => { later(1.2, () => humanSay(HUM[1], 'Gentle hands, Junie!')); narr('MANUAL: You are being held like a baby. Press JUMP over and over. Or wait. Mostly wait.', 'babyhold'); later(4.2, () => { if (CAT.heldBy === j) humanSay(HUM[1], 'Okay, put him down. Gently.'); }); },
       onDown: () => humanSay(j, 'Bye kitty! ...Come back.') });
   },
+  // the treat bag: Junie claims it before the staff can tidy it away
+  fetchOk(h, p) { return p.def.id !== 'treats' || this.S.drawer || this.S.napping; },
+  onEvent(n, d) {
+    const S = this.S, j = this.j;
+    if (n !== 'knock' || !d.p || !d.p.def || d.p.def.id !== 'treats' || S.drawer) return;
+    if (S.napping || CAT.heldBy === j) { narr('MANUAL: Nobody was around to open it. The staff will put it back. Try again when the small human is awake and nearby.', 'bagnobody'); return; }
+    const p = d.p; p.fetcher = j;
+    later(0.6, () => {
+      if (p.st !== 'floor' || S.napping || CAT.heldBy === j) { p.fetcher = null; return; }
+      j.status = 'OPENING THE TREATS';
+      setPlan(j, 'treats', [stepSay(pick(['The TREATS fell! Kitty, I got them!', 'TREATS! I know what those are!'])), stepGo(...navNearestFree(p.x, p.z + 0.35), { sp: 1.3 }), { k: 'faceTo', x: p.x, z: p.z }, stepPose('crouch', 1.2),
+        stepDo(() => { S.drawer = true; extraDone('drawer'); AU.crunch(); S.treats = { x: p.x, z: p.z + 0.12 }; p.fetcher = null; p.t = 6; pop('TREATS!', p.x, 0.5, p.z, 'good'); humanSay(j, 'Here kitty! Treats! I am the BEST at treats.'); later(1.8, () => humanSay(HUM[1], 'Junie, those are for SPECIAL. ...Okay, it is special.')); }),
+        stepWait(4.5, 'stand')], 3);
+    });
+  },
   onEscape() { humanSay(this.j, 'He went all WIGGLY!'); },
   cracker() {
     const S = this.S, j = this.j, c = CAT; S.snack = false; humanSay(j, 'Kitty wants a cracker! Here, kitty!'); pop('CRACKER!', c.x, c.y + 0.6, c.z, 'good');
@@ -145,6 +162,7 @@ const L_NIECE = story({
   mid() { const j = this.j; return [j.x - Math.sin(j.h) * 0.45, j.z - Math.cos(j.h) * 0.45]; },   // the middle of her, lying down
   context() {
     const S = this.S, j = this.j, c = CAT;
+    if (S.treats && c.y < 0.2 && catNear(S.treats.x, S.treats.z, 0.5) && c.mode !== 'held') return { charm: { label: 'EAT THE TREATS', fn: () => { const t = S.treats; c.h = angTo(c.x, c.z, t.x, t.z); catAct('eat', 1.8, 1.7, () => { S.treats = null; pop('NOM', t.x, 0.4, t.z, 'good'); }); AU.crunch(); } } };
     if (S.napping && c.y > 0.3 && catOn(['sofa', 'armW', 'armE']) && d2(c.x, c.z, ...this.mid()) < 0.75 && !catSitting()) return { charm: { label: 'CURL UP ON HER', fn: () => catSit('loaf', null) } };
     if (S.snack && !S.napping && c.mode !== 'held' && !catBusy() && d2(c.x, c.z, j.x, j.z) < 1.6) return { charm: { label: 'ASK FOR A CRACKER', fn: () => doMeow() } };   // the meow check in tick hands it over
     return null;
@@ -161,7 +179,6 @@ const L_NIECE = story({
     j.meter = Math.max(0, j.meter - drain * dt);
     // meowing at her gets crackers, and more enthusiasm
     if (G.stats.meows > (S.meows || 0) && S.snack && d2(c.x, c.z, j.x, j.z) < 2.8 && CAT.mode !== 'held') this.cracker();
-    if (G.stats.meows > (S.meows || 0) && !S.drawer && catNear(SPOT.cabinet.x, SPOT.cabinet.z + 0.3, 0.9) && d2(j.x, j.z, c.x, c.z) < 3.2 && j.planName !== 'game') { S.drawer = true; extraDone('drawer'); humanSay(j, 'I know where the TREATS are!'); BOWL.food = 1; later(1.8, () => humanSay(HUM[1], 'Junie, those are for SPECIAL.')); }
     S.meows = G.stats.meows;
     if (j.meter <= 0 && CAT.heldBy !== j) {
       S.napping = true; j.status = 'ASLEEP'; humanSay(j, '...I am not... tired...');
@@ -178,6 +195,7 @@ const L_NIECE = story({
       const mv = Math.floor(G.clock / 2) % 4;   // the pawns hop along as the game goes on
       [[-1.5, -1.5], [0.5, 1.5], [1.5, -0.5]].forEach(([a, b], i) => { const aa = G.clock < T(12, 50) ? ((a + 1.5 + (i === 0 ? mv : 0)) % 4) - 1.5 : a; put('cyl', cx + aa * q, y + 0.05, cz + b * q, 0, 0, 0, 0.04, 0.06, 0.04, cols[1 + i]); put('sph', cx + aa * q, y + 0.09, cz + b * q, 0, 0, 0, 0.035, 0.035, 0.035, cols[1 + i]); });
       put('box', cx + 0.33, y + 0.02, cz - 0.05, 0.4, 0, 0, 0.04, 0.04, 0.04, C('#ffffff')); }
+    if (this.S.treats) for (let i = 0; i < 6; i++) put('sph', this.S.treats.x + Math.sin(i * 2.4) * 0.09 * (i % 3 + 1) / 2, 0.015, this.S.treats.z + Math.cos(i * 2.4) * 0.07 * (i % 3 + 1) / 2, 0, 0, 0, 0.035, 0.025, 0.035, C('#9a5b2e'));
     const j = this.j; if (this.S.snack && !this.S.napping && j.carry !== 'cat') { const p = humanHand(j, 1); put('cyl', p[0], p[1], p[2], 0, 0, 0, 0.12, 0.05, 0.12, C('#f0c040')); } },
   staffStatus(h) { return h.planName === 'game' ? 'board game' : h.id === 1 ? 'supervising' : null; },
   status() { return 'HER ENERGY ' + Math.round(this.j.meter) + '%  ·  CARRIED ' + this.S.carried + 'x'; }

@@ -20,9 +20,10 @@ const lessonIndex = id => LESSONS.findIndex(L => L.id === id);
   drawPropShape = function (p, x, y, z, ry, rx) {
     const s = p.def.shape;
     if (s === 'ornament') { pushXf(x, y, z, ry, rx, 0); sph(0, 0.055, 0, 0.05, C(p.def.col || '#d9442e', p.def.frag ? 0.2 : 0)); cyl(0, 0.11, 0, 0.012, 0.016, C('#d9b24a')); popXf(); return; }
+    if (s === 'treats') { pushXf(x, y, z, ry, rx, 0); put('box', 0, 0.075, 0, 0, 0, 0, 0.12, 0.15, 0.05, C('#e2534a')); put('box', 0, 0.158, 0, 0, 0, 0, 0.12, 0.02, 0.03, C('#c23d35')); put('sph', 0, 0.085, 0.027, 0, 0, 0, 0.06, 0.06, 0.01, C('#f6e7b5')); popXf(); return; }
     if (s === 'gravy') { pushXf(x, y, z, ry, rx, 0); put('sph', 0, 0.04, 0, 0, 0, 0, 0.16, 0.08, 0.09, C('#f6f3ea')); put('sph', 0, 0.075, 0, 0, 0, 0, 0.12, 0.02, 0.07, C('#8a5a34')); popXf(); return; }
     shape(p, x, y, z, ry, rx);
   };
   // broken ornaments and gravy leave the right colours behind
-  PCOL.ornament = C('#bfe3ff'); PCOL.gravy = C('#f6f3ea');
+  PCOL.ornament = C('#bfe3ff'); PCOL.gravy = C('#f6f3ea'); PCOL.treats = C('#e2534a');
 }
