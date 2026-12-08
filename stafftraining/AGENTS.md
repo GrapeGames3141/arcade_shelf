@@ -81,6 +81,12 @@ Progress is by lesson id (`PROG.open`, migrated once from the old index-based `u
 (`test/storybots.js`); 2026-12-06 all twelve reached their objectives (the bathroom bot is slow; a trace showed both trained by 7:50).
 
 ## Findings worth keeping
+- Cheese check (2026-12-08, the user found the Stare too strong): `python test/shot.py exploit [lessons] [kinds]` plays each lesson with lazy
+  strategies from `test/exploitbots.js` (stare, burst = 4.5 s stares between charms, meow spam, mash, charm spam, idle), following the nearest staffer.
+  Any WIN is a cheese. The Stare now: no STARE offer and no effect on a sleeper; free for 5 s on someone awake (`h.stareT`), then no pressure,
+  only patience; past 8 s `stareTurn(h)` has them carry you a step and set you down facing away (someone lying, seated on a call or showering just
+  says so and the stare breaks). All 19 lessons and a third of the Advanced Course pass with no lazy win; Junie (lesson 15) falls to mash because
+  keeping her chasing IS the lesson, but catching you now recharges her (+8) instead of draining her.
 - Black screen on budget tablets (reported 2026-12-06 on a Lenovo Tab One 8.7, MediaTek/Mali): touch devices start on MED (MSAA + MRT + shadows + ink post), which such GPUs can accept and then draw nothing.
   `10-gl.js` now marks failed render targets (`RT.fail`) and `gfxCheck(q)` samples a 5x5 grid of the finished frame at frames 10/40/100
   after each quality change; all-dark or one flat colour twice means the tier fails, so `frame()` drops to LOW, saves it and toasts.
