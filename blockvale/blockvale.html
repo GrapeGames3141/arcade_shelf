@@ -53,9 +53,14 @@
   .slot .n { position: absolute; right: 3px; bottom: 1px; font: 900 13px "Trebuchet MS", sans-serif; color: #fff; text-shadow: 0 1px 2px #000, 0 0 2px #000; pointer-events: none; }
   .slot .dur { position: absolute; left: 12%; right: 12%; bottom: 8%; height: 3px; background: #3a3; border-radius: 2px; pointer-events: none; }
   .slot.sel { box-shadow: inset 0 0 0 3px #fff, 0 0 0 2px var(--accent); background: rgba(255, 248, 236, .42); }
-  #stats { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 64px); display: flex; gap: 18px; font-size: 15px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .6)); white-space: nowrap; }
-  #stats span { letter-spacing: -2px; }
-  #air { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 86px); font-size: 14px; letter-spacing: -2px; }
+  #stats { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 66px); display: flex; gap: 10px; }
+  .meter { position: relative; width: min(130px, 34vw); height: 12px; border-radius: 8px; background: rgba(40, 36, 58, .55); box-shadow: 0 0 0 2px rgba(255, 255, 255, .55); overflow: hidden; }
+  .meter i { display: block; height: 100%; border-radius: 8px; transition: width .25s; }
+  .meter.hp i { background: linear-gradient(#ff9fb0, #e8577a); } .meter.hp.low { animation: pulse .8s infinite alternate; } @keyframes pulse { to { box-shadow: 0 0 0 2px #ff6b8a; } }
+  .meter.en i { background: linear-gradient(#ffe48a, #f2a93b); }
+  .meter b { position: absolute; left: 5px; top: -1px; font: 900 10px "Trebuchet MS", sans-serif; color: #fff; text-shadow: 0 1px 2px #000; }
+  #air { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 86px); width: min(90px, 26vw); }
+  #air i { background: linear-gradient(#bff0ff, #5ec2ee); }
   #toast { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 64px); transform: translateX(-50%); background: rgba(40, 36, 58, .72); color: #fff; padding: 8px 14px; border-radius: 12px; font-weight: 800; font-size: 15px;
     opacity: 0; transition: opacity .3s; white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; }
   #held { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 108px); color: #fff; font-weight: 800; text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity .4s; }
@@ -75,6 +80,7 @@
   #bDown { right: 100px; bottom: calc(env(safe-area-inset-bottom) + 124px); }
   #bMine { right: 18px; bottom: calc(env(safe-area-inset-bottom) + 220px); }
   #bUse { right: 92px; bottom: calc(env(safe-area-inset-bottom) + 200px); }
+  #bFly { right: 166px; bottom: calc(env(safe-area-inset-bottom) + 150px); }
   /* ---------- inventory / crafting panels ---------- */
   #panel { position: fixed; inset: 0; z-index: 15; background: rgba(40, 36, 58, .5); display: flex; align-items: center; justify-content: center;
     padding: calc(env(safe-area-inset-top) + 8px) 8px calc(env(safe-area-inset-bottom) + 8px); box-sizing: border-box; }
@@ -84,7 +90,7 @@
   #ptabs button.on { background: #fff; }
   #ptabs .x { flex: 0 0 46px; background: var(--accent); color: #fff; border-radius: 12px; }
   #pbody { background: #fff; margin: 0 8px 8px; border-radius: 0 0 14px 14px; padding: 10px; overflow-y: auto; flex: 1; min-height: 0; }
-  .grid { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; }
+  .grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
   .grid .slot { --s: auto; width: auto; height: auto; aspect-ratio: 1; background: #efe4d2; box-shadow: inset 0 0 0 2px #e0cfb2; }
   .grid .slot.pick { box-shadow: inset 0 0 0 3px var(--accent); background: #ffe2cf; }
   .grid .slot .n { color: #fff; }
@@ -118,7 +124,7 @@
   <div id="coords"></div>
   <div id="topbar"><button class="hb" id="hBag" aria-label="Inventory">🎒</button><button class="hb" id="hCraft" aria-label="Crafting">🔨</button><button class="hb" id="hMenu" aria-label="Menu">☰</button></div>
   <div id="toast"></div><div id="held"></div>
-  <div id="air"></div><div id="stats"><span id="hearts"></span><span id="food"></span></div>
+  <div id="air" class="meter hide"><i id="airbar"></i><b>AIR</b></div><div id="stats"><div class="meter hp"><i id="hpbar"></i><b>VIGOR</b></div><div class="meter en"><i id="enbar"></i><b>ENERGY</b></div></div>
   <div id="hotbar"></div>
 </div>
 
@@ -128,6 +134,7 @@
   <button class="tb" id="bDown">DOWN</button>
   <button class="tb" id="bMine">MINE</button>
   <button class="tb" id="bUse">USE</button>
+  <button class="tb hide" id="bFly">FLY</button>
 </div>
 
 <div id="panel" class="hide"><div id="pbox"><div id="ptabs"></div><div id="pbody"></div></div></div>
@@ -151,7 +158,7 @@
     <label class="f" for="wName">Name</label><input class="t" id="wName" maxlength="24" value="My Vale">
     <label class="f" for="wSeed">Seed (leave blank for random)</label><input class="t" id="wSeed" maxlength="20" placeholder="random">
     <label class="f">Mode</label>
-    <div class="seg" id="wMode"><button data-v="survival" class="on">Survival</button><button data-v="creative">Creative</button></div>
+    <div class="seg" id="wMode"><button data-v="survival" class="on">Adventure</button><button data-v="creative">Free Build</button></div>
     <p class="note" id="modeNote">Gather, craft and survive. Gloomlings come out at night.</p>
     <p class="note">Worlds have no edge: they keep generating as far as you travel. Everything is saved on this device.</p>
     <div class="row"><button class="btn ghost" id="bNewBack">Back</button><button class="btn green" id="bCreate">Create</button></div>
@@ -161,11 +168,11 @@
 <div id="s-how" class="screen dim hide">
   <div class="card" style="max-height:100%;overflow-y:auto">
     <h2>How to play</h2>
-    <p class="note" style="opacity:1"><b>Phone:</b> drag the left side to walk and the right side to look. <b>Tap</b> a block to place what you hold (or use it); <b>press and hold</b> to mine. JUMP, DOWN, MINE and USE buttons are there too. Tap the hotbar to pick an item.</p>
-    <p class="note" style="opacity:1"><b>Keyboard:</b> WASD to move, mouse to look, left click to mine, right click to place or use, Space to jump, Shift to sneak or fly down, 1–9 or the wheel for the hotbar, E for your bag, C to craft, Esc for the menu. In creative, double-tap Space to fly.</p>
+    <p class="note" style="opacity:1"><b>Phone:</b> drag the left side to walk and the right side to look. <b>Tap</b> a block to place what you hold (or use it); <b>press and hold</b> to mine. JUMP, DOWN, MINE and USE buttons are there too. Tap the belt to pick an item.</p>
+    <p class="note" style="opacity:1"><b>Keyboard:</b> WASD to move, mouse to look, left click to mine, right click to place or use, Space to jump, Shift to sneak or fly down, 1–8 or the wheel for your belt, E for your bag, C to craft, Esc for the menu. In Free Build, F or the FLY button toggles flight.</p>
     <p class="note" style="opacity:1"><b>Getting started:</b> punch a tree for logs, turn them into planks in the 🔨 crafting book, make a workbench and place it, then make a wooden pickaxe. Stone tools come next, then a kiln to smelt copper and iron.</p>
     <p class="note" style="opacity:1"><b>Twists:</b> floating sky islands drift high above the land. Craft a glider from sticks and puffhen feathers and hold JUMP in mid-air to soar. Glowquartz deep underground lights the caves and makes lamps and the strongest tools.</p>
-    <p class="note" style="opacity:1"><b>Survival:</b> keep your food up to heal. Gloomlings roam in the dark and fade in sunlight and torchlight. Sleep in a bedroll to skip the night and set your home.</p>
+    <p class="note" style="opacity:1"><b>Adventure:</b> keep your energy up to heal. Gloomlings roam in the dark and fade in sunlight and torchlight. Sleep in a bedroll to skip the night and set your home.</p>
     <button class="btn" id="bHowBack">Got it</button>
   </div>
 </div>
@@ -247,13 +254,14 @@ function paint(name, fn) {
 const shadeC = (c, k) => [clamp(c[0] * k, 0, 255), clamp(c[1] * k, 0, 255), clamp(c[2] * k, 0, 255)];
 const mixC = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
 // speckled fill: base colour, a darker and a lighter fleck, and a soft painted edge
-const speck = (base, dk = 0.86, lt = 1.08, rate = 0.25) => (x, y, r) => { const b = hex(base), v = r(); let c = v < rate * 0.5 ? shadeC(b, dk) : v > 1 - rate * 0.5 ? shadeC(b, lt) : shadeC(b, 0.97 + r() * 0.06); if (x === 0 || y === 0) c = shadeC(c, 1.05); if (x === 15 || y === 15) c = shadeC(c, 0.92); return c; };
+// soft, low-contrast 'clay' textures: speckle is pulled towards the base colour
+const speck = (base, dk0 = 0.86, lt0 = 1.08, rate = 0.25) => (x, y, r) => { const dk = 1 - (1 - dk0) * 0.45, lt = 1 + (lt0 - 1) * 0.45; const b = hex(base), v = r(); let c = v < rate * 0.5 ? shadeC(b, dk) : v > 1 - rate * 0.5 ? shadeC(b, lt) : shadeC(b, 0.97 + r() * 0.06); if (x === 0 || y === 0) c = shadeC(c, 1.05); if (x === 15 || y === 15) c = shadeC(c, 0.92); return c; };
 const blot = (base, spots, sr = 0.13) => (x, y, r) => { let c = speck(base, 0.88, 1.06, 0.2)(x, y, r); for (const s of spots) { const d = Math.hypot(x - s[0], y - s[1]); if (d < s[2]) c = shadeC(hex(s[3]), d < s[2] - 0.8 ? 1 : 0.85); } return c; };
 function orePaint(name, col) { const r0 = mulberry(hashStr(name + 'o')), spots = []; for (let i = 0; i < 5; i++) spots.push([2 + r0() * 12, 2 + r0() * 12, 1.4 + r0() * 0.9, col]); paint(name, blot('#a9a6b3', spots)); }
 function buildAtlas() {
   const grassG = '#8fcf72', dirtC = '#b98a63';
   paint('grass_top', speck(grassG, 0.88, 1.08, 0.35));
-  paint('grass_side', (x, y, r) => { const edge = 4 + ((x * 7) % 3 === 0 ? 1 : 0) + (x % 5 === 2 ? 1 : 0); return y < edge ? shadeC(hex(grassG), 0.92 + r() * 0.12) : speck(dirtC)(x, y, r); });
+  paint('grass_side', (x, y, r) => { const edge = 3.2 + 2.2 * Math.abs(Math.sin((x + 0.5) * Math.PI / 5.33)); return y < edge - 0.9 ? shadeC(hex(grassG), 0.97 + r() * 0.04) : y < edge ? shadeC(hex(grassG), 0.84) : speck(dirtC)(x, y, r); });   // rounded 'frosting' scallops
   paint('dirt', speck(dirtC, 0.85, 1.1, 0.35));
   paint('stone', (x, y, r) => { const c = speck('#aeacb8', 0.9, 1.05, 0.3)(x, y, r); return ((x + y * 3) % 11 === 0) ? shadeC(c, 0.85) : c; });
   paint('cobble', (x, y, r) => { const cx = Math.floor(x / 5.3 + (Math.floor(y / 5) % 2) * 0.5), cy = Math.floor(y / 5); const e = (x % 5.3 < 1) || (y % 5 < 1); const base = shadeC(hex('#a3a1ae'), 0.9 + h3(cx, cy, 1, 3) * 0.2); return e ? shadeC(base, 0.72) : shadeC(base, 0.96 + r() * 0.06); });
@@ -267,7 +275,7 @@ function buildAtlas() {
   paint('glass', (x, y, r) => { if (x === 0 || y === 0 || x === 15 || y === 15) return [230, 246, 255, 255]; if ((x === y + 4 || x === y + 5) && x < 12) return [255, 255, 255, 200]; return [210, 236, 250, 40]; });
   orePaint('coal_ore', '#3b3a42'); orePaint('copper_ore', '#e08a4e'); orePaint('iron_ore', '#e7c3a8'); orePaint('gold_ore', '#f7d14a'); orePaint('glow_ore', '#7ef0e0');
   paint('snow', speck('#f7fbff', 0.95, 1.02, 0.3));
-  paint('snow_side', (x, y, r) => y < 5 + (x % 3 === 1 ? 1 : 0) ? shadeC(hex('#f7fbff'), 0.95 + r() * 0.05) : speck(dirtC)(x, y, r));
+  paint('snow_side', (x, y, r) => y < 3.6 + 2.2 * Math.abs(Math.sin((x + 0.5) * Math.PI / 5.33)) ? shadeC(hex('#f7fbff'), 0.95 + r() * 0.05) : speck(dirtC)(x, y, r));
   paint('ice', (x, y, r) => { const c = speck('#bfe6f6', 0.95, 1.04, 0.2)(x, y, r); return [...((x === 11 - y || x === 12 - y) ? shadeC(c, 1.1) : c), 220]; });
   paint('bedrock', speck('#55525e', 0.7, 1.25, 0.5));
   paint('bench_top', (x, y, r) => { const c = speck('#c9935c')(x, y, r); return (x === 7 || x === 8 || y === 7 || y === 8) ? shadeC(c, 0.75) : c; });
@@ -365,7 +373,7 @@ defBlock('gold_ore', { name: 'Gold Ore', tex: T('gold_ore'), hard: 3, tool: 'pic
 defBlock('glow_ore', { name: 'Glowquartz', tex: T('glow_ore'), hard: 3, tool: 'pick', tier: 3, drop: 'glow_shard', light: 0.55 });
 defBlock('snow', { name: 'Snowy Grass', tex: [T('snow'), T('dirt'), T('snow_side')], hard: 0.6, tool: 'shovel', drop: 'dirt' });
 defBlock('ice', { name: 'Ice', tex: T('ice'), hard: 0.5, tool: 'pick', opaque: false, cut: false, drop: null, glassy: 1, slick: 1 });
-defBlock('bedrock', { name: 'Bedrock', tex: T('bedrock'), hard: -1 });
+defBlock('bedrock', { name: 'Rootstone', tex: T('bedrock'), hard: -1 });
 defBlock('bench', { name: 'Workbench', tex: [T('bench_top'), T('planks'), T('bench_side')], hard: 2.5, tool: 'axe', fuel: 15, station: 'bench' });
 defBlock('kiln', { name: 'Kiln', tex: [T('kiln_top'), T('kiln_top'), T('kiln_side')], front: T('kiln_front'), hard: 3.5, tool: 'pick', tier: 1, station: 'kiln', facing: 1 });
 defBlock('chest', { name: 'Chest', tex: [T('chest_top'), T('chest_top'), T('chest_side')], front: T('chest_front'), hard: 2.5, tool: 'axe', facing: 1, store: 1 });
@@ -414,7 +422,7 @@ const TIER_NAMES = ['Wooden', 'Stone', 'Copper', 'Iron', 'Glowsteel'], TIER_SPEE
 const TOOL_NAMES = { pick: 'Pickaxe', axe: 'Axe', shovel: 'Shovel', sword: 'Sword', hoe: 'Hoe' };
 for (const tl of ['pick', 'axe', 'shovel', 'sword', 'hoe']) for (let t = 0; t < 5; t++) defItem(tl + t, { name: TIER_NAMES[t] + ' ' + TOOL_NAMES[tl], stack: 1, tool: tl, tier: t + 1, speed: TIER_SPEED[t], dur: TIER_DUR[t], dmg: tl === 'sword' ? 4 + t * 1.5 : tl === 'axe' ? 3 + t : 2 + t * 0.5 });
 defItem('apple', { name: 'Apple', food: 4 }); defItem('raw_meat', { name: 'Raw Meat', food: 2 }); defItem('cooked_meat', { name: 'Roast', food: 8 });
-defItem('bread', { name: 'Bread', food: 5 }); defItem('berries', { name: 'Glowberries', food: 2 });
+defItem('bread', { name: 'Berry Bun', food: 6 }); defItem('berries', { name: 'Glowberries', food: 2 });
 defItem('seeds', { name: 'Seeds', plant: B.crop }); defItem('wheat', { name: 'Wheat' }); defItem('feather', { name: 'Feather' }); defItem('shell', { name: 'Mossback Shell' });
 defItem('glider', { name: 'Glider', stack: 1, glider: 1 }); defItem('brick_item', { name: 'Brick' }); defItem('snowball', { name: 'Snowball', stack: 16 });
 for (const k in PAINTS) defItem('dye_' + k, { name: k[0].toUpperCase() + k.slice(1) + ' Dye' });
@@ -704,18 +712,18 @@ const NL = 12;
 const VS_WORLD = `#version 300 es
 in vec3 aPos; in vec2 aUV; in vec4 aL;
 uniform mat4 uVP; uniform vec3 uOff; uniform float uTime;
-out vec2 vUV; out float vShade; out float vSky; out vec3 vPos;
+out vec2 vUV; out float vShade; out float vSky; out vec3 vPos; out vec3 vLoc; out float vFl;
 void main() {
   vec3 p = aPos / 16.0 + uOff;
   float fl = aL.z * 255.0;
   if (fl > 2.5) { p.x += sin(uTime * 1.9 + p.z * 0.7 + p.x * 0.3) * 0.05; }
   else if (fl > 1.5) { p.x += sin(uTime * 1.3 + p.y * 0.8 + p.z * 0.5) * 0.015; }
   else if (fl > 0.5) { p.y += sin(uTime * 1.6 + p.x * 0.9 + p.z * 0.7) * 0.03 - 0.03; }
-  vPos = p; vUV = aUV / ${ATLAS_PX.toFixed(1)}; vShade = aL.x; vSky = aL.y; gl_Position = uVP * vec4(p, 1.0);
+  vLoc = aPos / 16.0; vFl = fl; vPos = p; vUV = aUV / ${ATLAS_PX.toFixed(1)}; vShade = aL.x; vSky = aL.y; gl_Position = uVP * vec4(p, 1.0);
 }`;
 const FS_WORLD = `#version 300 es
 precision highp float;
-in vec2 vUV; in float vShade; in float vSky; in vec3 vPos;
+in vec2 vUV; in float vShade; in float vSky; in vec3 vPos; in vec3 vLoc; in float vFl;
 uniform sampler2D uTex; uniform vec3 uFog; uniform vec2 uFogR; uniform float uSun; uniform vec3 uSkyTint; uniform vec4 uLights[${NL}]; uniform int uNL; uniform vec3 uCam; uniform float uAlpha; uniform float uMin;
 out vec4 o;
 void main() {
@@ -726,6 +734,9 @@ void main() {
   for (int i = 0; i < ${NL}; i++) { if (i >= uNL) break; float d = distance(vPos, uLights[i].xyz); float r = 2.0 + uLights[i].w * 8.0; float k = max(0.0, 1.0 - d / r); torch += vec3(1.0, 0.82, 0.58) * k * k * 1.15; }
   vec3 light = uSkyTint * (vSky * uSun) + torch + uMin;
   vec3 c = t.rgb * vShade * min(light, vec3(1.25));
+  // rounded bevel: a soft light rim and a fine seam along every block edge
+  if (vFl < 0.5 || (vFl > 1.5 && vFl < 2.5)) { vec3 q = fract(vLoc + 0.0001); vec3 d = min(q, 1.0 - q); float lo = min(d.x, min(d.y, d.z)), hi = max(d.x, max(d.y, d.z)), m = d.x + d.y + d.z - lo - hi;
+    c *= (1.0 + 0.16 * (1.0 - smoothstep(0.0, 0.09, m))) * mix(0.82, 1.0, smoothstep(0.0, 0.012, m)); }
   float fd = length(vPos - uCam); float f = clamp((fd - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0);
   o = vec4(mix(c, uFog, f * f), uAlpha < 1.0 ? uAlpha * max(t.a, 0.6) : 1.0);
 }`;
@@ -821,37 +832,38 @@ function boxVisible(P, x0, y0, z0, x1, y1, z1) { for (const [a, b, c, d] of P) {
 const ANY_LOG = [B.log, B.birch, B.pine];
 const R_ = (out, n, ins, st = 'hand') => ({ out: typeof out === 'string' ? I[out] : out, n, ins: ins.map(([k, c]) => [k === 'log*' ? ANY_LOG : [I[k]], c]), st });
 const RECIPES = [
-  R_('planks', 4, [['log*', 1]]), R_('stick', 4, [['planks', 2]]), R_('bench', 1, [['planks', 4]]), R_('torch', 4, [['coal', 1], ['stick', 1]]),
-  R_('dye_red', 2, [['flower_red', 1]]), R_('dye_yellow', 2, [['flower_yellow', 1]]), R_('dye_blue', 2, [['flower_blue', 1]]), R_('dye_green', 2, [['spine', 1]]), R_('dye_black', 2, [['coal', 1]]), R_('dye_white', 2, [['snowball', 2]]),
-  R_('dye_orange', 2, [['dye_red', 1], ['dye_yellow', 1]]), R_('dye_purple', 2, [['dye_red', 1], ['dye_blue', 1]]), R_('snowblock', 1, [['snowball', 4]]),
-  R_('chest', 1, [['planks', 8]], 'bench'), R_('kiln', 1, [['cobble', 8]], 'bench'), R_('door', 1, [['planks', 6]], 'bench'), R_('ladder', 3, [['stick', 7]], 'bench'),
-  R_('bed', 1, [['planks', 3], ['feather', 3]], 'bench'), R_('glider', 1, [['stick', 4], ['feather', 6]], 'bench'), R_('bread', 1, [['wheat', 3]], 'bench'),
+  R_('planks', 3, [['log*', 1]]), R_('stick', 2, [['planks', 1]]), R_('bench', 1, [['planks', 5]]), R_('torch', 3, [['coal', 1], ['stick', 1]]), R_('torch', 5, [['glow_shard', 1], ['stick', 1]]),
+  R_('dye_red', 2, [['flower_red', 1]]), R_('dye_yellow', 2, [['flower_yellow', 1]]), R_('dye_blue', 2, [['flower_blue', 1]]), R_('dye_green', 2, [['spine', 1]]), R_('dye_black', 2, [['coal', 1]]), R_('dye_white', 2, [['shell', 1]]),
+  R_('dye_orange', 2, [['dye_red', 1], ['dye_yellow', 1]]), R_('dye_purple', 2, [['dye_red', 1], ['dye_blue', 1]]), R_('snowblock', 1, [['snowball', 3]]),
+  R_('chest', 1, [['planks', 6], ['stick', 1]], 'bench'), R_('kiln', 1, [['cobble', 6], ['clay', 2]], 'bench'), R_('door', 1, [['planks', 4], ['stick', 1]], 'bench'), R_('ladder', 4, [['stick', 5]], 'bench'),
+  R_('bed', 1, [['planks', 4], ['feather', 4]], 'bench'), R_('glider', 1, [['stick', 3], ['feather', 5]], 'bench'), R_('bread', 1, [['wheat', 2], ['berries', 1]], 'bench'),
   R_('lamp', 1, [['glass', 1], ['glow_shard', 1]], 'bench'), R_('glow_ingot', 1, [['iron_ingot', 1], ['gold_ingot', 1], ['glow_shard', 2]], 'bench'),
-  R_('bricks', 1, [['brick_item', 4]], 'bench'), R_('stonebrick', 4, [['stone', 4]], 'bench'), R_('slab', 6, [['stonebrick', 3]], 'bench'), R_('wslab', 6, [['planks', 3]], 'bench'),
-  R_('stairs', 4, [['stonebrick', 6]], 'bench'), R_('wstairs', 4, [['planks', 6]], 'bench'),
+  R_('bricks', 2, [['brick_item', 3]], 'bench'), R_('stonebrick', 2, [['stone', 2]], 'bench'), R_('slab', 4, [['stonebrick', 2]], 'bench'), R_('wslab', 4, [['planks', 2]], 'bench'),
+  R_('stairs', 4, [['stonebrick', 4]], 'bench'), R_('wstairs', 4, [['planks', 4]], 'bench'),
 ];
 ['planks', 'cobble', 'copper_ingot', 'iron_ingot', 'glow_ingot'].forEach((m, t) => {
-  RECIPES.push(R_('pick' + t, 1, [[m, 3], ['stick', 2]], 'bench'), R_('axe' + t, 1, [[m, 3], ['stick', 2]], 'bench'), R_('shovel' + t, 1, [[m, 1], ['stick', 2]], 'bench'), R_('sword' + t, 1, [[m, 2], ['stick', 1]], 'bench'), R_('hoe' + t, 1, [[m, 2], ['stick', 2]], 'bench'));
+  RECIPES.push(R_('pick' + t, 1, [[m, 2], ['stick', 2]], 'bench'), R_('axe' + t, 1, [[m, 2], ['stick', 1]], 'bench'), R_('shovel' + t, 1, [[m, 1], ['stick', 1]], 'bench'), R_('sword' + t, 1, [[m, 3], ['stick', 1]], 'bench'), R_('hoe' + t, 1, [[m, 1], ['stick', 2]], 'bench'));
 });
-for (const k in PAINTS) RECIPES.push(R_('paint_' + k, 8, [['planks', 8], ['dye_' + k, 1]], 'bench'));
+for (const k in PAINTS) RECIPES.push(R_('paint_' + k, 6, [['planks', 6], ['dye_' + k, 1]], 'bench'));
 const SMELT = new Map([[B.sand, I.glass], [B.cobble, I.stone], [I.raw_copper, I.copper_ingot], [I.raw_iron, I.iron_ingot], [I.raw_gold, I.gold_ingot], [I.raw_meat, I.cooked_meat], [B.clay, I.brick_item], [B.log, I.coal], [B.birch, I.coal], [B.pine, I.coal], [B.snowblock, I.ice]]);
 const SMELT_T = 4;
 const fuelSec = id => (ITEMS[id] && ITEMS[id].fuel || 0) * 0.4;
 
-// ---------------------------------------------------------------- player and inventory
-const P = { x: 0, y: 80, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: -0.2, ground: false, hp: 20, food: 20, air: 10, inv: new Array(36).fill(null), sel: 0, spawn: null, fly: false, fallY: 0, hurtT: 0, attackCd: 0, eatCd: 0, regenT: 0, hungerT: 0, inWater: false, headWater: false, glide: false, stepY: 0 };
+// ---------------------------------------------------------------- player and inventory: an 8-slot belt plus a 24-slot bag
+const HOT = 8, INV = 32;
+const P = { x: 0, y: 80, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: -0.2, ground: false, hp: 20, food: 20, air: 10, inv: new Array(INV).fill(null), sel: 0, spawn: null, fly: false, fallY: 0, hurtT: 0, attackCd: 0, eatCd: 0, regenT: 0, hungerT: 0, inWater: false, headWater: false, glide: false, stepY: 0 };
 const PH = 1.8, PE = 1.62, PR = 0.3;
 const stackMax = id => ITEMS[id] ? ITEMS[id].stack : 64;
 function give(id, n = 1, quiet) {
   if (!id || !ITEMS[id]) return 0; let left = n;
-  for (let i = 0; i < 36 && left; i++) { const s = P.inv[i]; if (s && s.id === id && s.n < stackMax(id)) { const k = Math.min(left, stackMax(id) - s.n); s.n += k; left -= k; } }
-  for (let i = 0; i < 36 && left; i++) if (!P.inv[i]) { const k = Math.min(left, stackMax(id)); P.inv[i] = { id, n: k }; if (ITEMS[id].dur) P.inv[i].d = ITEMS[id].dur; left -= k; }
+  for (let i = 0; i < INV && left; i++) { const s = P.inv[i]; if (s && s.id === id && s.n < stackMax(id)) { const k = Math.min(left, stackMax(id) - s.n); s.n += k; left -= k; } }
+  for (let i = 0; i < INV && left; i++) if (!P.inv[i]) { const k = Math.min(left, stackMax(id)); P.inv[i] = { id, n: k }; if (ITEMS[id].dur) P.inv[i].d = ITEMS[id].dur; left -= k; }
   if (!quiet && n - left > 0) { pickupFx(id, n - left); }
   if (left) toast('Bag full: ' + ITEMS[id].name + ' left behind');
   invChanged(); return n - left;
 }
 function countItem(ids) { let n = 0; for (const s of P.inv) if (s && ids.includes(s.id)) n += s.n; return n; }
-function takeItem(ids, n) { for (let i = 35; i >= 0 && n; i--) { const s = P.inv[i]; if (s && ids.includes(s.id)) { const k = Math.min(n, s.n); s.n -= k; n -= k; if (!s.n) P.inv[i] = null; } } invChanged(); }
+function takeItem(ids, n) { for (let i = INV - 1; i >= 0 && n; i--) { const s = P.inv[i]; if (s && ids.includes(s.id)) { const k = Math.min(n, s.n); s.n -= k; n -= k; if (!s.n) P.inv[i] = null; } } invChanged(); }
 const held = () => P.inv[P.sel];
 function useDurability() { const s = held(); if (!s || !ITEMS[s.id].dur || WORLD.mode === 'creative') return; s.d--; if (s.d <= 0) { P.inv[P.sel] = null; toast(ITEMS[s.id].name + ' broke!'); SFX.snap(); } invChanged(); }
 function canCraft(r) { return r.ins.every(([ids, c]) => countItem(ids) >= c); }
@@ -955,7 +967,7 @@ function hitMob(m) {
   const s = held(), it = s && ITEMS[s.id], dmg = it && it.dmg ? it.dmg : 1;
   m.hp -= dmg; m.hurt = 0.3; m.flee = 3; const kx = m.x - P.x, kz = m.z - P.z, kl = Math.hypot(kx, kz) || 1; moveBox(m, MOB[m.kind].r, MOB[m.kind].h, kx / kl * 0.6, 0, kz / kl * 0.6); m.vy = 5;
   SFX.hit(); if (it && it.dur) useDurability();
-  if (m.hp <= 0) { const d = MOB[m.kind]; puff(m.x, m.y + 0.3, m.z, m.kind === 'gloomling' ? [70, 50, 110] : m.kind === 'puffhen' ? [245, 240, 230] : [110, 160, 110], 14); MOBS.splice(MOBS.indexOf(m), 1);
+  if (m.hp <= 0) { const d = MOB[m.kind]; puff(m.x, m.y + 0.3, m.z, m.kind === 'gloomling' ? [70, 50, 110] : m.kind === 'puffhen' ? [255, 214, 228] : [110, 160, 110], 14); MOBS.splice(MOBS.indexOf(m), 1);
     for (const [k, a, b] of d.drops) { const n = a + Math.floor(Math.random() * (b - a + 1)); if (n) give(I[k], n); } }
 }
 function hurtPlayer(n, why, src) {
@@ -1006,7 +1018,7 @@ function interact(hit) {
   const { x, y, z, id } = hit, b = BL[id], m = getM(x, y, z);
   if (b.station === 'bench') { openPanel('craft', { bench: [x, y, z] }); return true; }
   if (b.station === 'kiln') { const k = x + ',' + y + ',' + z; WORLD.te[k] = WORLD.te[k] || { in: null, fuel: null, out: null, burn: 0, burnMax: 0, prog: 0 }; openPanel('kiln', { key: k }); return true; }
-  if (b.store) { const k = x + ',' + y + ',' + z; WORLD.te[k] = WORLD.te[k] || { slots: new Array(27).fill(null) }; openPanel('chest', { key: k }); return true; }
+  if (b.store) { const k = x + ',' + y + ',' + z; WORLD.te[k] = WORLD.te[k] || { slots: new Array(24).fill(null) }; openPanel('chest', { key: k }); return true; }
   if (b.door) { const oy = m & 16 ? y - 1 : y + 1; setB(x, y, z, id, m ^ 8); if (getB(x, oy, z) === B.door) setB(x, oy, z, B.door, getM(x, oy, z) ^ 8); SFX.door(); return true; }
   if (b.bed) { P.spawn = [x + 0.5, y + 1, z + 0.5]; if (dayLight() < 0.4) { sleep(); } else toast('Home set. Sleep here at night to skip to morning.'); saveMeta(); return true; }
   if (b.berry && !m) { setB(x, y, z, id, 1); give(I.berries, 2); return true; }
@@ -1121,14 +1133,14 @@ function iconURL(id) {
 function slotHTML(s) { if (!s) return ''; const it = ITEMS[s.id]; let h = `<img src="${iconURL(s.id)}" alt="">`; if (s.n > 1) h += `<span class="n">${s.n}</span>`; if (it.dur && s.d < it.dur) h += `<span class="dur" style="width:${Math.max(4, 76 * s.d / it.dur)}%;background:hsl(${120 * s.d / it.dur},70%,45%)"></span>`; return h; }
 
 // ---------------------------------------------------------------- HUD
-function buildHotbar() { const hb = $('hotbar'); hb.innerHTML = ''; const sz = Math.min(44, Math.floor((innerWidth - 40) / 9) - 4); for (let i = 0; i < 9; i++) { const d = document.createElement('div'); d.className = 'slot'; d.style.setProperty('--s', sz + 'px'); d.onpointerdown = e => { e.stopPropagation(); selectSlot(i); }; hb.appendChild(d); } invChanged(); }
-function selectSlot(i) { P.sel = (i + 9) % 9; invChanged(); const s = held(); const h = $('held'); h.textContent = s ? ITEMS[s.id].name : ''; h.style.opacity = s ? 1 : 0; clearTimeout(selectSlot.t); selectSlot.t = setTimeout(() => h.style.opacity = 0, 1500); }
-function invChanged() { const hb = $('hotbar').children; for (let i = 0; i < 9 && i < hb.length; i++) { hb[i].innerHTML = slotHTML(P.inv[i]); hb[i].classList.toggle('sel', i === P.sel); } if (PANEL.kind && PANEL.kind !== 'craft') renderPanel(); else if (PANEL.kind === 'craft') renderPanel(); }
+function buildHotbar() { const hb = $('hotbar'); hb.innerHTML = ''; const sz = Math.min(44, Math.floor((innerWidth - 40) / HOT) - 6); for (let i = 0; i < HOT; i++) { const d = document.createElement('div'); d.className = 'slot'; d.style.setProperty('--s', sz + 'px'); d.onpointerdown = e => { e.stopPropagation(); selectSlot(i); }; hb.appendChild(d); } invChanged(); }
+function selectSlot(i) { P.sel = (i + HOT) % HOT; invChanged(); const s = held(); const h = $('held'); h.textContent = s ? ITEMS[s.id].name : ''; h.style.opacity = s ? 1 : 0; clearTimeout(selectSlot.t); selectSlot.t = setTimeout(() => h.style.opacity = 0, 1500); }
+function invChanged() { const hb = $('hotbar').children; for (let i = 0; i < HOT && i < hb.length; i++) { hb[i].innerHTML = slotHTML(P.inv[i]); hb[i].classList.toggle('sel', i === P.sel); } if (PANEL.kind && PANEL.kind !== 'craft') renderPanel(); else if (PANEL.kind === 'craft') renderPanel(); }
 function pickupFx(id, n) { SFX.pop(); const h = $('held'); h.textContent = '+' + n + ' ' + ITEMS[id].name; h.style.opacity = 1; clearTimeout(selectSlot.t); selectSlot.t = setTimeout(() => h.style.opacity = 0, 1200); }
 function statsChanged() {
   const surv = WORLD && WORLD.mode === 'survival'; $('stats').classList.toggle('hide', !surv);
-  let h = '', f = ''; for (let i = 0; i < 10; i++) { h += P.hp >= i * 2 + 2 ? '❤️' : P.hp === i * 2 + 1 ? '💔' : '🤍'; f += P.food >= i * 2 + 1 ? '🍗' : '▫️'; }
-  $('hearts').textContent = h; $('food').textContent = f; $('air').textContent = surv && P.air < 10 ? '🫧'.repeat(Math.ceil(P.air)) : '';
+  $('hpbar').style.width = (P.hp * 5) + '%'; $('enbar').style.width = (P.food * 5) + '%'; $('hpbar').parentNode.classList.toggle('low', P.hp <= 6);
+  $('air').classList.toggle('hide', !surv || P.air >= 10); $('airbar').style.width = (P.air * 10) + '%';
 }
 
 // ---------------------------------------------------------------- panels: bag, crafting book, kiln, chest
@@ -1145,7 +1157,7 @@ function renderPanel() {
   const invGrid = (from, to, pre) => { let g = '<div class="grid">'; for (let i = from; i < to; i++) g += `<div class="slot ${PANEL.pick && PANEL.pick[0] === pre && PANEL.pick[1] === i ? 'pick' : ''} ${pre === 'inv' && i === P.sel ? 'sel' : ''}" data-s="${pre}:${i}">${slotHTML(pre === 'inv' ? P.inv[i] : contSlots()[i])}</div>`; return g + '</div>'; };
   if (PANEL.kind === 'bag') {
     if (WORLD.mode === 'creative') { h += '<div class="sub">All blocks and items: tap to take</div><div class="grid">'; for (const it of ITEMS) if (it) h += `<div class="slot" data-c="${it.id}" title="${it.name}"><img src="${iconURL(it.id)}" alt=""></div>`; h += '</div>'; }
-    h += '<div class="sub">Hotbar</div>' + invGrid(0, 9, 'inv') + '<div class="sub">Bag</div>' + invGrid(9, 36, 'inv');
+    h += '<div class="sub">Belt</div>' + invGrid(0, HOT, 'inv') + '<div class="sub">Bag</div>' + invGrid(HOT, INV, 'inv');
     h += `<p id="tip">${PANEL.pick ? 'Now tap where it should go. Tap the 🗑 to drop it.' : 'Tap an item, then tap another slot to move it.'}</p>`;
     if (PANEL.pick) h += '<button class="btn ghost" id="bTrash" style="margin-top:6px">🗑 Throw away</button>';
   } else if (PANEL.kind === 'craft') {
@@ -1159,13 +1171,13 @@ function renderPanel() {
     const t = WORLD.te[PANEL.o.key]; if (!t) { closePanel(); return; }
     h += `<div class="kiln"><div class="col"><div class="slot" data-s="k:in">${slotHTML(t.in)}</div><div class="fire"><i style="width:${t.burnMax ? 100 * Math.max(0, t.burn) / t.burnMax : 0}%"></i></div><div class="slot" data-s="k:fuel">${slotHTML(t.fuel)}</div></div>
       <div class="bar"><i style="width:${100 * t.prog}%"></i></div><div class="slot" data-s="k:out">${slotHTML(t.out)}</div></div>
-      <p id="tip">Top: something to smelt (sand, ore, cobble, clay, meat, logs). Bottom: fuel (coal, wood). Tap items below to load them.</p>` + '<div class="sub">Your bag</div>' + invGrid(0, 36, 'inv');
+      <p id="tip">Top: something to smelt (sand, ore, cobble, clay, meat, logs). Bottom: fuel (coal, wood). Tap items below to load them.</p>` + '<div class="sub">Your bag</div>' + invGrid(0, INV, 'inv');
   } else if (PANEL.kind === 'chest') {
-    h += '<div class="sub">Chest</div>' + invGrid(0, 27, 'ch') + '<div class="sub">Your bag: tap to store</div>' + invGrid(0, 36, 'inv');
+    h += '<div class="sub">Chest</div>' + invGrid(0, contSlots().length, 'ch') + '<div class="sub">Your bag: tap to store</div>' + invGrid(0, INV, 'inv');
   }
   body.innerHTML = h; body.scrollTop = st;
   body.querySelectorAll('[data-s]').forEach(el => el.onclick = () => slotTap(el.dataset.s));
-  body.querySelectorAll('[data-c]').forEach(el => el.onclick = () => { const id = +el.dataset.c; const sl = P.inv[P.sel] && P.inv[P.sel].id !== id ? P.inv.findIndex((s, i) => i < 9 && !s) : P.sel; const i = sl < 0 ? P.sel : sl; P.inv[i] = { id, n: stackMax(id) }; if (ITEMS[id].dur) P.inv[i].d = ITEMS[id].dur; SFX.pop(); invChanged(); });
+  body.querySelectorAll('[data-c]').forEach(el => el.onclick = () => { const id = +el.dataset.c; const sl = P.inv[P.sel] && P.inv[P.sel].id !== id ? P.inv.findIndex((s, i) => i < HOT && !s) : P.sel; const i = sl < 0 ? P.sel : sl; P.inv[i] = { id, n: stackMax(id) }; if (ITEMS[id].dur) P.inv[i].d = ITEMS[id].dur; SFX.pop(); invChanged(); });
   body.querySelectorAll('[data-r]').forEach(el => el.onclick = () => { if (!craft(RECIPES[+el.dataset.r])) { toast('Missing ingredients'); } renderPanel(); });
   const tr = $('bTrash'); if (tr) tr.onclick = () => { const [k, i] = PANEL.pick; if (k === 'inv') P.inv[i] = null; PANEL.pick = null; invChanged(); };
 }
@@ -1177,11 +1189,11 @@ function slotTap(key) {
     if (!slot) { toast(SMELT.has(s.id) || fuelSec(s.id) ? 'That slot is busy' : 'That can\'t go in a kiln'); return; } if (t[slot]) t[slot].n += s.n; else t[slot] = { id: s.id, n: s.n }; P.inv[i] = null; invChanged(); return; }
   if (PANEL.kind === 'chest') { const cs = contSlots();
     if (k === 'ch') { const s = cs[i]; if (!s) return; const got = give(s.id, s.n, true); s.n -= got; if (s.n <= 0) cs[i] = null; renderPanel(); return; }
-    const s = P.inv[i]; if (!s) return; let left = s.n; for (let j = 0; j < 27 && left; j++) if (cs[j] && cs[j].id === s.id && !ITEMS[s.id].dur) { const a = Math.min(left, stackMax(s.id) - cs[j].n); cs[j].n += a; left -= a; }
+    const s = P.inv[i]; if (!s) return; let left = s.n; for (let j = 0; j < cs.length && left; j++) if (cs[j] && cs[j].id === s.id && !ITEMS[s.id].dur) { const a = Math.min(left, stackMax(s.id) - cs[j].n); cs[j].n += a; left -= a; }
     if (left) { const j = cs.findIndex(x => !x); if (j >= 0) { cs[j] = Object.assign({}, s, { n: left }); left = 0; } }
     if (left) { s.n = left; toast('The chest is full'); } else P.inv[i] = null; invChanged(); return; }
   // bag: pick, then place / swap / merge
-  if (!PANEL.pick) { if (P.inv[i]) PANEL.pick = [k, i]; else if (i < 9) selectSlot(i); renderPanel(); return; }
+  if (!PANEL.pick) { if (P.inv[i]) PANEL.pick = [k, i]; else if (i < HOT) selectSlot(i); renderPanel(); return; }
   const [, j] = PANEL.pick; PANEL.pick = null; if (j === i) { renderPanel(); return; }
   const a = P.inv[j], b = P.inv[i];
   if (b && a && b.id === a.id && !ITEMS[a.id].dur) { const m = Math.min(a.n, stackMax(a.id) - b.n); b.n += m; a.n -= m; if (!a.n) P.inv[j] = null; } else { P.inv[i] = a; P.inv[j] = b; }
@@ -1238,11 +1250,12 @@ async function startWorld(rec) {
   showScreen(null); $('loadmsg').classList.remove('hide');
   await loadChunks(rec.id); initNoise(rec.seed);
   if (!WORLD.spawn) { const [sx, sz] = findSpawn(); WORLD.spawn = [sx + 0.5, settleOnGround(sx, sz), sz + 0.5]; }
-  const p = rec.player || {}; Object.assign(P, { x: WORLD.spawn[0], y: WORLD.spawn[1], z: WORLD.spawn[2], vx: 0, vy: 0, vz: 0, yaw: 0, pitch: -0.15, hp: 20, food: 20, air: 10, inv: new Array(36).fill(null), sel: 0, spawn: null, fly: false });
-  if (rec.player) Object.assign(P, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, hp: p.hp, food: p.food, inv: p.inv, sel: p.sel, spawn: p.spawn, fly: !!p.fly && WORLD.mode === 'creative' });
+  const p = rec.player || {}; Object.assign(P, { x: WORLD.spawn[0], y: WORLD.spawn[1], z: WORLD.spawn[2], vx: 0, vy: 0, vz: 0, yaw: 0, pitch: -0.15, hp: 20, food: 20, air: 10, inv: new Array(INV).fill(null), sel: 0, spawn: null, fly: false });
+  if (rec.player && rec.player.inv.length > INV) { const extra = rec.player.inv.splice(INV).filter(Boolean); for (const s of extra) { const j = rec.player.inv.indexOf(null); if (j >= 0) rec.player.inv[j] = s; } }
+  if (rec.player) Object.assign(P, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, hp: p.hp, food: p.food, inv: p.inv, sel: Math.min(p.sel, HOT - 1), spawn: p.spawn, fly: !!p.fly && WORLD.mode === 'creative' });
   else if (WORLD.mode === 'creative') { [B.grass, B.planks, B.cobble, B.glass, B.torch, B.stonebrick, B.bricks, B.lamp, I.glider].forEach((id, i) => P.inv[i] = { id, n: stackMax(id) }); }
   P.fallY = P.y; G.dead = false; G.ready = true; G.mode = 'play'; G.loading = 1;
-  $('hud').classList.remove('hide'); $('touch').classList.toggle('hide', !G.touch); buildHotbar(); statsChanged();
+  $('hud').classList.remove('hide'); $('touch').classList.toggle('hide', !G.touch); $('bFly').classList.toggle('hide', WORLD.mode !== 'creative'); $('bFly').classList.toggle('on', P.fly); buildHotbar(); statsChanged();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
   saveMeta();
 }
@@ -1254,7 +1267,7 @@ async function refreshWorlds() {
   const ws = await listWorlds(), el = $('worlds');
   el.innerHTML = ws.length ? '' : '<p class="note" style="text-align:center">No worlds yet. Make one!</p>';
   for (const w of ws) { const d = document.createElement('div'); d.className = 'world'; const days = Math.floor((w.time || 0) / DAY) + 1;
-    d.innerHTML = `<div class="info"><b></b><span>${w.mode === 'creative' ? 'Creative' : 'Survival'} · day ${days} · seed ${w.seedText}</span></div><button class="btn small green">Play</button><button class="btn small ghost" aria-label="Delete">🗑</button>`;
+    d.innerHTML = `<div class="info"><b></b><span>${w.mode === 'creative' ? 'Free Build' : 'Adventure'} · day ${days} · seed ${w.seedText}</span></div><button class="btn small green">Play</button><button class="btn small ghost" aria-label="Delete">🗑</button>`;
     d.querySelector('b').textContent = w.name;
     const [play, del] = d.querySelectorAll('button'); play.onclick = () => { SFX.unlock(); startWorld(w); };
     del.onclick = async () => { if (confirm(`Delete "${w.name}" forever? This can't be undone.`)) { await deleteWorld(w.id); refreshWorlds(); } };
@@ -1262,7 +1275,7 @@ async function refreshWorlds() {
 }
 function segInit(id, get, set) { const el = $(id); const sync = () => { for (const b of el.children) b.classList.toggle('on', b.dataset.v == get()); }; for (const b of el.children) b.onclick = () => { set(b.dataset.v); sync(); }; sync(); return sync; }
 let newMode = 'survival';
-segInit('wMode', () => newMode, v => { newMode = v; $('modeNote').textContent = v === 'creative' ? 'Every block and item, no damage, and you can fly (double-tap jump).' : 'Gather, craft and survive. Gloomlings come out at night.'; });
+segInit('wMode', () => newMode, v => { newMode = v; $('modeNote').textContent = v === 'creative' ? 'Every block and item, no damage, and a FLY button to soar anywhere.' : 'Gather, craft and survive. Gloomlings come out at night.'; });
 const syncDist = segInit('vDist', () => G.dist, v => { G.dist = +v; saveSettings(); });
 segInit('vSens', () => G.sens, v => { G.sens = +v; saveSettings(); });
 $('bNew').onclick = () => { SFX.unlock(); showScreen('s-new'); $('wSeed').value = ''; };
@@ -1294,13 +1307,13 @@ addEventListener('keydown', e => {
   if (k === 'KeyC') { if (PANEL.kind === 'craft') closePanel(); else if (playing()) openPanel('craft'); return; }
   if (k === 'KeyP') { G.mode === 'pause' ? resume() : pause(); return; }
   if (k === 'F1') { G.hud = !G.hud; $('hud').style.display = G.hud ? '' : 'none'; e.preventDefault(); return; }
-  if (/^Digit[1-9]$/.test(k) && playing()) selectSlot(+k.slice(5) - 1);
-  if (k === 'Space' && !G.keys.Space) jumpPress();
+  if (/^Digit[1-8]$/.test(k) && playing()) selectSlot(+k.slice(5) - 1);
+  if (k === 'KeyF' && playing()) toggleFly();
   G.keys[k] = true; if (k === 'Space') e.preventDefault();
 });
 addEventListener('keyup', e => { G.keys[e.code] = false; });
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && G.mode === 'play' && !PANEL.kind && !G.dead && !G.touch) pause(); });
-function jumpPress() { const now = performance.now(); if (WORLD && WORLD.mode === 'creative' && now - G.lastJump < 300) { P.fly = !P.fly; P.vy = 0; toast(P.fly ? 'Flying' : 'Walking'); } G.lastJump = now; }
+function toggleFly() { if (!WORLD || WORLD.mode !== 'creative') return; P.fly = !P.fly; P.vy = 0; $('bFly').classList.toggle('on', P.fly); toast(P.fly ? 'Flying: JUMP rises, DOWN sinks' : 'Walking'); }
 // touch: left half = stick, right half = look (tap = use, hold = mine)
 const TT = new Map();
 const tl = $('touch');
@@ -1322,7 +1335,8 @@ const tEnd = e => { const t = TT.get(e.pointerId); if (!t) return; TT.delete(e.p
 tl.addEventListener('pointerup', tEnd); tl.addEventListener('pointercancel', tEnd);
 function touchMining() { for (const t of TT.values()) if (t.kind === 'look' && (t.mining || (performance.now() - t.t0 > 300 && t.moved < 30))) { if (!t.mining) { t.mining = true; attackOrStart(); } return true; } return false; }
 function hold(id, on, off) { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); SFX.unlock(); b.classList.add('on'); on(); b.setPointerCapture(e.pointerId); }); const up = () => { b.classList.remove('on'); off && off(); }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); }
-hold('bJump', () => { G.jump = true; jumpPress(); }, () => G.jump = false);
+hold('bJump', () => G.jump = true, () => G.jump = false);
+hold('bFly', () => toggleFly());
 hold('bDown', () => G.down = true, () => G.down = false);
 hold('bMine', () => { G.btnMine = true; attackOrStart(); }, () => G.btnMine = false);
 hold('bUse', () => tapUse());
@@ -1398,7 +1412,7 @@ function mining(dt) {
   if (!hit || MINE.cd > 0) { MINE.on = false; ring.style.display = 'none'; return; }
   if (!MINE.on || MINE.x !== hit.x || MINE.y !== hit.y || MINE.z !== hit.z) Object.assign(MINE, { on: true, x: hit.x, y: hit.y, z: hit.z, p: 0, tk: 0 });
   const bt = breakTime(hit.id); if (!isFinite(bt)) { ring.style.display = 'none'; return; }
-  MINE.p += dt / bt; MINE.tk += dt; G.swing = Math.max(G.swing, 0.6); if (MINE.tk > 0.22) { MINE.tk = 0; SFX.tick(BL[hit.id]); }
+  MINE.p += dt / bt; MINE.tk += dt; G.swing = Math.max(G.swing, 0.6); if (MINE.tk > 0.22) { MINE.tk = 0; SFX.tick(BL[hit.id]); const c = TILE_AVG[texOf(BL[hit.id], 2)] || [200, 200, 200]; for (let i = 0; i < 3; i++) PARTS.push({ x: hit.x + 0.5 + hit.n[0] * 0.55 + (Math.random() - 0.5) * 0.7, y: hit.y + 0.5 + hit.n[1] * 0.55 + (Math.random() - 0.5) * 0.7, z: hit.z + 0.5 + hit.n[2] * 0.55 + (Math.random() - 0.5) * 0.7, vx: hit.n[0] * 2 + (Math.random() - 0.5), vy: 2 + Math.random() * 2, vz: hit.n[2] * 2 + (Math.random() - 0.5), t: 0, life: 0.4, col: shadeC(c, 0.9 + Math.random() * 0.2), s: 0.06 }); }
   ring.style.display = bt > 0.25 ? 'block' : 'none'; ring.style.setProperty('--p', Math.min(100, MINE.p * 100) + '%');
   if (MINE.p >= 1) { breakBlock(hit.x, hit.y, hit.z); MINE.on = false; MINE.cd = WORLD.mode === 'creative' ? 0.2 : 0.08; ring.style.display = 'none'; }
 }
@@ -1437,12 +1451,6 @@ function render() {
   for (const c of CHUNKS.values()) { if (!c.o && !c.w) continue; const ox = c.cx * CS - e[0], oz = c.cz * CS - e[2]; if (Math.max(Math.abs(ox + 8), Math.abs(oz + 8)) > far + 16) continue; if (!boxVisible(FR, ox, -e[1], oz, ox + CS, WH - e[1], oz + CS)) continue; vis.push([c, ox, oz]); }
   G.drawn = 0;
   for (const [c, ox, oz] of vis) if (c.o && c.o.n) { gl.uniform3f(u.uOff, ox, -e[1], oz); gl.bindVertexArray(c.o.vao); gl.drawElements(gl.TRIANGLES, c.o.n / 4 * 6, gl.UNSIGNED_INT, 0); G.drawn++; }
-  // crack overlay on the block being mined
-  if (MINE.on && MINE.p > 0.02) { const B6 = DYNT.buf; B6.n = 0; const t = TILE['crack' + Math.min(5, Math.floor(MINE.p * 6))], u0 = (t % AT) * TS, v0 = Math.floor(t / AT) * TS;
-    for (let f = 0; f < 6; f++) for (const p of FACE[f]) { const q = [p[0] * 16, p[1] * 16, p[2] * 16], uv = faceUV(f, q); B6.v(q[0], q[1], q[2], u0 + uv[0], v0 + uv[1], 255, 255, 0); }
-    gl.bindVertexArray(DYNT.vao); gl.bindBuffer(gl.ARRAY_BUFFER, DYNT.vbo); gl.bufferData(gl.ARRAY_BUFFER, B6.u8.subarray(0, B6.n * 16), gl.STREAM_DRAW);
-    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); gl.uniform3f(u.uOff, MINE.x - e[0], MINE.y - e[1], MINE.z - e[2]); gl.uniform1f(u.uSun, 0.9); gl.uniform1f(u.uMin, 0.6); gl.drawElements(gl.TRIANGLES, B6.n / 4 * 6, gl.UNSIGNED_INT, 0); gl.disable(gl.POLYGON_OFFSET_FILL);
-    gl.uniform1f(u.uSun, dayLight()); gl.uniform1f(u.uMin, 0.07); }
   // creatures, particles, selection box
   DYN.n = 0; drawDyn(e);
   const lit = Math.max(0.35, dayLight());
@@ -1458,14 +1466,16 @@ function render() {
     gl.bindVertexArray(DYN.vao); gl.bindBuffer(gl.ARRAY_BUFFER, DYN.vbo); gl.bufferData(gl.ARRAY_BUFFER, DYN.f.subarray(0, DYN.n * 4), gl.STREAM_DRAW); gl.drawElements(gl.TRIANGLES, DYN.n / 4 * 6, gl.UNSIGNED_INT, 0); } }
   gl.bindVertexArray(null); gl.disable(gl.CULL_FACE);
 }
-const MCOL = { puffhen: [[248, 244, 236], [244, 160, 70], [230, 90, 90]], mossback: [[110, 168, 104], [150, 120, 86], [70, 120, 70]], gloomling: [[64, 48, 104], [190, 230, 255], [40, 30, 70]] };
+const MCOL = { puffhen: [[255, 214, 228], [120, 190, 240], [178, 150, 238]], mossback: [[110, 168, 104], [150, 120, 86], [70, 120, 70]], gloomling: [[64, 48, 104], [190, 230, 255], [40, 30, 70]] };
 function drawDyn(e) {
   for (const m of MOBS) {
     const x = m.x - e[0], y = m.y - e[1], z = m.z - e[2]; if (x * x + z * z > 3600) continue;
     const c = MCOL[m.kind], hurt = m.hurt > 0, col = k => hurt ? [255, 120, 120] : c[k], yw = m.yaw, bob = Math.abs(Math.sin(m.t * 8)) * (Math.hypot(m.vx, m.vz) > 0.2 ? 0.06 : 0);
     const off = (fx, fz) => [x + Math.cos(yw) * fx + Math.sin(yw) * fz, z - Math.sin(yw) * fx + Math.cos(yw) * fz];
-    if (m.kind === 'puffhen') { dynBox(x, y + 0.36 + bob, z, 0.5, 0.42, 0.56, yw, col(0)); let [hx, hz] = off(0, -0.3); dynBox(hx, y + 0.66 + bob, hz, 0.3, 0.3, 0.3, yw, col(0)); [hx, hz] = off(0, -0.5); dynBox(hx, y + 0.64 + bob, hz, 0.12, 0.08, 0.12, yw, col(1)); [hx, hz] = off(0, -0.32); dynBox(hx, y + 0.86 + bob, hz, 0.08, 0.1, 0.16, yw, col(2));
-      for (const s of [-1, 1]) { const [lx, lz] = off(s * 0.12, 0.04); dynBox(lx, y + 0.08, lz, 0.06, 0.16 + bob, 0.06, yw, col(1)); const [wx, wz] = off(s * 0.28, 0.02); dynBox(wx, y + 0.42 + bob, wz, 0.06, 0.26, 0.36, yw, col(0)); } }
+    if (m.kind === 'puffhen') { const hop = Math.abs(Math.sin(m.t * 7)) * (Math.hypot(m.vx, m.vz) > 0.2 ? 0.14 : 0.02), sq = 1 - hop * 0.6;
+      dynBox(x, y + 0.3 + hop, z, 0.56, 0.5 * sq, 0.56, yw, col(0)); dynBox(x, y + 0.3 + hop, z, 0.46, 0.6 * sq, 0.46, yw + 0.785, col(0)); dynBox(x, y + 0.3 + hop, z, 0.66, 0.36 * sq, 0.4, yw, col(0));
+      let [hx, hz] = off(0, -0.29); dynBox(hx, y + 0.3 + hop, hz, 0.12, 0.08, 0.08, yw, col(1)); for (const s of [-1, 1]) { const [ex2, ez2] = off(s * 0.12, -0.27); dynBox(ex2, y + 0.42 + hop, ez2, 0.06, 0.08, 0.04, yw, [50, 46, 70, 255]); const [wx, wz] = off(s * 0.33, 0.04); dynBox(wx, y + 0.36 + hop + Math.sin(m.t * 18) * 0.03, wz, 0.05, 0.16, 0.22, yw, col(2)); }
+      [hx, hz] = off(0, 0.02); dynBox(hx, y + 0.62 + hop, hz, 0.1, 0.16, 0.1, yw + 0.3, col(2)); dynBox(hx, y + 0.66 + hop, hz, 0.08, 0.12, 0.08, yw - 0.5, col(2)); }
     else if (m.kind === 'mossback') { dynBox(x, y + 0.36, z, 0.86, 0.4, 1, yw, col(0)); const [hx, hz] = off(0, -0.6); dynBox(hx, y + 0.28 + bob, hz, 0.3, 0.26, 0.3, yw, col(1)); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const [lx, lz] = off(a * 0.32, b * 0.32); dynBox(lx, y + 0.1, lz, 0.18, 0.2 + bob, 0.18, yw, col(1)); } dynBox(x, y + 0.6, z, 0.6, 0.12, 0.7, yw, col(2)); }
     else { const fade = 1 - clamp(m.fade / 2.5, 0, 1), a = Math.round(255 * (0.4 + 0.6 * fade)); const cc = [...col(0), a]; dynBox(x, y + 0.42 + bob, z, 0.6, 0.66, 0.6, yw, cc); for (const s of [-1, 1]) { const [ex2, ez2] = off(s * 0.14, -0.31); dynBox(ex2, y + 0.56 + bob, ez2, 0.1, 0.12, 0.04, yw, [...c[1], 255]); } for (const s of [-1, 1]) { const [lx, lz] = off(s * 0.18, 0); dynBox(lx, y + 0.05, lz, 0.14, 0.12, 0.2, yw, cc); } }
   }
@@ -1473,7 +1483,7 @@ function drawDyn(e) {
   // selection outline
   if (playing() || TEST) { const d = lookDir(), h = raycast(e[0], e[1], e[2], d[0], d[1], d[2], 5.5); G.target = h;
     if (h) { let bb = [0, 0, 0, 16, 16, 16]; if (RENDER[h.id] === 4) { const bs = modelBoxes(h.id, getM(h.x, h.y, h.z)); bb = [16, 16, 16, 0, 0, 0]; for (const b of bs) for (let i = 0; i < 3; i++) { bb[i] = Math.min(bb[i], b[i]); bb[i + 3] = Math.max(bb[i + 3], b[i + 3]); } } else if (RENDER[h.id] === 2) bb = [3, 0, 3, 13, 14, 13];
-      const x0 = h.x + bb[0] / 16 - e[0] - 0.003, y0 = h.y + bb[1] / 16 - e[1] - 0.003, z0 = h.z + bb[2] / 16 - e[2] - 0.003, x1 = h.x + bb[3] / 16 - e[0] + 0.003, y1 = h.y + bb[4] / 16 - e[1] + 0.003, z1 = h.z + bb[5] / 16 - e[2] + 0.003, w = 0.018, col = [30, 26, 44, 255];
+      const x0 = h.x + bb[0] / 16 - e[0] - 0.003, y0 = h.y + bb[1] / 16 - e[1] - 0.003, z0 = h.z + bb[2] / 16 - e[2] - 0.003, x1 = h.x + bb[3] / 16 - e[0] + 0.003, y1 = h.y + bb[4] / 16 - e[1] + 0.003, z1 = h.z + bb[5] / 16 - e[2] + 0.003, w = 0.03 + (MINE.on ? MINE.p * 0.03 : 0), mp = MINE.on && MINE.x === h.x && MINE.y === h.y && MINE.z === h.z ? MINE.p : 0, col = [Math.round(255 - mp * 15), Math.round(250 - mp * 110), Math.round(240 - mp * 170), 255];
       for (const yy of [y0, y1]) for (const zz of [z0, z1]) dynBox((x0 + x1) / 2, yy, zz, x1 - x0 + w, w, w, 0, col);
       for (const yy of [y0, y1]) for (const xx of [x0, x1]) dynBox(xx, yy, (z0 + z1) / 2, w, w, z1 - z0 + w, 0, col);
       for (const xx of [x0, x1]) for (const zz of [z0, z1]) dynBox(xx, (y0 + y1) / 2, zz, w, y1 - y0 + w, w, 0, col); } }
