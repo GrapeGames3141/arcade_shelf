@@ -38,7 +38,7 @@ const LESSONS = [
   baseLesson({
     id: 'breakfast', title: 'BREAKFAST IS AT 5 AM', start: 300, end: 390, rate: 0.5, sleepy: true, unitedLine: 'yourTurn', train: 'feed',
     rule: 'Staff believe breakfast happens "when they wake up." This is backwards. Staff wake up when breakfast happens.',
-    tips: ['Jump on the bed and wake ONE of them. Two awake staff each assume the other will get up.', 'The Stare is silent and costs no patience. Meowing is faster and wakes everybody.', 'The tall one sleeps like furniture but has a soft heart. The other one wakes easily. That is not the same as willingly.', 'Once the bowl is filled, EAT. An uneaten breakfast teaches them nothing.'],
+    tips: ['Jump on the bed and wake ONE of them. Two awake staff each assume the other will get up.', 'The Stare is silent, but on someone awake it wears thin after a few seconds. Meowing is faster and wakes everybody.', 'The tall one sleeps like furniture but has a soft heart. The other one wakes easily. That is not the same as willingly.', 'Once the bowl is filled, EAT. An uneaten breakfast teaches them nothing.'],
     failText: 'The alarm rang at 6:30 and they fed you on THEIR schedule. This must never be spoken of.',
     winText: 'Breakfast was served before dawn by a person with their eyes closed. Textbook.',
     tod(c) { return todMix('night', 'dawn', clamp((c - 335) / 55, 0, 1) * 0.9); },

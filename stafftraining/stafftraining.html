@@ -2189,6 +2189,7 @@ const LINES = {
   zoomNight: [["It's the middle of the night, you psycho.", "WHAT is he DOING."], ["Is he running LAPS?", "Biscuit! SLEEP!"]],
   zoomDay: [["He's got the zoomies!", "There he goes."], ["Zoomies! Look at him go.", "Pfff. Maniac."]],
   stare: [["...What.", "Stop looking at me like that.", "It's unsettling, bud."], ["What. WHAT.", "I can feel you staring.", "Blink. Please blink."]],
+  stareMad: [["Okay, that's enough staring.", "Seriously. Knock it off.", "Go stare at a wall, bud."], ["That's it. Stop. Looking.", "You're being creepy now.", "I am not playing this game."]],
   advocate: [["Aw, don't yell at him.", "He just loves you."], ["Be nice. He's a baby.", "Leave him alone, he's perfect."]],
   advocated: [["Unbelievable. You always take his side."], ["Oh, NOW he's 'perfect.'"]],
   united: [["Don't give in.", "Stay strong, babe.", "He's playing you."], ["Do NOT give in.", "He's manipulating you.", "Hold the line, Marcus."]],
@@ -2582,7 +2583,7 @@ function doKnock(p) {
   G.stats.knocks++;
 }
 function doTap(h) { const c = CAT, hd = humanHead(h); c.h = angTo(c.x, c.z, hd[0], hd[2]); catAct('tap', 0.5, 0.2, () => { applyStim(h, 'tap', 1); AU.pat(); pop('pat', hd[0], 1.0, hd[2], 'cat'); }); }
-function doStare(h) { const c = CAT; c.h = angTo(c.x, c.z, h.x, h.z); catSit('stare', h); narr('MANUAL: The Stare costs no patience. It is slow, and it is deeply upsetting.', 'stare'); }
+function doStare(h) { const c = CAT; c.h = angTo(c.x, c.z, h.x, h.z); catSit('stare', h); narr('MANUAL: The Stare is slow and deeply upsetting. Keep it short: after a few seconds it costs patience.', 'stare'); }
 function doPawDoor(d) { const c = CAT; c.h = c.z > d.z ? Math.PI : 0; catAct('scratch', 0.7, 0.25, () => { AU.scratch(); pop('scritch', c.x, 0.5, d.z, 'cat'); for (const h of HUM) { const dd = d2(h.x, h.z, c.x, c.z), k = clamp(1.3 - dd / 9, 0.25, 1) * (h.planName === 'shower' ? 0.6 : 1); applyStim(h, 'paw', k, { door: d }); } LESSON.onEvent('paw', { d }); }); }
 function doScratch(what) {
   const c = CAT;
@@ -2631,7 +2632,13 @@ function simCat(dt) {
   G.zoomAcc += dt;
   if (c.mode === 'sit') {
     const s = c.sit;
-    if (s.kind === 'stare') { const h = s.ref; if (h && !h.hidden && d2(h.x, h.z, c.x, c.z) < 7 && losClear(h.x, h.z, c.x, c.z)) { applyStim(h, 'stare', dt, {}); if (h.awake && s.t > 1.5 && humanSees(h)) sayCd(h, 'stare', 9); } }
+    if (s.kind === 'stare') { const h = s.ref; if (h && !h.hidden && d2(h.x, h.z, c.x, c.z) < 7 && losClear(h.x, h.z, c.x, c.z)) {
+      // the stare wears thin: after 5 s on someone awake it costs patience (more the longer it goes); h.stareT only fades while you do something else
+      if (h.awake) { h.stareT = (h.stareT || 0) + dt; h.stareAt = G.time; }
+      const tired = h.awake && h.stareT > 5;
+      applyStim(h, 'stare', dt, tired ? { press: 2.5, annoy: Math.min(9, 3 + (h.stareT - 5) * 0.9) } : {});
+      if (tired) { if (sayCd(h, 'stareMad', 7)) narr('MANUAL: A stare loses its power after a few seconds. Try something else, and charm them back.', 'staretired'); }
+      else if (h.awake && s.t > 1.5 && humanSees(h)) sayCd(h, 'stare', 9); } }
     else if (s.kind === 'lap' && s.ref) { applyStim(s.ref, 'purr', dt); AU.purrHold(); }
     else if (s.kind === 'box') { c.dignity = Math.min(100, c.dignity + 5 * dt); for (const h of HUM) if (humanSees(h)) applyStim(h, 'boxCute', dt); }
     else if (s.kind === 'belly' && s.t > 6) catRelease();
@@ -2647,6 +2654,7 @@ function simHumans(dt) {
     if (h.awake) {
       h.calmT += dt; if (h.calmT > 4 && h.patience < 100) h.patience = Math.min(100, h.patience + 1.4 * dt);
       h.guilt = Math.max(0, h.guilt - 0.6 * dt); if (h.calmT > 12) h.charm = 0;
+      if (h.stareT && G.time - (h.stareAt || 0) > 0.2) h.stareT = Math.max(0, h.stareT - 0.6 * dt);
       if (h.demand) { h.demandIdle += dt; if (h.demandIdle > 5) { h.demand.will = Math.min(h.demand.max, h.demand.will + 6 * dt); if (h.demand.will >= h.demand.max && h.demandIdle > 8) { const d = h.demand; h.demand = null; if (d.def.drop) d.def.drop(h); } } }
     } else { h.zz -= dt; h.sleep = Math.min(100, h.sleep + 0.5 * dt); if (h.pillow > 0) h.pillow -= dt; }
   }
@@ -2954,7 +2962,7 @@ const LESSONS = [
   baseLesson({
     id: 'breakfast', title: 'BREAKFAST IS AT 5 AM', start: 300, end: 390, rate: 0.5, sleepy: true, unitedLine: 'yourTurn', train: 'feed',
     rule: 'Staff believe breakfast happens "when they wake up." This is backwards. Staff wake up when breakfast happens.',
-    tips: ['Jump on the bed and wake ONE of them. Two awake staff each assume the other will get up.', 'The Stare is silent and costs no patience. Meowing is faster and wakes everybody.', 'The tall one sleeps like furniture but has a soft heart. The other one wakes easily. That is not the same as willingly.', 'Once the bowl is filled, EAT. An uneaten breakfast teaches them nothing.'],
+    tips: ['Jump on the bed and wake ONE of them. Two awake staff each assume the other will get up.', 'The Stare is silent, but on someone awake it wears thin after a few seconds. Meowing is faster and wakes everybody.', 'The tall one sleeps like furniture but has a soft heart. The other one wakes easily. That is not the same as willingly.', 'Once the bowl is filled, EAT. An uneaten breakfast teaches them nothing.'],
     failText: 'The alarm rang at 6:30 and they fed you on THEIR schedule. This must never be spoken of.',
     winText: 'Breakfast was served before dawn by a person with their eyes closed. Textbook.',
     tod(c) { return todMix('night', 'dawn', clamp((c - 335) / 55, 0, 1) * 0.9); },
