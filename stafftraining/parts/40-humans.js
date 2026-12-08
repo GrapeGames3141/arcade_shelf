@@ -124,7 +124,8 @@ function drawHuman(h) {
   popXf(); popXf();
   for (const sd of [-1, 1]) {
     const S = shoulderPt(P, sd, w), T = [sd < 0 ? P.lhx : P.rhx, sd < 0 ? P.lhy : P.rhy, sd < 0 ? P.lhz : P.rhz];
-    const E = ik2(S, T, 0.29, 0.27, sd * 0.35, -1, -0.55);
+    const phoneArm = sd > 0 && h.pose === 'call' && !h.moving;   // the phone hand: elbow down and forward, not tucked up behind the head
+    const E = phoneArm ? ik2(S, T, 0.29, 0.27, 0.45, -0.7, 1) : ik2(S, T, 0.29, 0.27, sd * 0.35, -1, -0.55);
     limb(S[0], S[1], S[2], E[0], E[1], E[2], 0.078, O.top); sph(S[0], S[1], S[2], 0.08, O.top); limb(E[0], E[1], E[2], T[0], T[1], T[2], 0.07, (h.outfit === 'day' && h.id === 1) || h.outfit === 'robe' ? O.top : L.skin); sph(T[0], T[1], T[2], 0.068, L.skin);
   }
   // carried things, in root space at the right hand
