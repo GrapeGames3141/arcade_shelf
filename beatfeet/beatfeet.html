@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Beat Feet</title>
+<meta name="description" content="A rhythm tapping game: tap the neon tiles in time with the music and every hit becomes a dance move for your dancer on stage. Eight original songs, combos, holds and stars.">
+<meta name="theme-color" content="#14092a">
+<style>
+  :root { --ink: #fff6fb; --dim: #c9b6e8; --pink: #ff4fa3; --gold: #ffc23d; --cyan: #2ee6ff; --lime: #8dff5a; --panel: rgba(24, 10, 48, .92); }
+  html, body { margin: 0; height: 100%; background: #14092a; overflow: hidden; color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  canvas { position: fixed; inset: 0; display: block; }
+  #safe { position: fixed; top: env(safe-area-inset-top); bottom: env(safe-area-inset-bottom); left: 0; width: 0; pointer-events: none; }
+  .screen { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px); box-sizing: border-box; z-index: 5; overflow-y: auto; }
+  .screen.on { display: flex; }
+  .screen.dim { background: rgba(10, 4, 24, .72); }
+  .card { background: var(--panel); border: 2px solid rgba(255, 79, 163, .45); border-radius: 22px; padding: 18px 18px 16px; width: min(420px, 100%); box-sizing: border-box;
+    box-shadow: 0 0 40px rgba(255, 79, 163, .25), inset 0 0 30px rgba(46, 230, 255, .06); }
+  h1 { margin: 0; font-size: clamp(46px, 13vw, 72px); line-height: .95; letter-spacing: .02em; text-align: center; font-weight: 900;
+    background: linear-gradient(180deg, #fff 0%, #ffd1ea 40%, #ff4fa3 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 14px rgba(255, 79, 163, .7)); }
+  h1 small { display: block; font-size: .34em; letter-spacing: .3em; color: var(--cyan); -webkit-text-fill-color: var(--cyan); filter: none; margin-top: 8px; }
+  h2 { margin: 0 0 10px; text-align: center; font-size: 26px; font-weight: 900; color: var(--gold); text-shadow: 0 0 12px rgba(255, 194, 61, .5); }
+  p { margin: 6px 0; color: var(--dim); line-height: 1.45; font-size: 15px; }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; margin: 8px 0 0; border: 0; border-radius: 16px;
+    font: 800 19px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #2a0b22; background: linear-gradient(180deg, #ffd34f, #ff9f2e);
+    box-shadow: 0 5px 0 #b35a12, 0 0 18px rgba(255, 170, 50, .4); cursor: pointer; text-decoration: none; letter-spacing: .02em; touch-action: manipulation; }
+  .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #b35a12; }
+  .btn.ghost { background: rgba(255, 255, 255, .08); color: var(--ink); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .22); font-size: 17px; min-height: 46px; }
+  .btn.ghost:active { transform: translateY(1px); }
+  .row { display: flex; gap: 10px; } .row .btn { flex: 1; }
+  .menu { width: min(360px, 100%); }
+  #songlist { display: flex; flex-direction: column; gap: 9px; max-height: 62vh; overflow-y: auto; padding: 2px; }
+  .song { display: flex; align-items: center; gap: 12px; padding: 11px 13px; border-radius: 16px; background: rgba(255, 255, 255, .07); border: 2px solid rgba(255, 255, 255, .12);
+    cursor: pointer; text-align: left; color: var(--ink); font: inherit; touch-action: manipulation; }
+  .song:active { background: rgba(255, 79, 163, .2); }
+  .song .no { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; font-weight: 900; font-size: 18px; color: #14092a; flex: none; }
+  .song .meta { flex: 1; min-width: 0; } .song b { display: block; font-size: 17px; } .song span { font-size: 13px; color: var(--dim); }
+  .song .stars { font-size: 18px; letter-spacing: 1px; color: var(--gold); flex: none; }
+  .song.locked { opacity: .45; cursor: default; }
+  .dots { color: var(--pink); letter-spacing: 1px; }
+  #dancerlist { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .dancer { border-radius: 16px; background: rgba(255, 255, 255, .07); border: 3px solid transparent; padding: 6px 4px 8px; text-align: center; cursor: pointer; color: var(--ink); font: 800 15px system-ui, sans-serif; }
+  .dancer.sel { border-color: var(--gold); background: rgba(255, 194, 61, .14); }
+  .dancer canvas { position: static; width: 100%; aspect-ratio: 3 / 4; display: block; }
+  .set { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0; font-weight: 700; }
+  .seg { display: flex; border-radius: 12px; overflow: hidden; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .2); }
+  .seg button { border: 0; background: transparent; color: var(--ink); font: 700 14px system-ui, sans-serif; padding: 9px 11px; cursor: pointer; }
+  .seg button.on { background: var(--pink); color: #fff; }
+  input[type=range] { width: 150px; accent-color: var(--pink); }
+  #pausebtn { position: fixed; top: calc(env(safe-area-inset-top) + 10px); right: 10px; z-index: 4; width: 44px; height: 44px; border-radius: 14px; border: 0;
+    background: rgba(255, 255, 255, .14); color: #fff; font: 900 18px system-ui, sans-serif; display: none; touch-action: manipulation; }
+  #pausebtn.on { display: block; }
+  .bigstars { font-size: 46px; text-align: center; letter-spacing: 6px; color: var(--gold); text-shadow: 0 0 16px rgba(255, 194, 61, .7); margin: 4px 0; }
+  .bigstars i { font-style: normal; color: rgba(255, 255, 255, .18); text-shadow: none; }
+  .stats { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 16px; margin: 8px 0; }
+  .stats span:nth-child(even) { text-align: right; font-weight: 800; }
+  .judges { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; margin: 6px 0 2px; }
+  ol { margin: 6px 0; padding-left: 22px; color: var(--dim); line-height: 1.5; font-size: 15px; }
+  #count { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 6; font: 900 110px system-ui, sans-serif; color: #fff;
+    text-shadow: 0 0 30px var(--pink); pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="safe"></div>
+<canvas id="cv" aria-label="Beat Feet stage and tile lanes"></canvas>
+<button id="pausebtn" aria-label="Pause">II</button>
+<div id="count"></div>
+
+<div class="screen on" id="s-title" style="justify-content:flex-end">
+  <h1>BEAT<br>FEET<small>TAP · DANCE · REPEAT</small></h1>
+  <div class="menu">
+    <button class="btn" id="b-play">▶ Play</button>
+    <div class="row"><button class="btn ghost" id="b-dancer">Dancer</button><button class="btn ghost" id="b-how">How to play</button></div>
+    <div class="row"><button class="btn ghost" id="b-set">Settings</button><a class="btn ghost" href="../index.html" data-arcade-home>🏠 Arcade Shelf</a></div>
+  </div>
+</div>
+
+<div class="screen dim" id="s-songs">
+  <div class="card"><h2>Pick a song</h2><div id="songlist"></div><button class="btn ghost" data-go="title">Back</button></div>
+</div>
+
+<div class="screen dim" id="s-dancer">
+  <div class="card"><h2>Pick your dancer</h2><div id="dancerlist"></div><button class="btn" data-go="title">Let's dance</button></div>
+</div>
+
+<div class="screen dim" id="s-how">
+  <div class="card"><h2>How to play</h2>
+    <ol>
+      <li>Tiles fall down four lanes in time with the music.</li>
+      <li>Tap a tile when its bottom edge reaches the glowing line. Each hit plays the next note of the tune.</li>
+      <li>Long tiles: tap and <b>keep holding</b> until the tail ends.</li>
+      <li>Every hit is a dance move. Keep a streak going and your dancer busts out bigger moves and the crowd goes wild.</li>
+      <li>Misses drain the groove bar at the top. If it empties, the song stops.</li>
+    </ol>
+    <p>On a keyboard, use <b>D F J K</b> for the four lanes and <b>Esc</b> to pause.</p>
+    <button class="btn" data-go="title">Got it</button></div>
+</div>
+
+<div class="screen dim" id="s-set">
+  <div class="card"><h2>Settings</h2>
+    <div class="set">Tile speed <div class="seg" id="seg-speed"><button data-v="0">Chill</button><button data-v="1">Normal</button><button data-v="2">Fast</button></div></div>
+    <div class="set">No-fail mode <div class="seg" id="seg-nofail"><button data-v="0">Off</button><button data-v="1">On</button></div></div>
+    <div class="set">Volume <input type="range" id="vol" min="0" max="100"></div>
+    <div class="set">Timing <span id="offv" style="min-width:58px;text-align:right">0 ms</span><input type="range" id="off" min="-150" max="150" step="5"></div>
+    <p>If taps feel late on your device, slide Timing to the right; if early, to the left.</p>
+    <button class="btn" data-go="title">Done</button></div>
+</div>
+
+<div class="screen dim" id="s-pause">
+  <div class="card menu"><h2>Paused</h2>
+    <button class="btn" id="b-resume">Resume</button>
+    <button class="btn ghost" id="b-restart">Restart song</button>
+    <button class="btn ghost" id="b-quit">Song list</button>
+    <a class="btn ghost" href="../index.html" data-arcade-home>🏠 Arcade Shelf</a></div>
+</div>
+
+<div class="screen dim" id="s-result">
+  <div class="card"><h2 id="r-title">Song complete!</h2>
+    <div class="bigstars" id="r-stars"></div>
+    <p id="r-song" style="text-align:center;margin-top:0"></p>
+    <div class="stats"><span>Score</span><span id="r-score"></span><span>Accuracy</span><span id="r-acc"></span><span>Best streak</span><span id="r-combo"></span></div>
+    <div class="judges"><span style="color:#ff4fa3" id="r-p"></span><span style="color:#2ee6ff" id="r-g"></span><span style="color:#8dff5a" id="r-o"></span><span style="color:#aaa" id="r-m"></span></div>
+    <button class="btn" id="b-next">Next song</button>
+    <div class="row"><button class="btn ghost" id="b-retry">Again</button><button class="btn ghost" id="b-list">Songs</button></div>
+    <a class="btn ghost" href="../index.html" data-arcade-home>🏠 Arcade Shelf</a></div>
+</div>
+
+<script>
+"use strict";
+// Beat Feet: an original rhythm game. Music is composed and synthesized at run time (Web Audio); all art is drawn in code.
+const QS = new URLSearchParams(location.search), AUTO = QS.has('auto'), TEST = QS.has('test');
+const $ = id => document.getElementById(id);
+const cv = $('cv'), g = cv.getContext('2d');
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, k) => a + (b - a) * k, TAU = Math.PI * 2;
+const LANE_COL = ['#ff4fa3', '#ffb02e', '#2ee6ff', '#8dff5a'];
+const KEYS = { KeyD: 0, KeyF: 1, KeyJ: 2, KeyK: 3, ArrowLeft: 0, ArrowDown: 1, ArrowUp: 2, ArrowRight: 3 };
+
+// ---------------------------------------------------------------- save
+const SAVE_KEY = 'beatfeet.v1';
+let SAVE = { best: {}, stars: {}, dancer: 0, speed: 1, nofail: 0, vol: 80, off: 0 };
+try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s) Object.assign(SAVE, s); } catch (e) { }
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch (e) { } }
+
+// ---------------------------------------------------------------- songs (composed from a seed: progression, rhythm pools and a melody walk)
+const SONGS = [
+  { name: 'First Steps', bpm: 96, root: 60, minor: 0, style: 'pop', diff: 1, seed: 11 },
+  { name: 'Sneaker Squeak', bpm: 104, root: 67, minor: 0, style: 'pop', diff: 2, seed: 23 },
+  { name: 'Mirrorball', bpm: 112, root: 57, minor: 1, style: 'disco', diff: 3, seed: 37 },
+  { name: 'Rooftop Shuffle', bpm: 100, root: 64, minor: 1, style: 'funk', diff: 4, seed: 41 },
+  { name: 'Glow Stick', bpm: 122, root: 65, minor: 0, style: 'house', diff: 5, seed: 59 },
+  { name: 'Salsa Socks', bpm: 108, root: 62, minor: 1, style: 'latin', diff: 6, seed: 67 },
+  { name: 'Bounce Castle', bpm: 90, root: 58, minor: 0, style: 'hiphop', diff: 7, seed: 73 },
+  { name: 'Midnight Marathon', bpm: 126, root: 60, minor: 1, style: 'house', diff: 8, seed: 97 }
+];
+const STYLE_NAME = { pop: 'Pop', disco: 'Disco', funk: 'Funk', house: 'House', latin: 'Latin', hiphop: 'Hip-hop' };
+const SCALE = [[0, 2, 4, 5, 7, 9, 11], [0, 2, 3, 5, 7, 8, 10]];
+const PROGS = [[[0, 4, 5, 3], [5, 3, 0, 4], [3, 4, 0, 0], [0, 5, 3, 4]], [[0, 5, 2, 6], [0, 3, 5, 4], [5, 6, 0, 0], [0, 6, 5, 4]]];
+// rhythm pools: [step, length] inside a 16-step bar; length 8+ is a hold tile
+const POOLS = [
+  [[[0, 4], [4, 4], [8, 4], [12, 4]], [[0, 4], [8, 4], [12, 4]], [[0, 8], [8, 4], [12, 4]], [[0, 4], [4, 4], [8, 8]], [[0, 4], [4, 4], [12, 4]]],
+  [[[0, 4], [4, 2], [6, 2], [8, 4], [12, 4]], [[0, 2], [2, 2], [4, 4], [8, 4], [12, 4]], [[0, 4], [4, 4], [8, 2], [10, 2], [12, 4]], [[0, 6], [6, 2], [8, 8]]],
+  [[[0, 2], [2, 2], [4, 2], [6, 2], [8, 4], [12, 4]], [[0, 3], [3, 3], [6, 2], [8, 4], [12, 2], [14, 2]], [[0, 2], [2, 4], [6, 2], [8, 2], [10, 4], [14, 2]], [[0, 4], [4, 2], [6, 2], [8, 2], [10, 2], [12, 4]]],
+  [[[0, 2], [2, 1], [3, 1], [4, 2], [6, 2], [8, 2], [10, 2], [12, 4]], [[0, 1], [1, 1], [2, 2], [4, 2], [6, 2], [8, 3], [11, 3], [14, 2]], [[0, 2], [2, 2], [4, 1], [5, 1], [6, 2], [8, 2], [10, 1], [11, 1], [12, 2], [14, 2]], [[0, 3], [3, 3], [6, 3], [9, 3], [12, 2], [14, 2]]]
+];
+function rng(seed) { let s = seed >>> 0 || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+function compose(S) {
+  const R = rng(S.seed * 7919), pick = a => a[Math.floor(R() * a.length)], spb = 60 / S.bpm, step = spb / 4, sc = SCALE[S.minor];
+  const swing = S.style === 'hiphop' ? 0.34 : 0;
+  const tStep = (bar, st) => bar * 16 * step + st * step + (st % 4 === 2 ? swing * step : 0);
+  const degMidi = d => S.root + 12 * Math.floor(d / 7) + sc[((d % 7) + 7) % 7];
+  const progs = PROGS[S.minor], pA = pick(progs), pB = pick(progs.filter(p => p !== pA));
+  const tierW = [[1, 0, 0, 0], [.5, .5, 0, 0], [.2, .6, .2, 0], [.1, .4, .5, 0], [0, .35, .5, .15], [0, .2, .55, .25], [0, .15, .45, .4], [0, .05, .4, .55]][S.diff - 1];
+  const pool = () => { let r = R(), i = 0; while (i < 3 && r > tierW[i]) { r -= tierW[i]; i++; } return pick(POOLS[i]); };
+  let deg = 7, prevLane = 1;
+  const makeBar = (chord, last) => {
+    let rh = pool(); if (last) rh = rh.filter(n => n[0] < 8).concat([[8, 8]]);
+    const out = [];
+    for (const [st, len] of rh) {
+      const tones = [chord, chord + 2, chord + 4, chord + 7, chord + 9, chord + 11];
+      if (st % 8 === 0) { let best = tones[0], bd = 99; for (const t of tones) if (t >= 2 && t <= 12 && Math.abs(t - deg) < bd) { bd = Math.abs(t - deg); best = t; } deg = best; }
+      else { deg += pick([-2, -1, -1, 1, 1, 2, 0]); deg = clamp(deg, 2, 12); }
+      out.push({ st, len, deg, chord });
+    }
+    return out;
+  };
+  // sections: 2 intro bars (no tiles), A A' B B' A A', one closing bar
+  const phrase = (prog) => prog.map((c, i) => makeBar(c, i === 3));
+  const A = phrase(pA), A2 = A.slice(0, 3).concat([makeBar(pA[3], true)]), B = phrase(pB), B2 = B.slice(0, 3).concat([makeBar(pB[3], true)]);
+  const bars = [null, null, ...A, ...A2, ...B, ...B2, ...A, ...A2], chords = [pA[0], pA[0], ...pA, ...pA, ...pB, ...pB, ...pA, ...pA, 0];
+  const notes = [];
+  bars.forEach((bar, bi) => {
+    if (!bar) return;
+    for (const n of bar) {
+      const t = tStep(bi, n.st), dur = n.len * step, hold = n.len >= 8 || (S.diff >= 3 && n.len >= 6 && R() < 0.5);
+      // lanes follow the tune like a keyboard: up a step moves right, a leap moves two, down moves left (bouncing off the edges)
+      const prev = notes[notes.length - 1]; let lane;
+      if (!prev || n.st === 0 && bi % 4 === 2) lane = clamp(Math.round((n.deg - 2) / 10 * 3), 0, 3);
+      else { const dd = n.deg - prev.deg0; lane = prev.lane + Math.sign(dd) * (Math.abs(dd) >= 3 ? 2 : 1); if (dd === 0) lane = t - prev.t < 0.24 ? prev.lane + (R() < 0.5 ? 1 : -1) : prev.lane; if (lane > 3) lane = 6 - lane; if (lane < 0) lane = -lane; lane = clamp(lane, 0, 3); }
+      if (prev && prev.lane === lane && t - prev.t < 0.24) lane = lane === 3 ? 2 : lane === 0 ? 1 : lane + (R() < 0.5 ? 1 : -1);
+      if (prev && prev.hold && t < prev.end + 0.05 && prev.lane === lane) lane = (lane + 2) % 4;
+      notes.push({ t, end: hold ? t + dur * 0.9 : t, lane, midi: degMidi(n.deg) + 12, dur, hold, deg0: n.deg });
+      prevLane = lane;
+      // a chord partner: two tiles at once on strong beats in the harder songs
+      if (S.diff >= 4 && n.st % 8 === 0 && R() < 0.12 + 0.07 * (S.diff - 4) && !hold) {
+        const l2 = lane < 2 ? lane + 2 : lane - 2; notes.push({ t, end: t, lane: l2, midi: degMidi(n.deg - 2) + 12, dur, hold: false, deg0: n.deg - 2, pair: 1 });
+      }
+    }
+  });
+  const nb = bars.length; notes.push({ t: tStep(nb, 0), end: tStep(nb, 0) + 8 * step * 0.9, lane: 1 + (S.seed % 2), midi: degMidi(7) + 12, dur: 8 * step, hold: true, deg0: 7 });
+  notes.sort((a, b) => a.t - b.t || a.lane - b.lane);
+  return { S, spb, step, tStep, chords, nBars: nb + 1, notes, degMidi, end: tStep(nb + 1, 8), swing };
+}
+
+// ---------------------------------------------------------------- audio
+let AC = null, MASTER = null, BUS = null, NOISE = null, ECHO = null;
+function audioInit() {
+  if (AC) return; const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+  AC = new C(); const comp = AC.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(AC.destination);
+  MASTER = AC.createGain(); MASTER.gain.value = SAVE.vol / 100; MASTER.connect(comp);
+  NOISE = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const d = NOISE.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+function newBus(spb) {
+  if (BUS) { const b = BUS; try { b.gain.setTargetAtTime(0, AC.currentTime, 0.03); } catch (e) { } setTimeout(() => b.disconnect(), 300); }
+  BUS = AC.createGain(); BUS.connect(MASTER);
+  ECHO = AC.createDelay(1); ECHO.delayTime.value = spb * 0.75; const fb = AC.createGain(); fb.gain.value = 0.28; const wet = AC.createGain(); wet.gain.value = 0.22;
+  ECHO.connect(fb); fb.connect(ECHO); ECHO.connect(wet); wet.connect(BUS);
+}
+const mf = m => 440 * Math.pow(2, (m - 69) / 12);
+function vca(t, peak, a, d, dest) { const gn = AC.createGain(); gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(peak, t + a); gn.gain.exponentialRampToValueAtTime(0.0001, t + a + d); gn.connect(dest || BUS); return gn; }
+function osc(type, f, t, dur, dest) { const o = AC.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.connect(dest); o.start(t); o.stop(t + dur + 0.05); return o; }
+function noise(t, dur, dest) { const s = AC.createBufferSource(); s.buffer = NOISE; s.connect(dest); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02); }
+function filt(type, f, q, dest) { const b = AC.createBiquadFilter(); b.type = type; b.frequency.value = f; if (q) b.Q.value = q; b.connect(dest); return b; }
+const SND = {
+  kick(t, v = 1) { const o = osc('sine', 150, t, 0.35, vca(t, 0.9 * v, 0.002, 0.3)); o.frequency.exponentialRampToValueAtTime(42, t + 0.13); },
+  snare(t, v = 1) { noise(t, 0.18, filt('highpass', 1300, 0, vca(t, 0.45 * v, 0.001, 0.16))); osc('triangle', 190, t, 0.1, vca(t, 0.25 * v, 0.001, 0.08)); },
+  clap(t, v = 1) { const f = filt('bandpass', 1500, 1.2, BUS); for (const k of [0, 0.011, 0.022]) noise(t + k, 0.02, vca(t + k, 0.35 * v, 0.001, k === 0.022 ? 0.14 : 0.012, f)); },
+  hat(t, open, v = 1) { noise(t, open ? 0.25 : 0.05, filt('highpass', 8000, 0, vca(t, (open ? 0.16 : 0.12) * v, 0.001, open ? 0.22 : 0.035))); },
+  rim(t) { osc('square', 1700, t, 0.04, filt('bandpass', 1700, 4, vca(t, 0.22, 0.001, 0.035))); },
+  conga(t, hi) { const o = osc('sine', hi ? 330 : 220, t, 0.25, vca(t, 0.3, 0.002, 0.2)); o.frequency.exponentialRampToValueAtTime(hi ? 280 : 180, t + 0.1); },
+  bass(t, m, dur, v = 1) { const f = filt('lowpass', 900, 3, vca(t, 0.3 * v, 0.006, Math.max(0.12, dur))); f.frequency.setValueAtTime(1100, t); f.frequency.exponentialRampToValueAtTime(240, t + 0.18); osc('sawtooth', mf(m), t, dur + 0.1, f); osc('sine', mf(m), t, dur + 0.1, vca(t, 0.25 * v, 0.006, Math.max(0.12, dur))); },
+  chord(t, ms, dur, v = 1, short) { const f = filt('lowpass', short ? 2200 : 1500, 0.7, vca(t, (short ? 0.07 : 0.045) * v, short ? 0.004 : 0.09, dur)); for (const m of ms) { osc('sawtooth', mf(m) * 1.003, t, dur + 0.1, f); osc(short ? 'square' : 'triangle', mf(m) * 0.997, t, dur + 0.1, f); } },
+  lead(m, dur, v = 1) { if (!AC) return; const t = AC.currentTime + 0.005, d = Math.max(0.35, dur + 0.2), out = vca(t, 0.26 * v, 0.004, d); out.connect(ECHO);
+    const f = filt('lowpass', 4200, 0.5, out); f.frequency.setValueAtTime(4200, t); f.frequency.exponentialRampToValueAtTime(1400, t + d); osc('triangle', mf(m), t, d, f); osc('sine', mf(m) * 2, t, d, vca(t, 0.06 * v, 0.003, d * 0.5, f)); osc('square', mf(m), t, 0.06, vca(t, 0.03 * v, 0.002, 0.05, f)); },
+  thud() { if (!AC) return; const t = AC.currentTime; const o = osc('sine', 120, t, 0.2, vca(t, 0.25, 0.003, 0.15)); o.frequency.exponentialRampToValueAtTime(60, t + 0.15); },
+  cheer(t, v = 1) { if (!AC) return; t = t || AC.currentTime; noise(t, 1.4, filt('bandpass', 1100, 0.6, vca(t, 0.14 * v, 0.25, 1.1))); for (let i = 0; i < 6; i++) { const o = osc('sine', 1400 + Math.random() * 900, t + i * 0.12, 0.25, vca(t + i * 0.12, 0.03 * v, 0.02, 0.2)); o.frequency.linearRampToValueAtTime(1900 + Math.random() * 600, t + i * 0.12 + 0.2); } },
+  aww() { if (!AC) return; const t = AC.currentTime; const o = osc('sawtooth', 300, t, 0.9, filt('lowpass', 700, 0, vca(t, 0.06, 0.08, 0.8))); o.frequency.linearRampToValueAtTime(190, t + 0.8); }
+};
+// one bar of backing for a style; returns [time, fn] pairs
+function backingBar(song, bar) {
+  const S = song.S, T = st => song.tStep(bar, st), step = song.step, ev = [], add = (st, f) => ev.push([T(st), f]);
+  const ch = song.chords[bar] ?? 0, sc = SCALE[S.minor], root = S.root - 24 + sc[ch % 7], triad = [0, 2, 4].map(k => S.root - 12 + 12 * Math.floor((ch + k) / 7) + sc[(ch + k) % 7]);
+  const intro = bar === 0, last = bar >= song.nBars - 1, st = S.style;
+  if (last) { add(0, t => { SND.kick(t); SND.hat(t, 1); SND.chord(t, triad, step * 14); SND.bass(t, root, step * 12); }); return ev; }
+  const K = (a, v) => a.forEach(s => add(s, t => SND.kick(t, v))), H = (a, o, v) => a.forEach(s => add(s, t => SND.hat(t, o, v)));
+  if (st === 'pop') { K([0, 8, 10]); if (!intro) [4, 12].forEach(s => add(s, t => SND.snare(t))); H([0, 2, 4, 6, 8, 10, 12, 14], 0); if (!intro) { add(0, t => SND.chord(t, triad, step * 15)); [0, 6, 8, 14].forEach(s => add(s, t => SND.bass(t, root, step * 1.8))); } }
+  if (st === 'disco') { K([0, 4, 8, 12]); if (!intro) [4, 12].forEach(s => add(s, t => SND.clap(t))); H([2, 6, 10, 14], 1); H([0, 1, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15], 0, 0.5);
+    if (!intro) { for (let s = 0; s < 16; s += 2) add(s, t => SND.bass(t, root + (s % 4 ? 12 : 0), step * 1.6)); add(0, t => SND.chord(t, triad.map(m => m + 12), step * 15, 0.8)); } }
+  if (st === 'funk') { K([0, 3, 10]); if (!intro) { [4, 12].forEach(s => add(s, t => SND.snare(t))); [7, 9, 15].forEach(s => add(s, t => SND.snare(t, 0.25))); }
+    H([...Array(16).keys()], 0, 0.6); if (!intro) { [[0, 0], [3, 12], [6, 0], [8, 0], [10, 12], [11, 0], [14, 7]].forEach(([s, o]) => add(s, t => SND.bass(t, root + o, step * 0.9))); [2, 7, 14].forEach(s => add(s, t => SND.chord(t, triad.map(m => m + 12), step * 0.8, 1, 1))); } }
+  if (st === 'house') { K([0, 4, 8, 12]); if (!intro) [4, 12].forEach(s => add(s, t => SND.clap(t))); H([2, 6, 10, 14], 1); H([0, 4, 8, 12], 0, 0.4);
+    if (!intro) { [2, 6, 10, 14].forEach(s => add(s, t => SND.chord(t, triad.map(m => m + 12), step * 1.3, 1, 1))); [2, 6, 10, 14].forEach(s => add(s, t => SND.bass(t, root, step * 1.4))); } }
+  if (st === 'latin') { K([0, 6, 8, 14], 0.8); [0, 3, 6, 10, 12].forEach(s => add(s, t => SND.rim(t))); H([0, 2, 4, 6, 8, 10, 12, 14], 0, 0.5);
+    if (!intro) { [[3, 1], [6, 0], [11, 1], [14, 0], [7, 1]].forEach(([s, h]) => add(s, t => SND.conga(t, h))); [3, 6, 11, 14].forEach((s, i) => add(s, t => SND.bass(t, root + (i % 2 ? 7 : 0), step * 2.5))); [2, 6, 11].forEach(s => add(s, t => SND.chord(t, triad.map(m => m + 12), step * 1.2, 1, 1))); } }
+  if (st === 'hiphop') { K([0, 7, 10]); if (!intro) [4, 12].forEach(s => add(s, t => { SND.snare(t); SND.clap(t, 0.5); })); H([0, 2, 4, 6, 8, 10, 12, 14], 0);
+    if (!intro) { [0, 7, 10].forEach(s => add(s, t => SND.bass(t, root, step * 2.5))); add(0, t => SND.chord(t, triad, step * 15, 1.1)); } }
+  if (bar === 1) for (let b = 0; b < 4; b++) add(b * 4, t => SND.rim(t));   // the count-in clicks
+  return ev;
+}
+
+// ---------------------------------------------------------------- dancers and dance moves (2D rig, poses blended over time)
+const DANCERS = [
+  { name: 'Pip', skin: '#8d5a3b', hair: '#2b1a12', hairStyle: 'puff', top: '#20c9b4', top2: '#13897b', pants: '#f4efe6', shoes: '#ff4fa3', acc: '#ffc23d' },
+  { name: 'Juno', skin: '#f2c9a5', hair: '#7a3cc8', hairStyle: 'pony', top: '#ffc23d', top2: '#d58a12', pants: '#24203a', shoes: '#ffffff', acc: '#2ee6ff' },
+  { name: 'Rico', skin: '#c98b5e', hair: '#1c1c22', hairStyle: 'cap', top: '#e8384f', top2: '#a91f33', pants: '#e8384f', shoes: '#f5f5f5', acc: '#3d7dff' }
+];
+const P0 = { hx: 0, hy: 0, lean: 0, head: 0, la: 0.3, lb: 0.5, ra: 0.3, rb: 0.5, ll: 0.12, lk: 0, rl: 0.12, rk: 0, spin: 0, sq: 0 };
+const mirror = p => ({ ...p, hx: -p.hx, lean: -p.lean, head: -p.head, la: p.ra, lb: p.rb, ra: p.la, rb: p.lb, ll: p.rl, lk: p.rk, rl: p.ll, rk: p.lk });
+const MOVES = {
+  point: t => ({ ...P0, la: 2.45 + Math.sin(t * 9) * 0.05, lb: 0.05, ra: 0.5, rb: 1.9, lean: -0.16, ll: 0.38, rl: 0.05, hx: -8, head: -0.15 }),
+  knee: t => ({ ...P0, ll: 1.05, lk: -1.6, la: 1.25, lb: -1.3, ra: 1.0, rb: 1.1, hy: -10, lean: 0.1, head: 0.1 }),
+  vee: t => ({ ...P0, la: 2.65, ra: 2.65, lb: 0.1, rb: 0.1, ll: 0.5, rl: 0.5, hy: -24, sq: -0.06 }),
+  spin: t => ({ ...P0, la: 1.5, ra: 1.5, lb: 0.2, rb: 0.2, spin: t * 2.2, ll: 0.08, rl: 0.08, hy: -4 }),
+  shimmy: t => ({ ...P0, hx: Math.sin(t * 22) * 9, la: 1.0, ra: 1.0, lb: -1.6, rb: -1.6, lean: Math.sin(t * 22) * 0.08, ll: 0.3, rl: 0.3, lk: 0.4, rk: 0.4, hy: 6 }),
+  stumble: t => ({ ...P0, lean: 0.42, la: 1.9, ra: 2.4, lb: -0.8, rb: 0.9, head: 0.45, ll: 0.55, rl: -0.12, hx: 10 }),
+  star: t => ({ ...P0, la: 2.2, ra: 2.2, lb: 0, rb: 0, ll: 0.75, rl: 0.75, hy: -40 * Math.sin(Math.min(1, t * 2.2) * Math.PI), sq: -0.05 }),
+  twirl: t => ({ ...P0, la: 2.9, ra: 0.9, lb: 0, rb: 1.4, spin: Math.min(1, t * 1.6), ll: 0.05, rl: 0.05, hy: -6 }),
+  robot: t => { const k = Math.floor(t * 8) % 4; return { ...P0, la: [1.57, 1.57, 0.2, 1.57][k], lb: [-1.57, 0, 0, 1.57][k], ra: [0.2, 1.57, 1.57, 1.57][k], rb: [0, 1.57, -1.57, 0][k], head: [0.2, -0.2, 0.2, -0.2][k], ll: 0.25, rl: 0.25 }; },
+  disco: t => ({ ...P0, la: 2.75, lb: 0, ra: 0.55, rb: 0.2, lean: -0.12, hx: -6 + Math.sin(t * 8) * 3, ll: 0.45, rl: -0.05, rk: 0.6, head: -0.2 }),
+  slide: t => ({ ...P0, hx: Math.sin(t * 5) * 26, lean: -Math.cos(t * 5) * 0.12, la: 0.9, ra: 0.9, lb: 1.2, rb: 1.2, ll: 0.4 + Math.sin(t * 10) * 0.2, rl: 0.4 - Math.sin(t * 10) * 0.2, hy: 2 }),
+  sad: t => ({ ...P0, hy: 40, lean: 0.25, la: 0.1, ra: 0.1, lb: 0.2, rb: 0.2, ll: 1.3, rl: 1.3, lk: -2.1, rk: -2.1, head: 0.5 }),
+  bow: t => ({ ...P0, lean: 0.5 * Math.min(1, t * 2), la: 0.9, ra: 0.9, lb: 1.6, rb: 1.6, ll: 0.1, rl: 0.1, head: 0.3 })
+};
+const LANE_MOVE = [['point', 0], ['knee', 0], ['knee', 1], ['point', 1]], HOLD_MOVE = [['spin', 0], ['shimmy', 0], ['shimmy', 1], ['spin', 1]];
+const SPECIALS = ['star', 'twirl', 'robot', 'disco', 'slide'];
+function idlePose(beat, hype) {
+  const ph = ((beat % 1) + 1) % 1, b = Math.floor(beat), s = b % 2 ? 1 : -1, bounce = Math.abs(Math.sin(Math.PI * ph));
+  return { ...P0, hy: -bounce * (5 + hype * 4) + 2, hx: s * 3 * Math.sin(Math.PI * ph), lean: s * 0.05 * Math.sin(Math.PI * ph), head: -s * 0.08 * Math.sin(Math.PI * ph),
+    la: 0.35 + (s > 0 ? 0.35 : 0) * bounce + hype * 0.4, lb: 0.9, ra: 0.35 + (s < 0 ? 0.35 : 0) * bounce + hype * 0.4, rb: 0.9, ll: 0.14, rl: 0.14, lk: s > 0 ? 0.25 * bounce : 0, rk: s < 0 ? 0.25 * bounce : 0 };
+}
+function blend(a, b, k) { const o = {}; for (const key in a) o[key] = key === 'spin' ? (k > 0.5 ? b.spin : a.spin) : lerp(a[key], b[key] ?? a[key], k); return o; }
+function drawDancer(ctx, D, p, x, y, k) {
+  // x,y: the floor point between the feet; k: pixels per unit (the dancer is about 200 units tall)
+  const sx = Math.cos(p.spin * TAU), back = sx < 0, sq = 1 + p.sq;
+  ctx.save(); ctx.translate(x + p.hx * k, y); ctx.scale(k * Math.max(0.18, Math.abs(sx)), k * sq);
+  const hipY = -96 + p.hy, line = (x0, y0, x1, y1, w, c) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); };
+  const leg = (side, a, kn) => { const hx = side * 11, ax = hx + Math.sin(a) * 46 * side, ay = hipY + Math.cos(a) * 46, a2 = a + kn, fx = ax + Math.sin(a2) * 46 * side, fy = ay + Math.cos(a2) * 46;
+    line(hx, hipY, ax, ay, 19, D.pants); line(ax, ay, fx, fy, 16, D.pants); ctx.fillStyle = D.shoes; ctx.beginPath(); ctx.ellipse(fx + side * 6, fy + 3, 15, 8, 0, 0, TAU); ctx.fill(); };
+  // feet stay planted unless the pose lifts them: legs hang from the hip
+  leg(-1, p.ll, p.lk); leg(1, p.rl, p.rk);
+  ctx.save(); ctx.translate(0, hipY); ctx.rotate(p.lean);
+  ctx.fillStyle = D.pants; ctx.beginPath(); ctx.roundRect(-20, -6, 40, 18, 8); ctx.fill();
+  const arm = (side, a, b) => { const sx0 = side * 20, sy0 = -54, ex = sx0 + Math.sin(a) * 33 * side, ey = sy0 + Math.cos(a) * 33, a2 = a + b, hx = ex + Math.sin(a2) * 31 * side, hy = ey + Math.cos(a2) * 31;
+    line(sx0, sy0, ex, ey, 14, D.top2); line(ex, ey, hx, hy, 12, D.skin); ctx.fillStyle = D.skin; ctx.beginPath(); ctx.arc(hx, hy, 8, 0, TAU); ctx.fill(); };
+  if (back) { arm(-1, p.la, p.lb); arm(1, p.ra, p.rb); }
+  ctx.fillStyle = D.top; ctx.beginPath(); ctx.roundRect(-23, -64, 46, 64, [14, 14, 8, 8]); ctx.fill();
+  ctx.fillStyle = D.top2; ctx.fillRect(-23, -10, 46, 8);
+  if (!back) { ctx.fillStyle = D.acc; ctx.beginPath(); ctx.moveTo(-8, -40); ctx.lineTo(0, -50); ctx.lineTo(8, -40); ctx.lineTo(0, -30); ctx.closePath(); ctx.fill(); }
+  // head
+  ctx.save(); ctx.translate(0, -70); ctx.rotate(p.head);
+  ctx.fillStyle = D.skin; ctx.fillRect(-6, -8, 12, 10);
+  const hy = -30;
+  if (D.hairStyle === 'puff') { ctx.fillStyle = D.hair; ctx.beginPath(); ctx.arc(0, hy - 10, 34, 0, TAU); ctx.fill(); }
+  if (D.hairStyle === 'pony') { ctx.save(); ctx.translate(back ? 0 : 18, hy - 14); ctx.rotate(0.6 + Math.sin(performance.now() / 160) * 0.25); ctx.fillStyle = D.hair; ctx.beginPath(); ctx.ellipse(10, 18, 9, 24, 0, 0, TAU); ctx.fill(); ctx.restore(); }
+  ctx.fillStyle = D.skin; ctx.beginPath(); ctx.arc(0, hy, 25, 0, TAU); ctx.fill();
+  if (back) { ctx.fillStyle = D.hair; ctx.beginPath(); ctx.arc(0, hy - 2, 25, 0, TAU); ctx.fill(); }
+  else {
+    ctx.fillStyle = '#1b1230'; ctx.beginPath(); ctx.ellipse(-9, hy + 1, 3.2, 4.2, 0, 0, TAU); ctx.ellipse(9, hy + 1, 3.2, 4.2, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,110,140,.45)'; ctx.beginPath(); ctx.arc(-15, hy + 9, 4.5, 0, TAU); ctx.arc(15, hy + 9, 4.5, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#1b1230'; ctx.lineWidth = 2.6; ctx.beginPath(); if (p.lean > 0.3) { ctx.arc(0, hy + 16, 6, 1.15 * Math.PI, 1.85 * Math.PI); } else ctx.arc(0, hy + 8, 7, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+  }
+  if (D.hairStyle === 'puff' && !back) { ctx.fillStyle = D.hair; ctx.beginPath(); ctx.arc(0, hy - 22, 22, Math.PI, TAU); ctx.fill(); }
+  if (D.hairStyle === 'pony' && !back) { ctx.fillStyle = D.hair; ctx.beginPath(); ctx.arc(0, hy - 4, 26, Math.PI * 1.05, Math.PI * 1.95); ctx.lineTo(16, hy - 14); ctx.lineTo(-16, hy - 10); ctx.fill(); ctx.fillStyle = D.acc; ctx.fillRect(14, hy - 24, 7, 7); }
+  if (D.hairStyle === 'cap') { ctx.fillStyle = D.acc; ctx.beginPath(); ctx.arc(0, hy - 6, 26, Math.PI, TAU); ctx.fill(); ctx.fillRect(back ? -26 : -6, hy - 9, 34, 7); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, hy - 30, 3.5, 0, TAU); ctx.fill(); }
+  ctx.restore();
+  if (!back) { arm(-1, p.la, p.lb); arm(1, p.ra, p.rb); }
+  ctx.restore(); ctx.restore();
+}
+
+// ---------------------------------------------------------------- layout
+let W = 0, H = 0, DPR = 1, SAFE_T = 0, SAFE_B = 0, L = {};
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  const r = $('safe').getBoundingClientRect(); SAFE_T = r.top; SAFE_B = H - r.bottom;
+  const stageH = Math.max(190, Math.round(H * 0.36)), lw = Math.min(W * 0.94, 480) / 4;
+  L = { stageH, top: stageH, hitY: H - SAFE_B - Math.max(70, H * 0.1), lw, x0: (W - lw * 4) / 2, floorY: stageH - Math.max(26, stageH * 0.13) };
+}
+addEventListener('resize', resize); resize();
+
+// ---------------------------------------------------------------- game state
+const WIN = { P: 0.05, G: 0.095, O: 0.145 };
+let G = { mode: 'title', song: null, si: 0, t0: 0, paused: false, notes: [], score: 0, combo: 0, maxCombo: 0, groove: 70, judges: { P: 0, G: 0, O: 0, M: 0 }, acc: 0,
+  holds: {}, fx: [], parts: [], pops: [], flash: [0, 0, 0, 0], move: null, lastSpecial: 0, evI: 0, events: [], failed: false, ended: false, endT: 0, laneDown: [0, 0, 0, 0] };
+const LEAD = [2.0, 1.5, 1.15];
+function songTime() { if (!AC || !G.song || G.mode === 'title') return 0; return AC.currentTime - G.t0 - (AC.outputLatency || 0) - SAVE.off / 1000; }
+function startSong(i) {
+  audioInit(); if (AC.state === 'suspended') AC.resume();
+  const song = compose(SONGS[i]); newBus(song.spb);
+  const events = []; for (let b = 0; b < song.nBars; b++) events.push(...backingBar(song, b)); events.sort((a, b) => a[0] - b[0]);
+  Object.assign(G, { mode: 'play', song, si: i, t0: AC.currentTime + 0.35, paused: false, score: 0, combo: 0, maxCombo: 0, groove: 70, judges: { P: 0, G: 0, O: 0, M: 0 }, acc: 0,
+    holds: {}, fx: [], parts: [], pops: [], flash: [0, 0, 0, 0], move: null, lastSpecial: 0, events, evI: 0, failed: false, ended: false, endT: 0,
+    notes: song.notes.map(n => ({ ...n, st: 0, w: 0 })) });
+  showScreen(null); $('pausebtn').classList.add('on');
+}
+function schedule() {
+  if (G.mode !== 'play' || G.paused || !AC) return;
+  const horizon = AC.currentTime - G.t0 + 0.25;
+  while (G.evI < G.events.length && G.events[G.evI][0] < horizon) { const [t, f] = G.events[G.evI++]; if (!G.failed) f(G.t0 + t); }
+}
+setInterval(schedule, 30);
+
+function setMove(name, side, dur, t) { G.move = { name, side, t0: t, dur, hold: false }; }
+function pop(text, col, x, y, big) { if (!big) G.pops = G.pops.filter(p => p.big); G.pops.push({ text, col, x, y, t: 0, big }); }
+function burst(lane, col, n = 14) { const x = L.x0 + (lane + 0.5) * L.lw, y = L.hitY; for (let i = 0; i < n; i++) { const a = Math.random() * TAU, s = 80 + Math.random() * 260; G.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 120, life: 0.5 + Math.random() * 0.3, t: 0, col, r: 2 + Math.random() * 3 }); } }
+function confetti(n) { for (let i = 0; i < n; i++) G.parts.push({ x: Math.random() * W, y: -10 - Math.random() * 40, vx: (Math.random() - 0.5) * 60, vy: 60 + Math.random() * 120, life: 2.2 + Math.random(), t: 0, col: LANE_COL[i % 4], r: 3 + Math.random() * 3, conf: Math.random() * TAU }); }
+function groove(d) { if (SAVE.nofail && d < 0) d *= 0.5; G.groove = clamp(G.groove + d, 0, 100); if (G.groove <= 0 && !SAVE.nofail && !G.failed) failSong(); }
+
+function hitLane(lane, id) {
+  if (G.mode !== 'play' || G.paused || G.failed || G.ended) return;
+  const t = songTime(); G.laneDown[lane] = 1; G.flash[lane] = 1;
+  let best = null;
+  for (const n of G.notes) { if (n.st !== 0 || n.lane !== lane) continue; const d = t - n.t; if (d < -WIN.O) break; if (Math.abs(d) <= WIN.O && (!best || n.t < best.t)) best = n; }
+  if (!best) { groove(-1.5); setMove(LANE_MOVE[lane][0], LANE_MOVE[lane][1], 0.3, t); return; }
+  const d = Math.abs(t - best.t), j = d <= WIN.P ? 'P' : d <= WIN.G ? 'G' : 'O';
+  best.st = 1; best.w = j === 'P' ? 1 : j === 'G' ? 0.75 : 0.45; G.judges[j]++; G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo);
+  const mult = 1 + Math.min(3, Math.floor(G.combo / 25)) * 0.5; G.score += Math.round({ P: 300, G: 200, O: 100 }[j] * mult);
+  groove(j === 'P' ? 2.2 : j === 'G' ? 1.6 : 0.6);
+  SND.lead(best.midi, best.hold ? best.end - best.t : best.dur * 0.8, 1);
+  pop(j === 'P' ? 'PERFECT' : j === 'G' ? 'GREAT' : 'GOOD', j === 'P' ? '#ff4fa3' : j === 'G' ? '#2ee6ff' : '#8dff5a', L.x0 + L.lw * 2, L.hitY - 90);
+  burst(lane, LANE_COL[lane], j === 'P' ? 18 : 10);
+  if (best.hold) { best.st = 5; G.holds[id] = best; const [m, s] = HOLD_MOVE[lane]; G.move = { name: m, side: s, t0: t, dur: best.end - best.t, hold: true }; }
+  else if (best.pair && G.notes.some(n => n !== best && n.t === best.t && n.st === 1)) setMove('vee', 0, 0.42, t);
+  else setMove(LANE_MOVE[lane][0], LANE_MOVE[lane][1], 0.34, t);
+  // streak milestones: a special move, the crowd, confetti
+  if (G.combo % 25 === 0) { const sp = SPECIALS[(G.combo / 25 - 1) % SPECIALS.length]; G.special = { name: sp, t0: t, dur: Math.min(1.6, G.song.spb * 3) }; SND.cheer(0, 0.8); confetti(70); pop(G.combo + ' STREAK!', '#ffc23d', W / 2, L.stageH * 0.3, 1); }
+}
+function releaseLane(lane, id) {
+  G.laneDown[lane] = 0; const n = G.holds[id]; if (!n) return; delete G.holds[id];
+  if (n.st !== 5) return; const t = songTime();
+  if (t >= n.end - 0.12) holdDone(n); else { n.st = 4; n.w *= 0.5; G.combo = 0; groove(-4); if (G.move && G.move.hold) G.move = null; pop('LET GO', '#aaa', L.x0 + L.lw * 2, L.hitY - 90); }
+}
+function holdDone(n) { n.st = 2; const beats = (n.end - n.t) / G.song.spb; G.score += Math.round(60 * beats * (1 + Math.min(3, Math.floor(G.combo / 25)) * 0.5)); groove(2); burst(n.lane, '#ffffff', 16); pop('HOLD!', '#ffc23d', L.x0 + L.lw * 2, L.hitY - 90); if (G.move && G.move.hold) G.move.dur = 0; }
+function miss(n) {
+  n.st = 3; G.judges.M++; G.combo = 0; groove(-10); pop('MISS', '#9a8fb3', L.x0 + L.lw * 2, L.hitY - 90); SND.thud();
+  G.move = { name: 'stumble', side: n.lane > 1 ? 1 : 0, t0: songTime(), dur: 0.45, hold: false }; G.special = null;
+}
+function failSong() {
+  G.failed = true; G.endT = songTime(); SND.aww(); if (BUS) BUS.gain.setTargetAtTime(0, AC.currentTime, 0.4);
+  G.move = { name: 'sad', side: 0, t0: G.endT, dur: 99, hold: true }; setTimeout(() => results(false), 1800);
+}
+function update(dt) {
+  if (G.mode !== 'play' || G.paused) return;
+  const t = songTime();
+  if (!G.failed && !G.ended) {
+    for (const n of G.notes) {
+      if (n.t > t + 0.2) break;
+      if (AUTO && n.st === 0 && t >= n.t) { hitLane(n.lane, 'auto' + n.lane); if (!n.hold) G.laneDown[n.lane] = 0; }
+      if (n.st === 0 && t > n.t + WIN.O) miss(n);
+      if (n.st === 5 && t >= n.end) { holdDone(n); for (const k in G.holds) if (G.holds[k] === n) delete G.holds[k]; if (AUTO) G.laneDown[n.lane] = 0; }
+    }
+    if (t > G.song.end) { G.ended = true; G.endT = t; G.move = { name: 'bow', side: 0, t0: t, dur: 99, hold: true }; SND.cheer(0, 1); confetti(120); setTimeout(() => results(true), 2200); }
+  }
+  for (let i = 0; i < 4; i++) G.flash[i] = Math.max(0, G.flash[i] - dt * 4);
+  for (const p of G.parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.conf !== undefined ? 30 : 600) * dt; if (p.conf !== undefined) { p.conf += dt * 6; p.vx *= 0.99; } }
+  G.parts = G.parts.filter(p => p.t < p.life); for (const p of G.pops) p.t += dt; G.pops = G.pops.filter(p => p.t < 0.7);
+}
+function results(win) {
+  if (G.mode !== 'play') return;
+  G.mode = 'result'; $('pausebtn').classList.remove('on');
+  const n = G.notes.length, acc = G.notes.reduce((s, x) => s + x.w, 0) / n, stars = win ? (acc >= 0.93 ? 3 : acc >= 0.8 ? 2 : 1) : 0, S = SONGS[G.si];
+  if (!AUTO) { SAVE.best[G.si] = Math.max(SAVE.best[G.si] || 0, G.score); SAVE.stars[G.si] = Math.max(SAVE.stars[G.si] || 0, stars); save(); }
+  $('r-title').textContent = win ? (stars === 3 ? 'Show stopper!' : stars === 2 ? 'Crowd pleaser!' : 'You made it!') : 'The crowd went quiet';
+  $('r-stars').innerHTML = '★'.repeat(stars) + '<i>' + '★'.repeat(3 - stars) + '</i>';
+  $('r-song').textContent = S.name + (SAVE.best[G.si] === G.score && G.score ? ' · new best!' : '');
+  $('r-score').textContent = G.score.toLocaleString(); $('r-acc').textContent = Math.round(acc * 100) + '%'; $('r-combo').textContent = G.maxCombo;
+  $('r-p').textContent = 'Perfect ' + G.judges.P; $('r-g').textContent = 'Great ' + G.judges.G; $('r-o').textContent = 'Good ' + G.judges.O; $('r-m').textContent = 'Miss ' + G.judges.M;
+  const nxt = G.si + 1 < SONGS.length && unlocked(G.si + 1); $('b-next').style.display = nxt ? '' : 'none';
+  showScreen('result');
+}
+
+// ---------------------------------------------------------------- drawing
+const CROWD = Array.from({ length: 40 }, (_, i) => ({ ph: (i * 0.37) % 1, c: ['#2a1450', '#341a60', '#221042', '#3b1d6b'][i % 4], h: 0.8 + ((i * 7) % 5) * 0.08 }));
+const LIGHT_COLS = ['#ff4fa3', '#2ee6ff', '#ffc23d', '#8dff5a', '#a46bff'];
+function draw(now) {
+  const ctx = g; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const play = G.mode === 'play' || G.mode === 'result' || (G.mode === 'pause');
+  const t = play ? songTime() : now / 1000, spb = play && G.song ? G.song.spb : 60 / 110, beat = play ? t / spb : t / spb, hype = play ? clamp(G.combo / 40, 0, 1) : 0.3;
+  // stage
+  const sh = L.stageH, bg = ctx.createLinearGradient(0, 0, 0, sh); bg.addColorStop(0, '#1a0b38'); bg.addColorStop(1, '#3a1666'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, sh);
+  // string lights along the top
+  for (let i = 0; i < 24; i++) { const x = (i + 0.5) / 24 * W, y = SAFE_T + 30 + Math.sin(i * 0.9) * 6, on = (((Math.floor(beat) + i) % 3) + 3) % 3 === 0; ctx.fillStyle = on ? LIGHT_COLS[i % 5] : 'rgba(255,255,255,.16)'; ctx.beginPath(); ctx.arc(x, y, on ? 3.5 : 2.5, 0, TAU); ctx.fill(); }
+  // spotlights
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const bar = Math.floor(beat / 4);
+  for (const [sx, side] of [[W * 0.12, 1], [W * 0.88, -1]]) {
+    const a = side * (0.42 + Math.sin(beat * Math.PI / 2) * 0.22), len = sh * 1.1, col = LIGHT_COLS[(((bar + (side > 0 ? 0 : 2)) % 5) + 5) % 5];
+    const ex = sx + Math.sin(a) * len, ey = SAFE_T + Math.cos(a) * len, sp = 0.2;
+    const grd = ctx.createLinearGradient(sx, SAFE_T, ex, ey); grd.addColorStop(0, col + '66'); grd.addColorStop(1, col + '00');
+    ctx.fillStyle = grd; ctx.beginPath(); ctx.moveTo(sx, SAFE_T); ctx.lineTo(sx + Math.sin(a - sp) * len, SAFE_T + Math.cos(a - sp) * len); ctx.lineTo(sx + Math.sin(a + sp) * len, SAFE_T + Math.cos(a + sp) * len); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  // floor disc with a ring on every beat
+  const cx = W / 2, fy = L.floorY, fr = Math.min(W * 0.36, 190);
+  const fg = ctx.createRadialGradient(cx, fy, 4, cx, fy, fr); fg.addColorStop(0, '#6a2fb0'); fg.addColorStop(1, '#2a0f52'); ctx.fillStyle = fg; ctx.beginPath(); ctx.ellipse(cx, fy, fr, fr * 0.2, 0, 0, TAU); ctx.fill();
+  const ring = ((beat % 1) + 1) % 1; ctx.strokeStyle = `rgba(255,255,255,${0.5 * (1 - ring)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(cx, fy, fr * (0.3 + ring * 0.7), fr * 0.2 * (0.3 + ring * 0.7), 0, 0, TAU); ctx.stroke();
+  // the dancer
+  let pose = idlePose(beat, hype);
+  if (play && G.move) { const m = G.move, mt = t - m.t0, env = m.hold ? Math.min(1, mt / 0.06) * (mt < m.dur + 0.02 ? 1 : Math.max(0, 1 - (mt - m.dur) / 0.2)) : Math.min(1, mt / 0.05) * Math.max(0, Math.min(1, 1 - (mt - m.dur) / 0.25));
+    if (env > 0) { let mp = MOVES[m.name](mt); if (m.side) mp = mirror(mp); pose = blend(pose, mp, env); } else G.move = null; }
+  if (play && G.special && !(G.move && G.move.name === 'stumble')) { const s = G.special, st = t - s.t0; if (st > s.dur + 0.3) G.special = null; else { const env = Math.min(1, st / 0.1) * Math.min(1, (s.dur + 0.3 - st) / 0.3); pose = blend(pose, MOVES[s.name](st), env); } }
+  const dk = clamp((fy - SAFE_T - 46) / 250, 0.4, 1.25);
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(cx + pose.hx * dk, fy + 2, 44 * dk, 9 * dk, 0, 0, TAU); ctx.fill();
+  drawDancer(ctx, DANCERS[SAVE.dancer] || DANCERS[0], pose, cx, fy, dk);
+  if (!play) { const fade = ctx.createLinearGradient(0, sh, 0, H); fade.addColorStop(0, '#2a0f52'); fade.addColorStop(1, '#0d0620'); ctx.fillStyle = fade; ctx.fillRect(0, sh, W, H - sh); }
+  // lanes
+  const lt = L.top, lb = H, lw = L.lw, x0 = L.x0;
+  if (play) {
+  ctx.fillStyle = '#0d0620'; ctx.fillRect(0, lt, W, lb - lt);
+  for (let i = 0; i < 4; i++) {
+    const x = x0 + i * lw, gr = ctx.createLinearGradient(0, lt, 0, lb); gr.addColorStop(0, 'rgba(255,255,255,0.0)'); gr.addColorStop(1, LANE_COL[i] + (G.laneDown[i] && play ? '40' : '18'));
+    ctx.fillStyle = gr; ctx.fillRect(x + 1, lt, lw - 2, lb - lt);
+    if (G.flash[i] > 0) { const fl = ctx.createLinearGradient(0, L.hitY, 0, lt); fl.addColorStop(0, LANE_COL[i] + Math.round(G.flash[i] * 150).toString(16).padStart(2, '0')); fl.addColorStop(1, LANE_COL[i] + '00'); ctx.fillStyle = fl; ctx.fillRect(x + 1, lt, lw - 2, L.hitY - lt); }
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 1; for (let i = 0; i <= 4; i++) { ctx.beginPath(); ctx.moveTo(x0 + i * lw, lt); ctx.lineTo(x0 + i * lw, lb); ctx.stroke(); }
+  // hit line and the pads under it
+  ctx.save(); ctx.shadowColor = '#ff4fa3'; ctx.shadowBlur = 14; ctx.fillStyle = '#ffd1ea'; ctx.fillRect(x0, L.hitY - 2, lw * 4, 4); ctx.restore();
+  for (let i = 0; i < 4; i++) { ctx.fillStyle = LANE_COL[i] + (G.laneDown[i] && play ? 'aa' : '33'); ctx.beginPath(); ctx.roundRect(x0 + i * lw + 8, L.hitY + 10, lw - 16, Math.min(44, H - SAFE_B - L.hitY - 16), 12); ctx.fill(); }
+  if (matchMedia('(hover:hover)').matches) { ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.font = '800 15px system-ui, sans-serif'; ctx.textAlign = 'center'; ['D', 'F', 'J', 'K'].forEach((k, i) => ctx.fillText(k, x0 + (i + 0.5) * lw, L.hitY + 37)); }
+  // tiles
+  if (play && G.song) {
+    const lead = LEAD[SAVE.speed], pps = (L.hitY - lt) / lead, tileH = Math.max(52, lw * 0.72);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, lt, W, lb - lt); ctx.clip();
+    for (const n of G.notes) {
+      if (n.t - t > lead + 0.6) break; if (n.st === 1 || n.st === 2) continue;
+      const yb = n.st === 5 ? L.hitY : L.hitY - (n.t - t) * pps, ytop = n.hold ? L.hitY - (n.end - t) * pps - tileH * 0.5 : yb - tileH;
+      if (yb < lt - 4 || ytop > lb) continue;
+      const x = x0 + n.lane * lw + 4, w = lw - 8, col = LANE_COL[n.lane], gone = n.st === 3 || n.st === 4;
+      ctx.globalAlpha = gone ? 0.25 : 1;
+      if (n.hold) {
+        const tg = ctx.createLinearGradient(0, ytop, 0, yb); tg.addColorStop(0, col + '30'); tg.addColorStop(1, col + (n.st === 5 ? 'ee' : '90'));
+        ctx.fillStyle = tg; ctx.beginPath(); ctx.roundRect(x + w * 0.22, ytop, w * 0.56, yb - ytop, 10); ctx.fill();
+        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+        if (n.st === 5) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = col + '55'; ctx.beginPath(); ctx.arc(x + w / 2, L.hitY, lw * 0.45 + Math.sin(t * 30) * 3, 0, TAU); ctx.fill(); ctx.restore(); }
+      }
+      if (n.st !== 5) {
+        const y = yb - tileH, tg = ctx.createLinearGradient(0, y, 0, yb); tg.addColorStop(0, '#24123f'); tg.addColorStop(1, '#3a1d66');
+        ctx.save(); ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.fillStyle = tg; ctx.beginPath(); ctx.roundRect(x, y, w, tileH, 12); ctx.fill(); ctx.restore();
+        ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(x, y, w, tileH, 12); ctx.stroke();
+        ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(x + 6, yb - 12, w - 12, 6, 3); ctx.fill();
+        // a little shoe print on every tile: the dance step it becomes
+        ctx.fillStyle = col + 'aa'; ctx.beginPath(); ctx.ellipse(x + w / 2, y + tileH * 0.42, w * 0.11, tileH * 0.2, n.lane < 2 ? -0.3 : 0.3, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(x + w / 2 + (n.lane < 2 ? -3 : 3), y + tileH * 0.72, w * 0.07, 0, TAU); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+  }
+  }
+  // crowd in front of the stage edge, hands up when the streak is hot
+  const ch = Math.max(22, sh * 0.1);
+  CROWD.forEach((c, i) => { const n = CROWD.length, x = (i + 0.5) / n * W * 1.1 - W * 0.05, bob = Math.abs(Math.sin(Math.PI * (beat + c.ph))) * (3 + hype * 7), y = lt + 4 - bob, r = ch * 0.32 * c.h;
+    ctx.fillStyle = c.c; if (hype > 0.45) { ctx.strokeStyle = c.c; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - r * 0.8, y - r); ctx.lineTo(x - r * 1.3, y - r * 2.6 - bob); ctx.moveTo(x + r * 0.8, y - r); ctx.lineTo(x + r * 1.3, y - r * 2.6 - bob); ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(x, y - r * 1.2, r, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.roundRect(x - r * 1.3, y - r * 0.4, r * 2.6, r * 2, r); ctx.fill(); });
+  // HUD
+  if (play && G.song && !G.noHud) {
+    const top = SAFE_T + 8;
+    ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.beginPath(); ctx.roundRect(12, top, W - 76, 10, 5); ctx.fill();
+    const gc = G.groove > 60 ? '#8dff5a' : G.groove > 30 ? '#ffc23d' : '#ff4f6a'; ctx.fillStyle = gc; ctx.beginPath(); ctx.roundRect(12, top, (W - 76) * G.groove / 100, 10, 5); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(12, top + 14, (W - 76) * clamp(t / G.song.end, 0, 1), 3);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = '900 24px system-ui, sans-serif'; ctx.fillText(G.score.toLocaleString(), 14, top + 46);
+    ctx.font = '700 13px system-ui, sans-serif'; ctx.fillStyle = '#c9b6e8'; ctx.fillText(SONGS[G.si].name, 14, top + 64);
+    if (G.combo >= 3) { ctx.textAlign = 'right'; ctx.font = '900 30px system-ui, sans-serif'; ctx.fillStyle = '#ffc23d'; ctx.fillText(G.combo, W - 16, top + 52); ctx.font = '800 12px system-ui, sans-serif'; ctx.fillText('STREAK', W - 16, top + 67);
+      const mult = 1 + Math.min(3, Math.floor(G.combo / 25)) * 0.5; if (mult > 1) { ctx.fillStyle = '#ff4fa3'; ctx.fillText('×' + mult, W - 16, top + 82); } }
+    // count-in
+    if (t < G.song.tStep(2, 0) && t > -0.3) { const b = Math.floor(t / spb); const txt = b < 4 ? SONGS[G.si].name : ['3', '2', '1', 'GO!'][b - 4]; if (txt) { ctx.textAlign = 'center'; ctx.font = b < 4 ? '900 28px system-ui, sans-serif' : '900 64px system-ui, sans-serif'; ctx.fillStyle = '#fff'; ctx.save(); ctx.shadowColor = '#ff4fa3'; ctx.shadowBlur = 20; ctx.fillText(txt, W / 2, lt + (L.hitY - lt) * 0.45); ctx.restore(); } }
+  }
+  if (!G.noHud) for (const p of G.pops) { const k = p.t / 0.7; ctx.globalAlpha = 1 - k; ctx.textAlign = 'center'; ctx.font = `900 ${p.big ? 34 : 26}px system-ui, sans-serif`; ctx.fillStyle = p.col; ctx.save(); ctx.shadowColor = p.col; ctx.shadowBlur = 12; ctx.fillText(p.text, p.x, p.y - k * 24); ctx.restore(); }
+  ctx.globalAlpha = 1;
+  for (const p of G.parts) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.col; if (p.conf !== undefined) { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.conf); ctx.fillRect(-p.r, -p.r * 0.5, p.r * 2, p.r); ctx.restore(); } else { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill(); } }
+  ctx.globalAlpha = 1;
+}
+
+// ---------------------------------------------------------------- loop
+let last = performance.now();
+function frame(now) { requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); last = now; update(dt); draw(now); }
+requestAnimationFrame(frame);
+
+// ---------------------------------------------------------------- input
+function laneAt(x) { const i = Math.floor((x - L.x0) / L.lw); return i >= 0 && i < 4 ? i : (x < L.x0 && x > L.x0 - L.lw * 0.6 ? 0 : x >= L.x0 + L.lw * 4 && x < L.x0 + L.lw * 4.6 ? 3 : -1); }
+const PTR = {};
+cv.addEventListener('pointerdown', e => { e.preventDefault(); if (G.mode !== 'play') return; if (e.clientY < L.top - 30) return; const l = laneAt(e.clientX); if (l < 0) return; PTR[e.pointerId] = l; try { cv.setPointerCapture(e.pointerId); } catch (er) { } hitLane(l, 'p' + e.pointerId); });
+const up = e => { const l = PTR[e.pointerId]; if (l === undefined) return; delete PTR[e.pointerId]; releaseLane(l, 'p' + e.pointerId); };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('lostpointercapture', up);
+addEventListener('keydown', e => {
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (G.mode === 'play' && !G.paused) pause(); else if (G.paused) resume(); return; }
+  const l = KEYS[e.code]; if (l === undefined || e.repeat) return; e.preventDefault(); hitLane(l, 'k' + l);
+});
+addEventListener('keyup', e => { const l = KEYS[e.code]; if (l !== undefined) releaseLane(l, 'k' + l); });
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+// ---------------------------------------------------------------- pause
+function pause() { if (G.mode !== 'play' || G.paused || G.failed || G.ended) return; G.paused = true; if (AC) AC.suspend(); for (const k in G.holds) releaseLane(G.holds[k].lane, k); showScreen('pause'); }
+function resume() {
+  showScreen(null); let n = 3; const c = $('count'); c.style.display = 'flex'; c.textContent = n;
+  const tick = setInterval(() => { n--; if (n > 0) { c.textContent = n; return; } clearInterval(tick); c.style.display = 'none'; G.paused = false; if (AC) AC.resume(); }, 600);
+}
+$('pausebtn').onclick = pause;
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+// ---------------------------------------------------------------- menus
+function showScreen(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === 's-' + id)); if (id === 'songs') buildSongs(); if (id === 'dancer') buildDancers(); if (id === 'set') buildSettings(); }
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => showScreen(b.dataset.go));
+const totalStars = () => Object.values(SAVE.stars).reduce((a, b) => a + b, 0);
+const unlocked = i => i < 3 || totalStars() >= (i - 2) * 2;
+function buildSongs() {
+  const el = $('songlist'); el.innerHTML = '';
+  SONGS.forEach((s, i) => {
+    const ok = unlocked(i), st = SAVE.stars[i] || 0, b = document.createElement('button'); b.className = 'song' + (ok ? '' : ' locked');
+    b.innerHTML = `<div class="no" style="background:${LANE_COL[i % 4]}">${ok ? i + 1 : '🔒'}</div><div class="meta"><b>${s.name}</b><span>${STYLE_NAME[s.style]} · ${s.bpm} BPM · <span class="dots">${'●'.repeat(s.diff)}</span>${ok ? '' : ' · ' + (i - 2) * 2 + '★ to unlock'}</span></div><div class="stars">${'★'.repeat(st)}<span style="opacity:.25">${'★'.repeat(3 - st)}</span></div>`;
+    if (ok) b.onclick = () => startSong(i); el.appendChild(b);
+  });
+}
+function buildDancers() {
+  const el = $('dancerlist'); el.innerHTML = '';
+  DANCERS.forEach((D, i) => {
+    const d = document.createElement('div'); d.className = 'dancer' + (SAVE.dancer === i ? ' sel' : ''); const c = document.createElement('canvas'); c.width = 150; c.height = 200; d.appendChild(c); d.appendChild(document.createTextNode(D.name));
+    const x = c.getContext('2d'); drawDancer(x, D, MOVES.vee(0), 75, 190, 0.78);
+    d.onclick = () => { SAVE.dancer = i; save(); buildDancers(); }; el.appendChild(d);
+  });
+}
+function seg(id, key) { const s = $(id); s.querySelectorAll('button').forEach(b => { b.classList.toggle('on', +b.dataset.v === SAVE[key]); b.onclick = () => { SAVE[key] = +b.dataset.v; save(); seg(id, key); }; }); }
+function buildSettings() {
+  seg('seg-speed', 'speed'); seg('seg-nofail', 'nofail');
+  const v = $('vol'); v.value = SAVE.vol; v.oninput = () => { SAVE.vol = +v.value; if (MASTER) MASTER.gain.value = SAVE.vol / 100; save(); };
+  const o = $('off'); o.value = SAVE.off; $('offv').textContent = SAVE.off + ' ms'; o.oninput = () => { SAVE.off = +o.value; $('offv').textContent = SAVE.off + ' ms'; save(); };
+}
+$('b-play').onclick = () => { audioInit(); if (AC && AC.state === 'suspended') AC.resume(); showScreen('songs'); };
+$('b-dancer').onclick = () => showScreen('dancer'); $('b-how').onclick = () => showScreen('how'); $('b-set').onclick = () => showScreen('set');
+$('b-resume').onclick = resume;
+$('b-restart').onclick = () => { if (AC) AC.resume(); startSong(G.si); };
+$('b-quit').onclick = () => { if (AC) AC.resume(); if (BUS) BUS.gain.value = 0; G.mode = 'title'; G.paused = false; $('pausebtn').classList.remove('on'); showScreen('songs'); };
+$('b-retry').onclick = () => startSong(G.si); $('b-next').onclick = () => startSong(G.si + 1); $('b-list').onclick = () => { G.mode = 'title'; showScreen('songs'); };
+
+// test hooks (headless checks and screenshots)
+if (TEST || AUTO) window.BF = { G, SONGS, compose, startSong, songTime, hitLane, releaseLane, pause, resume, results, L: () => L, setL: o => Object.assign(L, o), SAVE };
+</script>
+</body>
+</html>
