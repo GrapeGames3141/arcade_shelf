@@ -102,7 +102,7 @@
   .rec .out .n { position: absolute; right: -2px; bottom: -2px; font: 900 13px sans-serif; color: #fff; text-shadow: 0 1px 2px #000; }
   .rec .nm { flex: 1; min-width: 0; } .rec .nm b { display: block; font-size: 15px; } .rec .ing { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
   .rec .ing span { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; font-weight: 800; background: #fff; border-radius: 8px; padding: 1px 5px 1px 2px; }
-  .rec .ing span.miss { color: #c0392b; } .rec .ing img { width: 18px; height: 18px; image-rendering: pixelated; } .era { font-size: 11px; font-weight: 700; opacity: .75; margin: 6px 2px 2px; } .era span.got { color: #3d8f63; } .era span.next { color: #c26a1d; text-decoration: underline; } .era.wait { font-style: italic; } .rec .how { display: block; font-size: 11px; font-style: italic; opacity: .7; margin-top: 2px; }
+  .rec .ing span.miss { color: #c0392b; } .rec .ing img { width: 18px; height: 18px; image-rendering: pixelated; } .era { font-size: 11px; font-weight: 700; opacity: .75; margin: 6px 2px 2px; } .era span.got { color: #3d8f63; } .era span.next { color: #c26a1d; text-decoration: underline; } .era.wait { font-style: italic; } .ctabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; } .ctabs button { font: inherit; font-size: 12px; font-weight: 800; border: 0; border-radius: 10px; padding: 5px 8px; background: #efe6d6; color: #6b5d4a; cursor: pointer; } .ctabs button.on { background: #5aae7c; color: #fff; } .rec .go.far { background: #c9bfae; font-size: 11px; max-width: 92px; line-height: 1.15; } .rec .how { display: block; font-size: 11px; font-style: italic; opacity: .7; margin-top: 2px; }
   .rec .go { flex: none; background: var(--accent2); color: #fff; border-radius: 10px; padding: 8px 10px; font-weight: 900; font-size: 14px; }
   .rec.no .go { background: #bbb; }
   .kiln { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 6px 0 12px; }
@@ -311,6 +311,30 @@ function buildAtlas() {
   const PAINTS = { red: '#e8746b', orange: '#f2a65a', yellow: '#f5d76e', green: '#7cc68a', blue: '#7ba6e8', purple: '#b28ae0', white: '#f4f1ea', black: '#4a4652' };
   for (const k in PAINTS) paint('paint_' + k, (x, y, r) => { const b = hex(PAINTS[k]); const row = Math.floor(y / 4); let s = 0.95 + r() * 0.06; if (y % 4 === 3) s = 0.82; if ((x + row * 6) % 16 === 0) s = 0.86; return shadeC(b, s); });
   for (let s = 0; s < 6; s++) paint('crack' + s, (x, y, r) => { const n = h3(x, y, s >> 1, 77); const lines = Math.abs(x - y) < (s + 1) * 0.35 || Math.abs(x + y - 15) < s * 0.3 || (s > 2 && Math.abs(x - 4) < 0.6 && y > 8) || (s > 3 && Math.abs(y - 11) < 0.6); return lines && n < 0.75 ? [30, 26, 34, 170] : [0, 0, 0, 0]; });
+  // ---- the modern world: building materials, machines, more crops ----
+  for (const k in PAINTS) { paint('wool_' + k, (x, y, r) => { const b = hex(PAINTS[k]); const v = ((x + (y >> 1)) % 4 < 2) !== ((y >> 1) % 2 === 0) ? 1.04 : 0.93; return shadeC(b, v * (0.97 + r() * 0.05)); });
+    paint('conc_' + k, (x, y, r) => shadeC(hex(PAINTS[k]), 0.95 + r() * 0.04 - (x === 15 || y === 15 ? 0.04 : 0))); }
+  paint('concrete', speck('#b9b7bf', 0.9, 1.05, 0.3));
+  paint('asphalt', speck('#4a4950', 0.8, 1.2, 0.5));
+  paint('road', (x, y, r) => (x === 7 || x === 8) && y % 8 < 5 ? [245, 210, 80, 255] : speck('#4a4950', 0.8, 1.2, 0.5)(x, y, r));
+  paint('road2', (x, y, r) => (y === 7 || y === 8) && x % 8 < 5 ? [245, 210, 80, 255] : speck('#4a4950', 0.8, 1.2, 0.5)(x, y, r));
+  paint('girder', (x, y, r) => { const e = x < 2 || y < 2 || x > 13 || y > 13, d = Math.abs(x - y) < 1.2 || Math.abs(x + y - 15) < 1.2; if (!e && !d) return [0, 0, 0, 0]; const c = hex('#c0503c'); return shadeC(c, e ? (x < 1 || y < 1 ? 1.08 : 0.92) : 1) .concat(255); });
+  paint('steelpanel', (x, y, r) => { let c = shadeC(hex('#b9c2cc'), 0.96 + (x + y) / 300 + r() * 0.03); if (x === 0 || y === 0) c = shadeC(c, 1.1); if (x === 15 || y === 15) c = shadeC(c, 0.8); if ((x === 2 || x === 13) && (y === 2 || y === 13)) c = [120, 128, 140]; return c; });
+  paint('roof', (x, y, r) => { const row = y >> 2, off = row % 2 ? 4 : 0, edge = y % 4 === 3 || (x + off) % 8 === 0; return shadeC(hex('#c4573f'), edge ? 0.72 : 0.95 + r() * 0.08 - (y % 4) * 0.03); });
+  paint('thatch', (x, y, r) => shadeC(hex('#d8b25e'), (x * 7 + y * 3) % 5 === 0 ? 0.78 : 0.92 + r() * 0.14 - (y % 5 === 4 ? 0.12 : 0)));
+  paint('bulb', (x, y, r) => { if (x === 0 || y === 0 || x === 15 || y === 15) return [210, 214, 220, 255]; const d = Math.hypot(x - 7.5, y - 7.5); return d < 3 ? [255, 255, 245, 255] : shadeC(hex('#fff3c4'), 1 - d * 0.015); });
+  paint('hay_top', (x, y, r) => { const d = Math.hypot(x - 7.5, y - 7.5); return shadeC(hex('#e2c25a'), (Math.floor(d) % 2 ? 0.9 : 1) * (0.95 + r() * 0.08)); });
+  paint('hay_side', (x, y, r) => { if (y === 4 || y === 11) return [176, 96, 52, 255]; return shadeC(hex('#e2c25a'), x % 3 === 0 ? 0.86 : 0.96 + r() * 0.08); });
+  paint('checker', (x, y) => ((x >> 2) + (y >> 2)) % 2 ? [244, 241, 234, 255] : [74, 70, 82, 255]);
+  paint('belt', (x, y, r) => { if (x < 2 || x > 13) return [120, 124, 132, 255]; const ch = Math.abs(x - 7.5) + ((y + 16) % 8) ; return (ch > 7 && ch < 9.2) ? [250, 200, 70, 255] : shadeC(hex('#3e3d45'), 0.95 + r() * 0.1); });
+  paint('machine', (x, y, r) => { let c = shadeC(hex('#f2a03c'), 0.96 + r() * 0.05); if (x === 0 || y === 0 || x === 15 || y === 15) c = [70, 68, 78]; if (y > 9 && y < 13 && x > 2 && x < 13 && (x + y) % 2) c = [60, 58, 66]; return c; });
+  paint('asm_top', (x, y, r) => { if (x === 0 || y === 0 || x === 15 || y === 15) return [70, 68, 78, 255]; if ((x === 5 || x === 10) || (y === 5 || y === 10)) return [196, 202, 210, 255]; return shadeC(hex('#7ba6e8'), 0.96 + r() * 0.06); });
+  paint('asm_side', (x, y, r) => { let c = speck('#b9c2cc', 0.9, 1.05, 0.2)(x, y, r); if (y < 3) c = [123, 166, 232]; if (x > 4 && x < 11 && y > 6 && y < 12) c = (x + y) % 3 ? [40, 44, 56] : [120, 240, 170]; return c; });
+  paint('pane', (x, y, r) => { if (x < 1 || y < 1 || x > 14 || y > 14 || x === 7 || x === 8) return [230, 232, 236, 255]; return (x - y + 20) % 9 === 0 ? [255, 255, 255, 160] : [210, 236, 250, 70]; });
+  const cropArt = (name, leaf, crop, kind) => { for (let s = 0; s < 4; s++) paint(name + s, (x, y, r) => { const h = 3 + s * 3;
+    if (kind === 'root') { for (const bx of [3, 8, 12]) { if (Math.abs(x - bx - Math.sin(y) * 0.6) < 1 && y >= 15 - h) return shadeC(hex(leaf), 0.85 + r() * 0.2); if (s === 3 && Math.abs(x - bx) < 1.5 && y > 13) return hex(crop).concat(255); } return [0, 0, 0, 0]; }
+    for (const bx of [4, 11]) { if (Math.abs(x - bx) < 0.8 && y >= 16 - h - 2) return shadeC(hex('#6f9a4a'), 0.9); if (s >= 2 && Math.abs(x - bx) < 3 && Math.abs(y - (16 - h + 1)) < 1.5 && (x + y) % 2) return shadeC(hex(leaf), 0.95); if (s === 3 && Math.hypot(x - bx, y - (16 - h - 1)) < 2) return hex(crop).concat(255); } return [0, 0, 0, 0]; }); };
+  cropArt('carrots', '#5fb34e', '#f08a3c', 'root'); cropArt('potatoes', '#4f9a52', '#d8b27a', 'root'); cropArt('cottonplant', '#7aa85a', '#fbfaf4', 'bush');
   // ---- items ----
   const icon = (name, draw) => { const c = document.createElement('canvas'); c.width = c.height = TS; const g = c.getContext('2d'); draw(g); const d = g.getImageData(0, 0, TS, TS).data; paint(name, (x, y) => { const o = (y * TS + x) * 4; return [d[o], d[o + 1], d[o + 2], d[o + 3] > 90 ? 255 : 0]; }); };
   const stick = (g, c = '#9c6b42') => { g.strokeStyle = c; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath(); g.moveTo(3.5, 12.5); g.lineTo(11, 5); g.stroke(); };
@@ -345,6 +369,41 @@ function buildAtlas() {
   icon('flint', g => { g.fillStyle = '#3f4250'; g.beginPath(); g.moveTo(3, 12); g.lineTo(7, 3); g.lineTo(13, 6); g.lineTo(12, 13); g.fill(); g.fillStyle = '#7d8092'; g.beginPath(); g.moveTo(5, 11); g.lineTo(7.5, 5); g.lineTo(11, 7); g.fill(); g.fillStyle = '#c3c6d2'; g.fillRect(7, 5, 1, 2); });
   icon('fibre', g => { g.strokeStyle = '#a9c46a'; g.lineWidth = 1; for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(3 + i, 14); g.quadraticCurveTo(7 + i, 8, 5 + i * 2, 2); g.stroke(); } });
   icon('cord', g => { g.strokeStyle = '#c8a46a'; g.lineWidth = 1.6; g.beginPath(); g.ellipse(8, 8, 5.5, 4, 0.4, 0, TAU); g.stroke(); g.strokeStyle = '#8d6d3c'; g.lineWidth = 1; for (let a = 0; a < 6.2; a += 0.7) { g.beginPath(); g.moveTo(8 + Math.cos(a) * 4.6, 8 + Math.sin(a) * 3.2); g.lineTo(8 + Math.cos(a + 0.3) * 6.3, 8 + Math.sin(a + 0.3) * 4.7); g.stroke(); } });
+  const disk = (name, col, dark, hole) => icon(name, g => { g.fillStyle = dark; g.beginPath(); g.arc(8, 8, 6.5, 0, TAU); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(8, 8, 4.8, 0, TAU); g.fill(); if (hole) { g.fillStyle = dark; g.beginPath(); g.arc(8, 8, 1.6, 0, TAU); g.fill(); } });
+  icon('wheel', g => { g.strokeStyle = '#6e4a2c'; g.lineWidth = 2.2; g.beginPath(); g.arc(8, 8, 6, 0, TAU); g.stroke(); g.lineWidth = 1.2; for (let a = 0; a < 6; a++) { g.beginPath(); g.moveTo(8, 8); g.lineTo(8 + Math.cos(a * 1.047) * 6, 8 + Math.sin(a * 1.047) * 6); g.stroke(); } g.fillStyle = '#a87a4e'; g.beginPath(); g.arc(8, 8, 1.8, 0, TAU); g.fill(); });
+  icon('gear', g => { g.fillStyle = '#9d9aa8'; for (let a = 0; a < 8; a++) { g.save(); g.translate(8, 8); g.rotate(a * TAU / 8); g.fillRect(-1.3, -7.5, 2.6, 3); g.restore(); } g.beginPath(); g.arc(8, 8, 5, 0, TAU); g.fill(); g.fillStyle = '#e9e7ef'; g.beginPath(); g.arc(8, 8, 3.6, 0, TAU); g.fill(); g.fillStyle = '#6e6c78'; g.beginPath(); g.arc(8, 8, 1.5, 0, TAU); g.fill(); });
+  icon('wire', g => { g.strokeStyle = '#d97a3c'; g.lineWidth = 1.6; for (let i = 0; i < 3; i++) { g.beginPath(); g.ellipse(8, 8, 5.5 - i * 1.6, 4 - i * 1.1, 0.4, 0, TAU); g.stroke(); } });
+  icon('steel_plate', g => { g.fillStyle = '#5d6a7c'; g.fillRect(2, 4, 12, 9); g.fillStyle = '#d3dbe6'; g.fillRect(3, 4, 11, 7); g.fillStyle = '#f4f7fb'; g.fillRect(4, 5, 5, 1); });
+  const engineIcon = (name, body, dark, extra) => icon(name, g => { g.fillStyle = dark; g.fillRect(2, 5, 12, 9); g.fillStyle = body; g.fillRect(3, 5, 10, 7); g.fillStyle = dark; for (let i = 0; i < 3; i++) g.fillRect(4 + i * 3, 2, 2, 4); extra && extra(g); });
+  engineIcon('engine_steam', '#9d9aa8', '#4a4652', g => { g.fillStyle = '#e9e7ef'; g.beginPath(); g.arc(4, 3, 2, 0, TAU); g.arc(7, 1.8, 1.8, 0, TAU); g.fill(); });
+  engineIcon('engine', '#d9534f', '#5a2a28', g => { g.fillStyle = '#e9e7ef'; g.fillRect(5, 8, 6, 2); });
+  icon('jet_engine', g => { g.fillStyle = '#5d6a7c'; g.beginPath(); g.moveTo(2, 4); g.lineTo(11, 5); g.lineTo(11, 11); g.lineTo(2, 12); g.fill(); g.fillStyle = '#d3dbe6'; g.fillRect(3, 6, 7, 4); g.fillStyle = '#f2a03c'; g.beginPath(); g.moveTo(11, 6); g.lineTo(15, 8); g.lineTo(11, 10); g.fill(); });
+  icon('silicon', g => { g.fillStyle = '#3c4660'; g.beginPath(); g.arc(8, 8, 6, 0, TAU); g.fill(); g.strokeStyle = '#7b8bb8'; g.lineWidth = 0.8; for (let i = 4; i < 13; i += 2) { g.beginPath(); g.moveTo(i, 3); g.lineTo(i, 13); g.stroke(); g.beginPath(); g.moveTo(3, i); g.lineTo(13, i); g.stroke(); } });
+  icon('chip', g => { g.fillStyle = '#c9b45a'; for (let i = 0; i < 4; i++) { g.fillRect(1, 4 + i * 2.6, 3, 1.2); g.fillRect(12, 4 + i * 2.6, 3, 1.2); } g.fillStyle = '#2f3a2f'; g.fillRect(4, 3, 8, 10); g.fillStyle = '#5fbf7a'; g.fillRect(6, 6, 4, 4); });
+  icon('fuel', g => { g.fillStyle = '#b8402e'; g.fillRect(3, 4, 10, 10); g.fillStyle = '#e0624d'; g.fillRect(4, 5, 7, 8); g.fillStyle = '#4a4652'; g.fillRect(9, 2, 3, 3); g.fillStyle = '#ffd34f'; g.fillRect(5, 8, 5, 2); });
+  const bucket = (name, fill) => icon(name, g => { g.fillStyle = '#6e6c78'; g.beginPath(); g.moveTo(3, 5); g.lineTo(13, 5); g.lineTo(11.5, 14); g.lineTo(4.5, 14); g.fill(); g.fillStyle = '#cfcdd8'; g.beginPath(); g.moveTo(4, 6); g.lineTo(12, 6); g.lineTo(10.8, 13); g.lineTo(5.2, 13); g.fill(); if (fill) { g.fillStyle = fill; g.fillRect(4, 5, 8, 2.4); } g.strokeStyle = '#6e6c78'; g.lineWidth = 1; g.beginPath(); g.arc(8, 5, 5, Math.PI, TAU); g.stroke(); });
+  bucket('bucket'); bucket('water_bucket', '#4a90d9'); bucket('milk_bucket', '#fbfaf4');
+  icon('shears', g => { g.strokeStyle = '#cfcdd8'; g.lineWidth = 2; g.beginPath(); g.moveTo(8, 8); g.lineTo(13, 2); g.moveTo(8, 8); g.lineTo(14, 5); g.stroke(); g.strokeStyle = '#d9534f'; g.lineWidth = 2; g.beginPath(); g.arc(5, 10, 2.4, 0, TAU); g.stroke(); g.beginPath(); g.arc(9, 12.5, 2.4, 0, TAU); g.stroke(); });
+  icon('egg', g => { g.fillStyle = '#e8dcc4'; g.beginPath(); g.ellipse(8, 9, 4.2, 5.4, 0, 0, TAU); g.fill(); g.fillStyle = '#fffaf0'; g.beginPath(); g.ellipse(6.6, 7.4, 1.4, 2, 0, 0, TAU); g.fill(); });
+  icon('carrot', g => { g.fillStyle = '#f08a3c'; g.beginPath(); g.moveTo(3, 14); g.lineTo(9, 5); g.lineTo(12, 8); g.fill(); g.fillStyle = '#5fb34e'; g.fillRect(10, 2, 2, 4); g.fillRect(12, 4, 3, 2); });
+  lump('potato', '#d8b27a', '#9c7a4a'); lump('baked_potato', '#e8c56a', '#a8743c');
+  icon('cotton_seeds', g => { g.fillStyle = '#8a7a5a'; for (const [x, y] of [[5, 6], [9, 5], [7, 10], [11, 10], [4, 11]]) { g.beginPath(); g.ellipse(x, y, 1.5, 1.1, 0.6, 0, TAU); g.fill(); } });
+  icon('cotton', g => { g.fillStyle = '#fbfaf4'; for (const [x, y, r] of [[6, 7, 3.4], [10, 7, 3.2], [8, 10, 3.6]]) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); } g.fillStyle = '#8a6243'; g.fillRect(7, 12.5, 2, 3); });
+  icon('wool', g => { g.fillStyle = '#efe9de'; for (const [x, y, r] of [[5, 8, 3.6], [10, 7, 3.8], [8, 11, 3.6], [11, 11, 2.8]]) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); } g.fillStyle = '#d8d0c2'; g.beginPath(); g.arc(9, 9, 1.6, 0, TAU); g.fill(); });
+  icon('cake', g => { g.fillStyle = '#c98a5a'; g.fillRect(2, 8, 12, 6); g.fillStyle = '#fbfaf4'; g.fillRect(2, 6, 12, 3); g.fillStyle = '#e8746b'; for (const x of [4, 8, 12]) g.fillRect(x - 1, 4, 2, 2); });
+  icon('stew', g => { g.fillStyle = '#8a6243'; g.beginPath(); g.ellipse(8, 9, 6.5, 4, 0, 0, Math.PI); g.fill(); g.fillStyle = '#c96a3c'; g.beginPath(); g.ellipse(8, 9, 6, 2, 0, 0, TAU); g.fill(); g.fillStyle = '#f08a3c'; g.fillRect(6, 8, 2, 1); g.fillStyle = '#5fb34e'; g.fillRect(9, 8.5, 2, 1); });
+  // vehicles and rides: little side views
+  const veh = (name, body, draw) => icon(name, g => { draw(g, body); });
+  const wheels = (g, xs, y = 12, r = 2) => { for (const x of xs) { g.fillStyle = '#2c2a33'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.fillStyle = '#9d9aa8'; g.beginPath(); g.arc(x, y, r * 0.4, 0, TAU); g.fill(); } };
+  veh('cart', '#a87a4e', (g, c) => { g.fillStyle = c; g.fillRect(2, 6, 12, 4); g.fillStyle = '#6e4a2c'; g.fillRect(2, 9, 12, 1); g.fillRect(13, 5, 3, 1); wheels(g, [5, 11], 11.5, 2.6); });
+  veh('buggy', '#f2a03c', (g, c) => { g.fillStyle = '#4a4652'; g.fillRect(4, 3, 1, 5); g.fillRect(4, 3, 7, 1); g.fillStyle = c; g.beginPath(); g.moveTo(1, 10); g.lineTo(3, 7); g.lineTo(13, 7); g.lineTo(15, 10); g.fill(); wheels(g, [4, 12], 11.5, 2.8); });
+  veh('car', '#d9534f', (g, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(1, 11); g.lineTo(1, 8); g.lineTo(4, 7.5); g.lineTo(6, 4.5); g.lineTo(11, 4.5); g.lineTo(13, 7.5); g.lineTo(15, 8); g.lineTo(15, 11); g.fill(); g.fillStyle = '#bfe3f5'; g.fillRect(6.5, 5.3, 2, 2.2); g.fillRect(9.2, 5.3, 2.2, 2.2); wheels(g, [4.5, 11.5], 11.5, 2.2); });
+  veh('raft', '#c9935c', (g, c) => { g.fillStyle = '#4a90d9'; g.fillRect(0, 11, 16, 3); for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? '#a87a4e' : c; g.fillRect(1 + i * 2.8, 8, 2.6, 3); } });
+  veh('boat', '#f4f1ea', (g, c) => { g.fillStyle = '#4a90d9'; g.fillRect(0, 12, 16, 3); g.fillStyle = c; g.beginPath(); g.moveTo(1, 8); g.lineTo(15, 8); g.lineTo(12, 13); g.lineTo(3, 13); g.fill(); g.fillStyle = '#d9534f'; g.fillRect(2, 8, 12, 1.4); g.fillStyle = '#4a4652'; g.fillRect(6, 4, 4, 4); });
+  veh('rocket', '#f4f1ea', (g, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(8, 0.5); g.quadraticCurveTo(12, 4, 11, 12); g.lineTo(5, 12); g.quadraticCurveTo(4, 4, 8, 0.5); g.fill(); g.fillStyle = '#d9534f'; g.beginPath(); g.moveTo(5, 9); g.lineTo(2, 14); g.lineTo(5.5, 12); g.fill(); g.beginPath(); g.moveTo(11, 9); g.lineTo(14, 14); g.lineTo(10.5, 12); g.fill(); g.fillStyle = '#7ba6e8'; g.beginPath(); g.arc(8, 6, 1.6, 0, TAU); g.fill(); g.fillStyle = '#f2a03c'; g.fillRect(6.5, 12, 3, 3); });
+  veh('carousel', '#e8746b', (g, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(1, 6); g.lineTo(8, 1); g.lineTo(15, 6); g.fill(); g.fillStyle = '#ffd34f'; g.fillRect(1, 6, 14, 1.5); g.fillStyle = '#c9b45a'; for (const x of [3, 8, 13]) g.fillRect(x - 0.5, 7, 1, 6); g.fillStyle = '#f4f1ea'; g.fillRect(2, 10, 3, 2); g.fillRect(10, 9, 3, 2); g.fillStyle = '#7ba6e8'; g.fillRect(1, 13, 14, 2); });
+  veh('ferris', '#7ba6e8', (g, c) => { g.strokeStyle = c; g.lineWidth = 1.3; g.beginPath(); g.arc(8, 7, 5.6, 0, TAU); g.stroke(); for (let a = 0; a < 8; a++) { g.beginPath(); g.moveTo(8, 7); g.lineTo(8 + Math.cos(a * TAU / 8) * 5.6, 7 + Math.sin(a * TAU / 8) * 5.6); g.stroke(); g.fillStyle = ['#e8746b', '#ffd34f', '#7cc68a', '#b28ae0'][a % 4]; g.fillRect(7 + Math.cos(a * TAU / 8) * 5.6, 7 + Math.sin(a * TAU / 8) * 5.6, 2, 2); } g.strokeStyle = '#4a4652'; g.beginPath(); g.moveTo(4, 15); g.lineTo(8, 7); g.lineTo(12, 15); g.stroke(); });
+  veh('droptower', '#b28ae0', (g, c) => { g.fillStyle = '#9d9aa8'; g.fillRect(7, 1, 2, 14); g.fillStyle = c; g.fillRect(4, 5, 8, 3); g.fillStyle = '#ffd34f'; g.fillRect(6, 0, 4, 1.5); g.fillStyle = '#4a4652'; g.fillRect(3, 14, 10, 2); });
   icon('brick_item', g => { g.fillStyle = '#a8503e'; g.fillRect(2, 6, 12, 6); g.fillStyle = '#d4735e'; g.fillRect(3, 6, 11, 4); });
   icon('snowball', g => { g.fillStyle = '#dfe9f3'; g.beginPath(); g.arc(8, 9, 5, 0, TAU); g.fill(); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(7, 8, 3.5, 0, TAU); g.fill(); });
   for (const k in PAINTS) icon('dye_' + k, g => { g.fillStyle = '#c9b89a'; g.fillRect(4, 3, 8, 2); g.fillStyle = PAINTS[k]; g.beginPath(); g.moveTo(4, 5); g.lineTo(12, 5); g.lineTo(13, 14); g.lineTo(3, 14); g.fill(); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(5, 7, 2, 5); });
@@ -405,6 +464,33 @@ defBlock('wstairs', { name: 'Plank Stairs', tex: T('planks'), render: 'model', m
 for (const k in PAINTS) defBlock('paint_' + k, { name: k[0].toUpperCase() + k.slice(1) + ' Planks', tex: T('paint_' + k), hard: 2, tool: 'axe' });
 defBlock('snowblock', { name: 'Snow', tex: T('snow'), hard: 0.3, tool: 'shovel', drop: 'snowball', dropN: 4 });
 defBlock('berrybush', { name: 'Berry Bush', tex: T('leaves'), render: 'model', model: 'bush', solid: false, opaque: false, cut: true, hard: 0.2, needsFloor: 1, drop: null, berry: 1 });
+// ---- the modern world (append only, so older saves keep their block ids)
+defBlock('fence', { name: 'Fence', tex: T('planks'), render: 'model', model: 'fence', opaque: false, hard: 1.5, tool: 'axe', fuel: 8, tall: 1, fenceLike: 1 });
+defBlock('gate', { name: 'Gate', tex: T('planks'), render: 'model', model: 'gate', opaque: false, hard: 1.5, tool: 'axe', facing: 1, gate: 1, tall: 1, fenceLike: 1 });
+defBlock('table', { name: 'Table', tex: T('planks'), render: 'model', model: 'table', opaque: false, hard: 1.5, tool: 'axe', fuel: 8 });
+defBlock('chair', { name: 'Chair', tex: T('planks'), render: 'model', model: 'chair', opaque: false, hard: 1.2, tool: 'axe', facing: 1, fuel: 6, seat: 1 });
+defBlock('pane', { name: 'Window', tex: T('pane'), render: 'model', model: 'pane', opaque: false, hard: 0.3, facing: 1, drop: null, cut: true });
+for (const k in PAINTS) defBlock('wool_' + k, { name: k[0].toUpperCase() + k.slice(1) + ' Cloth', tex: T('wool_' + k), hard: 0.6, cloth: 1 });
+for (const k in PAINTS) defBlock('conc_' + k, { name: k[0].toUpperCase() + k.slice(1) + ' Concrete', tex: T('conc_' + k), hard: 2.5, tool: 'pick', tier: 1 });
+defBlock('concrete', { name: 'Concrete', tex: T('concrete'), hard: 2.5, tool: 'pick', tier: 1 });
+defBlock('asphalt', { name: 'Asphalt', tex: T('asphalt'), hard: 2, tool: 'pick', road: 1 });
+defBlock('road', { name: 'Road', tex: [T('road'), T('asphalt'), T('asphalt')], hard: 2, tool: 'pick', road: 1 });
+defBlock('road2', { name: 'Road', tex: [T('road2'), T('asphalt'), T('asphalt')], hard: 2, tool: 'pick', road: 1, drop: 'road' });
+defBlock('girder', { name: 'Steel Girder', tex: T('girder'), opaque: false, glassy: 1, hard: 3, tool: 'pick', tier: 1 });
+defBlock('steelpanel', { name: 'Steel Panel', tex: T('steelpanel'), hard: 3, tool: 'pick', tier: 1 });
+defBlock('roof', { name: 'Roof Tiles', tex: T('roof'), hard: 2, tool: 'pick' });
+defBlock('roofstairs', { name: 'Roof Slope', tex: T('roof'), render: 'model', model: 'stairs', opaque: false, hard: 2, tool: 'pick', facing: 1 });
+defBlock('thatch', { name: 'Thatch', tex: T('thatch'), hard: 0.6, fuel: 4 });
+defBlock('thatchstairs', { name: 'Thatch Slope', tex: T('thatch'), render: 'model', model: 'stairs', opaque: false, hard: 0.6, facing: 1, fuel: 4 });
+defBlock('bulb', { name: 'Electric Light', tex: T('bulb'), hard: 0.4, light: 1 });
+defBlock('hay', { name: 'Hay Bale', tex: [T('hay_top'), T('hay_top'), T('hay_side')], hard: 0.6, fuel: 10 });
+defBlock('checker', { name: 'Checker Tiles', tex: T('checker'), hard: 2, tool: 'pick' });
+defBlock('conveyor', { name: 'Conveyor Belt', tex: [T('belt'), T('steelpanel'), T('steelpanel')], render: 'model', model: 'belt', opaque: false, hard: 2, tool: 'pick', facing: 1, belt: 1 });
+defBlock('robot', { name: 'Robot Arm', tex: T('machine'), render: 'model', model: 'robot', opaque: false, hard: 2.5, tool: 'pick', anim: 'robot' });
+defBlock('assembler', { name: 'Assembly Station', tex: [T('asm_top'), T('steelpanel'), T('asm_side')], hard: 3, tool: 'pick', station: 'factory' });
+defBlock('carrots', { name: 'Carrots', tex: T('carrots0'), render: 'cross', solid: false, opaque: false, hard: 0, needsFloor: 1, plant: 1, crop: 1, cropTex: 'carrots', cropGive: ['carrot', 2, 4], cropSeed: 'carrot', drop: null });
+defBlock('potatoes', { name: 'Potatoes', tex: T('potatoes0'), render: 'cross', solid: false, opaque: false, hard: 0, needsFloor: 1, plant: 1, crop: 1, cropTex: 'potatoes', cropGive: ['potato', 2, 4], cropSeed: 'potato', drop: null });
+defBlock('cottonplant', { name: 'Cotton', tex: T('cottonplant0'), render: 'cross', solid: false, opaque: false, hard: 0, needsFloor: 1, plant: 1, crop: 1, cropTex: 'cottonplant', cropGive: ['cotton', 1, 3], cropSeed: 'cotton_seeds', drop: null });
 const BL = BLOCKS; const NB = BLOCKS.length;
 // fast lookup tables
 const OPAQUE = new Uint8Array(256), SOLID = new Uint8Array(256), LIGHT = new Float32Array(256), RENDER = new Uint8Array(256);   // render: 0 air, 1 cube, 2 cross, 3 water, 4 model
@@ -413,7 +499,7 @@ const texOf = (b, face) => Array.isArray(b.tex) ? (face === 2 ? b.tex[0] : face 
 
 // ---------------------------------------------------------------- items (blocks are items too; tools, food and materials from 256)
 const I = {}, ITEMS = [];
-for (const b of BLOCKS) if (b && !b.liquid && b.key !== 'crop' && b.key !== 'farmland' && b.key !== 'bedrock') { ITEMS[b.id] = { id: b.id, key: b.key, name: b.name, tile: texOf(b, 4), block: b.id, stack: 64, fuel: b.fuel }; I[b.key] = b.id; }
+for (const b of BLOCKS) if (b && !b.liquid && !b.crop && b.key !== 'road2' && b.key !== 'farmland' && b.key !== 'bedrock') { ITEMS[b.id] = { id: b.id, key: b.key, name: b.name, tile: texOf(b, 4), block: b.id, stack: 64, fuel: b.fuel }; I[b.key] = b.id; }
 ITEMS[B.kiln].tile = T('kiln_front'); ITEMS[B.chest].tile = T('chest_front'); ITEMS[B.grass].tile = T('grass_side');
 let nextItem = 256;
 function defItem(key, o) { const id = nextItem++; ITEMS[id] = Object.assign({ id, key, name: key, tile: T(key), stack: 64 }, o); I[key] = id; return id; }
@@ -433,6 +519,14 @@ defItem('glider', { name: 'Glider', stack: 1, glider: 1 }); defItem('brick_item'
 for (const k in PAINTS) defItem('dye_' + k, { name: k[0].toUpperCase() + k.slice(1) + ' Dye' });
 // added later: append only, so older saves keep their item ids
 defItem('flint', { name: 'Flint' }); defItem('fibre', { name: 'Plant Fibre', fuel: 2 }); defItem('cord', { name: 'Cord' });
+defItem('wheel', { name: 'Wheel', fuel: 6 }); defItem('gear', { name: 'Gear' }); defItem('wire', { name: 'Copper Wire' }); defItem('steel_plate', { name: 'Steel Plate' });
+defItem('engine_steam', { name: 'Steam Engine', stack: 16 }); defItem('engine', { name: 'Combustion Engine', stack: 16 }); defItem('jet_engine', { name: 'Rocket Engine', stack: 16 });
+defItem('silicon', { name: 'Silicon Wafer' }); defItem('chip', { name: 'Microchip' }); defItem('fuel', { name: 'Ethanol Fuel', fuel: 40 });
+defItem('bucket', { name: 'Bucket', stack: 16 }); defItem('water_bucket', { name: 'Water Bucket', stack: 1 }); defItem('milk_bucket', { name: 'Milk', stack: 1, food: 4, leaves: 'bucket' });
+defItem('shears', { name: 'Shears', stack: 1, dur: 240 }); defItem('egg', { name: 'Egg', stack: 16 });
+defItem('carrot', { name: 'Carrot', food: 3, plant: B.carrots }); defItem('potato', { name: 'Potato', food: 1, plant: B.potatoes }); defItem('baked_potato', { name: 'Baked Potato', food: 7 });
+defItem('cotton_seeds', { name: 'Cotton Seeds', plant: B.cottonplant }); defItem('cotton', { name: 'Cotton' }); defItem('wool', { name: 'Wool' });
+defItem('cake', { name: 'Cake', food: 14, stack: 8 }); defItem('stew', { name: 'Stew', food: 10, stack: 1 });
 // drops
 for (const b of BLOCKS) if (b) b.dropId = b.drop === null ? 0 : b.drop ? I[b.drop] : (ITEMS[b.id] ? b.id : 0);
 </script>
@@ -631,6 +725,13 @@ function modelBoxes(id, meta) {
     case 'ladder': return [rotBox([0, 0, 14, 16, 16, 16], f)];
     case 'stairs': return [[0, 0, 0, 16, 8, 16], rotBox([0, 8, 8, 16, 16, 16], f)];
     case 'door': { const open = meta & 8; return [rotBox(open ? [0, 0, 0, 3, 16, 16] : [0, 0, 13, 16, 16, 16], f)]; }
+    case 'fence': { const o = [[6, 0, 6, 10, 16, 10]]; if (meta & 1) o.push([10, 6, 7, 16, 9, 9], [10, 11, 7, 16, 14, 9]); if (meta & 2) o.push([0, 6, 7, 6, 9, 9], [0, 11, 7, 6, 14, 9]); if (meta & 4) o.push([7, 6, 10, 9, 9, 16], [7, 11, 10, 9, 14, 16]); if (meta & 8) o.push([7, 6, 0, 9, 9, 6], [7, 11, 0, 9, 14, 6]); return o; }
+    case 'gate': { if (meta & 8) return [rotBox([0, 0, 7, 2, 16, 9], f), rotBox([14, 0, 7, 16, 16, 9], f), rotBox([0, 5, 9, 2, 14, 16], f), rotBox([14, 5, 9, 16, 14, 16], f)]; return [rotBox([0, 0, 7, 2, 16, 9], f), rotBox([14, 0, 7, 16, 16, 9], f), rotBox([2, 6, 7, 14, 9, 9], f), rotBox([2, 11, 7, 14, 14, 9], f), rotBox([7, 6, 7, 9, 14, 9], f)]; }
+    case 'table': return [[0, 13, 0, 16, 16, 16], [1, 0, 1, 3, 13, 3], [13, 0, 1, 15, 13, 3], [1, 0, 13, 3, 13, 15], [13, 0, 13, 15, 13, 15]];
+    case 'chair': return [[2, 7, 2, 14, 9, 14], [2, 0, 2, 4, 7, 4], [12, 0, 2, 14, 7, 4], [2, 0, 12, 4, 7, 14], [12, 0, 12, 14, 7, 14], rotBox([2, 9, 12, 14, 20, 14], f)];
+    case 'pane': return [rotBox([0, 0, 7, 16, 16, 9], f)];
+    case 'belt': return [[0, 0, 0, 16, 10, 16]];
+    case 'robot': return [[3, 0, 3, 13, 6, 13]];
   }
   return [[0, 0, 0, 16, 16, 16]];
 }
@@ -665,7 +766,7 @@ function meshChunk(c) {
         }
       }
     } else if (r === 2) {
-      let t = bd.tex; if (bd.crop) t = TILE['crop' + Math.min(3, PADM[pidx(x, y, z)] >> 1)];
+      let t = bd.tex; if (bd.crop) t = TILE[(bd.cropTex || 'crop') + Math.min(3, PADM[pidx(x, y, z)] >> 1)];
       const u0 = tx(t), v0 = ty(t), sk = Math.round(255 * psky(x, y, z)), h = 3;
       for (const [a, b2] of [[[0, 0], [16, 16]], [[16, 0], [0, 16]]]) for (const back of [0, 1]) {
         const pts = [[a[0], 0, a[1], 0, 16], [b2[0], 0, b2[1], 16, 16], [b2[0], 16, b2[1], 16, 0], [a[0], 16, a[1], 0, 0]]; if (back) pts.reverse();
@@ -785,7 +886,7 @@ function glInit() {
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, QIBO); gl.bindVertexArray(null);
 }
 // dynamic coloured boxes (creatures, particles, the held item) in camera-relative floats
-const DYN = { f: new Float32Array(4 * 4 * 6 * 600), u8: null, n: 0, vao: null, vbo: null }; DYN.u8 = new Uint8Array(DYN.f.buffer);
+const DYN = { f: new Float32Array(4 * 4 * 6 * 4000), u8: null, n: 0, vao: null, vbo: null }; DYN.u8 = new Uint8Array(DYN.f.buffer);
 const DYNT = { buf: new Buf(256), vao: null, vbo: null };   // textured overlay (crack marks)
 function dynBox(cx, cy, cz, sx, sy, sz, yaw, col, pitch = 0, pivot = null) {
   const cs = Math.cos(yaw), sn = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -837,7 +938,7 @@ function boxVisible(P, x0, y0, z0, x1, y1, z1) { for (const [a, b, c, d] of P) {
 <script>
 // ---------------------------------------------------------------- recipes (a recipe book rather than a grid: tap to make)
 const ANY_LOG = [B.log, B.birch, B.pine];
-const R_ = (out, n, ins, st = 'hand', how = '') => ({ out: typeof out === 'string' ? I[out] : out, n, ins: ins.map(([k, c]) => [k === 'log*' ? ANY_LOG : [I[k]], c]), st, how });
+const R_ = (out, n, ins, st = 'hand', how = '', back = null) => ({ out: typeof out === 'string' ? I[out] : out, n, ins: ins.map(([k, c]) => [k === 'log*' ? ANY_LOG : [I[k]], c]), st, how, back });
 const RECIPES = [
   // raw materials, worked by hand the way people first did
   R_('planks', 3, [['log*', 1]], 'hand', 'Split a log along the grain'), R_('stick', 2, [['planks', 1]], 'hand', 'Whittle a plank into sticks'),
@@ -867,7 +968,46 @@ for (const tl in TOOL_STEPS) {
   ['copper_ingot', 'iron_ingot', 'glow_ingot'].forEach((ing, k) => RECIPES.push(R_(tl + (k + 2), 1, [[tl + (k + 1), 1], [ing, m]], 'bench', METAL_HOW[k + 2])));
 }
 for (const k in PAINTS) RECIPES.push(R_('paint_' + k, 6, [['planks', 6], ['dye_' + k, 1]], 'bench'));
-const SMELT = new Map([[B.sand, I.glass], [B.cobble, I.stone], [I.raw_copper, I.copper_ingot], [I.raw_iron, I.iron_ingot], [I.raw_gold, I.gold_ingot], [I.iron_ingot, I.glow_ingot], [I.raw_meat, I.cooked_meat], [B.clay, I.brick_item], [B.log, I.coal], [B.birch, I.coal], [B.pine, I.coal], [B.snowblock, I.ice]]);
+// ---- from the forge to the factory: every part is made from things you already make
+RECIPES.push(
+  R_('wire', 4, [['copper_ingot', 1]], 'bench', 'Draw copper through a die into wire'), R_('gear', 2, [['iron_ingot', 2]], 'bench', 'Cut teeth into an iron wheel'),
+  R_('steel_plate', 2, [['glow_ingot', 1]], 'bench', 'Roll a steel ingot flat'), R_('wheel', 2, [['planks', 3], ['stick', 2]], 'bench', 'About 3500 BC: the spoked wheel'),
+  R_('engine_steam', 1, [['iron_ingot', 4], ['copper_ingot', 2], ['gear', 2]], 'bench', '1712: the steam engine'),
+  R_('engine', 1, [['engine_steam', 1], ['steel_plate', 2], ['wire', 3]], 'factory', '1876: the combustion engine, rebuilt from steam'),
+  R_('jet_engine', 1, [['engine', 1], ['steel_plate', 4], ['chip', 1], ['fuel', 2]], 'factory', '1926: the liquid-fuel rocket'),
+  R_('chip', 2, [['silicon', 1], ['wire', 2], ['gold_ingot', 1]], 'factory', '1958: the integrated circuit'),
+  R_('bucket', 1, [['iron_ingot', 3]], 'bench'), R_('shears', 1, [['iron_ingot', 2]], 'bench', 'For wool: sheep keep growing more'),
+  R_('concrete', 4, [['cobble', 2], ['sand', 2], ['clay', 1]], 'bench', 'Roman concrete: lime, sand and stone'),
+  R_('asphalt', 4, [['cobble', 2], ['sand', 1], ['coal', 2]], 'bench', 'Gravel bound with tar'), R_('road', 4, [['asphalt', 4], ['dye_yellow', 1]], 'bench', 'The line follows the way you face'),
+  R_('girder', 4, [['steel_plate', 2]], 'bench', '1880s: steel frames let buildings climb'), R_('steelpanel', 4, [['steel_plate', 1]], 'bench'),
+  R_('thatch', 2, [['wheat', 3]], 'hand', 'The oldest roof: dried straw'), R_('thatch', 2, [['fibre', 6]], 'hand'), R_('thatchstairs', 4, [['thatch', 4]], 'hand'),
+  R_('roof', 4, [['brick_item', 4]], 'bench', 'Fired clay tiles shed the rain'), R_('roofstairs', 4, [['roof', 4]], 'bench'),
+  R_('checker', 4, [['conc_white', 2], ['conc_black', 2]], 'bench'),
+  R_('table', 1, [['planks', 4], ['stick', 2]], 'bench'), R_('chair', 2, [['planks', 3], ['stick', 2]], 'bench'), R_('pane', 8, [['glass', 3]], 'bench', 'Glass set in a frame'),
+  R_('bulb', 2, [['lamp', 1], ['wire', 2], ['glass', 1]], 'bench', '1879: the lantern becomes the electric light'),
+  R_('wool_white', 1, [['wool', 4]], 'hand', 'Spin and weave wool into cloth'), R_('wool_white', 1, [['cotton', 4]], 'hand', 'Spin and weave cotton into cloth'),
+  R_('bed', 1, [['planks', 4], ['wool_white', 2]], 'bench'), R_('cord', 2, [['cotton', 2]], 'hand'),
+  R_('fence', 4, [['stick', 4], ['planks', 2]], 'bench', 'Pens keep your animals home'), R_('gate', 1, [['fence', 2], ['planks', 1]], 'bench', 'Tap to open and close'),
+  R_('hay', 1, [['wheat', 9]], 'hand'), R_('wheat', 9, [['hay', 1]], 'hand'),
+  R_('cake', 1, [['wheat', 3], ['milk_bucket', 1], ['egg', 2], ['berries', 2]], 'bench', '', [['bucket', 1]]),
+  R_('stew', 1, [['cooked_meat', 1], ['carrot', 1], ['potato', 1]], 'bench'),
+  R_('assembler', 1, [['bench', 1], ['steel_plate', 4], ['gear', 4], ['wire', 4]], 'bench', '1913: the workbench becomes an assembly line'),
+  R_('conveyor', 6, [['steel_plate', 2], ['gear', 2], ['wool_black', 1]], 'factory', 'Carries anything along the way you face'),
+  R_('robot', 1, [['steel_plate', 3], ['gear', 3], ['chip', 1]], 'factory', '1961: the industrial robot'),
+);
+for (const k in PAINTS) RECIPES.push(R_('conc_' + k, 4, [['concrete', 4], ['dye_' + k, 1]], 'bench'), R_('wool_' + k, 4, [['wool_white', 4], ['dye_' + k, 1]], 'hand'));
+// which tab of the crafting book each thing lives in
+const CRAFT_TABS = [['tools', '⛏ Tools'], ['build', '🧱 Build'], ['home', '🏠 Home'], ['farm', '🌾 Farm & Food'], ['move', '🚗 Transport'], ['fun', '🎡 Fun Park'], ['industry', '🏭 Industry'], ['materials', '🧪 Materials']];
+const CAT_KEYS = {
+  build: 'bricks stonebrick slab wslab stairs wstairs snowblock concrete asphalt road girder steelpanel roof roofstairs thatch thatchstairs checker ladder glass',
+  home: 'chest bed door lamp table chair pane bulb torch',
+  farm: 'bread cake stew hay bucket shears fence gate wheat',
+  move: 'glider wheel',
+  industry: 'bench kiln assembler conveyor robot engine_steam engine jet_engine',
+};
+const CAT_OF = {}; for (const c in CAT_KEYS) for (const k of CAT_KEYS[c].split(' ')) CAT_OF[k] = c;
+for (const r of RECIPES) { const k = ITEMS[r.out].key; r.cat = ITEMS[r.out].tool ? 'tools' : CAT_OF[k] || (/^paint_|^conc_/.test(k) ? 'build' : /^wool_/.test(k) ? 'home' : 'materials'); }
+const SMELT = new Map([[B.sand, I.glass], [B.cobble, I.stone], [I.raw_copper, I.copper_ingot], [I.raw_iron, I.iron_ingot], [I.raw_gold, I.gold_ingot], [I.iron_ingot, I.glow_ingot], [B.glass, I.silicon], [I.wheat, I.fuel], [I.potato, I.baked_potato], [I.raw_meat, I.cooked_meat], [B.clay, I.brick_item], [B.log, I.coal], [B.birch, I.coal], [B.pine, I.coal], [B.snowblock, I.ice]]);
 const SMELT_T = 4;
 const fuelSec = id => (ITEMS[id] && ITEMS[id].fuel || 0) * 0.4;
 
@@ -889,11 +1029,12 @@ function takeItem(ids, n) { for (let i = INV - 1; i >= 0 && n; i--) { const s = 
 const held = () => P.inv[P.sel];
 function useDurability() { const s = held(); if (!s || !ITEMS[s.id].dur || WORLD.mode === 'creative') return; s.d--; if (s.d <= 0) { P.inv[P.sel] = null; toast(ITEMS[s.id].name + ' broke!'); SFX.snap(); } invChanged(); }
 function canCraft(r) { return r.ins.every(([ids, c]) => countItem(ids) >= c); }
-function craft(r) { if (!canCraft(r) && WORLD.mode !== 'creative') return false; if (WORLD.mode !== 'creative' || canCraft(r)) for (const [ids, c] of r.ins) takeItem(ids, c); give(r.out, r.n, true); SFX.craft(); return true; }
+function craft(r) { if (!canCraft(r) && WORLD.mode !== 'creative') return false; if (WORLD.mode !== 'creative' || canCraft(r)) for (const [ids, c] of r.ins) takeItem(ids, c); give(r.out, r.n, true); if (r.back) for (const [k, c] of r.back) give(I[k], c, true); SFX.craft(); return true; }
 
 // ---------------------------------------------------------------- collision
 function blockBoxes(x, y, z, out) {
   const id = getB(x, y, z); if (!id || !SOLID[id]) return;
+  if (BL[id].tall) { if (!(BL[id].gate && getM(x, y, z) & 8)) out.push([x + (BL[id].gate ? 0 : 0.375), y, z + (BL[id].gate ? 0 : 0.375), x + (BL[id].gate ? 1 : 0.625), y + 1.5, z + (BL[id].gate ? 1 : 0.625)]); if (!BL[id].gate) { const m = getM(x, y, z); if (m & 1) out.push([x + 0.625, y, z + 0.44, x + 1, y + 1.5, z + 0.56]); if (m & 2) out.push([x, y, z + 0.44, x + 0.375, y + 1.5, z + 0.56]); if (m & 4) out.push([x + 0.44, y, z + 0.625, x + 0.56, y + 1.5, z + 1]); if (m & 8) out.push([x + 0.44, y, z, x + 0.56, y + 1.5, z + 0.375]); } return; }
   if (RENDER[id] === 4) { for (const b of modelBoxes(id, getM(x, y, z))) out.push([x + b[0] / 16, y + b[1] / 16, z + b[2] / 16, x + b[3] / 16, y + b[4] / 16, z + b[5] / 16]); }
   else out.push([x, y, z, x + 1, y + 1, z + 1]);
 }
@@ -1016,13 +1157,14 @@ function breakTime(id) {
 function harvestable(id) { const b = BL[id]; if (!b.tier) return true; const s = held(), it = s && ITEMS[s.id]; return it && it.tool === b.tool && it.tier >= b.tier; }
 function breakBlock(x, y, z) {
   const id = getB(x, y, z), b = BL[id], meta = getM(x, y, z); if (!id || b.hard < 0) return;
-  breakFx(x, y, z, id); SFX.dig(b); setB(x, y, z, 0);
+  breakFx(x, y, z, id); SFX.dig(b); setB(x, y, z, 0); fenceFix(x, y, z);
   if (b.door) { const oy = meta & 16 ? y - 1 : y + 1; if (getB(x, oy, z) === B.door) setB(x, oy, z, 0); }
   // what drops
   if (WORLD.mode === 'survival') {
     if (harvestable(id)) {
       if (b.leafy) { if (Math.random() < 0.06) give(I.sapling); if (id === B.leaves && Math.random() < 0.03) give(I.apple); if (Math.random() < 0.25) give(I.fibre); }
-      else if (id === B.tallgrass) { if (Math.random() < 0.15) give(I.seeds); if (Math.random() < 0.6) give(I.fibre, 1 + (Math.random() < 0.4 ? 1 : 0)); }
+      else if (id === B.tallgrass) { if (Math.random() < 0.15) give(I.seeds); if (Math.random() < 0.6) give(I.fibre, 1 + (Math.random() < 0.4 ? 1 : 0)); const w = Math.random(); if (w < 0.03) give(I.carrot); else if (w < 0.06) give(I.potato); else if (w < 0.1) give(I.cotton_seeds); }
+      else if (b.crop && b.cropGive) { const [k, lo, hi] = b.cropGive; if ((meta >> 1) >= 3) { give(I[k], lo + Math.floor(Math.random() * (hi - lo + 1))); if (k !== b.cropSeed) give(I[b.cropSeed], 1 + (Math.random() < 0.5 ? 1 : 0)); } else give(I[b.cropSeed], 1); }
       else if (b.crop) { if ((meta >> 1) >= 3) { give(I.wheat, 1); give(I.seeds, 1 + (Math.random() < 0.5 ? 1 : 0)); } else give(I.seeds, 1); }
       else if (b.berry) { give(I.berries, 1 + (meta ? 0 : 1)); }
       else if (b.dropId) give(b.dropId, b.dropN || 1);
@@ -1035,12 +1177,19 @@ function breakBlock(x, y, z) {
   // plants with nothing under them fall
   for (let yy = y + 1; yy < y + 3; yy++) { const a = getB(x, yy, z); if (a && BL[a].needsFloor && !SOLID[getB(x, yy - 1, z)] && getB(x, yy - 1, z) !== B.farmland) { setB(x, yy, z, 0); } else break; }
 }
+function fenceFix(x, y, z) {
+  for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const fx = x + dx, fz = z + dz; if (getB(fx, y, fz) !== B.fence) continue;
+    let m = 0; [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([a, c], i) => { const n = getB(fx + a, y, fz + c); if (n && (BL[n].fenceLike || (OPAQUE[n] && RENDER[n] === 1))) m |= 1 << i; });
+    if (getM(fx, y, fz) !== m) setB(fx, y, fz, B.fence, m); }
+}
 const facingFromYaw = () => ((Math.round(-P.yaw / (Math.PI / 2)) % 4) + 4) % 4;
 function interact(hit) {
   const { x, y, z, id } = hit, b = BL[id], m = getM(x, y, z);
   if (b.station === 'bench') { openPanel('craft', { bench: [x, y, z] }); return true; }
+  if (b.station === 'factory') { G.craftCat = 'industry'; openPanel('craft', { factory: [x, y, z] }); return true; }
   if (b.station === 'kiln') { const k = x + ',' + y + ',' + z; WORLD.te[k] = WORLD.te[k] || { in: null, fuel: null, out: null, burn: 0, burnMax: 0, prog: 0 }; openPanel('kiln', { key: k }); return true; }
   if (b.store) { const k = x + ',' + y + ',' + z; WORLD.te[k] = WORLD.te[k] || { slots: new Array(24).fill(null) }; openPanel('chest', { key: k }); return true; }
+  if (b.gate) { setB(x, y, z, id, m ^ 8); SFX.door(); return true; }
   if (b.door) { const oy = m & 16 ? y - 1 : y + 1; setB(x, y, z, id, m ^ 8); if (getB(x, oy, z) === B.door) setB(x, oy, z, B.door, getM(x, oy, z) ^ 8); SFX.door(); return true; }
   if (b.bed) { P.spawn = [x + 0.5, y + 1, z + 0.5]; if (dayLight() < 0.4) { sleep(); } else toast('Home set. Sleep here at night to skip to morning.'); saveMeta(); return true; }
   if (b.berry && !m) { setB(x, y, z, id, 1); give(I.berries, 2); return true; }
@@ -1049,7 +1198,7 @@ function interact(hit) {
 function useItem(hit) {
   const s = held(), it = s && ITEMS[s.id];
   if (hit && !G.sneak && interact(hit)) return true;
-  if (it && it.food && (P.food < 20 || WORLD.mode === 'creative')) { if (P.eatCd > 0) return false; P.eatCd = 0.8; P.food = Math.min(20, P.food + it.food); s.n--; if (!s.n) P.inv[P.sel] = null; SFX.eat(); invChanged(); statsChanged(); return true; }
+  if (it && it.food && (P.food < 20 || WORLD.mode === 'creative')) { if (P.eatCd > 0) return false; P.eatCd = 0.8; P.food = Math.min(20, P.food + it.food); s.n--; if (!s.n) P.inv[P.sel] = null; if (it.leaves) give(I[it.leaves], 1, true); SFX.eat(); invChanged(); statsChanged(); return true; }
   if (!hit || !it) return false;
   const tb = getB(hit.x, hit.y, hit.z);
   if (it.tool === 'hoe' && (tb === B.grass || tb === B.dirt) && !getB(hit.x, hit.y + 1, hit.z)) { setB(hit.x, hit.y, hit.z, B.farmland); useDurability(); SFX.dig(BL[B.dirt]); return true; }
@@ -1068,8 +1217,10 @@ function useItem(hit) {
   // never inside a creature or the player
   if (SOLID[place]) { const pb = [px, py, pz, px + 1, py + 1, pz + 1]; if (P.x + PR > pb[0] && P.x - PR < pb[3] && P.y + PH > pb[1] && P.y < pb[4] && P.z + PR > pb[2] && P.z - PR < pb[5]) return false;
     for (const mo of MOBS) { const d = MOB[mo.kind]; if (mo.x + d.r > pb[0] && mo.x - d.r < pb[3] && mo.y + d.h > pb[1] && mo.y < pb[4] && mo.z + d.r > pb[2] && mo.z - d.r < pb[5]) return false; } }
+  if (place === B.road && facingFromYaw() % 2) place = B.road2;
   setB(px, py, pz, place, meta);
   if (bd.door) setB(px, py + 1, pz, place, meta | 16);
+  fenceFix(px, py, pz);
   SFX.place(bd);
   if (WORLD.mode === 'survival') { s.n--; if (!s.n) P.inv[P.sel] = null; invChanged(); }
   return true;
@@ -1167,8 +1318,8 @@ function statsChanged() {
 
 // ---------------------------------------------------------------- panels: bag, crafting book, kiln, chest
 const PANEL = { kind: null, o: {}, pick: null };
-function benchNear() { const x0 = Math.floor(P.x), y0 = Math.floor(P.y), z0 = Math.floor(P.z); for (let y = y0 - 2; y <= y0 + 3; y++) for (let z = z0 - 4; z <= z0 + 4; z++) for (let x = x0 - 4; x <= x0 + 4; x++) if (getB(x, y, z) === B.bench) return true; return false; }
-function openPanel(kind, o = {}) { PANEL.kind = kind; PANEL.o = o; PANEL.pick = null; if (kind === 'craft') PANEL.o.atBench = !!o.bench || benchNear(); $('panel').classList.remove('hide'); releasePointer(); G.mineHeld = false; renderPanel(); }
+function benchNear(id = B.bench) { const x0 = Math.floor(P.x), y0 = Math.floor(P.y), z0 = Math.floor(P.z); for (let y = y0 - 2; y <= y0 + 3; y++) for (let z = z0 - 4; z <= z0 + 4; z++) for (let x = x0 - 4; x <= x0 + 4; x++) if (getB(x, y, z) === id) return true; return false; }
+function openPanel(kind, o = {}) { PANEL.kind = kind; PANEL.o = o; PANEL.pick = null; if (kind === 'craft') { PANEL.o.atBench = !!o.bench || benchNear(); PANEL.o.atFactory = !!o.factory || benchNear(B.assembler); } $('panel').classList.remove('hide'); releasePointer(); G.mineHeld = false; renderPanel(); }
 function closePanel() { PANEL.kind = null; $('panel').classList.add('hide'); saveMeta(); }
 function renderPanel() {
   if (!PANEL.kind) return;
@@ -1183,22 +1334,27 @@ function renderPanel() {
     h += `<p id="tip">${PANEL.pick ? 'Now tap where it should go. Tap the 🗑 to drop it.' : 'Tap an item, then tap another slot to move it.'}</p>`;
     if (PANEL.pick) h += '<button class="btn ghost" id="bTrash" style="margin-top:6px">🗑 Throw away</button>';
   } else if (PANEL.kind === 'craft') {
-    // tool history: each line shows where you are and offers only the next step
-    const recBtn = (r, ok) => { const it = ITEMS[r.out]; let b = `<button class="rec ${ok || WORLD.mode === 'creative' ? '' : 'no'}" data-r="${RECIPES.indexOf(r)}"><span class="out"><img src="${iconURL(r.out)}" alt="">${r.n > 1 ? `<span class="n">${r.n}</span>` : ''}</span><span class="nm"><b>${it.name}</b><span class="ing">`;
+    const here = r => r.st === 'hand' || (r.st === 'bench' && PANEL.o.atBench) || (r.st === 'factory' && PANEL.o.atFactory) || WORLD.mode === 'creative';
+    const need = r => r.st === 'bench' ? 'Needs a workbench' : r.st === 'factory' ? 'Needs an assembly station' : '';
+    const recBtn = (r, ok) => { const it = ITEMS[r.out], at = here(r); let b = `<button class="rec ${(ok || WORLD.mode === 'creative') && at ? '' : 'no'}" data-r="${RECIPES.indexOf(r)}"><span class="out"><img src="${iconURL(r.out)}" alt="">${r.n > 1 ? `<span class="n">${r.n}</span>` : ''}</span><span class="nm"><b>${it.name}</b><span class="ing">`;
       for (const [ids, c] of r.ins) b += `<span class="${countItem(ids) >= c ? '' : 'miss'}"><img src="${iconURL(ids[0])}" alt="">${c} ${ids.length > 1 ? 'any log' : ITEMS[ids[0]].name}</span>`;
-      return b + `</span>${r.how ? `<span class="how">${r.how}</span>` : ''}</span><span class="go">${r.ins.some(([ids]) => ITEMS[ids[0]] && ITEMS[ids[0]].tool) ? 'Improve' : 'Make'}</span></button>`; };
-    h += '<div class="sub">Tool history: each tool is remade from the one before</div><div class="recipes">';
-    for (const tl in TOOL_STEPS) {
-      let have = -1; for (let t = 4; t >= 0 && have < 0; t--) if (countItem([I[tl + t]])) have = t;
-      const nxt = have < 4 ? RECIPES.find(r => r.out === I[tl + (have + 1)]) : null;
-      h += `<div class="era">${[0, 1, 2, 3, 4].map(t => `<span class="${t <= have ? 'got' : t === have + 1 ? 'next' : ''}">${TOOL_NAMES[tl][t]}</span>`).join(' → ')}</div>`;
-      if (nxt) h += nxt.st === 'hand' || PANEL.o.atBench ? recBtn(nxt, canCraft(nxt)) : '<p class="era wait">Next step needs a workbench nearby.</p>';
+      return b + `</span>${r.how ? `<span class="how">${r.how}</span>` : ''}</span><span class="go ${at ? '' : 'far'}">${!at ? need(r) : r.ins.some(([ids]) => ITEMS[ids[0]] && ITEMS[ids[0]].tool) ? 'Improve' : 'Make'}</span></button>`; };
+    const cat = G.craftCat || 'tools';
+    h += '<div class="ctabs">' + CRAFT_TABS.map(([k, n]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${n}</button>`).join('') + '</div>';
+    h += `<p class="era">${PANEL.o.atFactory ? 'At an assembly station' : PANEL.o.atBench ? 'At a workbench' : 'By hand'}: ${PANEL.o.atFactory ? 'everything can be made here.' : PANEL.o.atBench ? 'build an Assembly Station for engines, machines and vehicles.' : 'stand near a workbench for more.'}</p>`;
+    if (cat === 'tools') {   // tool history: each line shows where you are and offers only the next step
+      h += '<div class="sub">Tool history: each tool is remade from the one before</div><div class="recipes">';
+      for (const tl in TOOL_STEPS) {
+        let have = -1; for (let t = 4; t >= 0 && have < 0; t--) if (countItem([I[tl + t]])) have = t;
+        const nxt = have < 4 ? RECIPES.find(r => r.out === I[tl + (have + 1)]) : null;
+        h += `<div class="era">${[0, 1, 2, 3, 4].map(t => `<span class="${t <= have ? 'got' : t === have + 1 ? 'next' : ''}">${TOOL_NAMES[tl][t]}</span>`).join(' → ')}</div>`;
+        if (nxt) h += recBtn(nxt, canCraft(nxt));
+      }
+      h += '</div>';
+    } else {
+      const list = RECIPES.filter(r => r.cat === cat).map(r => [r, canCraft(r) && here(r)]).sort((a, b) => b[1] - a[1] || here(b[0]) - here(a[0]));
+      h += '<div class="recipes">'; for (const [r, ok] of list) h += recBtn(r, ok); h += '</div>';
     }
-    h += '</div>';
-    const list = RECIPES.filter(r => !ITEMS[r.out].tool && (r.st === 'hand' || PANEL.o.atBench)).map(r => [r, canCraft(r)]).sort((a, b) => b[1] - a[1]);
-    h += `<div class="sub">${PANEL.o.atBench ? 'Workbench recipes' : 'Hand recipes: stand near a workbench for more'}</div><div class="recipes">`;
-    for (const [r, ok] of list) h += recBtn(r, ok);
-    h += '</div>';
   } else if (PANEL.kind === 'kiln') {
     const t = WORLD.te[PANEL.o.key]; if (!t) { closePanel(); return; }
     h += `<div class="kiln"><div class="col"><div class="slot" data-s="k:in">${slotHTML(t.in)}</div><div class="fire"><i style="width:${t.burnMax ? 100 * Math.max(0, t.burn) / t.burnMax : 0}%"></i></div><div class="slot" data-s="k:fuel">${slotHTML(t.fuel)}</div></div>
@@ -1210,7 +1366,10 @@ function renderPanel() {
   body.innerHTML = h; body.scrollTop = st;
   body.querySelectorAll('[data-s]').forEach(el => el.onclick = () => slotTap(el.dataset.s));
   body.querySelectorAll('[data-c]').forEach(el => el.onclick = () => { const id = +el.dataset.c; const sl = P.inv[P.sel] && P.inv[P.sel].id !== id ? P.inv.findIndex((s, i) => i < HOT && !s) : P.sel; const i = sl < 0 ? P.sel : sl; P.inv[i] = { id, n: stackMax(id) }; if (ITEMS[id].dur) P.inv[i].d = ITEMS[id].dur; SFX.pop(); invChanged(); });
-  body.querySelectorAll('[data-r]').forEach(el => el.onclick = () => { if (!craft(RECIPES[+el.dataset.r])) { toast('Missing ingredients'); } renderPanel(); });
+  body.querySelectorAll('[data-cat]').forEach(el => el.onclick = () => { G.craftCat = el.dataset.cat; body.scrollTop = 0; renderPanel(); body.scrollTop = 0; });
+  body.querySelectorAll('[data-r]').forEach(el => el.onclick = () => { const r = RECIPES[+el.dataset.r], o = PANEL.o;
+    if (WORLD.mode !== 'creative' && ((r.st === 'bench' && !o.atBench) || (r.st === 'factory' && !o.atFactory))) { toast(r.st === 'bench' ? 'Stand near a workbench to make this' : 'Stand near an assembly station to make this'); return; }
+    if (!craft(r)) { toast('Missing ingredients'); } renderPanel(); });
   const tr = $('bTrash'); if (tr) tr.onclick = () => { const [k, i] = PANEL.pick; if (k === 'inv') P.inv[i] = null; PANEL.pick = null; invChanged(); };
 }
 function contSlots() { const t = WORLD.te[PANEL.o.key]; return t && t.slots ? t.slots : []; }
@@ -1561,7 +1720,7 @@ addEventListener('resize', () => { if (WORLD) buildHotbar(); });
   refreshWorlds(); requestAnimationFrame(frame);
   if (QS.has('play')) { const ws = await listWorlds(); if (ws.length) startWorld(ws[0]); else startWorld({ id: 'w' + Date.now().toString(36), name: 'Test Vale', seed: +(QS.get('seed') || 1234), seedText: QS.get('seed') || '1234', mode: QS.get('mode') || 'survival' }); }
 })();
-if (TEST) window.BV = { P, G, get WORLD() { return WORLD; }, CHUNKS, SAVED, MOBS, PARTS, MINE, B, I, ITEMS, BL, RECIPES, getB, setB, getM, give, craft, canCraft, breakBlock, useItem, interact, raycast, lookDir, openPanel, closePanel, renderPanel, slotTap, flush, startWorld, quitToTitle, listWorlds, spawnMob, hitMob, selectSlot, heightAt, biomeAt, pause, resume, physics, DAY, eye, doUse, tapUse, PANEL, kilnsUpdate, growTree, respawn, dbReq };
+if (TEST) window.BV = { P, G, get WORLD() { return WORLD; }, CHUNKS, SAVED, MOBS, PARTS, MINE, B, I, ITEMS, BL, RECIPES, getB, setB, getM, give, craft, canCraft, breakBlock, useItem, interact, raycast, lookDir, openPanel, closePanel, renderPanel, slotTap, flush, startWorld, quitToTitle, listWorlds, spawnMob, hitMob, selectSlot, heightAt, biomeAt, pause, resume, physics, DAY, eye, doUse, tapUse, PANEL, kilnsUpdate, growTree, respawn, dbReq, fenceFix, getM, MOB, mobsUpdate, step };
 </script>
 </body>
 </html>
