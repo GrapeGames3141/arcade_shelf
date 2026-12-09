@@ -527,6 +527,7 @@ defItem('shears', { name: 'Shears', stack: 1, dur: 240 }); defItem('egg', { name
 defItem('carrot', { name: 'Carrot', food: 3, plant: B.carrots }); defItem('potato', { name: 'Potato', food: 1, plant: B.potatoes }); defItem('baked_potato', { name: 'Baked Potato', food: 7 });
 defItem('cotton_seeds', { name: 'Cotton Seeds', plant: B.cottonplant }); defItem('cotton', { name: 'Cotton' }); defItem('wool', { name: 'Wool' });
 defItem('cake', { name: 'Cake', food: 14, stack: 8 }); defItem('stew', { name: 'Stew', food: 10, stack: 1 });
+for (const [k, n] of [['cart', 'Hand Cart'], ['buggy', 'Buggy'], ['car', 'Car'], ['raft', 'Raft'], ['boat', 'Motorboat'], ['rocket', 'Rocket'], ['carousel', 'Carousel'], ['ferris', 'Ferris Wheel'], ['droptower', 'Drop Tower']]) defItem(k, { name: n, stack: 1, ent: k });
 // drops
 for (const b of BLOCKS) if (b) b.dropId = b.drop === null ? 0 : b.drop ? I[b.drop] : (ITEMS[b.id] ? b.id : 0);
 </script>
@@ -736,11 +737,11 @@ function modelBoxes(id, meta) {
   return [[0, 0, 0, 16, 16, 16]];
 }
 function meshChunk(c) {
-  fillPad(c); const O = MB.o, Wt = MB.w; O.n = 0; Wt.n = 0; const lights = [];
+  fillPad(c); const O = MB.o, Wt = MB.w; O.n = 0; Wt.n = 0; const lights = [], anims = [];
   const tx = t => (t % AT) * TS, ty = t => Math.floor(t / AT) * TS;
   for (let y = 0; y < WH; y++) for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
     const id = PAD[pidx(x, y, z)]; if (!id) continue; const r = RENDER[id], bd = BL[id];
-    if (LIGHT[id] > 0) lights.push([x, y, z, LIGHT[id]]);
+    if (LIGHT[id] > 0) lights.push([x, y, z, LIGHT[id]]); if (bd.anim) anims.push([x, y, z, bd.anim]);
     if (r === 1 || r === 3) {
       const water = r === 3, buf = water ? Wt : O, meta = PADM[pidx(x, y, z)];
       for (let f = 0; f < 6; f++) {
@@ -786,6 +787,7 @@ function meshChunk(c) {
       }
     }
   }
+  c.anims = anims.map(a => [c.cx * CS + a[0] + 0.5, a[1], c.cz * CS + a[2] + 0.5, a[3]]);
   c.lights = lights.map(l => [c.cx * CS + l[0] + 0.5, l[1] + 0.5, c.cz * CS + l[2] + 0.5, l[3]]);
   uploadMesh(c, 'o', O); uploadMesh(c, 'w', Wt); c.dirty = false;
 }
@@ -995,6 +997,17 @@ RECIPES.push(
   R_('conveyor', 6, [['steel_plate', 2], ['gear', 2], ['wool_black', 1]], 'factory', 'Carries anything along the way you face'),
   R_('robot', 1, [['steel_plate', 3], ['gear', 3], ['chip', 1]], 'factory', '1961: the industrial robot'),
 );
+RECIPES.push(
+  R_('cart', 1, [['planks', 6], ['wheel', 4]], 'bench', 'A box on wheels: push it, ride it'),
+  R_('buggy', 1, [['cart', 1], ['engine', 1], ['steel_plate', 2]], 'factory', '1886: the first motor car was a cart with an engine'),
+  R_('car', 1, [['buggy', 1], ['steel_plate', 6], ['pane', 2], ['chip', 1]], 'factory', 'Steel body, glass windows, electronics. Fastest on roads'),
+  R_('raft', 1, [['log*', 4], ['cord', 2]], 'hand', 'Logs lashed together: the first boats'),
+  R_('boat', 1, [['raft', 1], ['engine', 1], ['planks', 6]], 'factory', 'Put an engine on it'),
+  R_('rocket', 1, [['jet_engine', 2], ['steel_plate', 12], ['chip', 3], ['glass', 2]], 'factory', '1969: people reach the Moon. Burns ethanol fuel'),
+  R_('carousel', 1, [['planks', 12], ['steel_plate', 4], ['engine_steam', 1], ['bulb', 4]], 'factory', '1860s: the steam carousel'),
+  R_('ferris', 1, [['girder', 16], ['steel_plate', 8], ['engine', 1], ['bulb', 8]], 'factory', '1893: the first Ferris wheel'),
+  R_('droptower', 1, [['girder', 20], ['engine', 1], ['chip', 1]], 'factory', 'Up slowly, down very fast'),
+);
 for (const k in PAINTS) RECIPES.push(R_('conc_' + k, 4, [['concrete', 4], ['dye_' + k, 1]], 'bench'), R_('wool_' + k, 4, [['wool_white', 4], ['dye_' + k, 1]], 'hand'));
 // which tab of the crafting book each thing lives in
 const CRAFT_TABS = [['tools', '⛏ Tools'], ['build', '🧱 Build'], ['home', '🏠 Home'], ['farm', '🌾 Farm & Food'], ['move', '🚗 Transport'], ['fun', '🎡 Fun Park'], ['industry', '🏭 Industry'], ['materials', '🧪 Materials']];
@@ -1002,7 +1015,8 @@ const CAT_KEYS = {
   build: 'bricks stonebrick slab wslab stairs wstairs snowblock concrete asphalt road girder steelpanel roof roofstairs thatch thatchstairs checker ladder glass',
   home: 'chest bed door lamp table chair pane bulb torch',
   farm: 'bread cake stew hay bucket shears fence gate wheat',
-  move: 'glider wheel',
+  move: 'glider wheel cart buggy car raft boat rocket',
+  fun: 'carousel ferris droptower',
   industry: 'bench kiln assembler conveyor robot engine_steam engine jet_engine',
 };
 const CAT_OF = {}; for (const c in CAT_KEYS) for (const k of CAT_KEYS[c].split(' ')) CAT_OF[k] = c;
@@ -1166,6 +1180,104 @@ function hurtPlayer(n, why, src) {
 function die(why) { G.dead = true; $('deathwhy').textContent = why || ''; $('death').classList.remove('hide'); releasePointer(); }
 function respawn() { const s = P.spawn || WORLD.spawn; P.x = s[0]; P.y = s[1]; P.z = s[2]; P.vx = P.vy = P.vz = 0; P.hp = 20; P.food = Math.max(P.food, 14); P.air = 10; G.dead = false; P.fallY = P.y; $('death').classList.add('hide'); statsChanged(); saveMeta(); }
 
+// ---------------------------------------------------------------- vehicles and rides: entities saved with the world
+// land: drive with the stick; water: only on water; air: the rocket; ride: stands still and carries you round
+const VEH = {
+  cart: { kind: 'land', r: 0.6, h: 1, top: 4.5, acc: 3, turn: 1.9, eye: 1.45, hp: 3 },
+  buggy: { kind: 'land', r: 0.7, h: 1.1, top: 13, acc: 7, turn: 2.1, eye: 1.5, fuel: 1, hp: 4 },
+  car: { kind: 'land', r: 0.8, h: 1.3, top: 12, road: 26, acc: 14, turn: 1.9, eye: 1.45, fuel: 1, hp: 5 },
+  raft: { kind: 'water', r: 0.8, h: 0.6, top: 4, acc: 2.5, turn: 1.4, eye: 1.4, hp: 3 },
+  boat: { kind: 'water', r: 0.9, h: 0.9, top: 13, acc: 6, turn: 1.7, eye: 1.5, fuel: 1, hp: 4 },
+  rocket: { kind: 'air', r: 0.75, h: 5, eye: 2.6, fuel: 1, hp: 6 },
+  carousel: { kind: 'ride', r: 3, h: 3.4, eye: 1.7, hp: 6 },
+  ferris: { kind: 'ride', r: 1.6, h: 15, eye: 0.7, hp: 8 },
+  droptower: { kind: 'ride', r: 1.6, h: 16, eye: 1.2, hp: 8 },
+};
+const ENTS = () => WORLD.ents || (WORLD.ents = []);
+function placeEnt(kind, hit) {
+  const d = VEH[kind]; let x, y, z;
+  if (d.kind === 'water') { const e = eye(), v = lookDir(), w = raycast(e[0], e[1], e[2], v[0], v[1], v[2], 6, true); if (!w || !BL[w.id].liquid) { toast('Put it on water.'); return false; } x = w.x + 0.5; y = w.y + 0.88; z = w.z + 0.5; }
+  else { if (!hit || hit.n[1] !== 1) { toast('Put it on flat ground.'); return false; } x = hit.x + 0.5; y = hit.y + 1; z = hit.z + 0.5; if (d.kind !== 'ride' && !boxFree(x, y + 0.05, z, Math.min(d.r, 0.45), Math.min(d.h, 1.6))) { toast('No room here.'); return false; } }
+  ENTS().push({ kind, x, y, z, yaw: Math.round(P.yaw / (Math.PI / 2)) * Math.PI / 2, v: 0, vy: 0, fuel: 0, t: 0, hp: d.hp, seat: 0 });
+  SFX.place(BL[B.planks]); return true;
+}
+function rayEnt(ox, oy, oz, dx, dy, dz, max) {
+  let best = null, bt = max;
+  for (const m of ENTS()) { if (m === P.ride) continue; const d = VEH[m.kind], b = [m.x - d.r, m.y, m.z - d.r, m.x + d.r, m.y + Math.min(d.h, 4), m.z + d.r]; let t0 = 0, t1 = bt;
+    for (let a = 0; a < 3; a++) { const o = [ox, oy, oz][a], v = [dx, dy, dz][a]; if (Math.abs(v) < 1e-9) { if (o < b[a] || o > b[a + 3]) { t0 = Infinity; break; } continue; } let ta = (b[a] - o) / v, tb = (b[a + 3] - o) / v; if (ta > tb) [ta, tb] = [tb, ta]; t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) break; }
+    if (t0 <= t1 && t0 < bt) { bt = t0; best = m; } }
+  return best ? { m: best, t: bt } : null;
+}
+function mount(m) {
+  const d = VEH[m.kind]; P.ride = m; P.vx = P.vy = P.vz = 0; P.fly = false;
+  if (d.kind === 'ride') { m.seat = 0; m.rideT = 0; }
+  toast(d.kind === 'air' ? 'Hold JUMP to fire the engine, DOWN to come down faster. USE to get out.' : d.kind === 'ride' ? 'Enjoy the ride! USE to get off.' : 'Drive with the stick or WASD. USE to get out.');
+}
+function dismount() {
+  const m = P.ride; if (!m) return; const d = VEH[m.kind]; P.ride = null;
+  const tries = []; for (const r of [d.r + 0.8, d.r + 1.6]) for (let a = 0; a < 8; a++) tries.push([m.x + Math.cos(m.yaw + a * TAU / 8) * r, m.z - Math.sin(m.yaw + a * TAU / 8) * r]);
+  for (const [x, z] of tries) for (const dy of [0, 1, -1, 2]) { const y = Math.floor(m.y) + dy; if (boxFree(x, y + 0.01, z, PR, PH) && collide(x - PR, y - 0.5, z - PR, x + PR, y - 0.01, z + PR).length) { P.x = x; P.y = y + 0.01; P.z = z; P.fallY = P.y; return; } }
+  P.x = m.x; P.y = m.y + Math.min(d.h, 5) + 0.1; P.z = m.z; P.fallY = P.y;
+}
+function hitEnt(m) { const d = VEH[m.kind]; m.hp--; m.hurt = 0.25; SFX.hit(); if (m.hp <= 0) { ENTS().splice(ENTS().indexOf(m), 1); give(I[m.kind], 1); puff(m.x, m.y + 0.6, m.z, [200, 200, 210], 14); } else toast('Hit ' + m.hp + ' more time' + (m.hp > 1 ? 's' : '') + ' to pick it up.'); }
+function needFuel(m) {   // ethanol from your bag tops up the tank
+  if (WORLD.mode === 'creative') { m.fuel = 999; return true; } if (m.fuel > 0) return true;
+  const i = P.inv.findIndex(s => s && s.id === I.fuel); if (i < 0) { if (!m.warned) { toast('Out of fuel: carry Ethanol Fuel (bake wheat in a kiln).'); m.warned = 1; } return false; }
+  P.inv[i].n--; if (!P.inv[i].n) P.inv[i] = null; invChanged(); m.fuel = m.kind === 'rocket' ? 12 : 150; m.warned = 0; return true;
+}
+function waterTop(x, z, y0) { for (let y = Math.floor(y0) + 1; y >= Math.floor(y0) - 2; y--) if (BL[getB(Math.floor(x), y, Math.floor(z))]?.liquid && !BL[getB(Math.floor(x), y + 1, Math.floor(z))]?.liquid) return y + 0.88; return null; }
+function entsUpdate(dt, input) {
+  for (const m of ENTS()) {
+    const d = VEH[m.kind], me = m === P.ride; m.t += dt; m.hurt = Math.max(0, (m.hurt || 0) - dt);
+    if (Math.hypot(m.x - P.x, m.z - P.z) > 120 && !me) continue;
+    if (!CHUNKS.get(ck(Math.floor(m.x) >> 4, Math.floor(m.z) >> 4))) continue;
+    const fx = me ? input.fx : 0, sx = me ? input.sx : 0;
+    if (d.kind === 'land') {
+      const under = getB(Math.floor(m.x), Math.floor(m.y - 0.1), Math.floor(m.z)), onRoad = BL[under] && BL[under].road, wet = BL[getB(Math.floor(m.x), Math.floor(m.y + 0.2), Math.floor(m.z))]?.liquid;
+      let top = (onRoad && d.road ? d.road : d.top) * (wet ? 0.25 : 1); if (d.fuel && fx && !needFuel(m)) top = 0; if (d.fuel && Math.abs(m.v) > 0.5) m.fuel -= dt;
+      const want = fx * top; m.v += (want - m.v) * Math.min(1, (fx ? d.acc / Math.max(4, top) : 2.5) * dt); if (input.brake && me) m.v *= Math.max(0, 1 - 4 * dt);
+      const turn = sx * d.turn * dt * Math.min(1, Math.abs(m.v) / 3) * Math.sign(m.v || 1); m.yaw -= turn; if (me) P.yaw -= turn;
+      m.vy = wet ? Math.min(m.vy + 14 * dt, 1.2) : Math.max(m.vy - 26 * dt, -40);
+      const dx = -Math.sin(m.yaw) * m.v * dt, dz = -Math.cos(m.yaw) * m.v * dt, x0 = m.x, z0 = m.z;
+      const hy = moveBox(m, Math.min(d.r, 0.45), Math.min(d.h, 1.5), 0, m.vy * dt, 0); if (hy.y) { m.ground = m.vy < 0; m.vy = 0; } else m.ground = false;
+      const hh = moveBox(m, Math.min(d.r, 0.45), Math.min(d.h, 1.5), dx, 0, dz);
+      if ((hh.x || hh.z) && m.ground) { const s2 = { x: x0, y: m.y, z: z0 }; if (boxFree(s2.x, s2.y + 1.05, s2.z, Math.min(d.r, 0.45), Math.min(d.h, 1.5))) { s2.y += 1.05; moveBox(s2, Math.min(d.r, 0.45), Math.min(d.h, 1.5), dx, 0, dz); if (Math.hypot(s2.x - x0, s2.z - z0) > Math.hypot(m.x - x0, m.z - z0) + 1e-3) { m.x = s2.x; m.y = s2.y; m.z = s2.z; } else m.v *= 0.5; } else m.v *= 0.5; }
+      m.spin = (m.spin || 0) + m.v * dt * 2.2;
+    } else if (d.kind === 'water') {
+      if (d.fuel && fx && !needFuel(m)) m.v *= 0.98; else { m.v += (fx * d.top - m.v) * Math.min(1, (fx ? d.acc / d.top : 1.2) * dt); if (d.fuel && Math.abs(m.v) > 0.5) m.fuel -= dt; }
+      const turn = sx * d.turn * dt * Math.min(1, Math.abs(m.v) / 2 + 0.3); m.yaw -= turn; if (me) P.yaw -= turn;
+      const nx = m.x - Math.sin(m.yaw) * m.v * dt, nz = m.z - Math.cos(m.yaw) * m.v * dt, wt = waterTop(nx, nz, m.y);
+      if (wt !== null && Math.abs(wt - m.y) < 0.6 && !SOLID[getB(Math.floor(nx), Math.floor(wt + 0.3), Math.floor(nz))]) { m.x = nx; m.z = nz; m.y = wt; } else m.v *= -0.3;
+      const here = waterTop(m.x, m.z, m.y); m.bob = Math.sin(m.t * 2) * 0.04; if (here !== null) m.y = here;
+    } else if (d.kind === 'air') {
+      const thrust = me && input.jump && needFuel(m);
+      if (thrust) { m.fuel -= dt; m.vy = Math.min(m.vy + 24 * dt, 42); m.fire = 1; if (Math.random() < dt * 40) PARTS.push({ x: m.x + (Math.random() - 0.5) * 0.4, y: m.y - 0.1, z: m.z + (Math.random() - 0.5) * 0.4, vx: (Math.random() - 0.5) * 2, vy: -6 - Math.random() * 4, vz: (Math.random() - 0.5) * 2, t: 0, life: 0.7, col: Math.random() < 0.5 ? [255, 190, 80] : [250, 250, 245], s: 0.2 + Math.random() * 0.2 }); }
+      else { m.fire = 0; const fall = me && input.brake ? -16 : -5; m.vy += (fall - m.vy) * Math.min(1, 1.5 * dt); if (!me && !m.ground) m.vy = Math.max(m.vy - 20 * dt, -12); }
+      let hx = 0, hz = 0; if (me && !m.ground) { const cy = Math.cos(P.yaw), sy = Math.sin(P.yaw); hx = (-sy * input.fx + cy * input.sx) * 9; hz = (-cy * input.fx - sy * input.sx) * 9; }
+      m.vx = (m.vx || 0) + (hx - (m.vx || 0)) * Math.min(1, 2 * dt); m.vz = (m.vz || 0) + (hz - (m.vz || 0)) * Math.min(1, 2 * dt);
+      const hy = moveBox(m, 0.6, 4.6, 0, Math.min(m.vy, 60) * dt, 0); if (hy.y) { m.ground = m.vy < 0; m.vy = 0; } else m.ground = false; moveBox(m, 0.6, 4.6, m.vx * dt, 0, m.vz * dt);
+      if (m.y > 700) { m.y = 700; m.vy = Math.min(m.vy, 0); }
+    } else {   // rides turn and lift on their own while someone rides, and idle slowly otherwise
+      m.rideT = (m.rideT || 0) + dt * (me ? 1 : 0.35);
+    }
+    if (me) { const ss = seatOf(m); P.x = ss[0]; P.y = ss[1] - PE; P.z = ss[2]; P.vx = P.vy = P.vz = 0; P.fallY = P.y; P.ground = false; P.inWater = false; }
+  }
+  // conveyors carry anything standing on them
+  const belt = (e, y) => { const id = getB(Math.floor(e.x), Math.floor(y - 0.05), Math.floor(e.z)); if (id !== B.conveyor) return null; const f = getM(Math.floor(e.x), Math.floor(y - 0.05), Math.floor(e.z)) & 3; return [Math.sin(f * Math.PI / 2) * 2.2 * dt, -Math.cos(f * Math.PI / 2) * 2.2 * dt]; };
+  if (!P.ride && P.ground) { const v = belt(P, P.y); if (v) moveBox(P, PR, PH, v[0], 0, v[1]); }
+  for (const m of MOBS) { const v = m.ground && belt(m, m.y); if (v) moveBox(m, MOB[m.kind].r, MOB[m.kind].h, v[0], 0, v[1]); }
+  for (const m of ENTS()) { if (VEH[m.kind].kind !== 'land') continue; const v = belt(m, m.y); if (v) moveBox(m, Math.min(VEH[m.kind].r, 0.45), 1, v[0], 0, v[1]); }
+}
+// where the rider's eyes are
+function seatOf(m) {
+  const d = VEH[m.kind], cy = Math.cos(m.yaw), sy = Math.sin(m.yaw), L = (fx, fz) => [m.x + cy * fx + sy * fz, m.z - sy * fx + cy * fz];
+  if (m.kind === 'carousel') { const a = m.rideT * 0.7 + m.seat * TAU / 6; const r = 2.1; return [m.x + Math.cos(a) * r, m.y + d.eye + 0.18 * Math.sin(m.rideT * 3), m.z + Math.sin(a) * r]; }
+  if (m.kind === 'ferris') { const th = m.rideT * 0.22 + m.seat * TAU / 8, [cx, cz] = L(0, Math.cos(th) * 6); return [cx, m.y + 7.4 + Math.sin(th) * 6 - 1.0 + d.eye, cz]; }
+  if (m.kind === 'droptower') { return [m.x + 1.0, m.y + d.eye + dropH(m), m.z]; }
+  const [x, z] = m.kind === 'car' ? L(-0.3, 0.1) : L(0, m.kind === 'rocket' ? 0 : 0.15); return [x, m.y + d.eye + (m.bob || 0), z];
+}
+function dropH(m) { const c = (m.rideT || 0) % 16; return c < 8 ? c / 8 * 12.5 : c < 10.5 ? 12.5 : c < 11.4 ? 12.5 * (1 - ((c - 10.5) / 0.9) ** 2) : Math.max(0, Math.sin((c - 11.4) * 3) * 1.2 * Math.exp(-(c - 11.4))); }
+
 // ---------------------------------------------------------------- particles
 const PARTS = [];
 function puff(x, y, z, col, n) { for (let i = 0; i < n; i++) PARTS.push({ x, y, z, vx: (Math.random() - 0.5) * 3, vy: Math.random() * 3 + 1, vz: (Math.random() - 0.5) * 3, t: 0, life: 0.5 + Math.random() * 0.4, col, s: 0.08 + Math.random() * 0.07 }); }
@@ -1224,6 +1336,7 @@ function useItem(hit) {
   const s = held(), it = s && ITEMS[s.id];
   if (hit && !G.sneak && interact(hit)) return true;
   if (it && it.food && (P.food < 20 || WORLD.mode === 'creative')) { if (P.eatCd > 0) return false; P.eatCd = 0.8; P.food = Math.min(20, P.food + it.food); s.n--; if (!s.n) P.inv[P.sel] = null; if (it.leaves) give(I[it.leaves], 1, true); SFX.eat(); invChanged(); statsChanged(); return true; }
+  if (!hit && it && it.ent && VEH[it.ent].kind === 'water') return placeEnt(it.ent, null) && (WORLD.mode === 'creative' || (--s.n || (P.inv[P.sel] = null), invChanged(), true));
   if (!hit && it && s.id === I.bucket) { const e = eye(), d = lookDir(), w = raycast(e[0], e[1], e[2], d[0], d[1], d[2], 5.5, true); if (w && BL[w.id].liquid) { setB(w.x, w.y, w.z, 0); s.n--; if (!s.n) P.inv[P.sel] = null; give(I.water_bucket, 1); SFX.splash(); return true; } }
   if (!hit || !it) return false;
   const tb = getB(hit.x, hit.y, hit.z);
@@ -1233,6 +1346,7 @@ function useItem(hit) {
   let px = hit.x + hit.n[0], py = hit.y + hit.n[1], pz = hit.z + hit.n[2];
   if (BL[tb] && BL[tb].replace) { px = hit.x; py = hit.y; pz = hit.z; }
   const cur = getB(px, py, pz); if (cur && !BL[cur].liquid && !BL[cur].replace) return false;
+  if (it.ent) { if (placeEnt(it.ent, hit)) { if (WORLD.mode === 'survival') { s.n--; if (!s.n) P.inv[P.sel] = null; invChanged(); } return true; } return false; }
   let place = it.block || it.plant; if (!place) return false;
   const bd = BL[place];
   if (it.plant && getB(px, py - 1, pz) !== B.farmland) { toast('Plant seeds on farmland (use a hoe on dirt).'); return false; }
@@ -1425,8 +1539,8 @@ function dbOpen() { return new Promise(res => { try { const r = indexedDB.open('
 function dbReq(store, mode, fn) { return new Promise(res => { if (!DB.db) return res(null); try { const t = DB.db.transaction(store, mode), q = fn(t.objectStore(store)); t.oncomplete = () => res(q && q.result); t.onerror = t.onabort = () => res(null); } catch (e) { res(null); } }); }
 function markSave(c) { DB.dirty.add(c); }
 function encodeChunk(c) { SAVED.set(ck(c.cx, c.cz), { b: rleEncode(c.b), m: rleEncode(c.m) }); }
-function worldRecord() { return { id: WORLD.id, name: WORLD.name, seed: WORLD.seed, seedText: WORLD.seedText, mode: WORLD.mode, time: WORLD.time, created: WORLD.created, played: Date.now(), spawn: WORLD.spawn, te: WORLD.te, pets: MOBS.filter(m => m.tame).slice(0, 120).map(m => ({ kind: m.kind, x: m.x, y: m.y, z: m.z, yaw: m.yaw, hp: m.hp, baby: m.baby, eggs: m.eggs, eggT: m.eggT, sheared: m.sheared, breedCd: m.breedCd })),
-  player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, inv: P.inv, sel: P.sel, spawn: P.spawn, fly: P.fly } }; }
+function worldRecord() { return { id: WORLD.id, name: WORLD.name, seed: WORLD.seed, seedText: WORLD.seedText, mode: WORLD.mode, time: WORLD.time, created: WORLD.created, played: Date.now(), spawn: WORLD.spawn, te: WORLD.te, ents: (WORLD.ents || []).map(m => ({ kind: m.kind, x: m.x, y: m.y, z: m.z, yaw: m.yaw, fuel: Math.max(0, m.fuel || 0), hp: m.hp })), pets: MOBS.filter(m => m.tame).slice(0, 120).map(m => ({ kind: m.kind, x: m.x, y: m.y, z: m.z, yaw: m.yaw, hp: m.hp, baby: m.baby, eggs: m.eggs, eggT: m.eggT, sheared: m.sheared, breedCd: m.breedCd })),
+  player: { x: P.ride ? P.ride.x : P.x, y: P.ride ? P.ride.y + 0.2 : P.y, z: P.ride ? P.ride.z : P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, inv: P.inv, sel: P.sel, spawn: P.spawn, fly: P.fly } }; }
 function saveMeta() { if (!WORLD || !G.ready) return Promise.resolve(); const rec = worldRecord(); return dbReq('worlds', 'readwrite', s => s.put(rec)); }
 function flush() {
   if (!WORLD) return Promise.resolve(); const wid = WORLD.id, list = [...DB.dirty]; DB.dirty.clear();
@@ -1464,7 +1578,7 @@ function findSpawn() {
 function settleOnGround(x, z) { const c = CHUNKS.get(ck(x >> 4, z >> 4)) || (() => { const n = generate(x >> 4, z >> 4); CHUNKS.set(ck(x >> 4, z >> 4), n); return n; })();
   for (let y = Math.min(WH - 2, c.hm[(z & 15) * CS + (x & 15)]); y > 1; y--) { const id = getB(x, y, z); if (id && SOLID[id] && !BL[id].leafy) return y + 1; if (id && BL[id].leafy) continue; } return 80; }
 async function startWorld(rec) {
-  WORLD = { id: rec.id, name: rec.name, seed: rec.seed, seedText: rec.seedText, mode: rec.mode, time: rec.time ?? DAY * 0.06, created: rec.created || Date.now(), spawn: rec.spawn, te: rec.te || {} };
+  WORLD = { id: rec.id, name: rec.name, seed: rec.seed, seedText: rec.seedText, mode: rec.mode, time: rec.time ?? DAY * 0.06, created: rec.created || Date.now(), spawn: rec.spawn, te: rec.te || {}, ents: (rec.ents || []).map(m => Object.assign({ v: 0, vy: 0, t: 0, seat: 0 }, m)) }; P.ride = null;
   for (const c of CHUNKS.values()) freeMesh(c); CHUNKS.clear(); MOBS.length = 0; PARTS.length = 0; DB.dirty.clear(); G.ready = false;
   showScreen(null); $('loadmsg').classList.remove('hide');
   await loadChunks(rec.id); initNoise(rec.seed);
@@ -1551,7 +1665,7 @@ tl.addEventListener('pointermove', e => {
 });
 const tEnd = e => { const t = TT.get(e.pointerId); if (!t) return; TT.delete(e.pointerId);
   if (t.kind === 'stick') { G.joy = [0, 0]; $('joy').style.display = 'none'; $('joy').firstElementChild.style.transform = ''; }
-  else { if (!t.mining && performance.now() - t.t0 < 300 && t.moved < 18 && playing()) tapUse(); if (t.mining) G.touchMine = Math.max(0, (G.touchMine || 1) - 1); } };
+  else { if (!t.mining && performance.now() - t.t0 < 300 && t.moved < 18 && playing() && !P.ride) tapUse(); if (t.mining) G.touchMine = Math.max(0, (G.touchMine || 1) - 1); } };
 tl.addEventListener('pointerup', tEnd); tl.addEventListener('pointercancel', tEnd);
 function touchMining() { for (const t of TT.values()) if (t.kind === 'look' && (t.mining || (performance.now() - t.t0 > 300 && t.moved < 30))) { if (!t.mining) { t.mining = true; attackOrStart(); } return true; } return false; }
 function hold(id, on, off) { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); SFX.unlock(); b.classList.add('on'); on(); b.setPointerCapture(e.pointerId); }); const up = () => { b.classList.remove('on'); off && off(); }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); }
@@ -1560,12 +1674,17 @@ hold('bFly', () => toggleFly());
 hold('bDown', () => G.down = true, () => G.down = false);
 hold('bMine', () => { G.btnMine = true; attackOrStart(); }, () => G.btnMine = false);
 hold('bUse', () => tapUse());
-function tapUse() { const e = eye(), d = lookDir(); const mh = rayMob(e[0], e[1], e[2], d[0], d[1], d[2], 4); const bh = raycast(e[0], e[1], e[2], d[0], d[1], d[2], 5.5);
+function tapUse() { if (P.ride) { dismount(); return; } { const e = eye(), d = lookDir(), vh = rayEnt(e[0], e[1], e[2], d[0], d[1], d[2], 5), bh = raycast(e[0], e[1], e[2], d[0], d[1], d[2], 5.5); if (vh && (!bh || vh.t < bh.t)) { mount(vh.m); return; } } const e = eye(), d = lookDir(); const mh = rayMob(e[0], e[1], e[2], d[0], d[1], d[2], 4); const bh = raycast(e[0], e[1], e[2], d[0], d[1], d[2], 5.5);
   if (mh && (!bh || mh.t < bh.t)) { if (useOnMob(mh.m)) { G.swing = 1; return; } const s = held(); if (s && ITEMS[s.id].food) doUse(); else { hitMob(mh.m); G.swing = 1; } return; } doUse(); }
 function eye() { return [P.x, P.y + PE - (G.sneak ? 0.12 : 0) + P.stepY, P.z]; }
-function doUse() { const e = eye(), d = lookDir(), hit = raycast(e[0], e[1], e[2], d[0], d[1], d[2], 5.5); const mh = rayMob(e[0], e[1], e[2], d[0], d[1], d[2], 4); if (mh && (!hit || mh.t < hit.t) && useOnMob(mh.m)) { G.swing = 1; return; } if (hit) { const py = e[1] + d[1] * hit.t; G.aimFrac = py - Math.floor(py); } if (useItem(hit)) G.swing = 1; }
+function doUse() { if (P.ride) { dismount(); return; } const e = eye(), d = lookDir(), hit = raycast(e[0], e[1], e[2], d[0], d[1], d[2], 5.5); { const vh = rayEnt(e[0], e[1], e[2], d[0], d[1], d[2], 5); if (vh && (!hit || vh.t < hit.t)) { mount(vh.m); return; } } const mh = rayMob(e[0], e[1], e[2], d[0], d[1], d[2], 4); if (mh && (!hit || mh.t < hit.t) && useOnMob(mh.m)) { G.swing = 1; return; } if (hit) { const py = e[1] + d[1] * hit.t; G.aimFrac = py - Math.floor(py); } if (useItem(hit)) G.swing = 1; }
 function attackOrStart() { const e = eye(), d = lookDir(); const mh = rayMob(e[0], e[1], e[2], d[0], d[1], d[2], 4), bh = raycast(e[0], e[1], e[2], d[0], d[1], d[2], 5.5); if (mh && (!bh || mh.t < bh.t) && P.attackCd <= 0) { hitMob(mh.m); P.attackCd = 0.35; G.swing = 1; } }
 
+function rideInput() {
+  const k = G.keys; let fx = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), sx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+  if (G.joy[0] || G.joy[1]) { fx = -G.joy[1]; sx = G.joy[0]; }
+  return { fx: clamp(fx, -1, 1), sx: clamp(sx, -1, 1), jump: !!(G.jump || k.Space), brake: !!(G.down || k.ShiftLeft || k.ShiftRight) };
+}
 // ---------------------------------------------------------------- player physics
 function physics(dt) {
   const k = G.keys; let fx = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), sx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
@@ -1626,9 +1745,10 @@ function mining(dt) {
   P.attackCd -= dt; P.eatCd -= dt; MINE.cd -= dt;
   const want = G.mineHeld || G.btnMine || touchMining();
   const ring = $('mineRing');
-  if (!want || !playing()) { MINE.on = false; ring.style.display = 'none'; return; }
+  if (!want || !playing() || P.ride) { MINE.on = false; ring.style.display = 'none'; return; }
   const e = eye(), d = lookDir(), hit = raycast(e[0], e[1], e[2], d[0], d[1], d[2], 5.5), mh = rayMob(e[0], e[1], e[2], d[0], d[1], d[2], 4);
   if (mh && (!hit || mh.t < hit.t)) { if (P.attackCd <= 0) { hitMob(mh.m); P.attackCd = 0.45; G.swing = 1; } MINE.on = false; ring.style.display = 'none'; return; }
+  if (!P.ride) { const vh = rayEnt(e[0], e[1], e[2], d[0], d[1], d[2], 4.5); if (vh && (!hit || vh.t < hit.t)) { if (P.attackCd <= 0) { hitEnt(vh.m); P.attackCd = 0.5; G.swing = 1; } MINE.on = false; ring.style.display = 'none'; return; } }
   if (!hit || MINE.cd > 0) { MINE.on = false; ring.style.display = 'none'; return; }
   if (!MINE.on || MINE.x !== hit.x || MINE.y !== hit.y || MINE.z !== hit.z) Object.assign(MINE, { on: true, x: hit.x, y: hit.y, z: hit.z, p: 0, tk: 0 });
   const bt = breakTime(hit.id); if (!isFinite(bt)) { ring.style.display = 'none'; return; }
@@ -1643,8 +1763,9 @@ function skyState() {
   const h = sunH(), day = clamp(h * 3 + 0.3, 0, 1), dusk = clamp(1 - Math.abs(h) * 3.5, 0, 1) * (h > -0.25 ? 1 : 0);
   let top = mixC([10, 14, 42], [98, 166, 232], day), hor = mixC([26, 34, 66], [204, 230, 244], day); hor = mixC(hor, [246, 164, 112], dusk * 0.55);
   if (P.headWater) { top = hor = mixC([20, 60, 120], [50, 120, 190], day); }
+  const space = clamp((P.y - 150) / 150, 0, 1); if (space) { top = mixC(top, [2, 3, 12], space); hor = mixC(hor, [14, 18, 40], space * 0.85); }
   const a = sunAngle(), sd = [Math.cos(a), Math.sin(a), 0.3], l = Math.hypot(...sd);
-  return { day, top: top.map(v => v / 255), hor: hor.map(v => v / 255), sun: sd.map(v => v / l), tint: mixC([0.42, 0.48, 0.82], [1, 0.97, 0.92], day) };
+  return { day, space, top: top.map(v => v / 255), hor: hor.map(v => v / 255), sun: sd.map(v => v / l), tint: mixC([0.42, 0.48, 0.82], [1, 0.97, 0.92], day) };
 }
 function render() {
   const dpr = Math.min(devicePixelRatio || 1, G.touch ? 1.5 : 1.75), W = Math.floor(innerWidth * dpr), H = Math.floor(innerHeight * dpr);
@@ -1652,11 +1773,11 @@ function render() {
   gl.viewport(0, 0, W, H);
   const S = skyState(); gl.clearColor(S.hor[0], S.hor[1], S.hor[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   if (!WORLD || !G.ready) return;
-  const far = Math.max(48, G.dist * 16), e = eye(), fov = (P.fly && Math.hypot(P.vx, P.vz) > 12 ? 82 : 74) * Math.PI / 180;
+  const alt = Math.max(0, P.y - 90), far = Math.max(48, G.dist * 16) + alt * 1.15, fogS = Math.max(48, G.dist * 16) * 0.62 + alt, e = eye(), fov = (P.fly && Math.hypot(P.vx, P.vz) > 12 ? 82 : 74) * Math.PI / 180;
   const proj = perspective(fov, W / H, 0.06, far + 32), view = viewMat(P.yaw, P.pitch, 0, 0, 0), VP = mul(proj, view), FR = frustum(VP);
   // sky
   gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.useProgram(PSKY.p);
-  gl.uniformMatrix4fv(PSKY.u.uInv, false, invert(VP)); gl.uniform3fv(PSKY.u.uTop, S.top); gl.uniform3fv(PSKY.u.uHor, S.hor); gl.uniform3fv(PSKY.u.uSunDir, S.sun); gl.uniform1f(PSKY.u.uNight, P.headWater ? 0 : 1 - S.day);
+  gl.uniformMatrix4fv(PSKY.u.uInv, false, invert(VP)); gl.uniform3fv(PSKY.u.uTop, S.top); gl.uniform3fv(PSKY.u.uHor, S.hor); gl.uniform3fv(PSKY.u.uSunDir, S.sun); gl.uniform1f(PSKY.u.uNight, P.headWater ? 0 : Math.max(1 - S.day, S.space));
   gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.enable(gl.CULL_FACE);
   // lights: the nearest torches and lamps, plus whatever glowing thing you hold
@@ -1665,7 +1786,7 @@ function render() {
   if (hl) { LBUF.set([0, 0, 0, hl * 0.8], 0); nl = 1; }
   for (const [, l] of ls) { if (nl >= NL) break; LBUF.set([l[0] - e[0], l[1] - e[1], l[2] - e[2], l[3]], nl * 4); nl++; }
   const u = PW_.u; gl.useProgram(PW_.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, ATEX); gl.uniform1i(u.uTex, 0);
-  gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform1f(u.uTime, G.t); gl.uniform3fv(u.uFog, S.hor); gl.uniform2f(u.uFogR, P.headWater ? 2 : far * 0.62, P.headWater ? 18 : far);
+  gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform1f(u.uTime, G.t); gl.uniform3fv(u.uFog, S.hor); gl.uniform2f(u.uFogR, P.headWater ? 2 : fogS, P.headWater ? 18 : far);
   gl.uniform1f(u.uSun, P.headWater ? 0.7 : dayLight()); gl.uniform3fv(u.uSkyTint, S.tint); gl.uniform4fv(u.uLights, LBUF); gl.uniform1i(u.uNL, nl); gl.uniform3f(u.uCam, 0, 0, 0); gl.uniform1f(u.uMin, 0.07); gl.uniform1f(u.uAlpha, 1);
   const vis = [];
   for (const c of CHUNKS.values()) { if (!c.o && !c.w) continue; const ox = c.cx * CS - e[0], oz = c.cz * CS - e[2]; if (Math.max(Math.abs(ox + 8), Math.abs(oz + 8)) > far + 16) continue; if (!boxVisible(FR, ox, -e[1], oz, ox + CS, WH - e[1], oz + CS)) continue; vis.push([c, ox, oz]); }
@@ -1674,7 +1795,7 @@ function render() {
   // creatures, particles, selection box
   DYN.n = 0; drawDyn(e);
   const lit = Math.max(0.35, dayLight());
-  if (DYN.n) { gl.useProgram(PCOL.p); gl.uniformMatrix4fv(PCOL.u.uVP, false, VP); gl.uniform3fv(PCOL.u.uFog, S.hor); gl.uniform2f(PCOL.u.uFogR, far * 0.62, far); gl.uniform3f(PCOL.u.uCam, 0, 0, 0); gl.uniform1f(PCOL.u.uLit, lit);
+  if (DYN.n) { gl.useProgram(PCOL.p); gl.uniformMatrix4fv(PCOL.u.uVP, false, VP); gl.uniform3fv(PCOL.u.uFog, S.hor); gl.uniform2f(PCOL.u.uFogR, fogS, far); gl.uniform3f(PCOL.u.uCam, 0, 0, 0); gl.uniform1f(PCOL.u.uLit, lit);
     gl.bindVertexArray(DYN.vao); gl.bindBuffer(gl.ARRAY_BUFFER, DYN.vbo); gl.bufferData(gl.ARRAY_BUFFER, DYN.f.subarray(0, DYN.n * 4), gl.STREAM_DRAW); gl.drawElements(gl.TRIANGLES, DYN.n / 4 * 6, gl.UNSIGNED_INT, 0); }
   // water, back to front
   gl.useProgram(PW_.p); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.uniform1f(u.uAlpha, 0.74);
@@ -1714,6 +1835,8 @@ function drawDyn(e) {
     else if (m.kind === 'mossback') { dynBox(x, y + 0.36, z, 0.86, 0.4, 1, yw, col(0)); const [hx, hz] = off(0, -0.6); dynBox(hx, y + 0.28 + bob, hz, 0.3, 0.26, 0.3, yw, col(1)); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const [lx, lz] = off(a * 0.32, b * 0.32); dynBox(lx, y + 0.1, lz, 0.18, 0.2 + bob, 0.18, yw, col(1)); } dynBox(x, y + 0.6, z, 0.6, 0.12, 0.7, yw, col(2)); }
     else { const fade = 1 - clamp(m.fade / 2.5, 0, 1), a = Math.round(255 * (0.4 + 0.6 * fade)); const cc = [...col(0), a]; dynBox(x, y + 0.42 + bob, z, 0.6, 0.66, 0.6, yw, cc); for (const s of [-1, 1]) { const [ex2, ez2] = off(s * 0.14, -0.31); dynBox(ex2, y + 0.56 + bob, ez2, 0.1, 0.12, 0.04, yw, [...c[1], 255]); } for (const s of [-1, 1]) { const [lx, lz] = off(s * 0.18, 0); dynBox(lx, y + 0.05, lz, 0.14, 0.12, 0.2, yw, cc); } }
   }
+  for (const m of ENTS()) { const dx = m.x - e[0], dz = m.z - e[2]; if (dx * dx + dz * dz < 9000) drawEnt(m, e); }
+  for (const c of nearChunks(P.x, P.z, 2)) if (c.anims) for (const a of c.anims) drawRobot(a, e);
   for (const p of PARTS) dynBox(p.x - e[0], p.y - e[1], p.z - e[2], p.s, p.s, p.s, 0, p.col);
   // selection outline
   if (playing() || TEST) { const d = lookDir(), h = raycast(e[0], e[1], e[2], d[0], d[1], d[2], 5.5); G.target = h;
@@ -1723,7 +1846,55 @@ function drawDyn(e) {
       for (const yy of [y0, y1]) for (const xx of [x0, x1]) dynBox(xx, yy, (z0 + z1) / 2, w, w, z1 - z0 + w, 0, col);
       for (const xx of [x0, x1]) for (const zz of [z0, z1]) dynBox(xx, (y0 + y1) / 2, zz, w, y1 - y0 + w, w, 0, col); } }
 }
+function drawRobot(a, e) {
+  const x = a[0] - e[0], y = a[1] - e[1], z = a[2] - e[2]; if (x * x + z * z > 1600) return;
+  const t = G.t + (a[0] * 7.1 + a[2] * 3.3), yw = Math.sin(t * 0.6) * 1.6, lift = 0.5 + Math.sin(t * 1.3) * 0.45, OR = [242, 160, 60, 255], GR = [70, 68, 78, 255];
+  dynBox(x, y + 0.5, z, 0.3, 0.4, 0.3, yw, GR);
+  const cy = Math.cos(yw), sy = Math.sin(yw), at = (f, u) => [x - sy * f, y + 0.7 + u, z - cy * f];
+  let [px, py, pz] = at(0, 0); dynBox(px, py + 0.25, pz, 0.2, 0.55, 0.2, yw, OR);
+  const reach = 0.35 + lift * 0.35; [px, py, pz] = at(reach / 2, 0.5 + (1 - lift) * 0.1); dynBox(px, py, pz, 0.16, 0.16, reach + 0.1, yw, OR);
+  [px, py, pz] = at(reach, 0.3 + (1 - lift) * 0.1); dynBox(px, py, pz, 0.12, 0.4, 0.12, yw, OR); dynBox(px, py - 0.25, pz, 0.24, 0.06, 0.1, yw, GR);
+}
+function drawEnt(m, e) {
+  const d = VEH[m.kind], x = m.x - e[0], y = m.y - e[1] + (m.bob || 0), z = m.z - e[2], yw = m.yaw, cy = Math.cos(yw), sy = Math.sin(yw), me = m === P.ride;
+  const hurt = m.hurt > 0, C = c => hurt ? [255, 140, 140, 255] : c;
+  const b = (fx, fy, fz, sx2, sy2, sz2, col, yo = 0, pitch = 0) => dynBox(x + cy * fx + sy * fz, y + fy, z - sy * fx + cy * fz, sx2, sy2, sz2, yw + yo, C(col), pitch);
+  const wheel = (fx, fz, r, w = 0.18) => { const sp = m.spin || 0; b(fx, r, fz, w, r * 2, r * 1.2, [44, 42, 50, 255], 0, sp); b(fx, r, fz, w, r * 2, r * 1.2, [44, 42, 50, 255], 0, sp + 1.05); b(fx, r, fz, w, r * 2, r * 1.2, [44, 42, 50, 255], 0, sp + 2.1); b(fx + Math.sign(fx) * 0.02, r, fz, w, r * 0.7, r * 0.7, [190, 190, 200, 255], 0, sp); };
+  if (m.kind === 'cart') { b(0, 0.6, 0, 1.0, 0.12, 1.5, [168, 122, 78, 255]); for (const s of [-1, 1]) { b(s * 0.5, 0.82, 0, 0.08, 0.35, 1.5, [138, 98, 64, 255]); b(0, 0.82, s * 0.72, 1.0, 0.35, 0.08, [138, 98, 64, 255]); } b(0, 0.55, -1.0, 0.08, 0.08, 0.7, [110, 74, 44, 255]); for (const fz of [-0.45, 0.45]) for (const s of [-1, 1]) wheel(s * 0.58, fz, 0.32); }
+  else if (m.kind === 'buggy') { b(0, 0.55, 0, 1.1, 0.25, 2.0, [242, 160, 60, 255]); b(0, 0.85, 0.2, 0.6, 0.35, 0.6, [60, 58, 66, 255]); if (!me) { for (const s of [-1, 1]) { b(s * 0.45, 1.35, 0.2, 0.07, 0.9, 0.07, [74, 70, 82, 255]); b(s * 0.45, 1.35, -0.4, 0.07, 0.9, 0.07, [74, 70, 82, 255]); } b(0, 1.8, -0.1, 0.97, 0.07, 0.7, [74, 70, 82, 255]); } b(0, 0.7, -0.85, 0.9, 0.2, 0.3, [242, 160, 60, 255]); for (const fz of [-0.7, 0.7]) for (const s of [-1, 1]) wheel(s * 0.7, fz, 0.42, 0.28); }
+  else if (m.kind === 'car') { const red = [217, 83, 79, 255]; if (me) b(0, 0.55, -1.0, 1.5, 0.4, 1.0, red); else b(0, 0.6, 0, 1.5, 0.5, 3.0, red); b(0, 0.6, -1.5, 1.3, 0.3, 0.04, [60, 58, 66, 255]); for (const s of [-1, 1]) b(s * 0.5, 0.7, -1.52, 0.3, 0.15, 0.04, [255, 250, 210, 255]);
+    if (!me) { b(0, 1.15, 0.25, 1.3, 0.6, 1.5, [191, 227, 245, 255]); b(0, 1.47, 0.25, 1.32, 0.06, 1.4, red); } else { b(0, 0.85, -0.45, 1.3, 0.12, 0.12, [60, 58, 66, 255]); b(-0.3, 1.0, -0.3, 0.32, 0.32, 0.04, [44, 42, 50, 255]); }
+    for (const fz of [-1.0, 1.0]) for (const s of [-1, 1]) wheel(s * 0.72, fz, 0.34, 0.22); }
+  else if (m.kind === 'raft') { for (let i = -2; i <= 2; i++) b(i * 0.32, 0.05, 0, 0.3, 0.26, 1.8, i % 2 ? [168, 122, 78, 255] : [201, 147, 92, 255]); b(0, 0.2, 0, 1.6, 0.05, 0.12, [138, 98, 64, 255]); }
+  else if (m.kind === 'boat') { b(0, 0.15, 0, 1.4, 0.5, 2.6, [244, 241, 234, 255]); b(0, 0.15, -1.4, 0.9, 0.5, 0.4, [244, 241, 234, 255]); b(0, 0.42, 0, 1.42, 0.1, 2.62, [217, 83, 79, 255]); b(0, 0.32, 0.5, 1.1, 0.12, 1.0, [138, 98, 64, 255]); b(0, 0.55, 1.35, 0.35, 0.6, 0.3, [74, 70, 82, 255]); if (!me) b(0, 0.8, -0.3, 1.0, 0.45, 0.1, [191, 227, 245, 200]); }
+  else if (m.kind === 'rocket') { const W = [244, 241, 234, 255], R = [217, 83, 79, 255];
+    if (!me) { for (const yo of [0, 0.785]) { b(0, 2.0, 0, 1.1, 3.2, 1.1, W, yo); b(0, 3.95, 0, 0.8, 0.7, 0.8, W, yo); b(0, 4.45, 0, 0.45, 0.4, 0.45, R, yo); } b(0, 4.8, 0, 0.16, 0.3, 0.16, R); b(0, 2.9, -0.57, 0.36, 0.36, 0.05, [123, 166, 232, 255]); }
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; b(Math.cos(a) * 0.7, 0.7, Math.sin(a) * 0.7, 0.08, 1.2, 0.6, R, -a); }
+    if (!me) b(0, 0.2, 0, 0.7, 0.4, 0.7, [74, 70, 82, 255]); if (m.fire) { const f = 0.8 + Math.random() * 0.5; b(0, -0.4 * f, 0, 0.5, 0.9 * f, 0.5, [255, 200, 90, 255]); b(0, -0.9 * f, 0, 0.3, 0.6 * f, 0.3, [255, 245, 220, 255]); } }
+  else if (m.kind === 'carousel') { const a = (m.rideT || 0) * 0.7, cols = [[232, 116, 107], [255, 211, 79], [123, 166, 232], [124, 198, 138], [178, 138, 224], [244, 241, 234]];
+    dynBox(x, y + 0.15, z, 5.6, 0.3, 5.6, a, [123, 166, 232, 255]); dynBox(x, y + 0.15, z, 5.6, 0.3, 5.6, a + 0.785, [123, 166, 232, 255]); dynBox(x, y + 1.8, z, 0.4, 3.3, 0.4, a, [201, 180, 90, 255]);
+    dynBox(x, y + 3.5, z, 6.0, 0.4, 6.0, a, [232, 116, 107, 255]); dynBox(x, y + 3.5, z, 6.0, 0.4, 6.0, a + 0.785, [255, 211, 79, 255]); dynBox(x, y + 3.95, z, 3.2, 0.5, 3.2, a + 0.39, [232, 116, 107, 255]); dynBox(x, y + 4.3, z, 1.2, 0.4, 1.2, a, [255, 211, 79, 255]);
+    for (let k = 0; k < 6; k++) { const ak = a + k * TAU / 6, hx = x + Math.cos(ak) * 2.1, hz = z + Math.sin(ak) * 2.1, hb = 0.18 * Math.sin((m.rideT || 0) * 3 + k * 1.3), c = [...cols[k], 255];
+      dynBox(hx, y + 2.2, hz, 0.06, 2.6, 0.06, 0, [201, 180, 90, 255]); if (me && m.seat === k) continue; const fy = -ak + Math.PI / 2 * 0;
+      dynBox(hx, y + 1.15 + hb, hz, 0.32, 0.42, 0.9, -ak, c); dynBox(hx + Math.cos(ak + Math.PI / 2) * 0.45, y + 1.5 + hb, hz + Math.sin(ak + Math.PI / 2) * 0.45, 0.24, 0.5, 0.3, -ak, c);
+      for (const s2 of [-0.3, 0.3]) dynBox(hx + Math.cos(ak + Math.PI / 2) * s2, y + 0.7 + hb, hz + Math.sin(ak + Math.PI / 2) * s2, 0.1, 0.5, 0.1, -ak, c); }
+    for (let k = 0; k < 12; k++) { const ak = a + k * TAU / 12; dynBox(x + Math.cos(ak) * 2.95, y + 3.25, z + Math.sin(ak) * 2.95, 0.12, 0.12, 0.12, 0, (G.t * 4 + k) % 2 < 1 ? [255, 250, 200, 255] : [255, 180, 90, 255]); } }
+  else if (m.kind === 'ferris') { const rot = (m.rideT || 0) * 0.22, cxw = (s2) => [x + cy * s2, z - sy * s2], GRAY = [74, 70, 82, 255], BLU = [123, 166, 232, 255];
+    for (const s2 of [-0.9, 0.9]) { const [lx, lz] = cxw(s2); for (const k of [-1, 1]) { b(s2, 3.7, k * 1.6, 0.25, 8.1, 0.25, GRAY, 0, -k * 0.41); } }
+    b(0, 7.4, 0, 2.0, 0.3, 0.3, GRAY);
+    for (let k = 0; k < 16; k++) { const th = rot + k * TAU / 16; for (const s2 of [-0.55, 0.55]) { b(s2, 7.4 + Math.sin(th) * 3, Math.cos(th) * 3, 0.1, 0.1, 6, BLU, 0, -th); b(s2, 7.4 + Math.sin(th + TAU / 32) * 5.9, Math.cos(th + TAU / 32) * 5.9, 0.14, 0.14, 2.4, BLU, 0, -(th + TAU / 32) - Math.PI / 2); } }
+    const cc = [[232, 116, 107], [255, 211, 79], [124, 198, 138], [178, 138, 224]];
+    for (let k = 0; k < 8; k++) { const th = rot + k * TAU / 8, cz2 = Math.cos(th) * 6, cy2 = 7.4 + Math.sin(th) * 6; b(0, cy2 - 0.1, cz2, 1.3, 0.1, 0.1, GRAY); const col = [...cc[k % 4], 255];
+      b(0, cy2 - 1.2, cz2, 1.0, 0.12, 1.0, col); if (!(me && m.seat === k)) { b(0, cy2 - 0.55, cz2, 1.02, 0.08, 1.02, col); for (const s2 of [-0.45, 0.45]) for (const s3 of [-0.45, 0.45]) b(s2, cy2 - 0.85, cz2 + s3, 0.06, 0.6, 0.06, col); } else b(0, cy2 - 0.9, cz2 - 0.5, 1.0, 0.5, 0.06, col); }
+    for (let k = 0; k < 8; k++) { const th = rot + k * TAU / 8 + TAU / 16; b(0, 7.4 + Math.sin(th) * 6.1, Math.cos(th) * 6.1, 1.3, 0.12, 0.12, (G.t * 3 + k) % 2 < 1 ? [255, 250, 200, 255] : [255, 160, 200, 255]); } }
+  else if (m.kind === 'droptower') { const h = dropH(m), P2 = [178, 138, 224, 255], GRAY = [157, 154, 168, 255];
+    dynBox(x, y + 7.5, z, 0.8, 15, 0.8, 0, GRAY); dynBox(x, y + 15.2, z, 1.4, 0.5, 1.4, 0, P2); dynBox(x, y + 0.2, z, 3, 0.4, 3, 0, [74, 70, 82, 255]);
+    for (let k = 0; k < 15; k++) dynBox(x, y + 0.5 + k, z, 0.9, 0.06, 0.9, 0, k % 2 ? [255, 211, 79, 255] : GRAY);
+    dynBox(x, y + 0.9 + h, z, 2.4, 0.4, 2.4, 0, P2);
+    for (let k = 0; k < 8; k++) { const a = k * TAU / 8; if (me && k === 0) continue; dynBox(x + Math.cos(a) * 1.0, y + 1.4 + h, z + Math.sin(a) * 1.0, 0.4, 0.7, 0.4, -a, [255, 211, 79, 255]); } }
+}
 function drawHand() {
+  if (P.ride) return;
   const s = held(), sw = Math.sin(G.swing * Math.PI), d = lookDir(), r = [Math.cos(P.yaw), 0, -Math.sin(P.yaw)], up = [r[1] * d[2] - r[2] * d[1], r[2] * d[0] - r[0] * d[2], r[0] * d[1] - r[1] * d[0]];
   const bobT = G.walkT || 0, bx = Math.sin(bobT) * 0.02, by = Math.abs(Math.cos(bobT)) * 0.02;
   const pos = (fw, rt, u) => [d[0] * fw + r[0] * rt + up[0] * u, d[1] * fw + r[1] * rt + up[1] * u, d[2] * fw + r[2] * rt + up[2] * u];
@@ -1747,11 +1918,11 @@ function step(dt) {
     if (near && c) { G.loading = 0; $('loadmsg').classList.add('hide'); if (!boxFree(P.x, P.y, P.z, PR, PH)) { P.y = settleOnGround(Math.floor(P.x), Math.floor(P.z)); } } else return; }
   if (G.mode === 'title') return;
   const live = G.mode === 'play';
-  if (live) { WORLD.time += dt; const here = CHUNKS.get(ck(Math.floor(P.x) >> 4, Math.floor(P.z) >> 4)); if (here && !here.dirty && !G.dead) physics(dt); survival(dt); mining(dt); mobsUpdate(dt); randomTicks(dt); kilnsUpdate(dt); }
+  if (live) { WORLD.time += dt; const here = CHUNKS.get(ck(Math.floor(P.x) >> 4, Math.floor(P.z) >> 4)); if (here && !here.dirty && !G.dead) { if (P.ride) P.ride = ENTS().includes(P.ride) ? P.ride : null; if (!P.ride) physics(dt); } entsUpdate(dt, rideInput()); survival(dt); mining(dt); mobsUpdate(dt); randomTicks(dt); kilnsUpdate(dt); }
   G.swing = Math.max(0, G.swing - dt * 3.2); G.walkT = (G.walkT || 0) + dt * Math.hypot(P.vx, P.vz) * (P.ground ? 2.2 : 0);
   for (let i = PARTS.length - 1; i >= 0; i--) { const p = PARTS[i]; p.t += dt; if (p.t > p.life) { PARTS.splice(i, 1); continue; } p.vy -= 14 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (SOLID[getB(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z))]) { p.y = Math.floor(p.y) + 1; p.vy = 0; p.vx *= 0.5; p.vz *= 0.5; } }
   $('water').style.display = P.headWater ? 'block' : 'none';
-  if ((G.coordT = (G.coordT || 0) - dt) <= 0) { G.coordT = 0.5; const x = Math.floor(P.x), z = Math.floor(P.z); $('coords').textContent = `${x}, ${Math.floor(P.y)}, ${z} · ${BIOME_NAME[biomeAt(x, z, heightAt(x, z))]}${P.y > 84 ? ' · sky' : ''}${P.glide ? ' · gliding' : ''}`; }
+  if ((G.coordT = (G.coordT || 0) - dt) <= 0) { G.coordT = 0.5; const x = Math.floor(P.x), z = Math.floor(P.z); $('coords').textContent = `${x}, ${Math.floor(P.y)}, ${z} · ${P.y > 150 ? 'space' : BIOME_NAME[biomeAt(x, z, heightAt(x, z))]}${P.y > 84 && P.y <= 150 ? ' · sky' : ''}${P.glide ? ' · gliding' : ''}${P.ride ? ' · ' + ITEMS[I[P.ride.kind]].name + (VEH[P.ride.kind].fuel && WORLD.mode === 'survival' ? ' · fuel ' + Math.max(0, Math.ceil(P.ride.fuel)) + 's' : '') : ''}`; }
   if (live && (G.saveT += dt) > 5) { G.saveT = 0; flush(); }
 }
 addEventListener('pagehide', () => flush()); document.addEventListener('visibilitychange', () => { if (document.hidden) { flush(); if (G.mode === 'play' && G.touch) pause(); } });
@@ -1764,7 +1935,7 @@ addEventListener('resize', () => { if (WORLD) buildHotbar(); });
   refreshWorlds(); requestAnimationFrame(frame);
   if (QS.has('play')) { const ws = await listWorlds(); if (ws.length) startWorld(ws[0]); else startWorld({ id: 'w' + Date.now().toString(36), name: 'Test Vale', seed: +(QS.get('seed') || 1234), seedText: QS.get('seed') || '1234', mode: QS.get('mode') || 'survival' }); }
 })();
-if (TEST) window.BV = { P, G, get WORLD() { return WORLD; }, CHUNKS, SAVED, MOBS, PARTS, MINE, B, I, ITEMS, BL, RECIPES, getB, setB, getM, give, craft, canCraft, breakBlock, useItem, interact, raycast, lookDir, openPanel, closePanel, renderPanel, slotTap, flush, startWorld, quitToTitle, listWorlds, spawnMob, hitMob, selectSlot, heightAt, biomeAt, pause, resume, physics, DAY, eye, doUse, tapUse, PANEL, kilnsUpdate, growTree, respawn, dbReq, fenceFix, MOB, mobsUpdate, step, useOnMob, worldRecord };
+if (TEST) window.BV = { P, G, get WORLD() { return WORLD; }, CHUNKS, SAVED, MOBS, PARTS, MINE, B, I, ITEMS, BL, RECIPES, getB, setB, getM, give, craft, canCraft, breakBlock, useItem, interact, raycast, lookDir, openPanel, closePanel, renderPanel, slotTap, flush, startWorld, quitToTitle, listWorlds, spawnMob, hitMob, selectSlot, heightAt, biomeAt, pause, resume, physics, DAY, eye, doUse, tapUse, PANEL, kilnsUpdate, growTree, respawn, dbReq, fenceFix, MOB, mobsUpdate, step, useOnMob, worldRecord, VEH, ENTS, placeEnt, mount, dismount, entsUpdate, seatOf, rideInput };
 </script>
 </body>
 </html>
