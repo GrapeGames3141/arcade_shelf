@@ -22,6 +22,7 @@ SOURCE_ONLY_DIRS = {
     "quilthill": {"parts", "test"},
     "alleyknights": {"parts", "test"},
     "stafftraining": {"parts", "test"},
+    "blockvale": {"test"},
     "deeprail": {"parts", "test", "art"},
     "tranqsafari": {"parts", "test", "art"},
     "salvagerun": {"parts", "test", "art"},
