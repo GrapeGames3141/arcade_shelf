@@ -146,7 +146,8 @@ function hairballResponse(p, staff) {
 function planCleanup(h, p, sayEw) {
   // a real chore: find it (unless they watched it happen), get paper towels and spray from the kitchen, scrub it out of the floor
   // (it shrinks as they work), then take the mess to the bin. All of it at priority 2, so the cat has a while to get up to things.
-  p.cleaner = h; const st = fetchStand({ x: p.x, z: p.z }), low = p.y > 0.3 ? 'reach' : 'kneel', steps = [];
+  p.cleaner = h; h.patience -= 20; h.calmT = 0; pop('-PATIENCE', h.x, 2.0, h.z, 'bad');   // nobody likes this job
+  const st = fetchStand({ x: p.x, z: p.z }), low = p.y > 0.3 ? 'reach' : 'kneel', steps = [];
   steps.push(stepSay(pick(sayEw ? ['EW. Okay. Paper towels.', 'On the RUG. Why is it always the rug.', 'Gross. I got it. I GOT it.'] : ['What is that smell?', 'Did the cat... where IS it?', 'I can smell it. Where did you DO it?'])));
   if (!sayEw) { const a = rr(0, TAU), [sx, sz] = navNearestFree(p.x + Math.sin(a) * 1.7, p.z + Math.cos(a) * 1.7);
     steps.push(stepGo(sx, sz), stepWait(1.4, 'hips'), stepDo(() => humanSay(h, pick(['Not here...', 'Where...', 'I KNOW you did something.']))), stepWait(1.0, 'hips'),

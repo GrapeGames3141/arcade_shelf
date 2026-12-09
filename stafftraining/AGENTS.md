@@ -81,6 +81,14 @@ Progress is by lesson id (`PROG.open`, migrated once from the old index-based `u
 (`test/storybots.js`); 2026-12-06 all twelve reached their objectives (the bathroom bot is slow; a trace showed both trained by 7:50).
 
 ## Findings worth keeping
+- Patience / resolve / guilt (2026-12-09, the user's spec). `patTier(h)`: above `PAT_HI` 75 tolerant (counters fine, knocks x0.6 patience, laps and leg rubs
+  welcome); 45-75 `planShoo` (walk over slowly with warnings, lift the cat off a `FORBID` surface: counter, island, table; -5 dignity, +4 guilt); below
+  `PAT_LO` 45 `seenMischief` sprays (16 dignity, then forced zoomies, +8 guilt to the sprayer). Patience 0 still runs the lesson's `retaliate`.
+  Resolve (`demand.will`): MOVES with `press`; `cute: 1` presses are multiplied by `1 + guilt/40` (others `1 + guilt/100`); `calm: 1` (rub, lap purr)
+  only press above 75 %. A staff lap below 75 % pushes the cat off (-5 patience) unless the lesson has `lapAllowed`. Stare: 8 s of press, then patience,
+  turned around at 11 s. Guilt sources: `MOVES.guilt` (blink 3, single meow 2), STARE AT BOWL (empty bowl, after 10 s, anyone who can see), hiding
+  over 15 s (`G.hideT`, up to 60), being shooed or sprayed. Hairball cleanup costs the cleaner 20 patience. HUD chips show all three bars (patience
+  ticks at 45/75); FINISH lives inside `#objs`. Note: `LINES` keys must be unique (a second `lapNo` silently replaced the laptop lesson's).
 - Cheese check (2026-12-08, the user found the Stare too strong): `python test/shot.py exploit [lessons] [kinds]` plays each lesson with lazy
   strategies from `test/exploitbots.js` (stare, burst = 4.5 s stares between charms, meow spam, mash, charm spam, idle), following the nearest staffer.
   Any WIN is a cheese. The Stare now: no STARE offer and no effect on a sleeper; free for 5 s on someone awake (`h.stareT`), then no pressure,

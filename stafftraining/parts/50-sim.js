@@ -37,6 +37,12 @@ const LINES = {
   fetchDone: [["And STAY.", "There. Please leave it.", "Third time today."], ["There. Do not.", "It lives HERE.", "Stay. I'm talking to the mug."]],
   sweep: [["I'll get the broom.", "Nobody walk barefoot."], ["Broom. Great. Love the broom.", "Don't step in it, Biscuit. BISCUIT."]],
   counter: [["Off the counter, bud.", "Paws. Floor."], ["Off.", "We EAT there.", "Counter is lava. Off."]],
+  shooGo: [["Hey. Down. I'm coming over there.", "Bud. Off. I'm not kidding.", "Do I have to come over there? I'm coming over there."], ["Off. Off off off.", "Don't make me get up. ...I'm getting up.", "Counter. Is. Lava."]],
+  shooNear: [["Last warning, mister.", "Here I come.", "I see you looking at me."], ["Nope. Not cute right now.", "Don't you dare look innocent.", "One. Two..."]],
+  shooDone: [["Floor. Floor is for cats.", "Stay down there."], ["Floor. Thank you.", "And STAY."]],
+  lapOff: [["Not now, bud.", "Off. I'm not in the mood."], ["Nope. Not after that.", "Down. You're on thin ice."]],
+  bowlGuilt: [["...Is the bowl empty? Look at his little face.", "Why is he staring at the bowl like that.", "Okay, I feel bad now."], ["Oh no. The bowl face.", "Don't look at the bowl like that.", "I can feel the sad from here."]],
+  hideGuilt: [["Where did he go? ...Is he mad at us?", "Biscuit? Buddy? You okay?"], ["Is he hiding? Did we upset him?", "Biscuit? I'm sorry. Come out?"]],
   laptopOff: [["Not now, bud, I'm working.", "Biscuit. Buddy. I'm in a meeting.", "Okay, down you go. Again.", "You have a BED. Right there. I bought it.", "One email. Let me send one email."], ["He's working, Biscuit.", "Come here, leave him alone."]],
   laptopCave: [["You know what? Fine. It's a bed now.", "I'll take the call on my phone. From the floor."], ["Fine."]],
   meeting: [["Sorry, everyone, that's-- that's my cat.", "No, he's not 'saying hi,' Greg.", "Yes, that's his butt. I apologize."], ["..."]],
@@ -253,7 +259,9 @@ function propLanded(p) {
     const saw = humanSees(h) && G.time - p.by < 4, eye = saw && p.slow;
     const sus = !saw && LESSON.blameFor ? LESSON.blameFor(h, p) : null;   // somebody else nearby takes the blame (lesson 13)
     if (sus) { LESSON.onBlame(h, sus, p, k); continue; }
-    applyStim(h, 'knock', k, { annoy: d.annoy * (p.st === 'broken' ? 1.25 : 1) * (saw ? 1 : 0.7), press: eye ? 30 : 16, wake: 26 * d.loud + (p.st === 'broken' ? 16 : 0), saw, eye, prop: p });
+    const tierK = h.awake ? [1.4, 1.4, 0.6][patTier(h)] : 1;   // a good mood shrugs it off; a bad one does not
+    applyStim(h, 'knock', k, { annoy: d.annoy * tierK * (p.st === 'broken' ? 1.25 : 1) * (saw ? 1 : 0.7), press: eye ? 30 : 16, wake: 26 * d.loud + (p.st === 'broken' ? 16 : 0), saw, eye, prop: p });
+    if (saw) seenMischief(h);
     if (h.awake) { h.lookCat = 4; if (d.shape === 'puzzle') humanSay(h, line(h, 'puzzle')); else if (saw) sayCd(h, 'knocked', 3, 'kn'); else sayCd(h, p.st === 'broken' ? 'shatter' : 'crashHear', 3, 'kn'); if (saw) seenBy.push(h); }
   }
   LESSON.onEvent('knock', { p, broken: p.st === 'broken', eye: seenBy.length > 0 && p.slow });
@@ -286,11 +294,13 @@ function dropCarried(h) { const p = h.carry; if (p && p.def) { p.st = 'floor'; p
 
 // ---------- stimuli ----------
 const MOVES = {
-  meow1: { press: 9, annoy: 3, wake: 10, loud: 9 }, meow2: { press: 12, annoy: 4.5, wake: 14, loud: 11 }, meow3: { press: 17, annoy: 7, wake: 22, loud: 14 },
-  stare: { press: 5.5, annoy: 0, wake: 5 }, tap: { press: 13, annoy: 4, wake: 17 }, stepOn: { press: 6, annoy: 3, wake: 9 },
+  // one meow by itself is a polite request (resolve, a little guilt); meowing loudly costs patience and pushes less
+  meow1: { press: 10, annoy: 1, wake: 10, loud: 9, guilt: 2, cute: 1 }, meow2: { press: 6, annoy: 6, wake: 14, loud: 11 }, meow3: { press: 4, annoy: 10, wake: 22, loud: 14 },
+  stare: { press: 5.5, annoy: 0, wake: 0 }, tap: { press: 13, annoy: 4, wake: 17 }, stepOn: { press: 6, annoy: 3, wake: 9 },
   scratch: { press: 14, annoy: 12, wake: 12, loud: 8 }, paw: { press: 11, annoy: 3, wake: 8, loud: 8 }, zoom: { press: 4, annoy: 1.2, wake: 9, loud: 10 }, bonk: { press: 0, annoy: 0, wake: 9, loud: 7 },
-  rub: { cute: 10, soothe: 8 }, headbutt: { cute: 12, soothe: 10, wake: 5, press: 4 }, purr: { cute: 4, soothe: 3 }, blink: { cute: 6, soothe: 5 }, knead: { cute: 8, soothe: 2, press: 7, annoy: 1.5, wake: 7 },
-  trap: { press: 24, annoy: 10 }, sitOn: { press: 20, annoy: 9 }, boxCute: { cute: 3, soothe: 1.5 }
+  // charm: soothe raises patience; press lowers resolve (cute presses are multiplied by guilt); calm: the press only counts above 75 % patience
+  rub: { soothe: 8, press: 11, cute: 1, calm: 1 }, headbutt: { soothe: 10, wake: 5, press: 5, cute: 1 }, purr: { soothe: 3, press: 3, cute: 1, calm: 1 }, blink: { soothe: 5, press: 9, guilt: 3, cute: 1 }, belly: { soothe: 4, press: 12, cute: 1 },
+  knead: { soothe: 2, press: 7, annoy: 1.5, wake: 7 }, trap: { press: 24, annoy: 10 }, sitOn: { press: 20, annoy: 9 }, boxCute: { soothe: 1.5 }
 };
 function unitedFront(h) { const p = partner(h); return p.awake && !p.hidden && p.guilt < 60 && p.planName !== 'shower' && p.planName !== 'fetch' && d2(h.x, h.z, p.x, p.z) < 5 && losClear(h.x, h.z, p.x, p.z); }
 function pressure(h, amt, type, m) {
@@ -299,7 +309,7 @@ function pressure(h, amt, type, m) {
   if (!h.demand || h.demand.id !== d.id) { const tr = (SAVE.get('train', {})[d.train || d.id] || [0, 0])[h.id] || 0; const w = d.will * (1 - 0.45 * tr) * (LESSON.willK || 1); h.demand = { id: d.id, will: w, max: w, def: d }; }
   h.demand.def = d;   // always the newest request: what they do when they give in must match what was just asked
   const uni = unitedFront(h);
-  h.demand.will -= amt * (1 + h.guilt / 100) * h.pers.push * (uni ? 0.5 : 1) * (d.mult || 1); h.demandIdle = 0; h.lookCat = 3;
+  h.demand.will -= amt * (m && m.cute ? 1 + h.guilt / 40 : 1 + h.guilt / 100) * h.pers.push * (uni ? 0.5 : 1) * (d.mult || 1); h.demandIdle = 0; h.lookCat = 3;
   if (h.demand.will <= 0) { const def = h.demand.def; h.demand = null; h.guilt = Math.max(0, h.guilt - 35); h.stats.caves++; pop('GAVE IN!', h.x, 2.0, h.z, 'good'); AU.ding(); def.comply(h); }
   else if (uni) { const p = partner(h); if (sayCd(p, LESSON.unitedLine || 'united', 9)) narr('MANUAL: Staff in the same room back each other up. Separate them.', 'united'); }
 }
@@ -310,12 +320,12 @@ function applyStim(h, type, k, o) {
   const night = G.tod && G.tod.dark && LESSON.sleepy;
   if (!h.awake) {
     if (m.wake) { h.sleep -= m.wake * k * h.pers.sleepK * (h.pillow > 0 ? 0.15 : 1) / (LESSON.sleepK || 1); h.patience -= (m.annoy || 0) * k * 0.5 * h.pers.annoy; h.zz = 0.6; if (h.sleep <= 0) wakeUp(h); }
-    if (m.cute) h.guilt = Math.min(100, h.guilt + m.cute * 0.5);
     LESSON.onStim(h, type, m, k); return;
   }
   if (m.annoy) { h.patience -= m.annoy * k * h.pers.annoy * (LESSON.annoyK || 1) * (1 - h.guilt / 250) * (night && type === 'zoom' ? 4 : 1); h.charm = 0; h.calmT = 0; }
-  if (m.cute) { const dim = 1 / (1 + 0.4 * (h.charm || 0)); h.guilt = Math.min(100, h.guilt + m.cute * h.pers.cute * dim * k); h.patience = Math.min(100, h.patience + (m.soothe || 0) * dim * k); if (type !== 'purr' && type !== 'boxCute') h.charm = (h.charm || 0) + 1; h.lookCat = 3; }
-  if (m.press) pressure(h, m.press * k, type, m);
+  if (m.guilt) h.guilt = Math.min(100, h.guilt + m.guilt * h.pers.cute * k);
+  if (m.soothe) { const dim = 1 / (1 + 0.4 * (h.charm || 0)); h.patience = Math.min(100, h.patience + m.soothe * dim * k); if (type !== 'purr' && type !== 'boxCute') h.charm = (h.charm || 0) + 1; h.lookCat = 3; }
+  if (m.press && !(m.calm && h.patience <= PAT_HI)) pressure(h, m.press * k, type, m);
   LESSON.onStim(h, type, m, k);
   if (h.patience <= 0) retaliate(h);
 }
@@ -324,6 +334,27 @@ function stimArea(type, o) { const m = MOVES[type]; for (const h of HUM) { const
 function wakeUp(h) {
   if (h.awake) return; h.awake = true; h.sleep = 0; h.stats.woke++; h.patience = Math.min(h.patience, 80); h.lookCat = 4;
   pop('AWAKE', h.x, 1.3, h.z - 1.2); LESSON.onWake(h);
+}
+// ---- patience tiers ----
+// above 75 %: tolerant (furniture is fine, knocks get fetched, laps and leg rubs welcome); 45-75 %: they come over, warn you and lift you down,
+// knocks cost more; below 45 %: mischief they see gets you sprayed (zoomies, dignity). At 0 the lesson's own retaliation (time-out) still runs.
+const PAT_HI = 75, PAT_LO = 45;
+function patTier(h) { return h.patience > PAT_HI ? 2 : h.patience >= PAT_LO ? 1 : 0; }
+const FORBID = ['counter', 'island', 'table'];
+function catOnForbidden() { const f = supportAt(CAT.x, CAT.z, CAT.y).f; return !!f && FORBID.includes(f.id) && CAT.y > 0.3 && CAT.mode !== 'held' && !(LESSON.furnitureOk && LESSON.furnitureOk(f)); }
+function canScold(h) { return h.awake && !h.hidden && !h.pinned && !h.lying && h.pri < 2 && !['shower', 'feed', 'call', 'fetch', 'cleanup'].includes(h.planName) && !(LESSON.noScold && LESSON.noScold(h)); }
+// mischief someone saw while their patience is low: out comes the spray bottle
+function seenMischief(h) {
+  if (patTier(h) > 0 || !canScold(h) || h.cd.spray > 0 || HUM.some(o => o.planName === 'spray')) return false;
+  h.cd.spray = 14; planSpray(h); return true;
+}
+function planShoo(h) {
+  h.cd.shoo = 10; narr('MANUAL: Their patience is under 75 %. Furniture privileges are suspended. Charm them back above 75 %.', 'shoo', 5);
+  setPlan(h, 'shoo', [stepSay(line(h, 'shooGo')), stepDo(() => later(2.2, () => { if (h.planName === 'shoo' && CAT.mode !== 'held') humanSay(h, line(h, 'shooNear')); })), stepChase(1.45, 9, 1.05), stepStool(), stepFaceCat(), stepPose('reach', 0.3), stepDo(() => {
+    if (!h.chaseOk || !catReachable(h) || d2(h.x, h.z, CAT.x, CAT.z) > 1.7 || !catOnForbidden()) { h.plan.length = 0; h.plan.push(stepDown()); return; }
+    if (CAT.sit) { const s = CAT.sit; CAT.sit = null; onCatLeftSit(s); } CAT.mode = 'held'; CAT.heldBy = h; CAT.act = null; CAT.jump = null; CAT.zoomT = 0; h.carry = 'cat'; indignity(5); AU.mrow();
+    h.patience -= 2; h.guilt = Math.min(100, h.guilt + 4); h.plan.unshift(stepDown(), stepWait(0.5, 'carry'));
+  }), stepPose('bend', 0.4), stepDo(() => { if (CAT.heldBy !== h) return; const p = catSpotBy(h, 0.5); CAT.x = p.x; CAT.z = p.z; CAT.y = 0; CAT.mode = 'free'; CAT.heldBy = null; h.carry = null; humanSay(h, line(h, 'shooDone')); })], 2);
 }
 function retaliate(h) {
   h.patience = 50; h.stats.incidents++; G.stats.incidents++; h.demand = null;
@@ -364,8 +395,9 @@ function planSpray(h) {
     stepDo(() => { if (d2(h.x, h.z, CAT.x, CAT.z) < 3.4 && losClear(h.x, h.z, CAT.x, CAT.z) && CAT.mode !== 'held') { humanSay(h, line(h, 'spray')); sprayCat(h); } else humanSay(h, line(h, 'sprayMiss')); }), stepPose('spray', 0.5), stepDo(() => { h.carry = null; })], 4);
 }
 function sprayCat(h) {
-  AU.spray(); pop('SPRAYED!', CAT.x, CAT.y + 0.6, CAT.z, 'bad'); indignity(26, 'You have been SPRAYED.');
+  AU.spray(); pop('SPRAYED!', CAT.x, CAT.y + 0.6, CAT.z, 'bad'); indignity(16, 'You have been SPRAYED.'); h.guilt = Math.min(100, h.guilt + 8);
   if (CAT.sit) catRelease(); CAT.mode = 'flee'; CAT.flee = { t: 1.7, x: h.x, z: h.z }; CAT.act = null; CAT.jump = null; CAT.zoomT = 0;
+  later(1.75, () => { if (CAT.mode === 'free' && G.phase === 'play') { CAT.zoomCd = 0; catZoom(); pop('ZOOMIES!', CAT.x, CAT.y + 0.6, CAT.z, 'cat'); } });   // soaked: zoomies
 }
 function indignity(n, why) { CAT.dignity = Math.max(0, CAT.dignity - n); G.groomT = 7; G.groomAmt = n * 0.5; G.stats.indignities++; narr('MANUAL: After any embarrassment, groom at once. It looks like you meant it.', 'groom'); }
 function planTimeout(h, dest) {
@@ -419,7 +451,8 @@ function buildContext() {
     if (bp) CTX.mis = { label: (bp.st === 'floor' ? 'BAT ' : 'KNOCK ') + bp.def.name, fn: () => doKnock(bp), prop: bp }; }
   if (!CTX.mis) { let sl = null, sd = 0.62; for (const h of HUM) if (h.lying && !h.awake && c.y > 0.4) { const hd = humanHead(h), d = d2(hd[0], hd[2], c.x, c.z); if (d < sd) { sd = d; sl = h; } } if (sl) CTX.mis = { label: 'TAP FACE', fn: () => doTap(sl) }; }
   if (!CTX.mis && c.y < 0.1) {
-    for (const k in DOORS) { const d = DOORS[k]; if (d.open < 0.3 && Math.abs(c.z - d.z) < 0.8 && c.x > d.x0 - 0.25 && c.x < d.x1 + 0.25) { CTX.mis = { label: 'PAW AT DOOR', fn: () => doPawDoor(d) }; break; } }
+    if (BOWL.food <= 0 && d2(c.x, c.z, BOWL.x, BOWL.z) < 0.7 && !(c.sit && c.sit.kind === 'bowl')) CTX.mis = { label: 'STARE AT BOWL', fn: () => { c.h = angTo(c.x, c.z, BOWL.x, BOWL.z); catSit('bowl', null); narr('MANUAL: Stare at the empty bowl. Say nothing. Let them notice.', 'bowl', 4); } };
+    if (!CTX.mis) for (const k in DOORS) { const d = DOORS[k]; if (d.open < 0.3 && Math.abs(c.z - d.z) < 0.8 && c.x > d.x0 - 0.25 && c.x < d.x1 + 0.25) { CTX.mis = { label: 'PAW AT DOOR', fn: () => doPawDoor(d) }; break; } }
     if (!CTX.mis) for (const t of TIPS) if (t.st === 'home' && d2(c.x, c.z, ...tipPos(t)) < (t.kind === 'lamp' ? 0.5 : 0.62)) { CTX.mis = { label: 'TIP THE ' + t.name, fn: () => doTip(t) }; break; }
     if (!CTX.mis && c.x > FBY.armW.x0 - 0.17 && c.x < FBY.armE.x1 + 0.17 && c.z > FBY.sofa.z0 - 0.4 && c.z < FBY.sofaBack.z1 && (c.z < FBY.sofa.z0 || c.x < FBY.sofa.x0 || c.x > FBY.sofa.x1)) CTX.mis = { label: 'SCRATCH SOFA', fn: () => doScratch('sofa') };
     if (!CTX.mis && d2(c.x, c.z, ...P(-1.35, 3.72)) < 0.5) CTX.mis = { label: 'SCRATCH POST', fn: () => doScratch('post') };
@@ -460,9 +493,9 @@ function doTap(h) { const c = CAT, hd = humanHead(h); c.h = angTo(c.x, c.z, hd[0
 function stareTurn(h) {
   if (h.stareTurnAt > G.time - 6) return; h.stareTurnAt = G.time;
   const free = h.awake && !h.hidden && !h.pinned && !h.lying && h.pri < 2 && !['shower', 'feed', 'call', 'carry'].includes(h.planName) && catReachable(h) && CAT.y < 1.6;
-  if (!free) { if (CAT.sit && CAT.sit.kind === 'stare') { const s = CAT.sit; CAT.sit = null; CAT.mode = 'free'; onCatLeftSit(s); } h.lookCat = 0; humanSay(h, h.id ? 'I am not looking at you. La la la.' : 'Nope. Not looking. Turning around.'); pop('IGNORED', h.x, 1.8, h.z, 'bad'); h.stareT = 4; return; }
+  if (!free) { if (CAT.sit && CAT.sit.kind === 'stare') { const s = CAT.sit; CAT.sit = null; CAT.mode = 'free'; onCatLeftSit(s); } h.lookCat = 0; humanSay(h, h.id ? 'I am not looking at you. La la la.' : 'Nope. Not looking. Turning around.'); pop('IGNORED', h.x, 1.8, h.z, 'bad'); h.stareT = 6; return; }
   planCarryCat(h, null, { reach: 1.4, hold: 1.0, sayGo: h.id ? 'Okay. Enough. Come here.' : 'Alright, staring contest is over.', sayHold: 'Look at something else, bud.', indignity: 4, pri: 2,
-    onDown: () => { CAT.h = angTo(h.x, h.z, CAT.x, CAT.z); h.stareT = 4; narr('MANUAL: Picked up and pointed at a wall. The Stare works in short doses.', 'stareturn', 5); } });
+    onDown: () => { CAT.h = angTo(h.x, h.z, CAT.x, CAT.z); h.stareT = 6; narr('MANUAL: Picked up and pointed at a wall. The Stare works in short doses.', 'stareturn', 5); } });
 }
 function doStare(h) { const c = CAT; c.h = angTo(c.x, c.z, h.x, h.z); catSit('stare', h); narr('MANUAL: The Stare is slow and deeply upsetting. Keep it short: after a few seconds it costs patience.', 'stare'); }
 function doPawDoor(d) { const c = CAT; c.h = c.z > d.z ? Math.PI : 0; catAct('scratch', 0.7, 0.25, () => { AU.scratch(); pop('scritch', c.x, 0.5, d.z, 'cat'); for (const h of HUM) { const dd = d2(h.x, h.z, c.x, c.z), k = clamp(1.3 - dd / 9, 0.25, 1) * (h.planName === 'shower' ? 0.6 : 1); applyStim(h, 'paw', k, { door: d }); } LESSON.onEvent('paw', { d }); }); }
@@ -470,11 +503,11 @@ function doScratch(what) {
   const c = CAT;
   catAct('scratch', 0.9, 0.3, () => {
     AU.scratch();
-    if (what === 'sofa') { stimArea('scratch'); for (const h of HUM) if (h.awake && d2(h.x, h.z, c.x, c.z) < 9 && humanHears(h, c.x, c.z) > 0.4) sayCd(h, 'scratch', 4); pop('RRRIP', c.x, 0.6, c.z, 'bad'); LESSON.onEvent('scratch', {}); }
+    if (what === 'sofa') { stimArea('scratch'); for (const h of HUM) if (h.awake && d2(h.x, h.z, c.x, c.z) < 9 && humanHears(h, c.x, c.z) > 0.4) { sayCd(h, 'scratch', 4); if (humanSees(h)) seenMischief(h); } pop('RRRIP', c.x, 0.6, c.z, 'bad'); LESSON.onEvent('scratch', {}); }
     else { let seen = false; for (const h of HUM) if (humanSees(h)) { seen = true; sayCd(h, 'post', 5); h.patience = Math.min(100, h.patience + 6); } if (seen) { CAT.dignity = Math.max(0, CAT.dignity - 6); pop('-DIGNITY', c.x, 0.7, c.z, 'bad'); narr('MANUAL: WARNING. Using the post in front of staff is what THEY want. This is how staff train YOU.', 'post'); } }
   });
 }
-function doTip(t) { const c = CAT, [bx, bz] = tipPos(t); c.h = angTo(c.x, c.z, bx, bz); catAct('push', 0.9, 0.5, () => { if (!tipOver(t)) return; t.t = 0.8; const [px, pz] = tipMess(t); pop(t.kind === 'lamp' ? 'CRASH!' : 'TIMBER!', px, 0.8, pz - 0.1, 'bad'); for (const h of HUM) { const k = clamp(1.3 - d2(h.x, h.z, px, pz) / 14, 0, 1) * humanHears(h, px, pz); if (k > 0) { applyStim(h, 'knock', k, { annoy: 24, press: 18, wake: 40 }); if (h.awake) sayCd(h, t.kind === 'lamp' ? 'lamp' : t.id, 3, 'kn'); } } LESSON.onEvent('knock', { p: t, broken: true }); }); }
+function doTip(t) { const c = CAT, [bx, bz] = tipPos(t); c.h = angTo(c.x, c.z, bx, bz); catAct('push', 0.9, 0.5, () => { if (!tipOver(t)) return; t.t = 0.8; const [px, pz] = tipMess(t); pop(t.kind === 'lamp' ? 'CRASH!' : 'TIMBER!', px, 0.8, pz - 0.1, 'bad'); for (const h of HUM) { const k = clamp(1.3 - d2(h.x, h.z, px, pz) / 14, 0, 1) * humanHears(h, px, pz); if (k > 0) { applyStim(h, 'knock', k, { annoy: 24 * (h.awake ? [1.4, 1.4, 0.6][patTier(h)] : 1), press: 18, wake: 40 }); if (humanSees(h)) seenMischief(h); if (h.awake) sayCd(h, t.kind === 'lamp' ? 'lamp' : t.id, 3, 'kn'); } } LESSON.onEvent('knock', { p: t, broken: true }); }); }
 function doPlant() { doTip(PLANT); }
 function doEat() { const c = CAT; c.h = angTo(c.x, c.z, BOWL.x, BOWL.z); catAct('eat', 2.4, 2.3, () => { BOWL.food = 0; c.meals++; pop('NOM', BOWL.x, 0.4, BOWL.z, 'good'); LESSON.onEvent('ate', {}); }); AU.crunch(); }
 function doGroom() { catAct('groom', 1.5, 1.4, () => { CAT.dignity = Math.min(100, CAT.dignity + G.groomAmt); G.groomT = 0; pop('+DIGNITY', CAT.x, CAT.y + 0.6, CAT.z, 'good'); narr('You meant to do that.', null, 2.5); }); }
@@ -487,12 +520,15 @@ function doRub(h) {
 function doHeadbutt(h) { const c = CAT, hd = humanHead(h); c.h = angTo(c.x, c.z, hd[0], hd[2]); catAct('headbutt', 0.7, 0.3, () => { applyStim(h, 'headbutt', 1); pop('♥ bonk', hd[0], 1.0, hd[2], 'good'); AU.purr(0.8); }); }
 function doKnead(h) { const c = CAT; catAct('knead', 1.3, 0.5, () => { applyStim(h, 'knead', 1); if (h.awake) sayCd(h, 'kneadOw', 5); AU.purr(1.2); pop('knead knead', c.x, c.y + 0.5, c.z, 'cat'); LESSON.onEvent('knead', { h }); }); }
 function doBlink(h) { const c = CAT; c.h = angTo(c.x, c.z, h.x, h.z); if (c.cdBlink > G.time) { catAct('blink', 0.9, 0.5, () => { }); return; } c.cdBlink = G.time + 3.5; catAct('blink', 1.1, 0.6, () => { if (humanSees(h)) { applyStim(h, 'blink', 1); sayCd(h, 'blink', 8); pop('♥', h.x, 1.9, h.z, 'good'); } }); }
-function doBelly(h) { const c = CAT; c.h = angTo(c.x, c.z, h.x, h.z); catSit('belly', h); if (h.pri < 1 && !h.cd.pet) { h.cd.pet = 7; planPet(h); narr('MANUAL: The Belly looks like a reward. It is a correction. Press MISCHIEF when the hand arrives.', 'belly'); } }
+function doBelly(h) { const c = CAT; c.h = angTo(c.x, c.z, h.x, h.z); catSit('belly', h); if (humanSees(h)) applyStim(h, 'belly', 1); if (h.pri < 1 && !h.cd.pet) { h.cd.pet = 7; planPet(h); narr('MANUAL: The Belly looks like a reward. It is a correction. Press MISCHIEF when the hand arrives.', 'belly'); } }
 function doTrap(h) { catAct('trap', 0.8, 0.15, () => { applyStim(h, 'trap', 1); humanSay(h, line(h, 'trap')); AU.mrow(); pop('GOT THE HAND', h.x, 1.0, h.z, 'bad'); h.plan = [stepPose('shrug', 0.9)]; h.cur = null; G.stats.traps++; LESSON.onEvent('trap', { h }); }); }
 function doLoaf() { catSit(CAT.y > 0.45 && FBY.bed && inBox(FBY.bed, CAT.x, CAT.z) ? 'bed' : 'loaf', null); }
 function doBox() { catSit('box', null, G.boxAt.x, G.boxAt.z, 0.03, CAT.h); narr('MANUAL: If it fits, you sits. Boxes restore dignity.', 'box'); for (const h of HUM) if (humanSees(h)) sayCd(h, 'box', 20); }
 function doLap(h) {
-  const c = CAT; if (LESSON.lapAllowed && !LESSON.lapAllowed(h)) return;
+  const c = CAT; if (LESSON.lapAllowed) { if (!LESSON.lapAllowed(h)) return; }
+  else if (HUM.includes(h) && h.awake && h.patience <= PAT_HI) {   // only a good mood (patience above 75 %) has room on its lap
+    h.patience -= 5; h.calmT = 0; sayCd(h, 'lapOff', 2); pop('PUSHED OFF', h.x, 1.5, h.z, 'bad'); const p = catSpotBy(h, 0.55); c.x = p.x; c.z = p.z; c.y = 0; c.mode = 'free'; c.vy = 0;
+    narr('MANUAL: Laps are for staff in a good mood. Get their PATIENCE above 75 % first.', 'lapNo', 5); return; }
   const lx = h.x + Math.sin(h.h) * 0.27 * h.look.s, lz = h.z + Math.cos(h.h) * 0.27 * h.look.s; catSit('lap', h, lx, lz, 0.62 * h.look.s, h.h + Math.PI / 2); h.pinned = true; if (!h.seat) h.pinned = false; h.posePrev = h.pose; h.pose = 'lapcat'; h.carryPrev = h.carry; h.carry = null;
   AU.purr(2); pop('♥', lx, 1.1, lz, 'good'); LESSON.onEvent('lap', { h }); if (h.id < 2) sayCd(h, 'pinned', 12);
 }
@@ -517,18 +553,28 @@ function simCat(dt) {
       // the stare wears thin: after 5 s on someone awake it costs patience (more the longer it goes); h.stareT only fades while you do something else
       // a sleeper cannot feel a stare at all; once they are tired of it it pushes nothing, only costs patience, and soon they pick you up and turn you around
       if (h.awake) { h.stareT = (h.stareT || 0) + dt; h.stareAt = G.time;
-        const tired = h.stareT > 5;
-        applyStim(h, 'stare', dt, tired ? { press: 0, annoy: Math.min(9, 3 + (h.stareT - 5) * 0.9) } : {});
-        if (tired) { if (sayCd(h, 'stareMad', 7)) narr('MANUAL: A stare loses its power after a few seconds. Try something else, and charm them back.', 'staretired'); if (h.stareT > 8) stareTurn(h); }
+        const tired = h.stareT > 8;   // 8 s of resolve, then it only costs patience
+        applyStim(h, 'stare', dt, tired ? { press: 0, annoy: Math.min(9, 3 + (h.stareT - 8) * 0.9) } : {});
+        if (tired) { if (sayCd(h, 'stareMad', 7)) narr('MANUAL: A stare loses its power after eight seconds. Try something else, and charm them back.', 'staretired'); if (h.stareT > 11) stareTurn(h); }
         else if (s.t > 1.5 && humanSees(h)) sayCd(h, 'stare', 9); } } }
+    else if (s.kind === 'bowl') {   // 10 s of staring at an empty bowl makes anyone who sees it feel terrible
+      if (BOWL.food > 0) catRelease(); else if (s.t > 10) for (const h of HUM) if (h.awake && !h.hidden && (humanSees(h) || (d2(h.x, h.z, c.x, c.z) < 5 && losClear(h.x, h.z, c.x, c.z)))) { h.guilt = Math.min(100, h.guilt + 2.5 * dt); if (sayCd(h, 'bowlGuilt', 12)) pop('+GUILT', h.x, 2.0, h.z, 'good'); } }
     else if (s.kind === 'lap' && s.ref) { applyStim(s.ref, 'purr', dt); AU.purrHold(); }
     else if (s.kind === 'box') { c.dignity = Math.min(100, c.dignity + 5 * dt); for (const h of HUM) if (humanSees(h)) applyStim(h, 'boxCute', dt); }
     else if (s.kind === 'belly' && s.t > 6) catRelease();
   }
-  if (c.zoomT > 0 && G.zoomAcc > 0.5) { G.zoomAcc = 0; stimArea('zoom', { press: 2, annoy: 0.6, wake: 4.5 }); const night = G.tod.dark && LESSON.sleepy; for (const h of HUM) if (h.awake && !h.hidden && humanHears(h, c.x, c.z) > 0.4 && d2(h.x, h.z, c.x, c.z) < 10) { if (sayCd(h, night ? 'zoomNight' : 'zoomDay', 8, 'zoom') && !night) h.guilt = Math.min(100, h.guilt + 5); } AU.skitter(); }
+  if (c.zoomT > 0 && G.zoomAcc > 0.5) { G.zoomAcc = 0; stimArea('zoom', { press: 2, annoy: 0.6, wake: 4.5 }); const night = G.tod.dark && LESSON.sleepy; for (const h of HUM) if (h.awake && !h.hidden && humanHears(h, c.x, c.z) > 0.4 && d2(h.x, h.z, c.x, c.z) < 10) { sayCd(h, night ? 'zoomNight' : 'zoomDay', 8, 'zoom'); } AU.skitter(); }
+  // hiding: out of sight for more than 15 s, they start to worry (guilt, up to 60)
+  const hiding = c.mode === 'hidden' || (c.sit && c.sit.kind === 'box') || (c.mode === 'sit' && !HUM.some(h => h.awake && humanSees(h)));
+  G.hideT = hiding ? (G.hideT || 0) + dt : 0;
+  if (G.hideT > 15) for (const h of HUM) if (h.awake && !h.hidden && h.guilt < 60) { h.guilt = Math.min(60, h.guilt + 1.5 * dt); if (sayCd(h, 'hideGuilt', 14)) pop('+GUILT', h.x, 2.0, h.z, 'good'); }
   // counter scolding
   const sup = supportAt(c.x, c.z, c.y).f;
-  if (sup && (sup.id === 'counter' || sup.id === 'island' || sup.id === 'table') && c.mode !== 'jump') for (const h of HUM) if (humanSees(h) && h.pri < 2 && d2(h.x, h.z, c.x, c.z) < 7 && sayCd(h, 'counter', 11)) { h.patience -= 3; h.lookCat = 3; }
+  if (sup && c.mode !== 'jump' && catOnForbidden() && !HUM.some(o => o.planName === 'shoo' || o.planName === 'spray')) for (const h of HUM) {
+    if (!humanSees(h) || !canScold(h) || d2(h.x, h.z, c.x, c.z) > 7) continue; const t = patTier(h);
+    if (t === 2) continue;   // in a good mood: up there is fine
+    h.lookCat = 3; if (t === 1) { if (!(h.cd.shoo > 0)) { planShoo(h); break; } } else if (seenMischief(h)) break;
+  }
 }
 function simHumans(dt) {
   for (const h of HUM) {

@@ -98,7 +98,9 @@ window.BOTS = {
     // loaf near him with your back turned
     // work closer: loaf at the edge of his personal space, back turned, until he has retreated four times
     t.guard = B.run(() => L.S.stage >= 4 && g.meter < 20, 400, () => { if (catBusy() || CAT.mode === 'held' || g.planName === 'retreat') return; const R = L.space(), dd = d2(CAT.x, CAT.z, g.x, g.z);
-      if (dd < R || dd > R + 0.75 || !catSitting()) { for (let k = 0; k < 12; k++) { const a = rr(0, TAU); const x = g.x + Math.sin(a) * (R + 0.35), z = g.z + Math.cos(a) * (R + 0.35); const p = navNearestFree(x, z); const pd = d2(p[0], p[1], g.x, g.z); if (pd < R + 0.05 || pd > R + 0.7) continue; B.go(p[0], p[1], undefined, angTo(g.x, g.z, p[0], p[1])); ST.press('charm'); break; } } }, 1);
+      if (dd < R || dd > R + 0.75 || !catSitting()) { for (let k = 0; k < 24; k++) { const a = rr(0, TAU); const x = g.x + Math.sin(a) * (R + 0.35), z = g.z + Math.cos(a) * (R + 0.35); let p = navNearestFree(x, z), y; const pd = d2(p[0], p[1], g.x, g.z);
+        if (pd < R + 0.05 || pd > R + 0.7) { const sp = supportAt(x, z, 1.0); if (k < 12 || !sp.f || sp.y > 0.7) continue; p = [x, z]; y = sp.y; }   /* on the sofa beside him, as a player would */
+        B.go(p[0], p[1], y, angTo(g.x, g.z, p[0], p[1])); ST.press('charm'); break; } } }, 1);
     t.lap = B.run(() => ST.state().obj.includes('lap:Y'), 120, () => { if (CAT.sit && CAT.sit.kind === 'lap') return; const sp = SPOT[g.seat] || { x: g.x, z: g.z }; B.go(g.x + 0.45, g.z, sp.y || 0.45, -Math.PI / 2); B.act(/GREG/); }, 1.5);
     t.pet = B.run(() => ST.G.canFinish, 60);
     return B.out(Object.assign(t, { meter: g.meter, stage: L.S.stage, sneezes: L.S.sneeze })); },

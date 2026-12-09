@@ -141,6 +141,7 @@ function catUpdate(dt) {
   if (c.mode === 'sit') {
     const k = c.sit.kind;
     if (k === 'stare') { T.sit = 1; T.pupil = 0.95; T.tailUp = 0.05; T.eye = 1.15; }
+    else if (k === 'bowl') { T.sit = 1; T.pupil = 1; T.tailUp = 0; T.eye = 1.25; T.ears = 0.3; }   // big sad eyes at the empty bowl
     else if (k === 'loaf' || k === 'lap' || k === 'box' || k === 'laptop' || k === 'bed') { T.loaf = 1; T.eye = 0.35; T.tailUp = 0; }
     else if (k === 'belly') { T.belly = 1; T.eye = 0.6; }
     else if (k === 'eat') { T.crouch = 1; T.tailUp = 0.2; }

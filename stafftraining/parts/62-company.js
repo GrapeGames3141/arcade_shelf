@@ -128,7 +128,7 @@ const L_NIECE = story({
   },
   tryGrab() {
     const j = this.j, S = this.S, c = CAT; if (!j.chaseOk || this.safe() || c.mode === 'held' || c.y > 0.5 || d2(j.x, j.z, c.x, c.z) > 0.9) return;
-    S.carried++; j.meter = Math.min(100, j.meter + 8);   // catching you is the best thing that ever happened to her: it recharges her
+    S.carried++; j.meter = Math.min(100, j.meter + 4);   // catching you is the best thing that ever happened to her: it recharges her
     planCarryCat(j, null, { reach: 0.9, hold: 5, sayHold: pick(['I GOT HIM!', 'He is my BABY now.', 'You are SO soft!']), indignity: 6, pri: 3,
       onGrab: () => { later(1.2, () => humanSay(HUM[1], 'Gentle hands, Junie!')); narr('MANUAL: You are being held like a baby. Press JUMP over and over. Or wait. Mostly wait.', 'babyhold'); later(4.2, () => { if (CAT.heldBy === j) humanSay(HUM[1], 'Okay, put him down. Gently.'); }); },
       onDown: () => humanSay(j, 'Bye kitty! ...Come back.') });
