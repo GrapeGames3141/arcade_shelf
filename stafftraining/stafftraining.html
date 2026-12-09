@@ -3390,7 +3390,7 @@ const BASKET = planned({ x: -0.5, z: 3.98 });
 const L_GIFTS = story({
   id: 'gifts', chapter: 1, title: 'A GIFT FOR STAFF', start: T(10, 0), end: T(11, 30), rate: 0.5,
   rule: 'Staff cannot hunt. Provide for them. They will scream with gratitude.',
-  tips: ['The toy mouse is by the sofa. PICK it UP, carry it, and leave it where a staff member will find it.', 'Good places: a shoe they are about to wear, a coffee mug they are about to drink from, a pillow, a keyboard.', 'Marcus goes out for the mail and has coffee at the island. Dana works at the desk, then naps.', 'Found gifts go back in the toy basket by the cat tree. Fetch it and give again.'],
+  tips: ['The toy mouse is by the sofa. PICK it UP, carry it, and leave it where a staff member will find it.', 'Good places: a shoe they are about to wear, a coffee mug they are about to drink from, a pillow, a keyboard.', 'Marcus goes out for the mail and has coffee at the island. Dana works at the desk, then naps. Jump on the bed and leave the mouse on her while she sleeps.', 'Found gifts go back in the toy basket by the cat tree. Fetch it and give again.'],
   failText: 'The mouse was never found. It was a perfectly good mouse.', winText: 'Three gifts, received with screaming. They will never be hungry again, though they may never wear shoes again either.',
   setup() {
     placeHuman(HUM[0], { spot: 'sofaM', kind: 'seat', pose: 'read', carry: 'book' }); placeHuman(HUM[1], { spot: 'chair', kind: 'seat', pose: 'type' });
@@ -3398,13 +3398,15 @@ const L_GIFTS = story({
     this.mouse = makeItem({ id: 'mouse', name: 'TOY MOUSE', ...PO(-3.55, 3.0), y: 0, h: 0.6, draw: drawMouse }); this.items.push(this.mouse);
     this.S = { found: 0, mshoe: 0, mcoffee: 0 };
     this.obj = [{ id: 'found', text: 'Gifts found by staff', n: 0, of: 3 }, { id: 'scream', text: 'Get a reaction rated SCREAM' }];
-    this.extra = [{ id: 'mug', text: 'A gift in the coffee mug' }, { id: 'both', text: 'A gift found by both of them at once' }, { id: 'thanks', text: 'Get thanked for a gift' }];
+    this.extra = [{ id: 'mug', text: 'A gift in the coffee mug' }, { id: 'napgift', text: 'Leave the mouse on Dana while she naps' }, { id: 'thanks', text: 'Get thanked for a gift' }];
     narr('MANUAL: The toy mouse is by the sofa. Pick it up.', null, 5);
   },
   context() {
     const c = carryContext(this); return c ? { mis: c } : null;
   },
   dropAt(it) {
+    const D = HUM[1];
+    if (D.planName === 'nap' && D.lying && catOn('bed') && d2(CAT.x, CAT.z, D.x, D.z) < 1.3) return { label: 'LEAVE IT ON DANA', fn: () => { catDrop(); it.x = D.x; it.z = D.z; it.y = FBY.bed.top + 0.22; it.spot = 'dana'; pop('gift placed', it.x, it.y + 0.3, it.z, 'cat'); extraDone('napgift'); narr('MANUAL: She is asleep under a mouse. She will find out when she wakes up.', 'napgift', 4); } };
     for (const s of GIFT_SPOTS) if (catOn(s.on) && catNear(s.x, s.z, s.r)) return { label: s.label, fn: () => { catDrop(); it.x = s.x; it.z = s.z; it.y = FBY[s.on].top + (s.id === 'shoe' ? 0.08 : s.id === 'mug' ? 0.1 : 0); it.spot = s.id; pop('gift placed', s.x, it.y + 0.3, s.z, 'cat'); if (s.id === 'keys') this.keysT = G.time + 1.2; } };
     return null;
   },
@@ -3414,7 +3416,7 @@ const L_GIFTS = story({
     const it = this.mouse, S = this.S; if (it.st !== 'world') return;
     humanSay(h, line); pop('GIFT RATING: ' + rating, it.x, it.y + 0.6, it.z, rating === 'SCREAM' ? 'good' : 'cat'); AU.ding(); if (rating === 'SCREAM') AU.oof(h, 1.6);
     S.found++; objCount('found', S.found); if (rating === 'SCREAM') objDone('scream'); if (it.spot === 'mug') extraDone('mug');
-    const o = partner(h); if (o.awake && d2(o.x, o.z, h.x, h.z) < 4 && losClear(o.x, o.z, h.x, h.z)) { extraDone('both'); later(1.2, () => humanSay(o, o.id ? 'Aww, he brought you a mouse.' : 'He loves you. That is love.')); }
+    const o = partner(h); if (o.awake && d2(o.x, o.z, h.x, h.z) < 4 && losClear(o.x, o.z, h.x, h.z)) later(1.2, () => humanSay(o, o.id ? 'Aww, he brought you a mouse.' : 'He loves you. That is love.'));
     h.guilt = Math.min(100, h.guilt + 15); it.st = 'held'; it.by = h; it.spot = null;
     setPlan(h, 'gift', [stepPose('bend', 0.5), stepGo(BASKET.x + 0.45, BASKET.z - 0.35), { k: 'faceTo', x: BASKET.x, z: BASKET.z }, stepPose('bend', 0.5), stepDo(() => { it.st = 'world'; it.x = BASKET.x; it.z = BASKET.z; it.y = 0.16; it.by = null; })], 2);
   },
@@ -3437,6 +3439,8 @@ const L_GIFTS = story({
   },
   tick(dt) {
     const it = this.mouse, D = HUM[1];
+    // a mouse left on napping Dana is found the moment she gets up
+    if (it.st === 'world' && it.spot === 'dana' && !(D.planName === 'nap' && D.lying)) this.found(D, 'SCREAM', pick(['AAH-- what is ON me-- oh. A mouse. While I SLEPT.', 'I woke up wearing a mouse. Thank you. I think.']));
     // the keyboard gift is found at once if she is at the desk, and earns a thank-you
     if (it.st === 'world' && it.spot === 'keys' && this.keysT && G.time > this.keysT && D.awake && D.seat === 'chair') { this.keysT = 0; this.found(D, 'AWW', 'Oh. A mouse. On my keyboard. ...Thank you?'); extraDone('thanks'); pop('THANKED', CAT.x, CAT.y + 0.7, CAT.z, 'good'); D.plan.unshift(stepPose('crouch', 1)); }
     // a mouse left on the floor (or anywhere) gets noticed by whoever walks past it

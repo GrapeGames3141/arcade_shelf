@@ -10,11 +10,12 @@ window.B = {
 };
 window.BOTS = {
   gifts() { const L = LESSON, m = L.mouse, t = {};
-    for (const id of ['mug', 'pillowD', 'shoe', 'keys', 'mug']) {
-      const sp = GIFT_SPOTS.find(s => s.id === id), f0 = L.S.found;
+    for (const id of ['mug', 'dana', 'mug', 'keys']) {
+      const sp = GIFT_SPOTS.find(s => s.id === id), f0 = L.S.found, D = HUM[1];
       B.run(() => m.st === 'world' && !m.spot, 120);
       B.go(m.x, m.z, m.y > 0.05 ? m.y : undefined); B.act(/PICK UP/); ST.step(0.4);
-      B.go(sp.x, sp.z, FBY[sp.on].top); t[id + '_ctx'] = ST.state().mis + '/' + ST.state().charm; B.act(/LEAVE/); ST.step(0.3);
+      if (id === 'dana') { t.dana_wait = B.run(() => D.planName === 'nap' && D.lying, 160); B.go(D.x - 0.45, D.z, FBY.bed.top); }
+      else B.go(sp.x, sp.z, FBY[sp.on].top); t[id + '_ctx'] = ST.state().mis + '/' + ST.state().charm; B.act(/LEAVE/); ST.step(0.3);
       B.go(...P(0.5, 1.0)); t[id] = B.run(() => L.S.found > f0, 160);
       if (ST.G.canFinish) break;
     }
