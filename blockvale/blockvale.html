@@ -1051,14 +1051,14 @@ function moveBox(e, r, h, dx, dy, dz) {
 const boxFree = (x, y, z, r, h) => collide(x - r, y, z - r, x + r, y + h, z + r).length === 0;
 
 // ---------------------------------------------------------------- raycast (voxel walk)
-function raycast(ox, oy, oz, dx, dy, dz, max) {
+function raycast(ox, oy, oz, dx, dy, dz, max, liq) {
   let x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz); const sx = Math.sign(dx), sy = Math.sign(dy), sz = Math.sign(dz);
   const tdx = Math.abs(1 / dx), tdy = Math.abs(1 / dy), tdz = Math.abs(1 / dz);
   let tx = dx ? ((sx > 0 ? x + 1 - ox : ox - x) * tdx) : Infinity, ty = dy ? ((sy > 0 ? y + 1 - oy : oy - y) * tdy) : Infinity, tz = dz ? ((sz > 0 ? z + 1 - oz : oz - z) * tdz) : Infinity;
   let n = [0, 0, 0], t = 0;
   for (let i = 0; i < 64; i++) {
     const id = getB(x, y, z);
-    if (id && !BL[id].liquid) return { x, y, z, n, id, t };
+    if (id && (liq || !BL[id].liquid)) return { x, y, z, n, id, t };
     if (tx < ty && tx < tz) { t = tx; if (t > max) break; x += sx; tx += tdx; n = [-sx, 0, 0]; }
     else if (ty < tz) { t = ty; if (t > max) break; y += sy; ty += tdy; n = [0, -sy, 0]; }
     else { t = tz; if (t > max) break; z += sz; tz += tdz; n = [0, 0, -sz]; }
@@ -1070,11 +1070,15 @@ function lookDir() { const cp = Math.cos(P.pitch); return [-Math.sin(P.yaw) * cp
 // ---------------------------------------------------------------- creatures
 const MOBS = [];
 const MOB = {
-  puffhen: { hp: 4, r: 0.3, h: 0.7, speed: 1.5, drops: [['feather', 1, 2], ['raw_meat', 1, 1]], passive: 1 },
-  mossback: { hp: 10, r: 0.45, h: 0.6, speed: 0.8, drops: [['shell', 1, 1], ['raw_meat', 1, 2]], passive: 1 },
+  puffhen: { name: 'Puffhen', hp: 4, r: 0.3, h: 0.7, speed: 1.5, drops: [['feather', 1, 2], ['raw_meat', 1, 1]], passive: 1, feed: ['seeds', 'wheat'], eggs: 1 },
+  mossback: { name: 'Mossback', hp: 10, r: 0.45, h: 0.6, speed: 0.8, drops: [['shell', 1, 1], ['raw_meat', 1, 2]], passive: 1, feed: ['berries', 'apple'] },
+  cow: { name: 'Cow', hp: 10, r: 0.45, h: 1.3, speed: 1.1, drops: [['raw_meat', 2, 3]], passive: 1, feed: ['wheat', 'hay'], milk: 1 },
+  sheep: { name: 'Sheep', hp: 8, r: 0.42, h: 1.15, speed: 1.2, drops: [['wool', 1, 2], ['raw_meat', 1, 2]], passive: 1, feed: ['wheat'], wool: 1 },
+  pig: { name: 'Pig', hp: 10, r: 0.42, h: 0.9, speed: 1.2, drops: [['raw_meat', 2, 3]], passive: 1, feed: ['carrot', 'potato', 'apple'] },
   gloomling: { hp: 8, r: 0.35, h: 0.9, speed: 2.7, dmg: 3, drops: [['glow_shard', 0, 1]] }
 };
-function spawnMob(kind, x, y, z) { const d = MOB[kind]; MOBS.push({ kind, x, y, z, vx: 0, vy: 0, vz: 0, yaw: Math.random() * TAU, hp: d.hp, t: Math.random() * 10, tgt: null, wait: 0, hurt: 0, ground: false, fade: 0, atk: 0, flee: 0 }); }
+function spawnMob(kind, x, y, z, o) { const d = MOB[kind]; const m = { kind, x, y, z, vx: 0, vy: 0, vz: 0, yaw: Math.random() * TAU, hp: d.hp, t: Math.random() * 10, tgt: null, wait: 0, hurt: 0, ground: false, fade: 0, atk: 0, flee: 0, love: 0, breedCd: 0, baby: 0, tame: 0, eggs: 0, eggT: 90 + Math.random() * 90, sheared: 0 }; MOBS.push(Object.assign(m, o)); return m; }
+function spawnMobOld(kind, x, y, z) { const d = MOB[kind]; MOBS.push({ kind, x, y, z, vx: 0, vy: 0, vz: 0, yaw: Math.random() * TAU, hp: d.hp, t: Math.random() * 10, tgt: null, wait: 0, hurt: 0, ground: false, fade: 0, atk: 0, flee: 0 }); }
 function lightNear(x, y, z, r) { for (const c of nearChunks(x, z, 1)) if (c.lights) for (const l of c.lights) if (l[3] >= 0.9 && Math.hypot(l[0] - x, l[1] - y, l[2] - z) < r) return true; return false; }
 function* nearChunks(x, z, rad) { const cx = Math.floor(x / CS), cz = Math.floor(z / CS); for (let dz = -rad; dz <= rad; dz++) for (let dx = -rad; dx <= rad; dx++) { const c = CHUNKS.get(ck(cx + dx, cz + dz)); if (c) yield c; } }
 function mobsUpdate(dt) {
@@ -1083,10 +1087,10 @@ function mobsUpdate(dt) {
   G.spawnT -= dt;
   if (G.spawnT <= 0) {
     G.spawnT = 1.5;
-    const pas = MOBS.filter(m => MOB[m.kind].passive).length, hos = MOBS.length - pas, a = Math.random() * TAU, d = 18 + Math.random() * 22, x = Math.floor(P.x + Math.cos(a) * d), z = Math.floor(P.z + Math.sin(a) * d);
+    const pas = MOBS.filter(m => MOB[m.kind].passive && !m.tame).length, hos = MOBS.length - pas, a = Math.random() * TAU, d = 18 + Math.random() * 22, x = Math.floor(P.x + Math.cos(a) * d), z = Math.floor(P.z + Math.sin(a) * d);
     const c = CHUNKS.get(ck(x >> 4, z >> 4));
     if (c) {
-      if (pas < 8 && Math.random() < 0.5) { const y = c.hm[(z & 15) * CS + (x & 15)]; const g = getB(x, y - 1, z); if ((g === B.grass || g === B.sand || g === B.snow) && !getB(x, y, z)) spawnMob(g === B.sand || Math.random() < 0.25 ? 'mossback' : 'puffhen', x + 0.5, y, z + 0.5); }
+      if (pas < 8 && Math.random() < 0.5) { const y = c.hm[(z & 15) * CS + (x & 15)]; const g = getB(x, y - 1, z); if ((g === B.grass || g === B.sand || g === B.snow) && !getB(x, y, z)) { const w = Math.random(), kind = g === B.sand || w < 0.12 ? 'mossback' : w < 0.4 ? 'puffhen' : w < 0.6 ? 'cow' : w < 0.8 ? 'sheep' : 'pig'; const n = kind === 'mossback' ? 1 : 1 + Math.floor(Math.random() * 3); for (let k = 0; k < n; k++) spawnMob(kind, x + 0.5 + k * 0.7, y, z + 0.5 + (k % 2) * 0.7); } }
       if (surv && hos < 6) {
         const y0 = Math.floor(P.y) + Math.floor(Math.random() * 16) - 8;
         for (let y = y0; y < y0 + 6; y++) { if (SOLID[getB(x, y - 1, z)] && !getB(x, y, z) && !getB(x, y + 1, z)) { const dark = !skyAt(x, y, z) || !day; if (dark && !lightNear(x, y, z, 9)) spawnMob('gloomling', x + 0.5, y, z + 0.5); break; } }
@@ -1096,7 +1100,14 @@ function mobsUpdate(dt) {
   for (let i = MOBS.length - 1; i >= 0; i--) {
     const m = MOBS[i], d = MOB[m.kind]; m.t += dt; m.hurt = Math.max(0, m.hurt - dt); m.atk = Math.max(0, m.atk - dt); m.flee = Math.max(0, m.flee - dt);
     const dist = Math.hypot(m.x - P.x, m.z - P.z);
-    if (dist > 90 || m.y < -10) { MOBS.splice(i, 1); continue; }
+    if ((dist > 90 && !m.tame) || m.y < -10) { MOBS.splice(i, 1); continue; }
+    // farm life: growing up, falling in love, laying eggs, growing wool back
+    if (m.baby > 0) m.baby = Math.max(0, m.baby - dt); m.breedCd = Math.max(0, m.breedCd - dt);
+    if (m.love > 0) { m.love -= dt; if (Math.random() < dt * 3) puff(m.x, m.y + d.h + 0.2, m.z, [255, 120, 160], 1);
+      const mate = MOBS.find(o => o !== m && o.kind === m.kind && o.love > 0 && !o.baby && Math.hypot(o.x - m.x, o.z - m.z) < 3);
+      if (mate) { m.love = mate.love = 0; m.breedCd = mate.breedCd = 90; const b = spawnMob(m.kind, (m.x + mate.x) / 2, Math.max(m.y, mate.y) + 0.2, (m.z + mate.z) / 2, { baby: 300, tame: 1 }); puff(b.x, b.y + 0.6, b.z, [255, 120, 160], 12); SFX.pop(); if (dist < 24) toast('A baby ' + d.name.toLowerCase() + ' was born!'); } }
+    if (d.eggs && m.tame && !m.baby && (m.eggT -= dt) <= 0) { m.eggT = 150 + Math.random() * 90; if (m.eggs < 4) m.eggs++; }
+    if (m.sheared > 0) m.sheared = Math.max(0, m.sheared - dt);
     if (!CHUNKS.get(ck(Math.floor(m.x) >> 4, Math.floor(m.z) >> 4))) continue;   // frozen at the edge of the loaded world
     let want = 0, wx = 0, wz = 0;
     if (m.kind === 'gloomling') {
@@ -1106,6 +1117,7 @@ function mobsUpdate(dt) {
       if (dist < 16 && P.hp > 0 && surv && Math.abs(m.y - P.y) < 6) { want = 1; wx = P.x - m.x; wz = P.z - m.z; }
       if (dist < 1.5 && Math.abs(m.y - P.y) < 1.5 && m.atk <= 0 && surv) { m.atk = 1.1; hurtPlayer(d.dmg, 'A gloomling got you.', m); }
     } else if (m.flee > 0) { want = 1.6; wx = m.x - P.x; wz = m.z - P.z; }
+    else if (d.feed && dist < 10 && dist > 1.7 && Math.abs(m.y - P.y) < 3 && held() && d.feed.some(k => I[k] === held().id)) { want = 0.9; wx = P.x - m.x; wz = P.z - m.z; }
     if (!want) { m.wait -= dt; if (m.wait <= 0) { m.wait = 2 + Math.random() * 5; m.tgt = Math.random() < 0.6 ? [m.x + (Math.random() - 0.5) * 10, m.z + (Math.random() - 0.5) * 10] : null; }
       if (m.tgt) { wx = m.tgt[0] - m.x; wz = m.tgt[1] - m.z; if (Math.hypot(wx, wz) < 0.4) m.tgt = null; else want = 0.6; } }
     if (want) m.yaw = angApproach(m.yaw, Math.atan2(-wx, -wz), dt * 6);
@@ -1114,7 +1126,7 @@ function mobsUpdate(dt) {
     m.vy = inW ? Math.min(m.vy + 12 * dt, 1.5) : m.vy - 26 * dt;
     const hit = moveBox(m, d.r, d.h, m.vx * dt, m.vy * dt, m.vz * dt);
     if (hit.y) { if (m.vy < 0) m.ground = true; m.vy = 0; } else m.ground = false;
-    if ((hit.x || hit.z) && m.ground && want) m.vy = 7.5;
+    if ((hit.x || hit.z) && m.ground && want) { const ax = Math.floor(m.x - Math.sin(m.yaw) * (d.r + 0.4)), az = Math.floor(m.z - Math.cos(m.yaw) * (d.r + 0.4)); if (!BL[getB(ax, Math.floor(m.y), az)]?.tall) m.vy = 7.5; else m.tgt = null; }
     if (m.kind === 'gloomling' && m.ground && want && Math.random() < dt * 1.5) m.vy = 5.5;   // they hop
   }
 }
@@ -1125,6 +1137,19 @@ function rayMob(ox, oy, oz, dx, dy, dz, max) {
     for (let a = 0; a < 3; a++) { const o = [ox, oy, oz][a], v = [dx, dy, dz][a]; if (Math.abs(v) < 1e-9) { if (o < b[a] || o > b[a + 3]) { t0 = Infinity; break; } continue; } let ta = (b[a] - o) / v, tb = (b[a + 3] - o) / v; if (ta > tb) [ta, tb] = [tb, ta]; t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) break; }
     if (t0 <= t1 && t0 < bt) { bt = t0; best = m; } }
   return best ? { m: best, t: bt } : null;
+}
+function useOnMob(m) {
+  const d = MOB[m.kind], s = held(), it = s && ITEMS[s.id];
+  if (!d.passive) return false;
+  if (it && d.feed && d.feed.some(k => I[k] === s.id)) {
+    if (m.baby) { m.baby = Math.max(0, m.baby - 60); } else if (m.breedCd > 0) { toast('This ' + d.name.toLowerCase() + ' needs a rest before another baby.'); return true; } else m.love = 25;
+    m.tame = 1; m.flee = 0; puff(m.x, m.y + d.h + 0.1, m.z, [255, 120, 160], 6); SFX.eat(); if (WORLD.mode === 'survival') { s.n--; if (!s.n) P.inv[P.sel] = null; invChanged(); }
+    if (!m.baby) toast(MOBS.some(o => o !== m && o.kind === m.kind && o.love > 0) ? 'They like each other!' : 'Fed. Feed another ' + d.name.toLowerCase() + ' nearby for a baby.'); return true; }
+  if (d.milk && !m.baby && it && s.id === I.bucket) { s.n--; if (!s.n) P.inv[P.sel] = null; give(I.milk_bucket, 1); SFX.splash(); return true; }
+  if (d.wool && !m.baby && it && s.id === I.shears) { if (m.sheared) { toast('Its wool is still growing back.'); return true; } m.sheared = 240; give(I.wool, 1 + Math.floor(Math.random() * 3)); puff(m.x, m.y + 0.8, m.z, [240, 236, 228], 10); useDurability(); SFX.snap(); return true; }
+  if (d.eggs && m.eggs) { give(I.egg, m.eggs); m.eggs = 0; return true; }
+  if (m.tame && (!it || !it.dmg)) { puff(m.x, m.y + d.h + 0.1, m.z, [255, 120, 160], 4); SFX.pop(); toast(m.baby ? 'A happy little ' + d.name.toLowerCase() + '.' : d.eggs ? 'No eggs yet. Hens lay every few minutes.' : d.milk ? 'Use a bucket to milk her.' : d.wool ? 'Use shears for wool.' : 'A happy ' + d.name.toLowerCase() + '.'); return true; }
+  return false;
 }
 function hitMob(m) {
   const s = held(), it = s && ITEMS[s.id], dmg = it && it.dmg ? it.dmg : 1;
@@ -1199,8 +1224,11 @@ function useItem(hit) {
   const s = held(), it = s && ITEMS[s.id];
   if (hit && !G.sneak && interact(hit)) return true;
   if (it && it.food && (P.food < 20 || WORLD.mode === 'creative')) { if (P.eatCd > 0) return false; P.eatCd = 0.8; P.food = Math.min(20, P.food + it.food); s.n--; if (!s.n) P.inv[P.sel] = null; if (it.leaves) give(I[it.leaves], 1, true); SFX.eat(); invChanged(); statsChanged(); return true; }
+  if (!hit && it && s.id === I.bucket) { const e = eye(), d = lookDir(), w = raycast(e[0], e[1], e[2], d[0], d[1], d[2], 5.5, true); if (w && BL[w.id].liquid) { setB(w.x, w.y, w.z, 0); s.n--; if (!s.n) P.inv[P.sel] = null; give(I.water_bucket, 1); SFX.splash(); return true; } }
   if (!hit || !it) return false;
   const tb = getB(hit.x, hit.y, hit.z);
+  if (s.id === I.bucket) { const e = eye(), d = lookDir(), w = raycast(e[0], e[1], e[2], d[0], d[1], d[2], 5.5, true); if (w && BL[w.id].liquid) { setB(w.x, w.y, w.z, 0); s.n--; if (!s.n) P.inv[P.sel] = null; give(I.water_bucket, 1); SFX.splash(); return true; } }
+  if (s.id === I.water_bucket) { const qx = hit.x + hit.n[0], qy = hit.y + hit.n[1], qz = hit.z + hit.n[2]; if (getB(qx, qy, qz) && !BL[getB(qx, qy, qz)].replace) return false; setB(qx, qy, qz, B.water); P.inv[P.sel] = WORLD.mode === 'creative' ? s : { id: I.bucket, n: 1 }; invChanged(); SFX.splash(); return true; }
   if (it.tool === 'hoe' && (tb === B.grass || tb === B.dirt) && !getB(hit.x, hit.y + 1, hit.z)) { setB(hit.x, hit.y, hit.z, B.farmland); useDurability(); SFX.dig(BL[B.dirt]); return true; }
   let px = hit.x + hit.n[0], py = hit.y + hit.n[1], pz = hit.z + hit.n[2];
   if (BL[tb] && BL[tb].replace) { px = hit.x; py = hit.y; pz = hit.z; }
@@ -1397,7 +1425,7 @@ function dbOpen() { return new Promise(res => { try { const r = indexedDB.open('
 function dbReq(store, mode, fn) { return new Promise(res => { if (!DB.db) return res(null); try { const t = DB.db.transaction(store, mode), q = fn(t.objectStore(store)); t.oncomplete = () => res(q && q.result); t.onerror = t.onabort = () => res(null); } catch (e) { res(null); } }); }
 function markSave(c) { DB.dirty.add(c); }
 function encodeChunk(c) { SAVED.set(ck(c.cx, c.cz), { b: rleEncode(c.b), m: rleEncode(c.m) }); }
-function worldRecord() { return { id: WORLD.id, name: WORLD.name, seed: WORLD.seed, seedText: WORLD.seedText, mode: WORLD.mode, time: WORLD.time, created: WORLD.created, played: Date.now(), spawn: WORLD.spawn, te: WORLD.te,
+function worldRecord() { return { id: WORLD.id, name: WORLD.name, seed: WORLD.seed, seedText: WORLD.seedText, mode: WORLD.mode, time: WORLD.time, created: WORLD.created, played: Date.now(), spawn: WORLD.spawn, te: WORLD.te, pets: MOBS.filter(m => m.tame).slice(0, 120).map(m => ({ kind: m.kind, x: m.x, y: m.y, z: m.z, yaw: m.yaw, hp: m.hp, baby: m.baby, eggs: m.eggs, eggT: m.eggT, sheared: m.sheared, breedCd: m.breedCd })),
   player: { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, inv: P.inv, sel: P.sel, spawn: P.spawn, fly: P.fly } }; }
 function saveMeta() { if (!WORLD || !G.ready) return Promise.resolve(); const rec = worldRecord(); return dbReq('worlds', 'readwrite', s => s.put(rec)); }
 function flush() {
@@ -1445,6 +1473,7 @@ async function startWorld(rec) {
   if (rec.player && rec.player.inv.length > INV) { const extra = rec.player.inv.splice(INV).filter(Boolean); for (const s of extra) { const j = rec.player.inv.indexOf(null); if (j >= 0) rec.player.inv[j] = s; } }
   if (rec.player) Object.assign(P, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, hp: p.hp, food: p.food, inv: p.inv, sel: Math.min(p.sel, HOT - 1), spawn: p.spawn, fly: !!p.fly && WORLD.mode === 'creative' });
   else if (WORLD.mode === 'creative') { [B.grass, B.planks, B.cobble, B.glass, B.torch, B.stonebrick, B.bricks, B.lamp, I.glider].forEach((id, i) => P.inv[i] = { id, n: stackMax(id) }); }
+  for (const a of rec.pets || []) if (MOB[a.kind]) spawnMob(a.kind, a.x, a.y + 0.05, a.z, Object.assign({}, a, { tame: 1 }));
   P.fallY = P.y; G.dead = false; G.ready = true; G.mode = 'play'; G.loading = 1;
   $('hud').classList.remove('hide'); $('touch').classList.toggle('hide', !G.touch); $('bFly').classList.toggle('hide', WORLD.mode !== 'creative'); $('bFly').classList.toggle('on', P.fly); buildHotbar(); statsChanged();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
@@ -1532,9 +1561,9 @@ hold('bDown', () => G.down = true, () => G.down = false);
 hold('bMine', () => { G.btnMine = true; attackOrStart(); }, () => G.btnMine = false);
 hold('bUse', () => tapUse());
 function tapUse() { const e = eye(), d = lookDir(); const mh = rayMob(e[0], e[1], e[2], d[0], d[1], d[2], 4); const bh = raycast(e[0], e[1], e[2], d[0], d[1], d[2], 5.5);
-  if (mh && (!bh || mh.t < bh.t)) { const s = held(); if (s && ITEMS[s.id].food) doUse(); else { hitMob(mh.m); G.swing = 1; } return; } doUse(); }
+  if (mh && (!bh || mh.t < bh.t)) { if (useOnMob(mh.m)) { G.swing = 1; return; } const s = held(); if (s && ITEMS[s.id].food) doUse(); else { hitMob(mh.m); G.swing = 1; } return; } doUse(); }
 function eye() { return [P.x, P.y + PE - (G.sneak ? 0.12 : 0) + P.stepY, P.z]; }
-function doUse() { const e = eye(), d = lookDir(), hit = raycast(e[0], e[1], e[2], d[0], d[1], d[2], 5.5); if (hit) { const py = e[1] + d[1] * hit.t; G.aimFrac = py - Math.floor(py); } if (useItem(hit)) G.swing = 1; }
+function doUse() { const e = eye(), d = lookDir(), hit = raycast(e[0], e[1], e[2], d[0], d[1], d[2], 5.5); const mh = rayMob(e[0], e[1], e[2], d[0], d[1], d[2], 4); if (mh && (!hit || mh.t < hit.t) && useOnMob(mh.m)) { G.swing = 1; return; } if (hit) { const py = e[1] + d[1] * hit.t; G.aimFrac = py - Math.floor(py); } if (useItem(hit)) G.swing = 1; }
 function attackOrStart() { const e = eye(), d = lookDir(); const mh = rayMob(e[0], e[1], e[2], d[0], d[1], d[2], 4), bh = raycast(e[0], e[1], e[2], d[0], d[1], d[2], 5.5); if (mh && (!bh || mh.t < bh.t) && P.attackCd <= 0) { hitMob(mh.m); P.attackCd = 0.35; G.swing = 1; } }
 
 // ---------------------------------------------------------------- player physics
@@ -1657,12 +1686,27 @@ function render() {
     gl.bindVertexArray(DYN.vao); gl.bindBuffer(gl.ARRAY_BUFFER, DYN.vbo); gl.bufferData(gl.ARRAY_BUFFER, DYN.f.subarray(0, DYN.n * 4), gl.STREAM_DRAW); gl.drawElements(gl.TRIANGLES, DYN.n / 4 * 6, gl.UNSIGNED_INT, 0); } }
   gl.bindVertexArray(null); gl.disable(gl.CULL_FACE);
 }
-const MCOL = { puffhen: [[255, 214, 228], [120, 190, 240], [178, 150, 238]], mossback: [[110, 168, 104], [150, 120, 86], [70, 120, 70]], gloomling: [[64, 48, 104], [190, 230, 255], [40, 30, 70]] };
+const MCOL = { cow: [[246, 242, 236], [90, 80, 76], [60, 56, 60]], sheep: [[244, 240, 232], [70, 64, 72], [236, 214, 206]], pig: [[244, 170, 178], [214, 136, 146], [230, 150, 160]], puffhen: [[255, 214, 228], [120, 190, 240], [178, 150, 238]], mossback: [[110, 168, 104], [150, 120, 86], [70, 120, 70]], gloomling: [[64, 48, 104], [190, 230, 255], [40, 30, 70]] };
+const dynBoxW = (...a) => dynBox(...a);
 function drawDyn(e) {
   for (const m of MOBS) {
     const x = m.x - e[0], y = m.y - e[1], z = m.z - e[2]; if (x * x + z * z > 3600) continue;
     const c = MCOL[m.kind], hurt = m.hurt > 0, col = k => hurt ? [255, 120, 120] : c[k], yw = m.yaw, bob = Math.abs(Math.sin(m.t * 8)) * (Math.hypot(m.vx, m.vz) > 0.2 ? 0.06 : 0);
+    const S = m.baby > 0 ? 0.55 : 1, dynBox = (bx, by, bz, sx, sy, sz, yaw, cc, pitch) => dynBoxW(x + (bx - x) * S, y + (by - y) * S, z + (bz - z) * S, sx * S, sy * S, sz * S, yaw, cc, pitch);
     const off = (fx, fz) => [x + Math.cos(yw) * fx + Math.sin(yw) * fz, z - Math.sin(yw) * fx + Math.cos(yw) * fz];
+    if (MOB[m.kind].milk || MOB[m.kind].wool || m.kind === 'pig') { const walk = Math.hypot(m.vx, m.vz) > 0.2 ? Math.sin(m.t * 9) * 0.35 : 0, k = m.kind;
+      const L = k === 'cow' ? 0.5 : k === 'sheep' ? 0.38 : 0.26, bodyY = L + (k === 'cow' ? 0.32 : 0.27), bw = k === 'cow' ? 0.62 : k === 'sheep' ? 0.66 : 0.6, bh = k === 'cow' ? 0.6 : k === 'sheep' ? 0.6 : 0.5, bl = k === 'cow' ? 1.1 : 0.9;
+      const fluffy = k === 'sheep' && !m.sheared;
+      dynBox(x, y + bodyY, z, bw + (fluffy ? 0.1 : 0) - (k === 'sheep' && m.sheared ? 0.12 : 0), bh + (fluffy ? 0.1 : 0) - (k === 'sheep' && m.sheared ? 0.1 : 0), bl, yw, col(k === 'sheep' && m.sheared ? 2 : 0));
+      if (k === 'cow') { let [px, pz] = off(0.2, 0.15); dynBox(px, y + bodyY + 0.05, pz, bw + 0.02, bh * 0.6, 0.36, yw, col(2)); [px, pz] = off(-0.25, -0.3); dynBox(px, y + bodyY + 0.12, pz, 0.2, 0.3, 0.3, yw, col(2)); }
+      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const [lx, lz] = off(a * bw * 0.3, b * bl * 0.34); dynBox(lx, y + L / 2, lz, 0.16, L, 0.16, yw, col(1), a * b > 0 ? walk : -walk); }
+      const hy = y + bodyY + (k === 'cow' ? 0.18 : k === 'sheep' ? 0.16 : 0.02), [hx, hz] = off(0, -bl / 2 - 0.16);
+      dynBox(hx, hy, hz, k === 'cow' ? 0.44 : 0.36, k === 'cow' ? 0.4 : 0.36, 0.34, yw, col(k === 'sheep' ? 1 : 0));
+      for (const sd of [-1, 1]) { const [ex2, ez2] = off(sd * 0.11, -bl / 2 - 0.34); dynBox(ex2, hy + 0.06, ez2, 0.06, 0.07, 0.02, yw, [40, 36, 50, 255]); }
+      if (k === 'pig') { const [sx2, sz2] = off(0, -bl / 2 - 0.36); dynBox(sx2, hy - 0.05, sz2, 0.18, 0.13, 0.06, yw, [236, 140, 150, 255]); }
+      if (k === 'cow') { for (const sd of [-1, 1]) { const [ox2, oz2] = off(sd * 0.25, -bl / 2 - 0.1); dynBox(ox2, hy + 0.24, oz2, 0.08, 0.14, 0.06, yw, [240, 230, 210, 255]); } const [mx2, mz2] = off(0, -bl / 2 - 0.34); dynBox(mx2, hy - 0.1, mz2, 0.3, 0.14, 0.04, yw, [236, 170, 170, 255]); }
+      if (m.love > 0) dynBox(x, y + bodyY + bh / 2 + 0.35 + Math.sin(m.t * 4) * 0.05, z, 0.12, 0.12, 0.04, yw + m.t, [255, 110, 150, 255]);
+      continue; }
     if (m.kind === 'puffhen') { const hop = Math.abs(Math.sin(m.t * 7)) * (Math.hypot(m.vx, m.vz) > 0.2 ? 0.14 : 0.02), sq = 1 - hop * 0.6;
       dynBox(x, y + 0.3 + hop, z, 0.56, 0.5 * sq, 0.56, yw, col(0)); dynBox(x, y + 0.3 + hop, z, 0.46, 0.6 * sq, 0.46, yw + 0.785, col(0)); dynBox(x, y + 0.3 + hop, z, 0.66, 0.36 * sq, 0.4, yw, col(0));
       let [hx, hz] = off(0, -0.29); dynBox(hx, y + 0.3 + hop, hz, 0.12, 0.08, 0.08, yw, col(1)); for (const s of [-1, 1]) { const [ex2, ez2] = off(s * 0.12, -0.27); dynBox(ex2, y + 0.42 + hop, ez2, 0.06, 0.08, 0.04, yw, [50, 46, 70, 255]); const [wx, wz] = off(s * 0.33, 0.04); dynBox(wx, y + 0.36 + hop + Math.sin(m.t * 18) * 0.03, wz, 0.05, 0.16, 0.22, yw, col(2)); }
@@ -1720,7 +1764,7 @@ addEventListener('resize', () => { if (WORLD) buildHotbar(); });
   refreshWorlds(); requestAnimationFrame(frame);
   if (QS.has('play')) { const ws = await listWorlds(); if (ws.length) startWorld(ws[0]); else startWorld({ id: 'w' + Date.now().toString(36), name: 'Test Vale', seed: +(QS.get('seed') || 1234), seedText: QS.get('seed') || '1234', mode: QS.get('mode') || 'survival' }); }
 })();
-if (TEST) window.BV = { P, G, get WORLD() { return WORLD; }, CHUNKS, SAVED, MOBS, PARTS, MINE, B, I, ITEMS, BL, RECIPES, getB, setB, getM, give, craft, canCraft, breakBlock, useItem, interact, raycast, lookDir, openPanel, closePanel, renderPanel, slotTap, flush, startWorld, quitToTitle, listWorlds, spawnMob, hitMob, selectSlot, heightAt, biomeAt, pause, resume, physics, DAY, eye, doUse, tapUse, PANEL, kilnsUpdate, growTree, respawn, dbReq, fenceFix, getM, MOB, mobsUpdate, step };
+if (TEST) window.BV = { P, G, get WORLD() { return WORLD; }, CHUNKS, SAVED, MOBS, PARTS, MINE, B, I, ITEMS, BL, RECIPES, getB, setB, getM, give, craft, canCraft, breakBlock, useItem, interact, raycast, lookDir, openPanel, closePanel, renderPanel, slotTap, flush, startWorld, quitToTitle, listWorlds, spawnMob, hitMob, selectSlot, heightAt, biomeAt, pause, resume, physics, DAY, eye, doUse, tapUse, PANEL, kilnsUpdate, growTree, respawn, dbReq, fenceFix, MOB, mobsUpdate, step, useOnMob, worldRecord };
 </script>
 </body>
 </html>
