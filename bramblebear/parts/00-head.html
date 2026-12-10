@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Bramble Bear</title>
-<meta name="description" content="Roam a forest valley as a bear: lope through the trees, swim the river, fish the waterfall and give the hikers a fright.">
+<meta name="description" content="Roam a forest valley as a bear: fish the waterfall, outsmart a bear-proof bin, steal picnic baskets, photobomb selfies and nap in the sun.">
 <style>
 :root { --ink: #fbf4e4; --soft: #d9ccb0; --gold: #f2c45a; --bark: #3a2616; --leaf: #6fae4a; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #1b2418; color: var(--ink); font: 15px/1.4 "Trebuchet MS", "Segoe UI", system-ui, sans-serif; -webkit-user-select: none; user-select: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
 #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#vig { position: fixed; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(ellipse at 50% 55%, transparent 55%, rgba(20,14,6,.32) 100%); }
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 .btn { font: 800 16px/1 "Trebuchet MS", sans-serif; letter-spacing: .04em; color: #2a1a0c; background: linear-gradient(#ffd98a, #f2b44a); border: 0; border-radius: 14px; padding: 13px 20px; box-shadow: 0 4px 0 #9a6a22, 0 10px 24px rgba(0, 0, 0, .35); text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #9a6a22; }
@@ -47,7 +48,7 @@ kbd { font: 700 12px/1 "Trebuchet MS", sans-serif; color: var(--ink); background
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 .chip { pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(255, 230, 180, .16); background: rgba(20, 14, 8, .5); font-weight: 800; font-size: 14px; font-variant-numeric: tabular-nums; }
 #journal { position: absolute; left: calc(10px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); display: grid; gap: 6px; justify-items: start; }
-#jList { list-style: none; margin: 0; padding: 8px; display: none; gap: 1px; width: 230px; pointer-events: auto; }
+#jList { list-style: none; margin: 0; padding: 8px; display: none; gap: 1px; width: 250px; pointer-events: auto; max-height: calc(100vh - 80px); overflow: auto; }
 #journal.open #jList { display: grid; }
 #jList li { display: flex; gap: 10px; align-items: center; padding: 5px 6px; font-size: 13px; color: var(--ink); border-radius: 8px; }
 #jList li i { font-style: normal; width: 18px; text-align: center; }
@@ -84,10 +85,11 @@ body.paused #hud { display: none; }
 </head>
 <body>
 <canvas id="gl"></canvas>
+<div id="vig"></div>
 <div id="loading">Growing the forest…</div>
 
 <div id="hud" class="hidden">
-  <div id="journal"><button class="chip" id="jBtn" title="Journal (J)">📖 <span id="jCount">0/10</span></button><ul id="jList" class="panel"></ul></div>
+  <div id="journal"><button class="chip" id="jBtn" title="Journal (J)">📖 <span id="jCount">0/18</span></button><ul id="jList" class="panel"></ul></div>
   <div id="belly" class="chip" title="Belly: eat fish, berries and snacks">🍯 <div class="bar"><i id="bellyFill"></i></div></div>
   <div id="topR"><button class="ib" id="bSound" title="Sound (M)">🔊</button><button class="ib" id="bPause" title="Pause (Esc)">❚❚</button></div>
   <div id="toast"></div>
@@ -106,12 +108,13 @@ body.paused #hud { display: none; }
 <div id="title" class="screen">
   <div class="tcol">
     <div class="logo">Bramble<br>Bear</div>
-    <div class="tag">Roam the woods as a bear.</div>
+    <div class="tag">Roam the woods as a bear. The humans will never understand.</div>
     <div><button class="btn big" id="bPlay">▶ Play</button></div>
     <div class="sub"><button id="bHow">How to play</button><button id="bSet">Settings</button><a href="../index.html" data-arcade-home>🏠 Arcade Shelf</a></div>
     <div class="panel drawer hidden" id="how">
       <div class="grp keyOnly"><h5>MOVE</h5><div class="ks"><span><kbd>WASD</kbd>walk</span><span><kbd>Shift</kbd>run</span><span><kbd>Space</kbd>jump</span></div></div>
-      <div class="grp keyOnly"><h5>ACT</h5><div class="ks"><span><kbd>E</kbd>swipe · fish, berries, food</span><span><kbd>R</kbd>roar</span></div></div>
+      <div class="grp keyOnly"><h5>ACT</h5><div class="ks"><span><kbd>E</kbd>swipe · fish, bins, baskets, trees</span><span><kbd>R</kbd>roar</span></div></div>
+      <div class="grp"><h5>BEAR TIPS</h5><div class="ks"><span>Picnickers only see what's in front of them</span><span>Bees hate water</span><span>A full belly + standing still = nap</span></div></div>
       <div class="grp keyOnly"><h5>VIEW</h5><div class="ks"><span><kbd>Drag</kbd>look</span><span><kbd>Click</kbd>lock mouse</span><span><kbd>J</kbd>journal</span><span><kbd>Esc</kbd>pause</span></div></div>
       <div class="grp touchOnly"><h5>MOVE</h5><div class="ks"><span>Left stick walks · push far to run</span></div></div>
       <div class="grp touchOnly"><h5>LOOK</h5><div class="ks"><span>Drag anywhere</span></div></div>
@@ -120,6 +123,7 @@ body.paused #hud { display: none; }
     <div class="panel drawer hidden" id="settings">
       <div class="set">Quality<div class="seg" id="segQ"><button data-v="0">Low</button><button data-v="1">Medium</button><button data-v="2">High</button></div></div>
       <div class="set">Sound<div class="seg" id="segS"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+      <div class="set">Music<div class="seg" id="segM"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
     </div>
   </div>
 </div>

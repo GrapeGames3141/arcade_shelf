@@ -129,3 +129,29 @@ function m4between(o, ax, ay, az, bx, by, bz, r) {
   o[12] = ax; o[13] = ay; o[14] = az; o[15] = 1; return o;
 }
 const TMP16 = new Float32Array(16);
+
+// ---------- texture atlas: painted once into a canvas (gingham, signs, the bin's label) ----------
+const ATL = {};
+function buildAtlas() {
+  const W = 1024, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  const rect = (x, y, w, h) => [x / W, y / H, (x + w) / W, (y + h) / H];
+  // gingham
+  c.fillStyle = '#f4efe6'; c.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 8; i++) { c.fillStyle = 'rgba(200,40,40,0.55)'; c.fillRect(i * 32, 0, 16, 256); c.fillRect(0, i * 32, 256, 16); }
+  ATL.check = rect(0, 0, 256, 256);
+  // bin label
+  c.fillStyle = '#e8d24a'; c.fillRect(256, 0, 320, 160);
+  c.fillStyle = '#1e2a1e'; c.fillRect(264, 8, 304, 144);
+  c.fillStyle = '#e8d24a'; c.textAlign = 'center'; c.font = '900 46px Georgia, serif'; c.fillText('BEAR', 416, 62); c.fillText('PROOF', 416, 112);
+  c.font = '700 18px sans-serif'; c.fillText('PUSH · LIFT · SLIDE · PRAY', 416, 140);
+  ATL.bin = rect(256, 0, 320, 160);
+  // trail sign
+  const g = c.createLinearGradient(0, 260, 0, 400); g.addColorStop(0, '#9a7040'); g.addColorStop(1, '#7a5430');
+  c.fillStyle = g; c.fillRect(0, 260, 600, 200);
+  c.strokeStyle = 'rgba(60,35,15,.35)'; c.lineWidth = 3; for (let i = 0; i < 9; i++) { c.beginPath(); c.moveTo(0, 270 + i * 22); c.bezierCurveTo(200, 262 + i * 22, 400, 280 + i * 22, 600, 268 + i * 22); c.stroke(); }
+  c.fillStyle = '#f6e8c8'; c.font = '900 50px Georgia, serif'; c.fillText('PLEASE DON’T', 300, 330); c.fillText('FEED THE BEARS', 300, 390);
+  c.font = 'italic 700 24px Georgia, serif'; c.fillText('(they will help themselves)', 300, 436);
+  ATL.sign = rect(0, 260, 600, 200);
+  return cv;
+}
