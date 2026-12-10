@@ -726,6 +726,9 @@ function simStep(dt,time){
   if(shakeT>=0&&time>=shakeT){
     var tau=time-shakeT;
     if(tau<3.4)headYaw=0.3*Math.sin(tau*4.2)*Math.exp(-1.0*tau)*(1-sstep(2.2,3.4,tau));else{headYaw=0;shakeT=-1}
+  }else if(shakeT<0&&headYaw){
+    /* a shake cut short by a tool: the head settles in a moment */
+    headYaw*=Math.exp(-dt*14);if(Math.abs(headYaw)<0.002)headYaw=0;scrOk=false;
   }
   if(simYaw===null)simYaw=cam.yaw;
   var turn=cam.yaw-simYaw;simYaw=cam.yaw;
@@ -1319,6 +1322,8 @@ function headXf(x,y,z){
   var w=sstep(-205,-105,y), M=headM, sc=(CLIENT||DEF_LOOK).scale;
   var ax=(x-HEADP[0])*(1+(sc[0]-1)*w), ay=(y-HEADP[1])*(1+(sc[1]-1)*w), az=(z-HEADP[2])*(1+(sc[2]-1)*w);
   hxO[0]=x+w*(HEADP[0]+M[0]*ax+M[3]*ay+M[6]*az-x);hxO[1]=y+w*(HEADP[1]+M[1]*ax+M[4]*ay+M[7]*az-y);hxO[2]=z+w*(HEADP[2]+M[2]*ax+M[5]*ay+M[8]*az-z);
+  /* during a shake the whole client is turned as well, so tools used then still land where the hair is drawn */
+  if(headYaw){var c=Math.cos(headYaw), s=Math.sin(headYaw), tx=hxO[0], tz=hxO[2];hxO[0]=c*tx+s*tz;hxO[2]=-s*tx+c*tz}
   return hxO;
 }
 /* something happened: how startled (0-1), how much colour it brings to the face, and where to look (a point) for hold seconds */
@@ -1378,7 +1383,10 @@ function lifeStep(dt){
     rot3(L.h[0],L.h[1],L.h[2],headM);scrOk=false;
   }else{L.hv[0]=L.hv[1]=L.hv[2]=0}
   if((L.sacAt-=dt)<0){L.sacAt=0.5+R()*2.2;L.sac[0]=(R()-0.5)*0.07;L.sac[1]=(R()-0.5)*0.04}
-  var egy=clamp(gy-L.h[0]+L.sac[0],-0.6,0.6), egp=clamp(gp-L.h[1]+L.sac[1],-0.3,0.42), ek=Math.min(1,dt*24);
+  /* the eyes only turn so far: much past this the iris slides under a lid or into a corner and the eye looks white.
+     Looking up has the least room */
+  var egy=gy-L.h[0]+L.sac[0], egp=gp-L.h[1]+L.sac[1], far=Math.hypot(egy/0.34,egp/(egp<0?0.13:0.3)), ek=Math.min(1,dt*24);
+  if(far>1){egy/=far;egp/=far}
   L.g[0]+=(egy-L.g[0])*ek;L.g[1]+=(egp-L.g[1])*ek;
   rot3(L.g[0],L.g[1],0,gazeM);
   /* lids: a blink every few seconds, now and then two together */
@@ -1387,8 +1395,9 @@ function lifeStep(dt){
   var bt=L.blinkT;
   L.blink=bt<0?0:bt<0.07?bt/0.07:bt<0.11?1:1-sstep(0.11,0.24,bt);
   var sur=sstep(0,1,L.sur);
-  /* relaxed lids rest a little over the top of the iris: a wide-open stare is what reads as unnatural */
-  L.lid=Math.max(L.blink,L.wince*0.8,0.16+clamp(L.g[1],0,0.4)*0.45,0.16+Math.max(L.smile,0)*0.18)-sur*0.55*(1-L.blink);
+  /* relaxed lids rest a little over the top of the iris: a wide-open stare is what reads as unnatural.
+     The upper lid lifts with the eyes when they look up */
+  L.lid=Math.max(L.blink,L.wince*0.8,0.16+clamp(L.g[1],0,0.4)*0.45,0.16+Math.max(L.smile,0)*0.18)+(Math.min(L.g[1],0)*1.2-sur*0.55)*(1-L.blink);
   var fk=Math.min(1,dt*10);
   if(L.smileHold>0)L.smileHold-=dt;else{L.smileGoal+=((CLIENT||DEF_LOOK).smile-L.smileGoal)*Math.min(1,dt*0.8);L.browGoal*=1-Math.min(1,dt*0.8)}
   L.brow+=((L.browGoal+sur*0.9-L.wince*0.5)-L.brow)*fk;
@@ -1430,8 +1439,22 @@ function clearSkin(x,y,z,gap){
   for(var it=0;it<40;it++){var d=sdf(x,y,z);if(d>=gap)break;var gl2=Math.hypot(sgx,sgy,sgz)||1;x+=sgx/gl2*(gap-d+0.3);y+=sgy/gl2*(gap-d+0.3);z+=sgz/gl2*(gap-d+0.3)}
   return [x,y,z];
 }
+/* a smooth line through a few points (Catmull-Rom), given as seen from the right and mirrored by sd */
+function curve(way,n,sd){
+  var out=[], P=[way[0]].concat(way,[way[way.length-1]]);
+  for(var i=1;i<P.length-2;i++)for(var k=0;k<n;k++){
+    var t=k/n, q=[0,0,0];
+    for(var d=0;d<3;d++){var a=P[i-1][d],b=P[i][d],c=P[i+1][d],e=P[i+2][d];q[d]=0.5*(2*b+(c-a)*t+(2*a-5*b+4*c-e)*t*t+(3*b-a-3*c+e)*t*t*t)}
+    out.push(sd*q[0],q[1],q[2]);
+  }
+  var z=way[way.length-1];out.push(sd*z[0],z[1],z[2]);
+  return out;
+}
+/* the arm of the glasses after the hinge: back along the temple, over the top of the ear and down behind it. Measured
+   on this head, because the distance field is too coarse to steer something this thin past an ear */
+var ARM=[[55.2,9.7,74],[64.2,9.6,56],[70.8,9.5,38],[75.6,9.4,19],[76.6,9.2,3],[76,8.4,-8],[75.2,4,-14.5],[74.8,-4,-19],[73.8,-13,-20]];
 function glassesLines(shape){
-  var ex=BM.eyes[0][0], ey=BM.eyes[0][1]+1, rx=shape==='round'?19:shape==='cat'?23:22, ry=shape==='round'?17:shape==='cat'?15:14.5, lines=[];
+  var ex=BM.eyes[0][0], ey=BM.eyes[0][1]+1, rx=shape==='round'?19:shape==='cat'?23:22, ry=shape==='round'?17:shape==='cat'?15:14.5, lines=[], inner=[];
   [-1,1].forEach(function(sd){
     var rim=[], zf=BM.eyes[0][2]+BM.eyes[0][3]+15;
     for(var i=0;i<=48;i++){
@@ -1440,17 +1463,19 @@ function glassesLines(shape){
       var x=sd*(ex+2+rx*sx), y=ey+ry*sy+(shape==='cat'?Math.max(0,sx*sd*sd)*sy*0+Math.max(0,sy)*Math.max(0,sx)*4:0);
       var z=zf-0.012*Math.pow(Math.abs(x)-ex,2);
       var q=clearSkin(x,y,z,7);rim.push(q[0],q[1],q[2]);
+      if(i===(shape==='round'?22:23))inner.push(q);   /* where the bridge joins, just above the middle on the nose side */
     }
     lines.push(rim);
-    var ox=sd*(ex+2+rx), o0=clearSkin(ox,ey+3,zf-0.012*Math.pow(rx+2,2),7), temple=[o0[0],o0[1],o0[2]];
-    for(var t=1;t<=10;t++){
-      var f=t/10, z=o0[2]+(-12-o0[2])*f, y=ey+3-4*f-(f>0.85?(f-0.85)*60:0), x=sd*(Math.abs(o0[0])+12*f);
-      var q=clearSkin(x,y,z,3);temple.push(q[0],q[1],q[2]);
-    }
-    lines.push(temple);
+    var o0=clearSkin(sd*(ex+2+rx),ey+3,zf-0.012*Math.pow(rx+2,2),7);
+    lines.push(curve([[Math.abs(o0[0]),o0[1],o0[2]]].concat(ARM),3,sd));
   });
-  var bridge=[];
-  for(var i=0;i<=8;i++){var f=i/8, x=-(BM.eyes[0][0]-rx+2)+(2*(BM.eyes[0][0]-rx+2))*f, y=ey+4+3*Math.sin(f*Math.PI), q=clearSkin(x,y,BM.eyes[0][2]+20,5);bridge.push(q[0],q[1],q[2])}
+  /* the bridge runs from rim to rim, arching over the nose */
+  var bridge=[], a0=inner[0], a1=inner[1];
+  for(var i=0;i<=8;i++){
+    var f=i/8, q=[a0[0]+(a1[0]-a0[0])*f,a0[1]+(a1[1]-a0[1])*f+3*Math.sin(f*Math.PI),a0[2]+(a1[2]-a0[2])*f];
+    if(i>0&&i<8)q=clearSkin(q[0],q[1],q[2],5);
+    bridge.push(q[0],q[1],q[2]);
+  }
   lines.push(bridge);
   return lines;
 }
@@ -2458,11 +2483,11 @@ canvas.addEventListener('pointerdown',function(e){
     return;
   }
   orbitBtn=e.button===1||e.button===2||tool==='turn';
-  if(!orbitBtn&&HAIR&&!simBusy()){beginStroke(p.x,p.y)}
+  /* picking up a tool ends a head shake rather than waiting it out */
+  if(!orbitBtn&&HAIR){shakeT=-1;beginStroke(p.x,p.y)}
   if(orbitBtn)canvas.style.cursor='grabbing';
   e.preventDefault();
 });
-function simBusy(){return shakeT>=0}
 canvas.addEventListener('pointermove',function(e){
   var p=local(e);pointer.x=p.x;pointer.y=p.y;pointer.in=true;
   if(tool!=='turn'&&!orbitBtn){var hp=pointerOnHead(p.x,p.y);if(hp){life.tool=hp;life.toolT=1.2}}
