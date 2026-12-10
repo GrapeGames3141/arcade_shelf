@@ -85,6 +85,9 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Bramble & Brew | `bramble-and-brew/bramble-and-brew.html` | `http://127.0.0.1:8000/bramble-and-brew/bramble-and-brew.html` |
 | Beat Feet | `beatfeet/beatfeet.html` | `http://127.0.0.1:8000/beatfeet/beatfeet.html` |
 | Blockvale | `blockvale/blockvale.html` | `http://127.0.0.1:8000/blockvale/blockvale.html` |
+| Operation Blackout | `blackout/blackout.html` | `http://127.0.0.1:8000/blackout/blackout.html` |
+| Good Help | `goodhelp/goodhelp.html` | `http://127.0.0.1:8000/goodhelp/goodhelp.html` |
+| Permit Pending | `permitpending/permitpending.html` | `http://127.0.0.1:8000/permitpending/permitpending.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 
