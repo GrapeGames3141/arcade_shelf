@@ -221,13 +221,19 @@ header.top{grid-area:top;display:flex;align-items:center;gap:14px;padding:8px 14
 'use strict';
 /* ======================================================================
    Shear Genius. The hair is the scalp-field strand renderer from the hair lab:
-   every strand grows from a fixed follicle, steered by an 11-channel map of the scalp.
+   every strand grows from a fixed follicle, steered by a many-channel map of the scalp.
    The game adds per-follicle cut lengths and colours, and brushable edits to the map.
    ====================================================================== */
 var TEST=/[?&]test\b/.test(location.search);
-var T=32, COLS=64, CH=11, G=64, GN=192, FR=6;
-var small=Math.min(window.innerWidth,window.innerHeight)<700||(window.matchMedia&&matchMedia('(pointer:coarse)').matches);
+var T=32, COLS=64, CH=13, G=64, GN=192, FR=6;   /* CH: the styles fill 0 to 10 of each scalp cell; 11 and 12 are the stylist's spray hold and lift */
+var coarse=!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches);
+var small=coarse||Math.min(window.innerWidth,window.innerHeight)<460;
 var NMAX=small?6144:10240;
+/* each strand is drawn as a little bundle of this many fine hairs; the frame loop trims it on slow machines */
+var KIDS=small?4:6;
+/* the more hairs in a bundle, the finer each one is drawn and the wider the bundle spreads */
+function fineness(p){return KIDS>3?Math.pow(3/KIDS,p):1}
+function bundleSpread(){return 1.6+Math.max(0,KIDS-3)*0.25}
 var THMAX=2.35;
 
 function clamp(x,a,b){return x<a?a:x>b?b:x}
@@ -292,7 +298,7 @@ function dirToUV(dx,dy,dz,o,i){
 
 /* ---------- follicles: fixed roots, shuffled so any prefix is an even subset ---------- */
 var fpos=new Float32Array(NMAX*3), fnrm=new Float32Array(NMAX*3), fdir=new Float32Array(NMAX*3), fuv=new Float32Array(NMAX*2), frand=new Float32Array(NMAX*FR);
-var fnear=new Int16Array(NMAX*3), fnearD=new Float32Array(NMAX*3), fguide=new Uint8Array(NMAX), fcell=new Int32Array(NMAX);
+var fnear=new Int16Array(NMAX*3), fnearD=new Float32Array(NMAX*3), fedge=new Float32Array(NMAX), fcell=new Int32Array(NMAX);
 var guideFol=new Int32Array(GN);
 (function(){
   var GA=Math.PI*(3-Math.sqrt(5));
@@ -310,17 +316,21 @@ var guideFol=new Int32Array(GN);
   for(var i=0;i<n;i++)order[i]=i;
   for(i=n-1;i>0;i--){var j=(R()*(i+1))|0,t=order[i];order[i]=order[j];order[j]=t}
   for(i=0;i<NMAX;i++){
-    var k=order[i]*3, dx=dirs[k],dy=dirs[k+1],dz=dirs[k+2], rr=headR(dx,dy,dz);
+    var k=order[i]*3, jt=Math.sqrt(12.566/M)*1.1, dx=dirs[k]+(R()-0.5)*jt, dy=dirs[k+1]+(R()-0.5)*jt, dz=dirs[k+2]+(R()-0.5)*jt;
+    /* each follicle sits a little off the even spacing, or very short hair shows it as rows */
+    var jl=Math.hypot(dx,dy,dz);dx/=jl;dy/=jl;dz/=jl;
+    var rr=headR(dx,dy,dz);
     fpos[i*3]=dx*rr;fpos[i*3+1]=dy*rr;fpos[i*3+2]=dz*rr;
     fdir[i*3]=dx;fdir[i*3+1]=dy;fdir[i*3+2]=dz;
     surfN(dx,dy,dz,fnrm,i*3);
     dirToUV(dx,dy,dz,fuv,i*2);
+    fedge[i]=1-sstep(0,0.1,hairline(dx,dy,dz));   /* 1 right on the hairline: drawn as finer baby hair */
     fcell[i]=clamp(Math.floor(fuv[i*2+1]*G),0,G-1)*G+clamp(Math.floor(fuv[i*2]*G),0,G-1);
     for(var q=0;q<FR;q++)frand[i*FR+q]=R();
   }
   var NC=2048, dmin=new Float32Array(NC).fill(1e30), cur=0;
   for(var g=0;g<GN;g++){
-    guideFol[g]=cur;fguide[cur]=1;
+    guideFol[g]=cur;
     var cx=fpos[cur*3],cy=fpos[cur*3+1],cz=fpos[cur*3+2],best=-1,bi=0;
     for(i=0;i<NC;i++){
       var ddx=fpos[i*3]-cx,ddy=fpos[i*3+1]-cy,ddz=fpos[i*3+2]-cz,d=ddx*ddx+ddy*ddy+ddz*ddz;
@@ -352,7 +362,7 @@ var STYLES={
   coils:{fn:function(p,d,o){var tp=sstep(0.3,0.9,d[1]);
     o[0]=1;o[1]=135+40*tp;o[2]=d[0]*0.5;o[3]=-0.6;o[4]=d[2]*0.5;o[5]=0.7;o[6]=1/150;o[7]=10;o[8]=0.09;o[9]=0.7;o[10]=-600}},
   crop:{fn:function(p,d,o){
-    o[0]=1;o[1]=7+26*sstep(0.15,0.7,d[1]);o[2]=0;o[3]=0.1;o[4]=1;o[5]=0.42;o[6]=1/5000;o[7]=0.6;o[8]=0.2;o[9]=0.1;o[10]=-600}},
+    o[0]=1;o[1]=7+26*sstep(0.15,0.7,d[1]);o[2]=0;o[3]=0.1;o[4]=1;o[5]=0.3;o[6]=1/5000;o[7]=0.6;o[8]=0.2;o[9]=0.1;o[10]=-600}},
   swept:{fn:function(p,d,o){var tp=sstep(0.3,0.65,d[1]);
     o[0]=1;o[1]=45+85*tp;o[2]=0;o[3]=0.35*tp-0.3*(1-tp);o[4]=-1;o[5]=0.07+0.1*tp;o[6]=1/(70+110*tp);o[7]=1.5;o[8]=0.04;o[9]=0.35;o[10]=-600}}
 };
@@ -404,8 +414,9 @@ function mixField(h){
       var bx=F[i+2],by=F[i+3],bz=F[i+4],bl=Math.hypot(bx,by,bz)||1;
       F[i+2]=bx/bl*(1-w)+h.eDir[t*3]*w;F[i+3]=by/bl*(1-w)+h.eDir[t*3+1]*w;F[i+4]=bz/bl*(1-w)+h.eDir[t*3+2]*w;
     }
-    F[i+5]=clamp(F[i+5]+h.eLift[t],0,1);
-    F[i+6]*=1-0.93*h.eHold[t];
+    F[i+5]=clamp(F[i+5]+Math.min(h.eLift[t],0),0,1);
+    F[i+11]=h.eHold[t];
+    F[i+12]=Math.max(h.eLift[t],0);   /* kept apart: how far it can stand up depends on each strand's length */
     var ec=h.eCurl[t], es=h.eStr[t];
     F[i+8]=F[i+8]+(0.11-F[i+8])*clamp(ec/5,0,1);
     F[i+7]=F[i+7]*(1-es)+ec;
@@ -416,12 +427,13 @@ function mixField(h){
 /* ---------- decoding: grow each strand forward from its follicle ---------- */
 var NF=BM.fine.n, NTOT=NMAX+NF, ROWS=Math.ceil(NTOT/COLS), TW=COLS*T;
 var pts=new Float32Array(TW*ROWS*4), meta=new Float32Array(COLS*ROWS*4), colT=new Float32Array(COLS*2*ROWS*4);
-var gRest=new Float32Array(GN*T*3), gSeg=new Float32Array(GN*T), gDir=new Float32Array(GN*3), gLen=new Float32Array(GN), gFlex=new Float32Array(GN);
-var gX=new Float32Array(GN*T*3), gV=new Float32Array(GN*T*3), disp=new Float32Array((GN+1)*T*4);
+var gRest=new Float32Array(GN*T*3), gSeg=new Float32Array(GN*T), gDir=new Float32Array(GN*3), gLen=new Float32Array(GN);
+/* per guide point: how far it turns with the head, and how far from the skin it rests; per guide: limpness and coil */
+var gW=new Float32Array(GN*T), gSd=new Float32Array(GN*T), gPar=new Float32Array(GN*2), disp=new Float32Array((GN+1)*T*4);
 var lat=new Float32Array(CH), sp=new Float32Array(T*3), ss=new Float32Array(T);
-var aliveCount=0, decodeMs=0;
+var aliveCount=0, decodeMs=0, refresh=null;
 var DN=[52,62,44], DV=8, DO=[-208,-340,-176], DNX=DN[0], DNXY=DN[0]*DN[1];
-var dens=new Float32Array(DNX*DN[1]*DN[2]), dtmp=new Float32Array(dens.length), dens8=new Uint8Array(dens.length);
+var dens=new Float32Array(DNX*DN[1]*DN[2]), dtmp=new Float32Array(dens.length), dens4=new Uint8Array(dens.length*4);
 function buildDensity(){
   dens.fill(0);
   var wgt=24000/NMAX/(DV*DV*DV), n, j, i;
@@ -442,9 +454,16 @@ function buildDensity(){
     for(i=0;i<N;i++)b[i]=a[i]*0.5+((i>=st?a[i-st]:0)+(i+st<N?a[i+st]:0))*0.25;
     var t=a;a=b;b=t;
   }
-  for(i=0;i<N;i++){var v=a[i]*255/1.5;dens8[i]=v>255?255:v}
+  /* red: how much hair is here · green, blue, alpha: the way out of the hair, down the slope of the density */
+  for(var cz=0;cz<DN[2];cz++)for(var cy=0;cy<DN[1];cy++)for(var cx=0;cx<DNX;cx++){
+    i=cz*DNXY+cy*DNX+cx;
+    var v=a[i]*255/1.5, o4=i*4;dens4[o4]=v>255?255:v;
+    var sx=(cx>0?a[i-1]:0)-(cx<DNX-1?a[i+1]:0), sy=(cy>0?a[i-DNX]:0)-(cy<DN[1]-1?a[i+DNX]:0), sz=(cz>0?a[i-DNXY]:0)-(cz<DN[2]-1?a[i+DNXY]:0);
+    var sl=Math.sqrt(sx*sx+sy*sy+sz*sz), sk=sl>1e-4?Math.min(1,sl*2.5)/sl*127:0;
+    dens4[o4+1]=128+sx*sk;dens4[o4+2]=128+sy*sk;dens4[o4+3]=128+sz*sk;
+  }
   gl.bindTexture(gl.TEXTURE_3D,texDens);
-  gl.texSubImage3D(gl.TEXTURE_3D,0,0,0,0,DN[0],DN[1],DN[2],gl.RED,gl.UNSIGNED_BYTE,dens8);
+  gl.texSubImage3D(gl.TEXTURE_3D,0,0,0,0,DN[0],DN[1],DN[2],gl.RGBA,gl.UNSIGNED_BYTE,dens4);
 }
 function sampleF(u,v){
   var x=clamp(u*G-0.5,0,G-1.001), y=clamp(v*G-0.5,0,G-1.001), x0=x|0, y0=y|0, fx=x-x0, fy=y-y0;
@@ -455,15 +474,17 @@ function sampleF(u,v){
 var chosenGuide=0, chosenDot=1;
 function grow(i,asGuide){
   sampleF(fuv[i*2],fuv[i*2+1]);
-  var r=i*FR, len=Math.min(lat[1]*HAIR.len*(0.86+0.28*frand[r]),HAIR.cap[i]);
-  if(asGuide<0){if(lat[0]<0.5||len<3)return -1}else if(len<3)len=3;
+  /* guides always grow full length, cut or not: they are what moves, and every strand reads them by distance from the root */
+  var r=i*FR, len=lat[1]*HAIR.len*(asGuide<0?0.9+0.2*frand[r]:1.1);
+  if(asGuide<0){len=Math.min(len,HAIR.cap[i]);if(lat[0]<0.5||len<3)return -1}else if(len<3)len=3;
   var px=fpos[i*3],py=fpos[i*3+1],pz=fpos[i*3+2], nx=fnrm[i*3],ny=fnrm[i*3+1],nz=fnrm[i*3+2];
   var fx=lat[2],fy=lat[3],fz=lat[4], dn=fx*nx+fy*ny+fz*nz;
   fx-=dn*nx;fy-=dn*ny;fz-=dn*nz;
   var fl=Math.hypot(fx,fy,fz);
   if(fl<1e-3){fx=ny*nx;fy=ny*ny-1;fz=ny*nz;fl=Math.hypot(fx,fy,fz);if(fl<1e-3){fx=0;fy=0;fz=-1;fl=1}}
   fx/=fl;fy/=fl;fz/=fl;
-  var lift=clamp(lat[5],0,1);
+  /* long hair is too heavy to stand up far: spray lifts it at the roots, but only short hair can be spiked */
+  var lift=clamp(lat[5]+Math.min(lat[12],0.8-0.5*sstep(30,150,Math.min(lat[1]*HAIR.len,HAIR.cap[i]))),0,1);
   var dx=fx*(1-lift)+nx*lift+(frand[r+3]-0.5)*0.12, dy=fy*(1-lift)+ny*lift+(frand[r+4]-0.5)*0.12, dz=fz*(1-lift)+nz*lift+(frand[r+5]-0.5)*0.12;
   var l=Math.hypot(dx,dy,dz)||1;dx/=l;dy/=l;dz/=l;
   var gi=-1;
@@ -472,27 +493,37 @@ function grow(i,asGuide){
     for(var q=0;q<3;q++){var g=fnear[i*3+q], dt=dx*gDir[g*3]+dy*gDir[g*3+1]+dz*gDir[g*3+2], sc=dt-fnearD[i*3+q]/30;if(sc>bs){bs=sc;gi=g;chosenDot=dt}}
     chosenGuide=gi;
   }else{gDir[asGuide*3]=dx;gDir[asGuide*3+1]=dy;gDir[asGuide*3+2]=dz}
-  var seg=len/(T-1), bend=seg*Math.max(lat[6],0), hem=lat[10], margin=1+8*frand[r+1];
+  var seg=len/(T-1), bend=seg*Math.max(lat[6],0), hem=lat[10], margin=1+8*frand[r+1], hold=lat[11], stubby=1-sstep(25,60,len), mg=margin;
   sp[0]=px;sp[1]=py;sp[2]=pz;ss[0]=0;
-  var s=0, cut=py<=hem, gs=0, adh=Math.max(0,1-lift*2.2);
+  var s=0, cut=py<=hem, gs=0, adh=Math.max(0,1-lift*2.2), heavy=hold>0.02?Math.min(1,hold*2)*sstep(110,170,len)*0.8:0;
   for(var j=1;j<T;j++){
     if(!cut){
-      dy-=bend;l=Math.hypot(dx,dy,dz)||1;dx/=l;dy/=l;dz/=l;
+      /* spray holds hair up near the root; further out its own weight still brings it down */
+      dy-=bend*(1-0.93*hold*(1-0.85*sstep(35,120,s)));
+      if(dz>0&&py<-45)dz*=0.64;   /* below the jaw gravity wins: hair falls instead of sliding on forward */
+      l=Math.hypot(dx,dy,dz)||1;dx/=l;dy/=l;dz/=l;
       var qx=px+dx*seg,qy=py+dy*seg,qz=pz+dz*seg,hit=false;
       var sd=sdf(qx,qy,qz), k;
-      if(sd<margin){
+      /* hair rides a little off the skin; short hair climbs there from its root, or stubble would be all stalk and elbow */
+      if(stubby>0)mg=margin-Math.max(0,margin-0.3-(s+seg)*0.55)*stubby;
+      if(sd<mg){
         var gl2=Math.hypot(sgx,sgy,sgz);
-        if(gl2>1e-3){k=(margin-sd)/gl2;qx+=sgx*k;qy+=sgy*k;qz+=sgz*k}
+        if(gl2>1e-3){k=(mg-sd)/gl2;qx+=sgx*k;qy+=sgy*k;qz+=sgz*k}
         else{var rr=Math.hypot(qx,qy,qz)||1e-6;k=(rr+12)/rr;qx*=k;qy*=k;qz*=k}
         hit=true;
       }
-      else if(adh>0&&sd<30&&s<150){
+      else if(adh>0&&sd<30&&s<150&&qy>-62){   /* hair lies close to the skull, not to the jaw and neck */
         var gl3=Math.hypot(sgx,sgy,sgz);
-        if(gl3>1e-3){k=(sd-margin)*adh*0.6/gl3;qx-=sgx*k;qy-=sgy*k;qz-=sgz*k;hit=true}
+        if(gl3>1e-3){k=(sd-mg)*adh*0.6*sstep(-62,-20,qy)/gl3;qx-=sgx*k;qy-=sgy*k;qz-=sgz*k;hit=true}
       }
       if(qy<66&&qz>0){
         var gw=52*sstep(66,28,qy)*sstep(0,35,qz)+margin*0.5;
         if(Math.abs(qx)<gw){if(!gs)gs=(qx+fx*15)>=0?1:-1;qx=gs*gw;hit=true}
+      }
+      /* sprayed long hair: its own weight stops any one strand looping far off the head */
+      if(heavy>0&&qy>10){
+        var so=sdf(qx,qy,qz), stand=26+12*frand[r+2];
+        if(so>stand){var gl4=Math.hypot(sgx,sgy,sgz);if(gl4>1e-3){k=(so-stand)*heavy/gl4;qx-=sgx*k;qy-=sgy*k;qz-=sgz*k;hit=true}}
       }
       if(hit){var hx=qx-px,hy=qy-py,hz=qz-pz,hl=Math.hypot(hx,hy,hz);if(hl>1e-4){dx=hx/hl;dy=hy/hl;dz=hz/hl}}
       if(qy<hem){
@@ -505,7 +536,8 @@ function grow(i,asGuide){
   }
   var cR=lat[7], cF=lat[8];
   if(cR>0.05){
-    var gph=(asGuide>=0?asGuide:gi)*2.399, phase=gph+frand[r+2]*0.9;
+    /* loose waves: the hairs of a lock fall a little out of step, so it reads as hair and not as a ribbon */
+    var gph=(asGuide>=0?asGuide:gi)*2.399, phase=gph+frand[r+2]*(2.6-1.7*sstep(0.06,0.088,cF));
     var tx=sp[3]-sp[0],ty=sp[4]-sp[1],tz=sp[5]-sp[2];l=Math.hypot(tx,ty,tz)||1;tx/=l;ty/=l;tz/=l;
     var e1x=ty*nz-tz*ny,e1y=tz*nx-tx*nz,e1z=tx*ny-ty*nx;l=Math.hypot(e1x,e1y,e1z);
     if(l<0.05){e1x=0;e1y=-tz;e1z=ty;l=Math.hypot(e1x,e1y,e1z);if(l<0.05){e1x=1;e1y=0;e1z=0;l=1}}
@@ -524,12 +556,15 @@ function grow(i,asGuide){
   }
   var cl=lat[9];
   if(asGuide<0&&cl>0.02){
-    var gL=gLen[gi], w=cl*clamp(1-Math.abs(len-gL)/(0.35*gL+1),0,1)*clamp((chosenDot-0.2)/0.6,0,1);
+    var gL=gLen[gi], w=cl*clamp(1-Math.max(0,len-gL)/(0.35*gL+1),0,1)*clamp((chosenDot-0.2)/0.6,0,1)*sstep(8,40,len);   /* stubble does not clump */
     if(w>0.01){
-      var gf=guideFol[gi]*3, rx=(fpos[i*3]-fpos[gf])*0.3, ry=(fpos[i*3+1]-fpos[gf+1])*0.3, rz=(fpos[i*3+2]-fpos[gf+2])*0.3, gb=gi*T*3;
+      var gf=guideFol[gi]*3, rx=(fpos[i*3]-fpos[gf])*0.3, ry=(fpos[i*3+1]-fpos[gf+1])*0.3, rz=(fpos[i*3+2]-fpos[gf+2])*0.3, gb=gi*T*3, per=(T-1)/gL;
       for(j=1;j<T;j++){
-        var kk=w*Math.min(1,j/(T-1)*1.6);
-        sp[j*3]+=(gRest[gb+j*3]+rx-sp[j*3])*kk;sp[j*3+1]+=(gRest[gb+j*3+1]+ry-sp[j*3+1])*kk;sp[j*3+2]+=(gRest[gb+j*3+2]+rz-sp[j*3+2])*kk;
+        /* gather toward the guide at the same distance from the root, so cut hair keeps its locks */
+        var kk=w*Math.min(1,j/(T-1)*1.6), u=Math.min(ss[j]*per,T-1.001), u0=u|0, uf=u-u0, ga=gb+u0*3;
+        sp[j*3]+=(gRest[ga]+(gRest[ga+3]-gRest[ga])*uf+rx-sp[j*3])*kk;
+        sp[j*3+1]+=(gRest[ga+1]+(gRest[ga+4]-gRest[ga+1])*uf+ry-sp[j*3+1])*kk;
+        sp[j*3+2]+=(gRest[ga+2]+(gRest[ga+5]-gRest[ga+2])*uf+rz-sp[j*3+2])*kk;
       }
     }
   }
@@ -537,19 +572,22 @@ function grow(i,asGuide){
 }
 function off(n){return (((n/COLS)|0)*TW+(n%COLS)*T)*4}
 var headYaw=0;
+/* new rest shapes. Under a tool (only: the touched scalp cells) the simulated points go with their new shape, keeping only
+   the swing they already had: leaving them behind flings knots of hair across the face. The tool's own push moves them */
 function growGuides(only){
-  var c=Math.cos(headYaw), s=Math.sin(headYaw);
   for(var g=0;g<GN;g++){
     if(only&&!only[fcell[guideFol[g]]])continue;
     var len=grow(guideFol[g],g), b=g*T*3;
+    if(only)for(var q=b;q<b+T*3;q++){var moved=sp[q-b]-gRest[q];simX[q]+=moved;simP[q]+=moved}
     gLen[g]=len;
-    gFlex[g]=clamp(Math.sqrt(Math.max(lat[6],0)*40),0.04,1)*clamp(len/140,0.08,1);
+    /* long hair with weight in it swings freely; short, springy or sprayed hair holds its place */
+    gPar[g*2]=clamp(Math.sqrt(Math.max(lat[6]*(1-0.93*lat[11]),0)*40),0.04,1)*clamp(len/150,0.1,1);
+    gPar[g*2+1]=clamp(lat[7]/9,0,1);
     for(var j=0;j<T;j++){
       var i=b+j*3;
-      var ox=gX[i]-(c*gRest[i]+s*gRest[i+2]), oy=gX[i+1]-gRest[i+1], oz=gX[i+2]-(-s*gRest[i]+c*gRest[i+2]);
       gRest[i]=sp[j*3];gRest[i+1]=sp[j*3+1];gRest[i+2]=sp[j*3+2];
-      gX[i]=c*gRest[i]+s*gRest[i+2]+ox;gX[i+1]=gRest[i+1]+oy;gX[i+2]=-s*gRest[i]+c*gRest[i+2]+oz;
-      gSeg[g*T+j]=j?Math.hypot(sp[j*3]-sp[j*3-3],sp[j*3+1]-sp[j*3-2],sp[j*3+2]-sp[j*3-1]):0;
+      gW[g*T+j]=sstep(-205,-105,sp[j*3+1]);
+      gSd[g*T+j]=sdf(sp[j*3],sp[j*3+1],sp[j*3+2]);
     }
   }
 }
@@ -562,7 +600,9 @@ function writeStrand(n,a){
   var o=off(n);
   if(a<0){pts[o+3]=0;return}
   for(var j=0;j<T;j++){pts[o+j*4]=sp[j*3];pts[o+j*4+1]=sp[j*3+1];pts[o+j*4+2]=sp[j*3+2];pts[o+j*4+3]=1+ss[j]}
-  var m=n*4;meta[m]=chosenGuide;meta[m+1]=frand[n*FR+2];meta[m+2]=frand[n*FR+1];meta[m+3]=fguide[n];
+  /* guide, a random number (plus 2 when the end was cut blunt), how tightly coiled, closeness to the hairline */
+  var m=n*4, blunt=HAIR.cap[n]<=a+0.01||ss[T-1]<a-1;
+  meta[m]=chosenGuide;meta[m+1]=frand[n*FR+2]*0.999+(blunt?2:0);meta[m+2]=sstep(3,8,lat[7])*sstep(0.065,0.092,lat[8]);meta[m+3]=fedge[n];
 }
 function writeColor(n){
   var h=HAIR, c=(((n/COLS)|0)*COLS*2+(n%COLS)*2)*4;
@@ -572,7 +612,7 @@ function writeColor(n){
 function strandLen(n){var o=off(n);return pts[o+3]<0.5?0:pts[o+(T-1)*4+3]-1}
 function decode(h){
   var t0=performance.now();
-  aliveCount=0;
+  aliveCount=0;refresh=null;
   eachStrand(h,function(n,a){writeStrand(n,a);writeColor(n);if(a>=0)aliveCount++});
   decodeMs=performance.now()-t0;
   uploadAll();
@@ -580,48 +620,144 @@ function decode(h){
   buildMask();
   scrOk=false;
 }
-
-/* ---------- guide simulation: only the guides move; strands follow through a texture ---------- */
-var shakeT=-1, simActive=false, lastEnergy=0, simSteps=0;
-function simStep(dt,time){
-  if(shakeT>=0){
-    var tau=time-shakeT;
-    if(tau<3.4)headYaw=0.3*Math.sin(tau*4.2)*Math.exp(-1.0*tau);else{headYaw=0;shakeT=-1}
+/* the same full regrow as decode, a few milliseconds a frame, so the hair keeps moving after a stroke instead of freezing */
+function startRefresh(){mixField(HAIR);growGuides();refresh={n:0}}
+function stepRefresh(budget){
+  var t0=performance.now();
+  while(refresh.n<NMAX&&performance.now()-t0<budget){
+    for(var k=0;k<COLS;k++){var n=refresh.n++;writeStrand(n,grow(n,-1));writeColor(n);dirtyPts[(n/COLS)|0]=1;dirtyCol[(n/COLS)|0]=1}
   }
-  var c=Math.cos(headYaw), s=Math.sin(headYaw), energy=0;
+  if(refresh.n>=NMAX){refresh=null;flushRows();buildDensity();buildMask();scrOk=false}
+}
+
+/* ---------- hair physics: the 192 guides are simulated, every strand follows its guide ----------
+   Points are kept in the chair's frame. Each step a point carries its own momentum, is drawn back toward where it
+   rests on the head as the head is now (firmly near the root, barely at the tip), keeps its bend relative to the
+   point before it, never stretches, and cannot pass into head, neck or shoulders. Turning the chair leaves the free
+   hair behind for a moment; tipping the head lets it hang. */
+var shakeT=-1, lastEnergy=0, simSteps=0, simAcc=0, simYaw=null, SIM_DT=1/120;
+var simX=new Float32Array(GN*T*3), simP=new Float32Array(GN*T*3), tgt=new Float32Array(GN*T*3);
+var FALL=new Float32Array(T);for(var fj=0;fj<T;fj++)FALL[fj]=Math.pow(1-fj/(T-1),3);
+/* where the head's pose now puts each rest point */
+function simTargets(){
+  var M=headM, sc=(CLIENT||DEF_LOOK).scale, c=Math.cos(headYaw), s=Math.sin(headYaw), hx=HEADP[0], hy=HEADP[1], hz=HEADP[2];
+  for(var k=0,i=0;k<GN*T;k++,i+=3){
+    var x=gRest[i], y=gRest[i+1], z=gRest[i+2], w=gW[k];
+    if(w>0){
+      var ax=(x-hx)*(1+(sc[0]-1)*w), ay=(y-hy)*(1+(sc[1]-1)*w), az=(z-hz)*(1+(sc[2]-1)*w);
+      x+=w*(hx+M[0]*ax+M[3]*ay+M[6]*az-x);y+=w*(hy+M[1]*ax+M[4]*ay+M[7]*az-y);z+=w*(hz+M[2]*ax+M[5]*ay+M[8]*az-z);
+    }
+    tgt[i]=c*x+s*z;tgt[i+1]=y;tgt[i+2]=-s*x+c*z;
+    /* segment lengths as this client's head carries them, so resting hair has nothing to fight */
+    gSeg[k]=k%T?Math.hypot(tgt[i]-tgt[i-3],tgt[i+1]-tgt[i-2],tgt[i+2]-tgt[i-1]):0;
+  }
+}
+function simSubstep(dt){
+  var M=headM, sc=(CLIENT||DEF_LOOK).scale, c=Math.cos(headYaw), s=Math.sin(headYaw), hx=HEADP[0], hy=HEADP[1], hz=HEADP[2];
+  /* the rest shape already hangs under gravity with the head upright, so only the change from tipping it is added */
+  var dt2=dt*dt, grx=9800*M[3]*dt2, gry=9800*(M[4]-1)*dt2, grz=9800*M[5]*dt2, energy=0;
   for(var g=0;g<GN;g++){
-    var flex=gFlex[g];
-    var b=g*T*3, px=c*gRest[b]+s*gRest[b+2], py=gRest[b+1], pz=-s*gRest[b]+c*gRest[b+2];
-    gX[b]=px;gX[b+1]=py;gX[b+2]=pz;
+    var limp=gPar[g*2], coil=gPar[g*2+1], b=g*T*3;
+    var damp=1-(2.2+4*(1-limp))*dt, kTip=0.0014+(1-limp)*0.045+coil*0.006, kBend=0.01+0.09*coil+0.1*(1-limp);
+    /* each point also takes on a share of the motion of the one above it; without that the bend below cracks like a whip */
+    var px=tgt[b], py=tgt[b+1], pz=tgt[b+2], kRel=0.1+0.5*kBend, pvx=px-simX[b], pvy=py-simX[b+1], pvz=pz-simX[b+2];
+    simX[b]=simP[b]=px;simX[b+1]=simP[b+1]=py;simX[b+2]=simP[b+2]=pz;
     for(var j=1;j<T;j++){
-      var i=b+j*3, tx=c*gRest[i]+s*gRest[i+2], ty=gRest[i+1], tz=-s*gRest[i]+c*gRest[i+2];
-      var t=j/(T-1), k=520*(1-t)*(1-t)+26;
-      gV[i]+=(k*(tx-gX[i])-3*gV[i])*dt;
-      gV[i+1]+=(k*(ty-gX[i+1])-3*gV[i+1])*dt;
-      gV[i+2]+=(k*(tz-gX[i+2])-3*gV[i+2])*dt;
-      var x=gX[i]+gV[i]*dt, y=gX[i+1]+gV[i+1]*dt, z=gX[i+2]+gV[i+2]*dt;
-      var L=gSeg[g*T+j], ddx=x-px, ddy=y-py, ddz=z-pz, dl=Math.hypot(ddx,ddy,ddz);
-      if(L<1e-4||dl<1e-6){x=px;y=py;z=pz}else{var q=L/dl;x=px+ddx*q;y=py+ddy*q;z=pz+ddz*q}
-      /* push out of the head, but never further out than where this point rests: the grower already kept
-         the rest pose off the skin, and a stricter limit here fights the spring forever and the hair trembles */
-      var rr=Math.hypot(x,y,z)||1e-6, lx=(c*x-s*z)/rr, lz=(s*x+c*z)/rr, R=Math.min(headR(lx,y/rr,lz)+2,Math.hypot(tx,ty,tz));
-      if(rr<R){q=R/rr;x*=q;y*=q;z*=q}
-      gX[i]=x;gX[i+1]=y;gX[i+2]=z;px=x;py=y;pz=z;
-      var d=(g*T+j)*4;
-      disp[d]=(x-tx)*flex;disp[d+1]=(y-ty)*flex;disp[d+2]=(z-tz)*flex;
-      energy+=Math.abs(x-tx)+Math.abs(y-ty)+Math.abs(z-tz)+(Math.abs(gV[i])+Math.abs(gV[i+1])+Math.abs(gV[i+2]))*0.05;
+      var i=b+j*3, k=g*T+j, kg=kTip+(0.24-kTip)*FALL[j], w=gW[k], hang=w*limp*0.5;
+      var x=simX[i], y=simX[i+1], z=simX[i+2];
+      var wx=x-simP[i], wy=y-simP[i+1], wz=z-simP[i+2];
+      wx+=(pvx-wx)*kRel;wy+=(pvy-wy)*kRel;wz+=(pvz-wz)*kRel;
+      var nx=x+wx*damp+grx*hang, ny=y+wy*damp+gry*hang, nz=z+wz*damp+grz*hang;
+      /* toward its resting place, then toward the same bend as at rest */
+      nx+=(tgt[i]-nx)*kg;ny+=(tgt[i+1]-ny)*kg;nz+=(tgt[i+2]-nz)*kg;
+      nx+=(px+tgt[i]-tgt[i-3]-nx)*kBend;ny+=(py+tgt[i+1]-tgt[i-2]-ny)*kBend;nz+=(pz+tgt[i+2]-tgt[i-1]-nz)*kBend;
+      /* never stretches */
+      var ex=nx-px, ey=ny-py, ez=nz-pz, el=Math.sqrt(ex*ex+ey*ey+ez*ez), L=gSeg[k], lx=px, ly=py, lz=pz;
+      if(L>1e-4&&el>1e-6){var f=L/el;lx+=ex*f;ly+=ey*f;lz+=ez*f}
+      var cx=lx-nx, cy=ly-ny, cz=lz-nz;
+      /* skin: look the point up in the head's own frame, and never push it further out than where it rests */
+      var ux=c*lx-s*lz, uz=s*lx+c*lz, qx=ux, qy=ly, qz=uz;
+      if(w>0){
+        var ax=ux-hx, ay=ly-hy, az=uz-hz;
+        qx+=w*(hx+(M[0]*ax+M[1]*ay+M[2]*az)/(1+(sc[0]-1)*w)-ux);
+        qy+=w*(hy+(M[3]*ax+M[4]*ay+M[5]*az)/(1+(sc[1]-1)*w)-ly);
+        qz+=w*(hz+(M[6]*ax+M[7]*ay+M[8]*az)/(1+(sc[2]-1)*w)-uz);
+      }
+      var need=Math.min(2,gSd[k])-1, d=sdf(qx,qy,qz), onSkin=d<need;
+      if(onSkin){
+        var gl4=Math.sqrt(sgx*sgx+sgy*sgy+sgz*sgz);
+        if(gl4>1e-3){
+          var pk=(need-d)/gl4, vx=sgx*pk, vy=sgy*pk, vz=sgz*pk;
+          if(w>0){var rx=M[0]*vx+M[3]*vy+M[6]*vz, ry=M[1]*vx+M[4]*vy+M[7]*vz, rz=M[2]*vx+M[5]*vy+M[8]*vz;vx+=w*(rx-vx);vy+=w*(ry-vy);vz+=w*(rz-vz)}
+          lx+=c*vx+s*vz;ly+=vy;lz+=-s*vx+c*vz;
+          /* skin takes most of the speed out of whatever touches it */
+          x+=(lx-x)*0.6;y+=(ly-y)*0.6;z+=(lz-z)*0.6;
+        }
+      }
+      simP[i]=x;simP[i+1]=y;simP[i+2]=z;pvx=lx-x;pvy=ly-y;pvz=lz-z;
+      simX[i]=lx;simX[i+1]=ly;simX[i+2]=lz;
+      /* follow the leader: hand the parent part of the correction back as damping, so strands do not whip. Not while
+         touching skin: the two together can pin a lock across the face for good */
+      if(j>1&&!onSkin){simP[i-3]+=cx*0.8;simP[i-2]+=cy*0.8;simP[i-1]+=cz*0.8}
+      px=lx;py=ly;pz=lz;
+      energy+=Math.abs(lx-tgt[i])+Math.abs(ly-tgt[i+1])+Math.abs(lz-tgt[i+2]);
     }
   }
   lastEnergy=energy/(GN*T);simSteps++;
-  if(shakeT<0&&energy/(GN*T)<0.05)stopSim();
+}
+/* what the shaders read: each guide point's swing away from rest, and the guide's length */
+function writeDisp(){
+  for(var g=0;g<GN;g++)for(var j=0;j<T;j++){
+    var i=(g*T+j)*3, d=(g*T+j)*4;
+    disp[d]=simX[i]-tgt[i];disp[d+1]=simX[i+1]-tgt[i+1];disp[d+2]=simX[i+2]-tgt[i+2];disp[d+3]=gLen[g];
+  }
   gl.bindTexture(gl.TEXTURE_2D,texDisp);
   gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,T,GN,gl.RGBA,gl.FLOAT,disp);
 }
-function stopSim(){
-  simActive=false;shakeT=-1;headYaw=0;disp.fill(0);gV.fill(0);
-  for(var g=0;g<GN*T*3;g++)gX[g]=gRest[g];
-  gl.bindTexture(gl.TEXTURE_2D,texDisp);
-  gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,T,GN,gl.RGBA,gl.FLOAT,disp);
+function simTurn(a){
+  var c=Math.cos(a), s=Math.sin(a);
+  for(var g=0;g<GN;g++)for(var j=1;j<T;j++){
+    var i=(g*T+j)*3, x=simX[i], z=simX[i+2];
+    simX[i]=c*x+s*z;simX[i+2]=-s*x+c*z;
+    x=simP[i];z=simP[i+2];simP[i]=c*x+s*z;simP[i+2]=-s*x+c*z;
+  }
+}
+function simStep(dt,time){
+  if(shakeT>=0&&time>=shakeT){
+    var tau=time-shakeT;
+    if(tau<3.4)headYaw=0.3*Math.sin(tau*4.2)*Math.exp(-1.0*tau)*(1-sstep(2.2,3.4,tau));else{headYaw=0;shakeT=-1}
+  }
+  if(simYaw===null)simYaw=cam.yaw;
+  var turn=cam.yaw-simYaw;simYaw=cam.yaw;
+  turn=clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-0.1,0.1)*0.7;
+  if(Math.abs(turn)>1e-5)simTurn(turn);
+  simTargets();
+  simAcc=Math.min(simAcc+dt,4*SIM_DT);
+  var n=0;
+  while(simAcc>=SIM_DT*0.999){simSubstep(SIM_DT);simAcc-=SIM_DT;n++}
+  if(n)writeDisp();
+}
+function simReset(){
+  shakeT=-1;headYaw=0;simYaw=cam.yaw;simAcc=0;lastEnergy=0;
+  simTargets();simX.set(tgt);simP.set(tgt);writeDisp();
+}
+/* a tool stirs the hair it passes through: add a velocity (mm a second) to the guide points under the brush.
+   Once a simulated frame at most, so a fast mouse stirs no harder than a slow one */
+var pushedAt=-1;
+function simPush(ax,ay,bx,by,r,vx,vy,vz,jit){
+  var m=view.VP;if(!m||pushedAt===simSteps)return;
+  pushedAt=simSteps;
+  var dx=bx-ax, dy=by-ay, L2=dx*dx+dy*dy, r2=r*r, e=view.eye, el=Math.hypot(e[0],e[1]+60,e[2]), ex=e[0]/el, ey=(e[1]+60)/el, ez=e[2]/el;
+  for(var g=0;g<GN;g++)for(var j=2;j<T;j++){
+    var i=(g*T+j)*3, x=simX[i], y=simX[i+1], z=simX[i+2];
+    if(x*ex+(y+60)*ey+z*ez<=-28)continue;
+    var w=m[3]*x+m[7]*y+m[11]*z+m[15];
+    var px=((m[0]*x+m[4]*y+m[8]*z+m[12])/w*0.5+0.5)*view.cw, py=(0.5-(m[1]*x+m[5]*y+m[9]*z+m[13])/w*0.5)*view.ch;
+    var t=L2>0?clamp(((px-ax)*dx+(py-ay)*dy)/L2,0,1):0, qx=ax+t*dx-px, qy=ay+t*dy-py, d2=qx*qx+qy*qy;
+    if(d2>=r2)continue;
+    var f=(1-d2/r2)*Math.min(1,j/9)*SIM_DT;
+    simP[i]-=(vx+(Math.random()-0.5)*jit)*f;simP[i+1]-=(vy+(Math.random()-0.5)*jit)*f;simP[i+2]-=(vz+(Math.random()-0.5)*jit)*f;
+  }
 }
 
 /* ---------- WebGL ---------- */
@@ -665,56 +801,129 @@ vec3 faceMove(vec3 p){
 var HAIR_VS=`#version 300 es
 precision highp float;precision highp int;precision highp sampler2D;
 uniform sampler2D uPts,uDisp,uMeta,uCol;
-uniform mat4 uVP,uHead;uniform vec2 uView;uniform float uProj,uWidth,uMinPx,uBrowW;
+uniform mediump sampler3D uDens;
+uniform mat4 uVP,uHead;uniform vec2 uView;uniform float uProj,uWidth,uMinPx,uBrowW,uDispOn,uSpread,uThin;
+uniform vec3 uEye,uLl;uniform int uMode,uKids,uClip;
+out float vSh;
+/* how much light gets here through the hair above: it changes gently, so once per hair point is enough */
+float shade(vec3 pl,float start){
+  float tau=0.;
+  for(int i=0;i<6;i++){vec3 q=pl+uLl*(start+float(i)*11.);tau+=textureLod(uDens,(q-vec3(-208.,-340.,-176.))/vec3(416.,496.,352.),0.).r;}
+  return exp(-tau*1.5);
+}
 ${LIFE_GLSL}
 bool FINE;
-out vec3 vTan;out vec3 vPos;out float vT;out float vRand;out float vAcross;out float vLayer;out float vKind;out vec3 vCol;out vec2 vDir;
+out vec3 vTan;out vec3 vPos;out vec3 vRest;out vec3 vNrm;out vec3 vCol;out vec2 vDir;
+out float vT;out float vS;out float vRand;out float vTone;out float vAcross;out float vAlpha;out float vKind;out float vAO;out float vEnds;out float vVary;out float vShine;
 const int T=${T};const int COLS=${COLS};
-vec3 pt(int s,int j,int g){
-  vec3 p=texelFetch(uPts,ivec2((s%COLS)*T+j,s/COLS),0).xyz;
-  vec3 d=texelFetch(uDisp,ivec2(j,g),0).xyz;
-  if(FINE)p=faceMove(p);
-  return (uHead*vec4(headTurn(p),1.)).xyz+d;
+float h11(float n){return fract(sin(n*12.9898)*43758.5453);}
+/* the guide's swing at the same distance from the root */
+vec3 sway(int g,float s){
+  float L=texelFetch(uDisp,ivec2(0,g),0).w;
+  float u=clamp(s/max(L,1.)*float(T-1),0.,float(T-1));int j0=int(u),j1=min(j0+1,T-1);
+  return mix(texelFetch(uDisp,ivec2(j0,g),0).xyz,texelFetch(uDisp,ivec2(j1,g),0).xyz,u-float(j0));
+}
+vec3 pt(int s,int j,int g,out vec4 rest){
+  rest=texelFetch(uPts,ivec2((s%COLS)*T+j,s/COLS),0);
+  vec3 p=rest.xyz;
+  if(uClip==1)return p;
+  if(FINE)return (uHead*vec4(headTurn(faceMove(p)),1.)).xyz;
+  return (uHead*vec4(headTurn(p),1.)).xyz+sway(g,rest.w-1.)*uDispOn;
 }
 void main(){
-  int id=gl_VertexID;int side=id&1;int k=id>>1;int j=k%T;int s=k/T;
+  int id=gl_VertexID;int side=id&1;int k=id>>1;int j=k%T;int s=k/T;int c=gl_InstanceID;
   ivec2 sc=ivec2(s%COLS,s/COLS);
   vec4 m=texelFetch(uMeta,sc,0);
   float alive=texelFetch(uPts,ivec2(sc.x*T,sc.y),0).w;
-  vKind=m.w;vLayer=0.;vTan=vec3(0.,1.,0.);vPos=vec3(0.);vT=0.;vRand=0.;vAcross=0.;vCol=vec3(0.);vDir=vec2(1.,0.);
+  FINE=uClip==0&&m.w>1.5;
+  vKind=FINE?m.w:0.;
+  vTan=vec3(0.,1.,0.);vPos=vec3(0.);vRest=vec3(0.);vNrm=vec3(0.,1.,0.);vCol=vec3(0.);vDir=vec2(1.,0.);
+  vT=0.;vS=0.;vRand=0.;vTone=0.;vAcross=0.;vAlpha=1.;vSh=1.;vAO=1.;vEnds=0.;vVary=1.;vShine=1.;
   if(alive<.5){gl_Position=vec4(2.,2.,2.,1.);return;}
-  FINE=m.w>1.5;
   int g=int(m.x+.5);
-  vec3 p=pt(s,j,g);
-  vec3 a=pt(s,max(j-1,0),g),b=pt(s,min(j+1,T-1),g);
+  vec4 r0,r1,r2;
+  vec3 p=pt(s,j,g,r0);
+  vec3 a=pt(s,max(j-1,0),g,r1),b=pt(s,min(j+1,T-1),g,r2);
   vec3 tn=b-a;float tl=length(tn);tn=tl>1e-5?tn/tl:vec3(0.,-1.,0.);
+  float t=float(j)/float(T-1), sl=r0.w-1.;
+  float len=texelFetch(uPts,ivec2(sc.x*T+T-1,sc.y),0).w-1.;
+  bool blunt=m.y>1.5;float rnd=fract(m.y);
+  /* the shape of the hair as a volume, read where this point rests */
+  vec4 dg=textureLod(uDens,(r0.xyz-vec3(-208.,-340.,-176.))/vec3(416.,496.,352.),0.);
+  vec3 gn=dg.gba*2.-1.;float gm=length(gn);
+  vec3 nw=normalize(mix(normalize(r0.xyz-vec3(0.,-25.,0.)),gn/max(gm,1e-3),min(.85,gm)));
+  if(uClip==0)nw=normalize((uHead*vec4(headTurnN(nw,r0.y),0.)).xyz);
+  /* a lock that has been cut off is out in the room: lit from above and from where you stand, with nothing around it */
+  else{nw=normalize(normalize(uEye-r0.xyz)+vec3(0.,.45,0.));dg.r=.35;}
+  float edge=(FINE||uClip==1)?0.:m.w;
+  float stray=0.;
+  if(uMode==0&&!FINE){
+    float h=h11(float(s)*.7131+float(c)*3.17+float(g)*.011), h2=h11(h*91.7+float(c)+.5);
+    vec3 e1=cross(tn,nw);float l1=length(e1);e1=l1>1e-3?e1/l1:normalize(cross(tn,vec3(1.,.3,.2)));
+    vec3 e2=cross(e1,tn);if(dot(e2,nw)<0.)e2=-e2;
+    float grown=min(1.,len/45.), coil=uClip==1?0.:m.z;
+    if(c>0&&uClip==1){
+      /* a fallen lock: a loose rope of hairs that cross one another, blunt where it was cut and gathered at the tip.
+         A short snippet off the ends is only a little straight tuft: twisted like a long lock, a pile of them looks curly */
+      float lg=smoothstep(60.,140.,len);
+      float an=h*6.2832+sl*(h2-.5)*.07*lg;
+      float rad=uSpread*mix(.8,1.,lg)*sqrt(h11(h*37.1+2.3))*(1.-.75*lg*smoothstep(.4,1.,t))*grown;
+      p+=e1*(cos(an)*rad)+e2*(sin(an)*rad)+(e1*sin(sl*(.05+.06*h)+h2*40.)+e2*cos(sl*(.04+.05*h2)+h*23.))*(1.3*grown*lg);
+    }
+    else if(c>0){
+      /* the other hairs of the bundle lie around the first, loosening toward the tip, with the odd stray one */
+      stray=(c==uKids-1&&h2<.06)?1.:0.;
+      float rad=uSpread*(.3+.7*h2)*mix(.35,1.,smoothstep(0.,.7,t))*grown*(1.+stray*2.4*t);
+      float an=h*6.2832;
+      p+=e1*(cos(an)*rad)+e2*(abs(sin(an))*.6*rad);
+      p+=e1*(sin(sl*(.06+.05*h)+h2*40.)*(1.+stray*2.8)*smoothstep(.05,.5,t)*grown);
+    }
+    /* tight kinks on coiled hair, finer than the points of a strand could hold on their own */
+    if(coil>0.){float an=sl*.34+h*6.2832;p+=(e1*cos(an)+e2*(sin(an)+1.))*(1.7*coil*smoothstep(0.,.2,t));}
+  }
   vec4 c0=uVP*vec4(p,1.);vec4 c1=uVP*vec4(p+tn*4.,1.);
   vec2 d2=(c1.xy/c1.w-c0.xy/c0.w)*uView;float dl=length(d2);d2=dl>1e-6?d2/dl:vec2(1.,0.);
-  vec2 nr=vec2(-d2.y,d2.x);
-  float t=float(j)/float(T-1);
-  bool fine=m.w>1.5;
-  float w=fine?.34*(m.w<2.5?uBrowW:1.)*mix(1.,.1,smoothstep(.25,1.,t)):uWidth*mix(1.,.35,smoothstep(.7,1.,t));
-  float px=max(w*uProj/c0.w,fine?uMinPx*.75*mix(1.,.45,t):uMinPx);
+  vec2 sn=vec2(-d2.y,d2.x);
+  float w,minPx=uMinPx,alpha=1.;
+  if(FINE){w=.34*(m.w<2.5?uBrowW:1.)*mix(1.,.1,smoothstep(.25,1.,t));minPx=uMinPx*.75*mix(1.,.45,t);}
+  else if(uMode!=0)w=uWidth*mix(1.,.35,smoothstep(.7,1.,t));
+  else{
+    w=uWidth*(uClip==1?.5:mix(uThin,.9,m.z))*(uKids>1?(c==0?.95:.78):1.)*mix(1.,.55,edge);
+    /* the body of a strand is solid; only fine baby hairs and the last finger-width of each tip are see-through (less
+       on coils, which are mostly tips at the edge, and hardly at all where it was cut), with a little scatter so that
+       crossing hairs cover different samples of a pixel and add up */
+    float tip=smoothstep(max(len-18.,len*.84),len,sl);
+    alpha=clamp(w*uProj/c0.w/minPx*1.35+(rnd-.5)*.3,0.,1.)*(1.-(blunt?.12:.55-.3*m.z)*tip)*mix(1.,.6,edge)*(1.-.5*stray);
+    w*=mix(1.,blunt?.85:.45,smoothstep(.72,1.,t));
+    /* an uncut end comes to a point instead of stopping square */
+    if(!blunt)minPx*=1.-.45*tip;
+    /* the hairs of a fallen lock are not all one length, and even the cut end is a little ragged */
+    if(uClip==1)alpha*=(1.-m.w)*(c==0?1.:(1.-smoothstep(-.06,.06,t-.68-.32*fract(float(c)*.618+rnd)))*smoothstep(-.03,.03,t-.16*fract(float(c)*.371+rnd*7.)));
+  }
+  float px=max(w*uProj/c0.w,minPx);
   float sg=side==0?-1.:1.;
-  c0.xy+=nr*sg*px/uView*c0.w;
+  c0.xy+=sn*sg*px/uView*c0.w;
   gl_Position=c0;
-  if(!fine){
-    float sl=texelFetch(uPts,ivec2(sc.x*T+j,sc.y),0).w-1.;
+  if(!FINE){
     vec4 cr=texelFetch(uCol,ivec2(sc.x*2,sc.y),0), ct=texelFetch(uCol,ivec2(sc.x*2+1,sc.y),0);
     vCol=mix(cr.rgb,ct.rgb,smoothstep(cr.a-9.,cr.a+9.,sl));
   }
-  vLayer=m.z;vTan=tn;vPos=p;vT=t;vRand=m.y;vAcross=sg;vDir=d2;
+  vTone=h11((uClip==1?rnd:float(g))*1.371+.5);
+  vAO=1.-.55*smoothstep(.06,.8,dg.r);
+  vEnds=smoothstep(.5,1.,t)*smoothstep(50.,160.,len);
+  vVary=mix(.35,1.,smoothstep(12.,80.,len));
+  /* shine reads as a band on long smooth hair, and breaks up and dulls on short or coiled hair */
+  vShine=(uClip==1?.5:1.-.65*m.z)*mix(.5,1.,smoothstep(15.,110.,len));
+  vTan=tn;vPos=p;vRest=uClip==1?p:r0.xyz;vSh=(uMode==0&&!FINE&&uClip==0)?shade(vRest,7.):1.;vNrm=nw;vT=t;vS=sl;vRand=fract(rnd+float(c)*.618034);vAcross=sg;vDir=d2;vAlpha=alpha;
 }`;
 var HAIR_FS=`#version 300 es
 precision highp float;precision highp int;
-in vec3 vTan;in vec3 vPos;in float vT;in float vRand;in float vAcross;in float vLayer;in float vKind;in vec3 vCol;in vec2 vDir;
-uniform vec3 uL,uEye,uC,uBrow;uniform int uMode;uniform mat4 uInv;
-uniform mediump sampler3D uDens;uniform vec3 uLl;
-float shade(vec3 pl,float start){
-  float tau=0.;
-  for(int i=0;i<6;i++){vec3 q=pl+uLl*(start+float(i)*11.);tau+=texture(uDens,(q-vec3(-208.,-340.,-176.))/vec3(416.,496.,352.)).r;}
-  return exp(-tau*1.5);
-}
+in vec3 vTan;in vec3 vPos;in vec3 vRest;in vec3 vNrm;in vec3 vCol;in vec2 vDir;
+in float vT;in float vS;in float vRand;in float vTone;in float vAcross;in float vAlpha;in float vKind;in float vAO;in float vEnds;in float vVary;in float vShine;
+uniform vec3 uL,uL2,uL3,uEye,uC,uBrow;uniform int uMode,uStoch;
+in float vSh;
+/* shine from a thread: brightest where the strand lies square to the half-way direction */
+float lobe(vec3 t,vec3 h,float e){float c=dot(t,h);return smoothstep(-1.,0.,c)*pow(sqrt(max(0.,1.-c*c)),e);}
 out vec4 o;
 void main(){
   if(uMode==2){
@@ -722,27 +931,48 @@ void main(){
     vec2 d=normalize(vDir);float a2=atan(d.y,d.x)*2.;
     o=vec4(.5+.5*cos(a2),.5+.5*sin(a2),0.,1.);return;
   }
-  vec3 base=vCol*(.7+.6*vRand);
   if(uMode==1){
     if(vKind>1.5)discard;
-    o=vec4(pow(base,vec3(1./2.2)),1.);return;
+    o=vec4(pow(vCol*(.7+.6*vRand),vec3(1./2.2)),1.);return;
   }
   vec3 Tn=normalize(vTan);vec3 V=normalize(uEye-vPos);vec3 H=normalize(uL+V);
-  vec3 Nv=normalize(vPos-uC);
-  float wrap=clamp(dot(Nv,uL)*.5+.62,0.,1.);
   float TL=dot(Tn,uL);float diff=sqrt(max(0.,1.-TL*TL));
-  vec3 T1=normalize(Tn-Nv*.12),T2=normalize(Tn+Nv*.18);
-  float h1=dot(T1,H),h2=dot(T2,H);
-  float s1=pow(sqrt(max(0.,1.-h1*h1)),90.),s2=pow(sqrt(max(0.,1.-h2*h2)),14.);
   if(vKind>1.5){
-    vec3 fc=(vKind>2.5?vec3(.012,.01,.01):uBrow*(.7+.6*vRand))*(.35+.65*diff*wrap);
+    float wr=clamp(dot(normalize(vPos-uC),uL)*.5+.62,0.,1.);
+    vec3 fc=(vKind>2.5?vec3(.012,.01,.01):uBrow*(.7+.6*vRand))*(.35+.65*diff*wr);
     o=vec4(pow(fc,vec3(1./2.2)),1.);return;
   }
-  float sh=shade((uInv*vec4(vPos,1.)).xyz,7.);
-  float ao=mix(.45,1.,smoothstep(0.,.35,vT))*(.8+.2*vLayer)*mix(.2,1.,sh);
-  vec3 col=base*(.2+.8*diff*wrap)*ao+(vec3(.2)*s1+base*.9*s2)*wrap*ao;
-  col*=.86+.14*(1.-vAcross*vAcross);
-  o=vec4(pow(col,vec3(1./2.2)),1.);
+  /* without multisampling there is no alpha-to-coverage, so dither instead */
+  if(uStoch==1&&fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+vRand*57.)*43758.5453)>vAlpha)discard;
+  vec3 N=vNrm-Tn*dot(vNrm,Tn);float nl=length(N);N=nl>1e-3?N/nl:vec3(0.,0.,1.);
+  /* pigment: every lock its own shade, hairs differ inside it, darker at the root and a little faded at the ends */
+  float warm=(fract(vTone*7.31)-.5)*vVary;
+  vec3 base=vCol*(.99+(vTone-.5)*.2*vVary)*(1.+(vRand-.5)*.4*vVary)*vec3(1.+.12*warm,1.,1.-.16*warm);
+  if(vRand>.94)base=mix(base,base*1.4+.006,vVary);
+  base=mix(base,base*1.13+.005,vEnds);
+  base*=mix(.72,1.,smoothstep(0.,.14,vT));
+  float wrap=clamp(dot(N,uL)*.62+.48,0.,1.);
+  /* light that gets deep into hair has passed through hair on the way, and takes its colour */
+  float sh=vSh;
+  vec3 hue=sqrt(clamp(base/max(max(base.r,base.g),max(base.b,1e-3)),0.,1.));
+  vec3 lit=mix(hue*.2,vec3(1.),sh);
+  /* two highlights, shifted apart by the tilt of the cuticle: a tight pale one, and a broad one in the hair's colour */
+  float shift=(vRand-.5)*.11+sin(vS*.1+vRand*43.)*.028+(vTone-.5)*.08;
+  float s1=lobe(normalize(Tn+N*(-.1+shift)),H,120.)*(1.+(fract(vRand*13.7)-.5)*.9*vVary)*vShine;
+  float s2=lobe(normalize(Tn+N*(.14+shift*1.4)),H,16.)*mix(.55,1.,vShine);
+  /* a broad window of light at eye level puts a second, softer band on hair that hangs straight down */
+  float s4=lobe(normalize(Tn+N*(.02+shift)),normalize(uL3+V),44.)*vShine*clamp(dot(N,uL3)*.9+.1,0.,1.);
+  float depth=mix(.55,1.,vAO);
+  vec3 col=base*(.1+.58*diff*wrap)*lit
+    +base*sqrt(base)*.28*wrap*lit
+    +((mix(vec3(1.),hue,.5)*(.15+.12*sqrt(dot(base,vec3(.2126,.7152,.0722))))*s1+pow(base,vec3(.68))*.46*s2)*wrap+(vec3(.016)+base*.2)*s4)*mix(hue*.25,vec3(1.),mix(sh,1.,.3))*depth
+    +base*mix(vec3(.17,.13,.11),vec3(.3,.29,.3),N.y*.5+.5)*vAO;
+  /* a light behind and to one side catches the edge of the head */
+  float rim=pow(1.-abs(dot(N,V)),2.)*clamp(dot(N,uL2)*.8+.35,0.,1.);
+  float s3=lobe(normalize(Tn+N*.04),normalize(uL2+V),40.);
+  col+=(pow(base,vec3(.72))*.42*rim+vec3(.028)*s3*clamp(dot(N,uL2)+.3,0.,1.))*depth*vec3(1.,.94,.86);
+  col*=.9+.1*(1.-vAcross*vAcross);
+  o=vec4(pow(col,vec3(1./2.2)),vAlpha);
 }`;
 var HEAD_VS=`#version 300 es
 precision highp float;
@@ -799,7 +1029,14 @@ void main(){
   skin=mix(skin,uShadow,ul*uMake.w);
   skin=mix(skin,mix(skin*vec3(.74,.45,.55),uLip,uMake.z),lip*.85);
   vec4 mk=texture(uMask,vUv);
-  skin=mix(skin,mk.rgb*mk.rgb*.5+skin*.08,mk.a*.85);
+  vec3 rootc=mk.rgb*mk.rgb*.5;
+  skin=mix(skin,rootc+skin*.08,max(mk.a*.85,smoothstep(.05,.3,mk.a)*.42));
+  /* a dot at every follicle, so a shaved or buzzed head reads as stubble and not bare skin */
+  vec3 sg=mat3(.8,.36,-.48,-.6,.48,-.64,0.,.8,.6)*(vL*.72),sc3=floor(sg);   /* turned off the head's axes, or the dots line up */
+  vec3 so=fract(sin(vec3(dot(sc3,vec3(127.1,311.7,74.7)),dot(sc3,vec3(269.5,183.3,246.1)),dot(sc3,vec3(113.5,271.9,124.6))))*43758.5453);
+  float dots=smoothstep(.46,.2,length(fract(sg)-so*.7-.15))*(.55+.45*so.x);
+  dots=mix(dots,.12,smoothstep(.35,.9,length(fwidth(sg))));   /* too far off to see single dots */
+  skin=mix(skin,rootc*.7,dots*smoothstep(.03,.12,mk.a)*.7);
   /* cape: a soft collar line round the neck, dipping a little at the front */
   float cy=uCapeY+max(vL.z,0.)*.18-max(-vL.z,0.)*.05;
   float cape=smoothstep(cy+2.,cy-2.,vL.y);
@@ -874,7 +1111,8 @@ void main(){
 var pHair,pHead,pEye,pAcc,uH,uB,uE,uA;
 try{pHair=program(HAIR_VS,HAIR_FS);pHead=program(HEAD_VS,HEAD_FS);pEye=program(EYE_VS,EYE_FS);pAcc=program(ACC_VS,ACC_FS)}
 catch(e){var fl=document.getElementById('fail');fl.style.display='flex';fl.textContent='The hair shader did not compile on this device: '+e.message;return}
-uH=uni(pHair,['uPts','uDisp','uMeta','uCol','uVP','uHead','uView','uProj','uWidth','uMinPx','uMode','uL','uEye','uC','uBrow','uDens','uLl','uInv','uBrowW','uHeadR','uHeadP','uScale','uFace','uEyeC','uMouthC']);
+uH=uni(pHair,['uPts','uDisp','uMeta','uCol','uVP','uHead','uView','uProj','uWidth','uMinPx','uMode','uL','uL2','uL3','uEye','uC','uBrow','uDens','uLl','uBrowW','uDispOn','uSpread','uThin','uKids','uClip','uStoch','uHeadR','uHeadP','uScale','uFace','uEyeC','uMouthC']);
+var MSAA=gl.getParameter(gl.SAMPLES);
 uB=uni(pHead,['uVP','uHead','uL','uEye','uBg','uMask','uNose','uEyeL','uDens','uLl','uSkin','uCape','uMode','uCapeY','uLip','uShadow','uMake','uBlush','uBreath','uMouthC2','uHeadR','uHeadP','uScale','uFace','uEyeC','uMouthC']);
 uE=uni(pEye,['uVP','uHead','uC','uL','uEye','uIris','uGaze','uLid','uHeadR','uHeadP','uScale','uFace','uEyeC','uMouthC']);
 uA=uni(pAcc,['uVP','uHead','uXf','uL','uEye','uCol','uMetal','uHeadR','uHeadP','uScale','uFace','uEyeC','uMouthC']);
@@ -894,7 +1132,7 @@ var texDisp=tex(T,GN+1,gl.RGBA32F,gl.RGBA,gl.FLOAT,gl.NEAREST);
 var texMask=tex(G,G,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.LINEAR);
 gl.bindTexture(gl.TEXTURE_2D,texDisp);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,T,GN+1,gl.RGBA,gl.FLOAT,disp);
 var texDens=gl.createTexture();gl.bindTexture(gl.TEXTURE_3D,texDens);
-gl.texImage3D(gl.TEXTURE_3D,0,gl.R8,DN[0],DN[1],DN[2],0,gl.RED,gl.UNSIGNED_BYTE,null);
+gl.texImage3D(gl.TEXTURE_3D,0,gl.RGBA8,DN[0],DN[1],DN[2],0,gl.RGBA,gl.UNSIGNED_BYTE,null);
 gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
 gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE);
 
@@ -1011,18 +1249,38 @@ var vaoEye=gl.createVertexArray(), eyeIdxCount=0;
   gl.texSubImage2D(gl.TEXTURE_2D,0,0,r0,COLS,nr,gl.RGBA,gl.FLOAT,meta.subarray(r0*COLS*4,(r0+nr)*COLS*4));
 })();
 
-/* offscreen targets for reference photos and for scoring */
-function makeTarget(w,h){
-  var t=tex(w,h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.LINEAR), fb=gl.createFramebuffer(), rb=gl.createRenderbuffer();
-  gl.bindRenderbuffer(gl.RENDERBUFFER,rb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);
+/* offscreen targets for reference photos and for scoring; photos are multisampled so their hair is as soft as on screen */
+function makeTarget(w,h,samples){
+  var t=tex(w,h,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.LINEAR), fb=gl.createFramebuffer(), rb=gl.createRenderbuffer(), out={fb:fb,res:null,w:w,h:h,samples:0};
+  var n=Math.min(samples||0,gl.getParameter(gl.MAX_SAMPLES));
   gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
-  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,rb);
+  if(n>1){
+    var col=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,col);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,n,gl.RGBA8,w,h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,col);
+    gl.bindRenderbuffer(gl.RENDERBUFFER,rb);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,n,gl.DEPTH_COMPONENT24,w,h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,rb);
+    out.res=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,out.res);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+    out.samples=n;
+  }else{
+    gl.bindRenderbuffer(gl.RENDERBUFFER,rb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,rb);
+  }
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  return {fb:fb,w:w,h:h};
+  return out;
+}
+function readTarget(t){
+  var buf=new Uint8Array(t.w*t.h*4);
+  if(t.res){
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,t.fb);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,t.res);
+    gl.blitFramebuffer(0,0,t.w,t.h,0,0,t.w,t.h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER,t.res||t.fb);gl.readPixels(0,0,t.w,t.h,gl.RGBA,gl.UNSIGNED_BYTE,buf);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  return buf;
 }
 var PW=600, PH=750, CW=96, CHT=120;
-var photoFB=makeTarget(PW,PH), cmpFB=makeTarget(CW*4,CHT*4);
+var photoFB=makeTarget(PW,PH,4), cmpFB=makeTarget(CW*4,CHT*4);
 
 /* camera */
 var cam={yaw:-0.35,pitch:0.08,dist:1000,ty:-70};
@@ -1244,14 +1502,16 @@ function draw(o){
   if(mode)gl.clearColor(0,0,0,0);else gl.clearColor(bgS[0],bgS[1],bgS[2],1);
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
-  var asp=W/H, fov=0.5, cp=Math.cos(o.pitch), dist=o.dist*(asp<0.8?0.8/asp:1);
+  var asp=W/H, fov=0.5, cp=Math.cos(o.pitch), dist=o.dist*(asp<0.8?0.8/asp:1), samples=o.fb?(o.samples||0):MSAA;
   var eye=[Math.sin(o.yaw)*cp*dist,cam.ty+Math.sin(o.pitch)*dist,Math.cos(o.yaw)*cp*dist];
   var P=persp(fov,asp,dist*0.25,dist*3), Vw=lookAt(eye,[0,cam.ty,0]), VP=mul(P,Vw.m);
   if(!o.fb){view.VP=VP;view.eye=eye;view.x=Vw.x;view.y=Vw.y;view.z=Vw.z;view.asp=asp;view.cw=canvas.clientWidth;view.ch=canvas.clientHeight}
   var L=[-0.38*Vw.x[0]+0.72*Vw.y[0]+0.58*Vw.z[0],-0.38*Vw.x[1]+0.72*Vw.y[1]+0.58*Vw.z[1],-0.38*Vw.x[2]+0.72*Vw.y[2]+0.58*Vw.z[2]];
   var ll=Math.hypot(L[0],L[1],L[2]);L=[L[0]/ll,L[1]/ll,L[2]/ll];
+  var L2=[0.66*Vw.x[0]+0.34*Vw.y[0]-0.67*Vw.z[0],0.66*Vw.x[1]+0.34*Vw.y[1]-0.67*Vw.z[1],0.66*Vw.x[2]+0.34*Vw.y[2]-0.67*Vw.z[2]];
+  var L3=[0.55*Vw.x[0]+0.1*Vw.y[0]+0.83*Vw.z[0],0.55*Vw.x[1]+0.1*Vw.y[1]+0.83*Vw.z[1],0.55*Vw.x[2]+0.1*Vw.y[2]+0.83*Vw.z[2]];
   var hy=o.fb?0:headYaw, c=Math.cos(hy),s=Math.sin(hy), HM=new Float32Array([c,0,-s,0,0,1,0,0,s,0,c,0,0,0,0,1]);
-  var Ll=[c*L[0]-s*L[2],L[1],s*L[0]+c*L[2]], HI=new Float32Array([c,0,s,0,0,1,0,0,-s,0,c,0,0,0,0,1]);
+  var Ll=[c*L[0]-s*L[2],L[1],s*L[0]+c*L[2]];
   var cl=CLIENT||DEF_LOOK, still=!!o.fb&&!o.live;
   if(still){var py=Math.abs(o.yaw)<0.9?o.yaw*0.6:0;rot3(py,-o.pitch*0.3,0,photoGaze)}
   gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_3D,texDens);
@@ -1285,26 +1545,33 @@ function draw(o){
   gl.uniform2f(uH.uView,W,H);gl.uniform1f(uH.uProj,H*0.5*P[5]);
   gl.uniform1f(uH.uWidth,clamp(0.6*Math.sqrt(24000/NMAX),0.5,1.6));gl.uniform1f(uH.uMinPx,o.minPx||1.15);
   gl.uniform1i(uH.uMode,mode);gl.uniform3fv(uH.uL,L);gl.uniform3fv(uH.uEye,eye);gl.uniform3f(uH.uC,0,-25,0);gl.uniform3fv(uH.uBrow,cl.brow);
-  gl.uniform1i(uH.uDens,3);gl.uniform3fv(uH.uLl,Ll);gl.uniformMatrix4fv(uH.uInv,false,HI);
+  gl.uniform1i(uH.uDens,3);gl.uniform3fv(uH.uLl,Ll);gl.uniform3fv(uH.uL2,L2);gl.uniform3fv(uH.uL3,L3);
   gl.uniform1f(uH.uBrowW,cl.browW);bindLife(uH,still);
-  gl.bindVertexArray(vaoHair);gl.drawElements(gl.TRIANGLE_STRIP,NMAX*(2*T+1),gl.UNSIGNED_INT,0);
+  /* the lit picture draws each strand as a bundle of fine soft-edged hairs; scoring draws one flat strand each */
+  gl.uniform1f(uH.uDispOn,still?0:1);gl.uniform1f(uH.uSpread,bundleSpread());gl.uniform1f(uH.uThin,fineness(0.95));gl.uniform1i(uH.uKids,mode?1:KIDS);gl.uniform1i(uH.uClip,0);
+  gl.uniform1i(uH.uStoch,!mode&&samples<2?1:0);
+  if(!mode&&samples>1)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+  gl.bindVertexArray(vaoHair);
+  if(mode)gl.drawElements(gl.TRIANGLE_STRIP,NMAX*(2*T+1),gl.UNSIGNED_INT,0);
+  else gl.drawElementsInstanced(gl.TRIANGLE_STRIP,NMAX*(2*T+1),gl.UNSIGNED_INT,0,KIDS);
   gl.drawElements(gl.TRIANGLE_STRIP,NF*(2*T+1),gl.UNSIGNED_INT,NMAX*(2*T+1)*4);
+  if(!o.fb&&clipLive)drawClips();
+  gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
   gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
 }
 var CAPE_Y=-128;
-function drawMain(){resize();draw({w:canvas.width,h:canvas.height,yaw:cam.yaw,pitch:cam.pitch,dist:cam.dist,minPx:1.15*dpr})}
+function drawMain(){resize();draw({w:canvas.width,h:canvas.height,yaw:cam.yaw,pitch:cam.pitch,dist:cam.dist,minPx:1.15*dpr*fineness(0.6)})}
 function renderPixels(t,v,mode){
-  draw({fb:t.fb,w:t.w,h:t.h,yaw:v[0],pitch:v[1],dist:v[2]||1000,mode:mode,minPx:mode?1:1.6});
-  var buf=new Uint8Array(t.w*t.h*4);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,t.fb);gl.readPixels(0,0,t.w,t.h,gl.RGBA,gl.UNSIGNED_BYTE,buf);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  return buf;
+  draw({fb:t.fb,w:t.w,h:t.h,samples:t.samples,yaw:v[0],pitch:v[1],dist:v[2]||1000,mode:mode,minPx:mode?1:1.6*fineness(0.6)});
+  return readTarget(t);
 }
 var tmpC=document.createElement('canvas');tmpC.width=PW;tmpC.height=PH;var tmpX=tmpC.getContext('2d');
 function photoTo(canvasEl,v,live){
   var buf;
-  if(live){draw({fb:photoFB.fb,w:PW,h:PH,yaw:v[0],pitch:v[1],dist:v[2]||1000,mode:0,live:true,minPx:1.6});buf=new Uint8Array(PW*PH*4);gl.bindFramebuffer(gl.FRAMEBUFFER,photoFB.fb);gl.readPixels(0,0,PW,PH,gl.RGBA,gl.UNSIGNED_BYTE,buf);gl.bindFramebuffer(gl.FRAMEBUFFER,null)}
+  if(live){draw({fb:photoFB.fb,w:PW,h:PH,samples:photoFB.samples,yaw:v[0],pitch:v[1],dist:v[2]||1000,mode:0,live:true,minPx:1.6*fineness(0.6)});buf=readTarget(photoFB)}
   else buf=renderPixels(photoFB,v,0);
+  for(var i=3;i<buf.length;i+=4)buf[i]=255;   /* a photo is opaque: the soft edges of hairs must not let the panel show through */
   var img=tmpX.createImageData(PW,PH), row=PW*4;
   for(var y=0;y<PH;y++)img.data.set(buf.subarray((PH-1-y)*row,(PH-y)*row),y*row);
   tmpX.putImageData(img,0,0);
@@ -1574,7 +1841,7 @@ function newClient(){
   busy(true,'Next client is sitting down…');
   setTimeout(function(){
     var R=rng(game.seed*131+game.day*977+game.idx*31);
-    stopSim();
+    clearClips();
     /* a request has to change something you can see; otherwise ask the next client */
     for(var tries=0;tries<6;tries++){
       client=makeClient(game.day,game.idx,R);
@@ -1598,8 +1865,8 @@ function newClient(){
     showRef(-1);
     cam.yaw=-0.35;cam.pitch=0.08;cam.dist=1000;
     redraw();busy(false);
-    shakeT=performance.now()/1000+0.2;startSim();
     lifeReset();mood(0.65,0.25,2.6);life.glanceT=1.6;life.glanceCam=true;life.glanceAt=4;
+    simReset();shakeT=performance.now()/1000+0.2;
   },30);
 }
 function syncStats(){$('sDay').textContent=game.day;$('sClient').textContent=game.idx+1;$('sPer').textContent=game.per;$('sCash').textContent=game.cash}
@@ -1607,7 +1874,7 @@ function finish(){
   if(stroke)endStroke();
   busy(true,'Holding up the mirror…');
   setTimeout(function(){
-    stopSim();
+    simReset();clearClips();
     var mine=cloneHair(HAIR), raw=compareSets(targetSet,capture(mine),startSet), gr=grade(raw,baseRaw);
     photoTo($('rGot'),PHOTO_VIEWS[0][1]);
     $('rWant').getContext('2d').drawImage(photoCanvases[0],0,0);
@@ -1634,7 +1901,7 @@ function finish(){
     $('nextBtn').textContent=game.idx+1>=game.per?'Close up for the day':'Next client';
     syncStats();busy(false);
     $('ovResult').classList.add('on');
-    shakeT=performance.now()/1000;startSim();
+    shakeT=performance.now()/1000;
     sfx('ding');
     var MOOD={5:[1,0.35,0.35],4:[0.75,0.2,0.2],3:[0.3,0.05,0],2:[-0.15,-0.45,0],1:[-0.35,-0.75,0]}[stars];
     mood(MOOD[0],MOOD[1],7);if(MOOD[2])react(0,MOOD[2],null,0);life.glanceT=2.5;life.glanceCam=true;life.glanceAt=6;
@@ -1754,13 +2021,16 @@ function buildOpts(){
 /* ---------- picking strands on screen ---------- */
 var scr=new Float32Array(NMAX*T*2), face=new Uint8Array(NMAX*T), pdep=new Float32Array(NMAX*T), scrOk=false;
 /* a coarse depth buffer of the hair, so colour reaches only the strands you can see under the brush */
-var ZC=6, zbW=1, zbH=1, zb=new Float32Array(1);
+var ZC=6, zbW=1, zbH=1, zb=new Float32Array(1), scrAt=0;
 function projectStrand(n){
   var m=view.VP, cw=view.cw, ch=view.ch, e=view.eye, o=off(n), b=n*T;
   var vx=e[0],vy=e[1]+60,vz=e[2],vl=Math.hypot(vx,vy,vz);vx/=vl;vy/=vl;vz/=vl;
   if(pts[o+3]<0.5){face[b]=2;return}
+  var g=meta[n*4]|0, per=(T-1)/Math.max(gLen[g],1);
   for(var j=0;j<T;j++){
-    var hp=headXf(pts[o+j*4],pts[o+j*4+1],pts[o+j*4+2]), x=hp[0],y=hp[1],z=hp[2];
+    /* where the strand is on screen now: turned with the head, plus its guide's swing at the same distance from the root */
+    var hp=headXf(pts[o+j*4],pts[o+j*4+1],pts[o+j*4+2]), u=Math.min((pts[o+j*4+3]-1)*per,T-1.001), u0=u|0, uf=u-u0, d=(g*T+u0)*4;
+    var x=hp[0]+disp[d]+(disp[d+4]-disp[d])*uf, y=hp[1]+disp[d+1]+(disp[d+5]-disp[d+1])*uf, z=hp[2]+disp[d+2]+(disp[d+6]-disp[d+2])*uf;
     var w=m[3]*x+m[7]*y+m[11]*z+m[15];
     scr[(b+j)*2]=((m[0]*x+m[4]*y+m[8]*z+m[12])/w*0.5+0.5)*cw;
     scr[(b+j)*2+1]=(0.5-(m[1]*x+m[5]*y+m[9]*z+m[13])/w*0.5)*ch;
@@ -1780,10 +2050,10 @@ function projectAll(){
     if(cx<1||cy<1||cx>zbW-2||cy>zbH-2)continue;
     for(var oy=-1;oy<=1;oy++)for(var ox=-1;ox<=1;ox++){var k=(cy+oy)*zbW+cx+ox;if(d<zb[k])zb[k]=d}
   }
-  scrOk=true;
+  scrOk=true;scrAt=performance.now();
 }
 function hits(ax,ay,bx,by,r,cb,occl){
-  if(!scrOk)projectAll();
+  if(!scrOk||(lastEnergy>0.7&&performance.now()-scrAt>80))projectAll();
   var dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy,r2=r*r, minx=Math.min(ax,bx)-r,maxx=Math.max(ax,bx)+r,miny=Math.min(ay,by)-r,maxy=Math.max(ay,by)+r;
   for(var n=0;n<NMAX;n++){
     var b=n*T;if(face[b]===2)continue;
@@ -1831,24 +2101,30 @@ function regrow(list){
     var n=list[k];writeStrand(n,grow(n,-1));writeColor(n);projectStrand(n);dirtyPts[(n/COLS)|0]=1;
   }
 }
+/* a drag across the screen as a velocity at the head, in mm a second */
+function dragVel(ax,ay,bx,by,gain,max){
+  var asp=view.asp||1, mm=cam.dist*(asp<0.8?0.8/asp:1)/(view.ch*0.5*3.916), dx=(bx-ax)*mm, dy=(by-ay)*mm, l=Math.hypot(dx,dy), k=l>0?Math.min(max,l*gain)/l:0, X=view.x||[1,0,0], Y=view.y||[0,1,0];
+  return [(X[0]*dx-Y[0]*dy)*k,(X[1]*dx-Y[1]*dy)*k,(X[2]*dx-Y[2]*dy)*k];
+}
 function applyAt(ax,ay,bx,by,dt,first){
-  var r=brushSize*0.5, list=[];
+  var r=brushSize*0.5, list=[], v=dragVel(ax,ay,bx,by,14,230);
   if(tool==='scissors'){
     r=Math.max(5,brushSize*0.22);
     hits(ax,ay,bx,by,r,function(n,j){
       var o=off(n), s=pts[o+j*4+3]-1, L=strandLen(n);
-      if(s<L-1){spawnClip(n,j);HAIR.cap[n]=Math.min(HAIR.cap[n],s);list.push(n)}
+      if(s<L-1){spawnClip(n,j,v[0],v[1],v[2]);HAIR.cap[n]=Math.min(HAIR.cap[n],s);list.push(n)}
     });
-    if(list.length){regrow(list);stroke.changed=true;sfx('snip')}
+    /* relieved of its weight, the hair that stays springs up */
+    if(list.length){regrow(list);simPush(ax,ay,bx,by,r*3,v[0]*0.2,80,v[2]*0.2,70);stroke.changed=true;sfx('snip')}
   }else if(tool==='clippers'){
     hits(ax,ay,bx,by,r,function(n,j){
       var L=strandLen(n);
       if(L>guard+0.8){
         var o=off(n), k=1;while(k<T-1&&pts[o+k*4+3]-1<guard)k++;
-        spawnClip(n,k);HAIR.cap[n]=guard;list.push(n);
+        spawnClip(n,k,v[0],v[1],v[2]);HAIR.cap[n]=guard;list.push(n);
       }
     });
-    if(list.length){regrow(list);stroke.changed=true}
+    if(list.length){regrow(list);simPush(ax,ay,bx,by,r*1.5,v[0]*0.25,30,v[2]*0.25,110);stroke.changed=true}
     sfx('buzz');
   }else if(tool==='dye'||tool==='bleach'){
     var d=DYES[dyeIdx][1];
@@ -1860,7 +2136,7 @@ function applyAt(ax,ay,bx,by,dt,first){
       else{var s=Math.max(pts[off(n)+j*4+3]-1,8);if(h.tipFrom[n]>s){h.tipFrom[n]=s}h.tip.set(f(tip),n*3)}
       writeColor(n);dirtyCol[(n/COLS)|0]=1;list.push(n);
     },colorMode==='full');
-    if(list.length){stroke.changed=true;spawnMist(bx,by,tool==='dye'?d:[0.9,0.88,0.8],list.length)}
+    if(list.length){stroke.changed=true;simPush(ax,ay,bx,by,r,v[0]*0.25,v[1]*0.25,v[2]*0.25,15);spawnMist(bx,by,tool==='dye'?d:[0.9,0.88,0.8],list.length)}
     if(first||list.length)sfx(tool==='dye'?'brush':'brush');
   }else if(tool==='comb'||HOLD[tool]){
     cellAcc.fill(0);var any=false;
@@ -1923,28 +2199,155 @@ function applyAt(ax,ay,bx,by,dt,first){
     mixField(h);growGuides(cellMark);
     for(var n=0;n<NMAX;n++)if(cellMark[fcell[n]])list.push(n);
     regrow(list);
+    /* the comb draws locks along with it; spray puffs them away from you; the irons leave them bouncing */
+    if(tool==='comb'){var cv=dragVel(ax,ay,bx,by,22,550);simPush(ax,ay,bx,by,r*1.1,cv[0],cv[1],cv[2],12)}
+    else if(tool==='spray'){var Z=view.z||[0,0,1];simPush(ax,ay,bx,by,r*1.2,-Z[0]*55,18-Z[1]*55,-Z[2]*55,80)}
+    else simPush(ax,ay,bx,by,r,v[0]*0.2,tool==='curler'?35:-20,v[2]*0.2,30);
     if(tool==='spray')spawnMist(bx,by,[0.85,0.9,0.95],10);
     if(HOLD[tool])sfx(tool==='spray'?'hiss':'warm');
   }
   kick();
 }
 
-/* ---------- clippings and mist on the overlay ---------- */
-var parts=[];
-function hairCss(n){var h=HAIR;return css([h.tip[n*3],h.tip[n*3+1],h.tip[n*3+2]].map(function(v){return v*1.15}))}
-function spawnClip(n,j){
-  if(parts.length>260||Math.random()>0.45)return;
-  var b=n*T, ptsL=[];
-  if(!scrOk)return;
-  for(var k=j;k<T;k+=3)ptsL.push(scr[(b+k)*2],scr[(b+k)*2+1]);
-  if(ptsL.length<4)ptsL.push(scr[(b+T-1)*2],scr[(b+T-1)*2+1]);
-  parts.push({k:'hair',p:ptsL,vx:(Math.random()-0.5)*40,vy:-20-Math.random()*40,c:hairCss(n),life:2.2,rot:(Math.random()-0.5)*1.5});
+/* ---------- cut locks: real hair that drops, catches on the cape and fades ---------- */
+var NCLIP=192, CK=8, CROWS=NCLIP/COLS;
+var cX=new Float32Array(NCLIP*CK*3), cP=new Float32Array(NCLIP*CK*3), cSeg=new Float32Array(NCLIP), cBend=new Float32Array(NCLIP*CK), cLife=new Float32Array(NCLIP), cPhase=new Float32Array(NCLIP), cStiff=new Float32Array(NCLIP);
+var cPts=new Float32Array(TW*CROWS*4), cMeta=new Float32Array(COLS*CROWS*4), cCol=new Float32Array(COLS*2*CROWS*4);
+var cNext=0, clipLive=0, clipAcc=0, clipT=0;
+var texCP=tex(TW,CROWS,gl.RGBA32F,gl.RGBA,gl.FLOAT,gl.NEAREST), texCM=tex(COLS,CROWS,gl.RGBA32F,gl.RGBA,gl.FLOAT,gl.NEAREST), texCC=tex(COLS*2,CROWS,gl.RGBA32F,gl.RGBA,gl.FLOAT,gl.NEAREST);
+function uploadClips(){
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D,texCP);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,TW,CROWS,gl.RGBA,gl.FLOAT,cPts);
+  gl.bindTexture(gl.TEXTURE_2D,texCM);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,COLS,CROWS,gl.RGBA,gl.FLOAT,cMeta);
+  gl.bindTexture(gl.TEXTURE_2D,texCC);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,COLS*2,CROWS,gl.RGBA,gl.FLOAT,cCol);
 }
+function clearClips(){cLife.fill(0);cPts.fill(0);clipLive=0;uploadClips()}
+function drawClips(){
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texCP);
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,texCM);
+  gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,texCC);
+  var k=Math.min(30,KIDS*5);
+  gl.uniform1i(uH.uClip,1);gl.uniform1i(uH.uKids,k);gl.uniform1f(uH.uSpread,4.5);
+  gl.drawElementsInstanced(gl.TRIANGLE_STRIP,NCLIP*(2*T+1),gl.UNSIGNED_INT,0,k);
+  gl.uniform1i(uH.uClip,0);gl.uniform1f(uH.uSpread,bundleSpread());
+}
+/* the part of strand n beyond point j, where it is on screen right now, becomes a falling lock; one cut strand in
+   seven starts one, and each lock is drawn as a small bunch of hairs */
+function spawnClip(n,j,vx,vy,vz){
+  if(Math.random()>0.14)return;
+  var o=off(n), s0=pts[o+j*4+3]-1, s1=pts[o+(T-1)*4+3]-1, len=s1-s0;
+  if(len<4)return;
+  /* a trim drops many short ends from one line: show fewer of them, turned and spread out, or they pile into a rope */
+  var snip=1-sstep(60,140,len);
+  if(snip>0&&Math.random()<0.6*snip)return;
+  var c=cNext;cNext=(cNext+1)%NCLIP;
+  vx*=0.35;vy*=0.35;vz*=0.35;
+  /* v is where the tool is travelling: the lock keeps only a little of it */
+  var g=meta[n*4]|0, k=j, per=(T-1)/Math.max(gLen[g],1), jx=(Math.random()-0.5)*60, jy=(Math.random()-0.35)*45, jz=(Math.random()-0.5)*60;
+  for(var q=0;q<CK;q++){
+    var s=s0+len*q/(CK-1);
+    while(k<T-2&&pts[o+(k+1)*4+3]-1<s)k++;
+    var a=pts[o+k*4+3]-1, b=pts[o+(k+1)*4+3]-1, f=b>a?clamp((s-a)/(b-a),0,1):0, p0=o+k*4;
+    var hp=headXf(pts[p0]+(pts[p0+4]-pts[p0])*f,pts[p0+1]+(pts[p0+5]-pts[p0+1])*f,pts[p0+2]+(pts[p0+6]-pts[p0+2])*f);
+    var u=Math.min(s*per,T-1.001), u0=u|0, uf=u-u0, d=(g*T+u0)*4, i=(c*CK+q)*3;
+    cX[i]=hp[0]+disp[d]+(disp[d+4]-disp[d])*uf;cX[i+1]=hp[1]+disp[d+1]+(disp[d+5]-disp[d+1])*uf;cX[i+2]=hp[2]+disp[d+2]+(disp[d+6]-disp[d+2])*uf;
+  }
+  if(snip>0)scatterClip(c,snip);
+  for(q=0;q<CK;q++){i=(c*CK+q)*3;cP[i]=cX[i]-(vx+jx)*SIM_DT;cP[i+1]=cX[i+1]-(vy+jy)*SIM_DT;cP[i+2]=cX[i+2]-(vz+jz)*SIM_DT}
+  cSeg[c]=len/(CK-1);
+  /* off the head it loses the bends that lying on the client gave it, unless the bend is its own curl */
+  var free=(0.85+0.15*snip)*(1-meta[n*4+2]);
+  cStiff[c]=0.12+0.33*snip;
+  for(q=0;q<CK-2;q++){var i0=(c*CK+q)*3,i2=i0+6,chord=Math.hypot(cX[i2]-cX[i0],cX[i2+1]-cX[i0+1],cX[i2+2]-cX[i0+2]);cBend[c*CK+q]=chord+(2*cSeg[c]-chord)*free}
+  cLife[c]=3.6+Math.random()*1.6;cPhase[c]=Math.random()*6.283;
+  var h=HAIR, cc=(((c/COLS)|0)*COLS*2+(c%COLS)*2)*4, mid=h.tipFrom[n]<(s0+s1)*0.5?h.tip:h.root;
+  for(q=0;q<2;q++){cCol[cc+q*4]=mid[n*3];cCol[cc+q*4+1]=mid[n*3+1];cCol[cc+q*4+2]=mid[n*3+2];cCol[cc+q*4+3]=NOCAP}
+  cMeta[c*4]=GN;cMeta[c*4+1]=Math.random()*0.999+2;cMeta[c*4+2]=0;cMeta[c*4+3]=0;
+  clipLive=Math.max(clipLive,1);
+}
+/* turn a snippet about its middle by a random amount and nudge it aside. It turns across your view, not toward you:
+   a tuft seen end on reads as a ring */
+function scatterClip(c,amt){
+  var m=(c*CK+(CK>>1))*3, ox=cX[m], oy=cX[m+1], oz=cX[m+2], Z=view.z||[0,0,1], ax=Z[0], ay=Z[1], az=Z[2];
+  var an=(Math.random()-0.5)*2.4*amt, co=Math.cos(an), si=Math.sin(an);
+  var dx=(Math.random()-0.5)*34*amt, dy=(Math.random()-0.5)*26*amt, dz=(Math.random()-0.5)*34*amt;
+  for(var q=0;q<CK;q++){
+    var i=(c*CK+q)*3, x=cX[i]-ox, y=cX[i+1]-oy, z=cX[i+2]-oz, d=(ax*x+ay*y+az*z)*(1-co);
+    cX[i]=ox+dx+x*co+(ay*z-az*y)*si+ax*d;cX[i+1]=oy+dy+y*co+(az*x-ax*z)*si+ay*d;cX[i+2]=oz+dz+z*co+(ax*y-ay*x)*si+az*d;
+  }
+}
+function clipSubstep(dt){
+  var dt2=dt*dt, drag=1-13*dt;
+  clipT+=dt;
+  for(var c=0;c<NCLIP;c++){
+    if(cLife[c]<=0)continue;
+    var b=c*CK*3, ph=cPhase[c], flutter=600*Math.min(1,10/cSeg[c])*dt2, fx=Math.sin(clipT*7+ph)*flutter, fz=Math.cos(clipT*5.5+ph*1.7)*flutter, q, i;
+    /* a lock falls as one thing: wriggling of one part against another dies away quickly */
+    var mx=0, my=0, mz=0;
+    for(q=0;q<CK;q++){i=b+q*3;mx+=cX[i]-cP[i];my+=cX[i+1]-cP[i+1];mz+=cX[i+2]-cP[i+2]}
+    mx/=CK;my/=CK;mz/=CK;
+    for(q=0;q<CK;q++){
+      i=b+q*3;var x=cX[i], y=cX[i+1], z=cX[i+2], fl=(q/(CK-1)-0.5)*2;
+      var wx=x-cP[i], wy=y-cP[i+1], wz=z-cP[i+2];wx+=(mx-wx)*0.12;wy+=(my-wy)*0.12;wz+=(mz-wz)*0.12;
+      cX[i]=x+wx*drag+fx*fl;cX[i+1]=y+wy*drag-9800*dt2;cX[i+2]=z+wz*drag+fz*fl;
+      cP[i]=x;cP[i+1]=y;cP[i+2]=z;
+    }
+    var L=cSeg[c];
+    for(var it=0;it<3;it++){
+      for(q=0;q<CK-1;q++)clipLink(b+q*3,b+q*3+3,L,0.5);
+      for(q=0;q<CK-2;q++)clipLink(b+q*3,b+q*3+6,cBend[c*CK+q],cStiff[c]);
+    }
+    for(q=0;q<CK;q++){
+      i=b+q*3;
+      var d=sdf(cX[i],cX[i+1],cX[i+2]);
+      if(d<1.5){
+        var gl5=Math.sqrt(sgx*sgx+sgy*sgy+sgz*sgz);
+        if(gl5>1e-3){var k=(1.5-d)/gl5;cX[i]+=sgx*k;cX[i+1]+=sgy*k;cX[i+2]+=sgz*k;
+          /* friction: what lands, stays */
+          cP[i]=cX[i]+(cP[i]-cX[i])*0.25;cP[i+1]=cX[i+1]+(cP[i+1]-cX[i+1])*0.25;cP[i+2]=cX[i+2]+(cP[i+2]-cX[i+2])*0.25}
+      }
+    }
+  }
+}
+function clipLink(i,j,L,w){
+  var dx=cX[j]-cX[i], dy=cX[j+1]-cX[i+1], dz=cX[j+2]-cX[i+2], l=Math.sqrt(dx*dx+dy*dy+dz*dz);
+  if(l<1e-6)return;
+  var k=(l-L)/l*w;
+  cX[i]+=dx*k;cX[i+1]+=dy*k;cX[i+2]+=dz*k;cX[j]-=dx*k;cX[j+1]-=dy*k;cX[j+2]-=dz*k;
+}
+function stepClips(dt){
+  if(!clipLive)return false;
+  clipAcc=Math.min(clipAcc+dt,4*SIM_DT);
+  while(clipAcc>=SIM_DT*0.999){clipSubstep(SIM_DT);clipAcc-=SIM_DT}
+  var live=0;
+  for(var c=0;c<NCLIP;c++){
+    var o=off(c);
+    if(cLife[c]<=0){cPts[o+3]=0;continue}
+    cLife[c]-=dt;
+    if(cLife[c]<=0||cX[c*CK*3+1]<-420){cLife[c]=0;cPts[o+3]=0;continue}
+    live++;
+    cMeta[c*4+3]=1-clamp(cLife[c]/0.8,0,1);
+    for(var j=0;j<T;j++){
+      var u=j/(T-1)*(CK-1), i1=Math.min(u|0,CK-2), f=u-i1, i0=Math.max(i1-1,0), i3=Math.min(i1+2,CK-1), b=c*CK*3;
+      for(var a=0;a<3;a++){
+        var p0=cX[b+i0*3+a], p1=cX[b+i1*3+a], p2=cX[b+i1*3+3+a], p3=cX[b+i3*3+a];
+        cPts[o+j*4+a]=0.5*((2*p1)+(-p0+p2)*f+(2*p0-5*p1+4*p2-p3)*f*f+(-p0+3*p1-3*p2+p3)*f*f*f);
+      }
+      cPts[o+j*4+3]=1+cSeg[c]*u;
+    }
+  }
+  clipLive=live;
+  uploadClips();
+  return true;
+}
+
+/* ---------- mist and the brush ring on the overlay ---------- */
+var parts=[];
 function spawnMist(x,y,col,n){
   for(var i=0;i<Math.min(6,n);i++){
     if(parts.length>320)return;
     var a=Math.random()*Math.PI*2, r=Math.random()*brushSize*0.5;
-    parts.push({k:'dot',x:x+Math.cos(a)*r,y:y+Math.sin(a)*r,vx:(Math.random()-0.5)*20,vy:(Math.random()-0.5)*20,c:css(col),life:0.5+Math.random()*0.4,s:1+Math.random()*2});
+    parts.push({x:x+Math.cos(a)*r,y:y+Math.sin(a)*r,vx:(Math.random()-0.5)*20,vy:(Math.random()-0.5)*20,c:css(col),life:0.5+Math.random()*0.4,s:1+Math.random()*2});
   }
 }
 function drawFx(dt){
@@ -1953,18 +2356,9 @@ function drawFx(dt){
   for(var i=parts.length-1;i>=0;i--){
     var p=parts[i];p.life-=dt;
     if(p.life<=0){parts.splice(i,1);continue}
-    p.vy+=(p.k==='hair'?520:30)*dt;
-    var dx=p.vx*dt,dy=p.vy*dt;
+    p.vy+=30*dt;
     fx.globalAlpha=Math.min(1,p.life*2);
-    if(p.k==='hair'){
-      var cx=p.p[0],cy=p.p[1],ca=Math.cos(p.rot*dt),sa=Math.sin(p.rot*dt);
-      for(var k=0;k<p.p.length;k+=2){var rx=p.p[k]-cx,ry=p.p[k+1]-cy;p.p[k]=cx+rx*ca-ry*sa+dx;p.p[k+1]=cy+rx*sa+ry*ca+dy}
-      fx.strokeStyle=p.c;fx.lineWidth=1.3;fx.beginPath();fx.moveTo(p.p[0],p.p[1]);
-      for(k=2;k<p.p.length;k+=2)fx.lineTo(p.p[k],p.p[k+1]);
-      fx.stroke();
-    }else{
-      p.x+=dx;p.y+=dy;fx.fillStyle=p.c;fx.beginPath();fx.arc(p.x,p.y,p.s,0,Math.PI*2);fx.fill();
-    }
+    p.x+=p.vx*dt;p.y+=p.vy*dt;fx.fillStyle=p.c;fx.beginPath();fx.arc(p.x,p.y,p.s,0,Math.PI*2);fx.fill();
   }
   fx.globalAlpha=1;
   if(pointer.in&&tool!=='turn'&&!$('ovStart').classList.contains('on')){
@@ -2018,17 +2412,35 @@ syncMute();
 var needDecode=false, needDraw=true, rafOn=false, lastT=0;
 function kick(){if(!rafOn){rafOn=true;requestAnimationFrame(frame)}}
 function redraw(){needDraw=true;kick()}
-function startSim(){if(!simActive){simActive=true;lastT=performance.now()/1000}kick()}
+/* on a machine that cannot keep up, draw fewer hairs per strand. A frame rate that is only capped (battery saver, a
+   throttled window) must not strip the hair down, so the last steps need truly slow frames, and it comes back */
+var emaDt=1/60, slowFor=0, fastFor=0, wentUp=false, kidsCeil=KIDS;
+function quality(raw){
+  if(!(raw>0&&raw<0.1)||stroke||refresh)return;   /* a tool or a regrow is the processor's work, not the picture's */
+  emaDt+=(raw-emaDt)*0.05;
+  if(emaDt>(KIDS>3?1/40:1/24)&&KIDS>1){
+    fastFor=0;
+    if((slowFor+=raw)>2){
+      KIDS-=emaDt>1/28&&KIDS>4?2:1;slowFor=0;emaDt=1/60;
+      if(wentUp){kidsCeil=KIDS;wentUp=false}   /* the step back up was too much: don't keep trying it */
+    }
+  }else{
+    slowFor=0;
+    if(emaDt<1/55&&KIDS<kidsCeil){if((fastFor+=raw)>6){KIDS++;fastFor=0;wentUp=true}}else fastFor=0;
+  }
+}
 function frame(now){
   rafOn=false;
-  var time=now/1000, dt=Math.min(1/30,Math.max(1/240,time-lastT));lastT=time;
-  if(needDecode&&HAIR){needDecode=false;decode(HAIR);needDraw=true}
+  var time=now/1000, raw=time-lastT, dt=Math.min(1/30,Math.max(1/240,raw));lastT=time;
+  if(needDecode&&HAIR){needDecode=false;startRefresh()}
+  if(refresh&&!stroke)stepRefresh(9);
   flushRows();
-  if(simActive&&(shakeT<0||time>=shakeT)){simStep(dt,time);needDraw=true}
-  /* the client is always alive, so the picture is redrawn every frame */
-  lifeStep(dt);needDraw=true;
-  if(needDraw){needDraw=false;drawMain()}
+  /* the client is always alive, so the picture is redrawn every frame; the head moves first, then the hair follows */
+  lifeStep(dt);
+  if(HAIR){simStep(dt,time);stepClips(dt)}
+  needDraw=false;drawMain();
   drawFx(dt);
+  quality(raw);
   kick();
 }
 
@@ -2106,12 +2518,12 @@ if(window.ResizeObserver)new ResizeObserver(function(){scrOk=false;redraw()}).ob
 setTool('scissors');
 /* the empty chair behind the start screen: a sample client */
 (function(){
-  var R=rng(4242);client=makeClient(1,0,R);CLIENT=client.look;HAIR=newHair('waves',NATURAL[2],1);decode(HAIR);redraw();
+  var R=rng(4242);client=makeClient(1,0,R);CLIENT=client.look;HAIR=newHair('waves',NATURAL[2],1);decode(HAIR);simReset();redraw();
 })();
 
 if(TEST){
   window.__salon={
-    game:game,get hair(){return HAIR},set hair(h){HAIR=h;decode(h);redraw()},get target(){return target},get start(){return start},
+    game:game,get hair(){return HAIR},set hair(h){HAIR=h;decode(h);simReset();redraw()},get target(){return target},get start(){return start},
     get client(){return client},get decodeMs(){return decodeMs},get last(){return lastResult},
     newClient:newClient,finish:finish,makeClient:makeClient,mapScores:mapScores,rng:rng,NATURAL:NATURAL,dyeOnto:dyeOnto,bleachOnto:bleachOnto,
     cutWhere:cutWhere,capBy:capBy,colorAll:colorAll,capture:capture,compareSets:compareSets,grade:grade,cloneHair:cloneHair,newHair:newHair,
@@ -2129,8 +2541,11 @@ if(TEST){
       var b=new Uint8Array(4);gl.bindFramebuffer(gl.FRAMEBUFFER,__pfb.fb);
       var out=pts.map(function(p){gl.readPixels(Math.round(p[0]),h-1-Math.round(p[1]),1,1,gl.RGBA,gl.UNSIGNED_BYTE,b);return Array.from(b)});
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);return out},
-    get sim(){return {active:simActive,shakeT:shakeT,energy:lastEnergy,steps:simSteps}},
-    stepSim:function(n,shake){var t=0,trace=[];if(shake){shakeT=0;simActive=true}for(var i=0;i<n&&simActive;i++){t+=1/60;simStep(1/60,t);if(i%30===0)trace.push(+lastEnergy.toFixed(3))}trace.push(simActive?'still active after '+n:'stopped at '+i);return trace},
+    get sim(){return {shakeT:shakeT,energy:lastEnergy,steps:simSteps,kids:KIDS,msaa:MSAA,strands:NMAX,clips:clipLive,refreshing:!!refresh}},
+    maxSwing:function(){var m=0,nan=0;for(var i=0;i<GN*T;i++){var d=Math.hypot(disp[i*4],disp[i*4+1],disp[i*4+2]);if(!(d>=0))nan++;else if(d>m)m=d}return {max:m,nan:nan}},
+    simReset:simReset,stepClips:stepClips,setKids:function(k){KIDS=k},timeSim:function(n){var t=performance.now();for(var i=0;i<n;i++)simStep(1/60,0);return (performance.now()-t)/n},
+    simStep:simStep,frame:frame,setShake:function(t){shakeT=t},get headYaw(){return headYaw},get stroking(){return !!stroke},get disp(){return disp},
+    stepSim:function(n,shake){var t=0,trace=[];if(shake)shakeT=1e-6;for(var i=0;i<n;i++){t+=1/60;simStep(1/60,t);if(i%30===0)trace.push(+lastEnergy.toFixed(3))}return trace},
     score:function(h){var keep=HAIR,raw=compareSets(targetSet,capture(h||HAIR),startSet);HAIR=keep;decode(HAIR);return grade(raw,baseRaw)}
   };
 }
