@@ -18,24 +18,40 @@
   #label .t { font-size: clamp(15px, 2.3vh, 22px); letter-spacing: 0.5em; margin-right: -0.5em; }
   #label .s { font-size: clamp(10px, 1.5vh, 14px); letter-spacing: 0.22em; margin-top: 0.7vh; opacity: 0.7; font-style: italic; }
   #hint { bottom: 3.6vh; font-size: clamp(11px, 1.6vh, 15px); letter-spacing: 0.12em; opacity: 0.74; font-style: italic; white-space: normal; width: 92vw; }
-  #over { top: 12vh; }
-  #over .t { font-size: clamp(22px, 4.4vh, 44px); letter-spacing: 0.16em; }
-  #over .s { font-size: clamp(12px, 2vh, 18px); letter-spacing: 0.14em; margin-top: 1.4vh; }
-  #over .s2 { font-size: clamp(10px, 1.5vh, 14px); letter-spacing: 0.2em; margin-top: 2.4vh; opacity: 0.65; font-style: italic; }
+  /* words that must read over the evening wash sit in a little patch of mist */
+  #over, #cap, #word { mix-blend-mode: normal; opacity: 0.94; background: radial-gradient(closest-side, rgba(233,226,208,0.9), rgba(233,226,208,0.74) 58%, rgba(233,226,208,0)); }
+  #over { top: 4vh; width: min(94vw, 760px); white-space: normal; padding: 3vh 0 4vh; }
+  #over .t { font-size: clamp(18px, min(4.2vh, 6vw), 40px); letter-spacing: 0.14em; }
+  #over .poem { margin-top: 1.6vh; font-size: clamp(13px, 2.3vh, 21px); letter-spacing: 0.08em; line-height: 1.75; font-style: italic; }
+  #over .poem div { opacity: 0; transition: opacity 1.8s ease; }
+  #over.written .poem div { opacity: 1; }
+  #over .poem div:nth-child(2) { transition-delay: 0.9s; }
+  #over .poem div:nth-child(3) { transition-delay: 1.8s; }
+  #over .s { font-size: clamp(11px, 1.7vh, 16px); letter-spacing: 0.14em; margin-top: 1.6vh; }
+  #over .s2 { font-size: clamp(10px, 1.5vh, 14px); letter-spacing: 0.2em; margin-top: 1.2vh; opacity: 0.65; font-style: italic; }
+  #cap { top: 7vh; width: min(94vw, 760px); white-space: normal; padding: 14px 0; font-size: clamp(12px, 2.1vh, 19px); letter-spacing: 0.1em; font-style: italic; }
+  #word { left: 0; top: 0; transform: translate(-50%, -100%); padding: 7px 26px; font-size: clamp(13px, 2.2vh, 20px); letter-spacing: 0.14em; font-style: italic; transition: none; opacity: 0; }
+  #snd { left: auto; right: 6px; bottom: 4px; transform: none; pointer-events: auto; background: none; border: 0; padding: 9px 10px; font-size: 12px; letter-spacing: 0.14em; font-style: italic; opacity: 0.55; cursor: pointer; }
+  #snd.gone { pointer-events: none; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="label" class="ui"><div class="t">HERON</div><div class="s">ink on paper &middot; touch the painting</div></div>
 <div id="hint" class="ui gone">Click the water near the beak to strike &middot; click the far shore, or A / D, to wade &middot; move slowly, and wait for a fish to rise and darken</div>
-<div id="over" class="ui gone"><div class="t" id="overT"></div><div class="s" id="overS"></div><div class="s2">click to wait for another day</div></div>
+<div id="cap" class="ui gone"></div>
+<div id="word" class="ui"></div>
+<div id="over" class="ui gone"><div class="t" id="overT"></div><div class="poem" id="overP"></div><div class="s" id="overS"></div><div class="s2" id="overN">click to wait for another day</div></div>
+<button id="snd" class="ui gone" type="button">sound on</button>
 <script>
 (() => {
 'use strict';
 
 // Heron: a patience game painted in ink. It opens as a still painting and wakes when touched.
 // Stand in the shallows, let the fish forget you, and strike once. Wading clouds the water
-// and unsettles every fish nearby. The renderer is built from three parts.
+// and unsettles every fish nearby. Each strike spends part of the day (sun, rain, moon), a
+// dragonfly rests on a bird that holds still, and an old carp left alive at nightfall leaves
+// the pond as a dragon. The renderer is built from three parts.
 //   1. Washes  - shapes drawn into a half-resolution mask, blurred, then thresholded
 //                with noise so the edge is crisp and organic, with a darker rim.
 //   2. Strokes - Catmull-Rom ribbons with a pressure profile and dry-brush streaks.
@@ -148,9 +164,21 @@ float dens(vec3 er, vec2 d, vec4 k, float grade, float seed, float front, float 
 
 // Landscape washes, mist and the water ink cloud, composited back to front onto white.
 const FS_COMP = HEAD + WASH + `
+// The upper edge of a sky wash: nearly level, breaking into long horizontal bristle streaks.
+float brushTop(vec2 d, float edgeY){
+  float lift=(nzs(vec2(d.x*0.0022,29.0)).r-0.5)*46.0;
+  float bristle=nzs(vec2(d.x*0.012,d.y*0.2+11.0)).g*0.7+nz(vec2(d.x*0.05,d.y*0.55)).b*0.3;
+  float v=(d.y-edgeY+lift)/120.0;
+  return smoothstep(-0.08,0.08,v+(bristle-0.62)*0.85)*smoothstep(-0.45,0.75,v);
+}
 uniform sampler2D uInk;
 uniform vec4 uField;
 uniform float uMist;
+uniform vec4 uSun;          // x, y, radius, strength
+uniform vec3 uMoon;         // x, y, radius
+uniform vec2 uDusk;         // strength, and how far across the paper the brush has come
+uniform float uRain;
+uniform vec4 uCloud[5];     // x, y, size, strength: clouds reserved out of the evening wash
 out vec4 o;
 void main(){
   vec2 f=gl_FragCoord.xy;
@@ -161,6 +189,14 @@ void main(){
   float g1=pow(smoothstep(560.0,300.0,d.y),1.15);
   float occ1=e1.x*smoothstep(0.0,0.35,g1);
   vec3 col=vec3(1.0);
+  // the sun: one seal-red disc, hidden by whatever ridge stands in front of it
+  if(uSun.w>0.001){
+    float sd=length(d-uSun.xy)-uSun.z+(nzs(d*0.07+31.0).r-0.5)*3.5;
+    float sa=(1.0-smoothstep(-1.4,1.4,sd))*uSun.w;
+    sa*=(1.0-e0.x*smoothstep(0.02,0.3,g0))*(1.0-occ1);
+    sa*=0.82+0.18*nzs(d*0.035+5.0).g+0.2*(tooth(f)-0.5);
+    col=mix(col,vec3(0.81,0.23,0.14),clamp(sa,0.0,1.0)*0.9);
+  }
   // far mountains: pale, feathered, no outline; left unpainted where the nearer range sits
   float d0=dens(e0,d,vec4(0.46,0.07,0.45,0.0),g0,1.0,uFront.x,uFade.x)*(1.0-0.9*occ1);
   col*=mix(vec3(1.0),vec3(0.35,0.36,0.40),d0);
@@ -185,6 +221,36 @@ void main(){
     c*=0.85+0.3*tooth(f);
     c*=smoothstep(0.0,0.08,fu.y)*smoothstep(1.0,0.93,fu.y);
     col*=mix(vec3(1.0),vec3(0.09,0.10,0.13),clamp(c,0.0,0.92));
+  }
+  // a shower: a thin grey wash in slanting sheets
+  if(uRain>0.001){
+    float sheet=nzs(vec2((d.x+d.y*0.24)*0.0085, d.y*0.0018-t*0.45)).r*0.68+nzs(vec2((d.x+d.y*0.24)*0.036, d.y*0.004-t*0.9)).g*0.32;
+    float band=(1.0-smoothstep(360.0,640.0,d.y))*brushTop(d,-90.0);
+    col*=mix(vec3(1.0),vec3(0.36,0.39,0.45),uRain*band*(0.17+0.2*smoothstep(0.3,0.78,sheet)));
+  }
+  // evening: wide brush passes laid left to right, leaving the moon as bare paper
+  if(uDusk.x>0.001){
+    float pass=nz(vec2(floor(d.y/72.0)*13.0+0.5,3.5)).r;
+    float rag=(pass-0.5)*300.0+(nzs(vec2(d.y*0.09,7.0)).r-0.5)*90.0+(nz(vec2(d.y*0.5,2.0)).a-0.5)*34.0;
+    float brushed=clamp((uDusk.y-d.x-rag)/80.0,0.0,1.0);
+    float top=brushTop(d,-150.0);
+    float streak=0.84+0.26*nzs(vec2(d.x*0.0025,d.y*0.032+7.0)).g+0.12*nz(vec2(d.x*0.04,d.y*0.55)).r;
+    float md=length(d-uMoon.xy)-uMoon.z+(nzs(d*0.07+3.0).b-0.5)*3.0;
+    float sky=top*(1.0-smoothstep(260.0,600.0,d.y))*smoothstep(-1.2,2.0,md)*(1.0+0.36*exp(-max(md,0.0)/34.0));
+    float cl=0.0;
+    for(int i=0;i<5;i++){
+      vec4 c=uCloud[i];
+      if(c.w<=0.001) continue;
+      vec2 q=(d-c.xy)/vec2(c.z*2.7,c.z*1.02);
+      float r=length(q)+(nzs(d*0.021+float(i)*7.0).r-0.5)*0.95+(nzs(d*0.065+3.0).g-0.5)*0.3;
+      cl=max(cl,(1.0-smoothstep(0.78,0.92,r))*c.w);
+    }
+    sky*=1.0-0.72*cl;
+    float road=exp(-pow((d.x-uMoon.x)/(36.0+max(d.y-590.0,0.0)*0.2),2.0));
+    float glint=smoothstep(0.48,0.60,nzs(vec2(d.x*0.018,d.y*0.17-t*0.4)).r);
+    float water=smoothstep(540.0,650.0,d.y)*(1.0-smoothstep(870.0,1010.0,d.y))*0.5*(1.0-road*(0.35+0.65*glint));
+    float wash=(sky+water)*streak*(0.9+0.2*tooth(f))*brushed*uDusk.x;
+    col*=mix(vec3(1.0),vec3(0.15,0.18,0.29),clamp(wash,0.0,0.85));
   }
   o=vec4(col,1.0);
 }`;
@@ -671,10 +737,18 @@ const SPEC = {
 const heron = {
   x: 760, y: 750, dir: 1, moving: false, auto: 0, goal: null, gait: 0, st: -1, hit: false, ringT: 1.5,
   turn: -1, turnTo: 1, tx: 885, ty: 758, carry: null, lookX: 0, lookY: -0.3, ax0: 885, ay0: 758, aimV: 0,
+  perch: [830, 430], awe: 0,
   feet: [{ x: 747, sw: -1, from: 0, to: 0, lift: 0 }, { x: 773, sw: -1, from: 0, to: 0, lift: 0 }],
 };
 let fish = [], rings = [], drops = [], inj = [], seals = [];
 const school = { x: 1080, y: 770, t: 6 };
+const MOON = [1180, 166, 46], ROAD = 770;      // the moon, and where its light lies on the water
+const day = { p: 0, rain: 0, dusk: 0, wet: false, dark: false };
+const fly = { st: 'away', k: 0, x: 0, y: 0, ax: 0, ay: 0, d: 1, still: 0, told: false };
+let dragon = null, elderTaken = false, overShown = false, overWait = 0, capUntil = 0;
+const word = { x: 0, y: 0, t: -9 };
+let best = 0;
+try { best = +localStorage.getItem('heron.best') || 0; } catch (e) { /* no storage: nothing to remember */ }
 let mode = 'still';            // still (it is a painting) -> play -> over
 let life = 0;                  // 0 = paint on paper, 1 = alive
 let strikesLeft = STRIKES, strikes = 0, caught = 0, score = 0, overT = 0, hudA = 0, playT = 0;
@@ -733,7 +807,29 @@ const sfx = {
   caught(pts) { pluck(293.66, 0.16); pluck(440, 0.14, 0.13); if (pts > 2) pluck(587.33, 0.12, 0.26); if (pts > 5) pluck(880, 0.1, 0.4); },
   wake() { pluck(220, 0.09, 0, 2.4); pluck(329.63, 0.07, 0.6, 2.4); },
   over() { pluck(440, 0.1); pluck(329.63, 0.1, 0.35); pluck(220, 0.12, 0.7, 2.4); },
+  chime() { pluck(1174.66, 0.04, 0, 1.6); pluck(1567.98, 0.025, 0.12, 1.4); },
+  dragon() {
+    noise(3.6, 'lowpass', 170, 0.7, 0.26); noise(1.2, 'bandpass', 900, 0.5, 0.18);
+    pluck(146.83, 0.12, 0.2, 4); pluck(220, 0.09, 0.8, 3.5); pluck(293.66, 0.08, 1.5, 3.5); pluck(440, 0.07, 2.3, 3); pluck(587.33, 0.05, 3.2, 3);
+  },
 };
+// the shower and the night insects
+let rainGain = null, cricketT = 1;
+function ambience(dt) {
+  if (!ac) return;
+  if (!rainGain) {
+    const src = ac.createBufferSource(), hp = ac.createBiquadFilter(), lp = ac.createBiquadFilter();
+    rainGain = ac.createGain(); rainGain.gain.value = 0;
+    src.buffer = noiseBuf; src.loop = true;
+    hp.type = 'highpass'; hp.frequency.value = 900; lp.type = 'lowpass'; lp.frequency.value = 5200;
+    src.connect(hp); hp.connect(lp); lp.connect(rainGain); rainGain.connect(ac.destination); src.start();
+  }
+  rainGain.gain.value += ((muted ? 0 : day.rain * 0.045) - rainGain.gain.value) * Math.min(1, dt * 3);
+  if (day.dusk > 0.6 && !muted) {
+    cricketT -= dt;
+    if (cricketT < 0) { cricketT = rr2(0.7, 2.1); const f = rr2(3900, 4700); for (let i = 0; i < 3; i++) pluck(f, 0.006, i * 0.07, 0.05); }
+  }
+}
 
 // ---------------------------------------------------------------- fish
 
@@ -743,7 +839,7 @@ function spawnFish(kind, initial) {
     kind, s, sz: rr2(0.88, 1.15), x: initial ? rr2(560, 1500) : (left ? 446 : 1572), y: rr2(655, 850),
     h: initial ? rr2(0, 6.28) : (left ? 0 : Math.PI), flee: 0, gx: 1000, gy: 760, gt: 0, wary: initial ? 0 : 0.15, panic: 0, dodge: 0,
     ph: rr2(0, 6), dep: rr2(0, 6.28), ringT: rr2(4, 10), seed: Math.random(), out: 0, age: initial ? 9 : 0,
-    ox: rr2(-55, 55), oy: rr2(-26, 26),
+    ox: rr2(-55, 55), oy: rr2(-26, 26), saw: 0, wasUp: true,
   };
 }
 function resetFish() {
@@ -761,8 +857,13 @@ const depthOf = f => 0.5 + 0.5 * Math.sin(f.dep);
 const SHALLOW = 0.58;
 function pickGoal(f) {
   if (f.kind === 'minnow') { f.gx = school.x + f.ox; f.gy = school.y + f.oy; f.gt = rr2(1.5, 3.5); return; }
+  if (f.kind === 'elder' && day.dusk > 0.3) {        // at evening the old one goes up to the moon
+    f.gx = MOON[0] + rr2(-46, 46); f.gy = ROAD + rr2(-16, 16); f.gt = rr2(2.5, 4.5); return;
+  }
   const calm = f.wary < 0.3;
-  if (calm && Math.random() < 0.5) {       // a still bird is a reed: calm fish drift into the water around it
+  if (calm && fly.st === 'on' && Math.random() < 0.75) {
+    f.gx = heron.x + heron.dir * REACH.cx + rr2(-70, 70); f.gy = heron.y + REACH.cy + rr2(-34, 34);
+  } else if (calm && Math.random() < 0.5) {       // a still bird is a reed: calm fish drift into the water around it
     f.gx = clamp(heron.x + rr2(-230, 230), 500, 1510); f.gy = rr2(716, 802);
   } else {
     f.gx = rr2(500, 1510); f.gy = calm && Math.random() < 0.4 ? rr2(712, 806) : rr2(652, 852);
@@ -783,11 +884,11 @@ function disturbFish(x, y, rPanic, rWary, amt) {
   }
 }
 function updateFish(dt) {
-  const hn = heron;
+  const hn = heron, resting = fly.st === 'on', rx = hn.x + hn.dir * REACH.cx, ry = hn.y + REACH.cy;
   school.t -= dt;
   if (school.t < 0) {
-    const near = Math.random() < 0.45;
-    school.x = near ? clamp(heron.x + rr2(-240, 240), 520, 1500) : rr2(520, 1500);
+    const near = resting || Math.random() < 0.45;
+    school.x = resting ? rx + rr2(-60, 60) : near ? clamp(heron.x + rr2(-240, 240), 520, 1500) : rr2(520, 1500);
     school.y = near || Math.random() < 0.4 ? rr2(716, 800) : rr2(656, 850); school.t = rr2(5, 9);
   }
   for (const f of fish) {
@@ -808,12 +909,17 @@ function updateFish(dt) {
     let dh = want - f.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
     const tr = f.s.turn * (1 + f.wary) * (1 + f.panic * 5) * dt;
     f.h += clamp(dh, -tr, tr);
-    const sp = (f.s.sp * (1 + f.wary * 1.3) + f.panic * 235) * f.sz;
+    const toMoon = f.kind === 'elder' && day.dusk > 0.3, far = toMoon ? Math.abs(f.x - MOON[0]) : 0;
+    const sp = (f.s.sp * (1 + f.wary * 1.3) * (toMoon ? (far > 200 ? 4 : far > 70 ? 2 : 0.7) : 1) + f.panic * 235) * f.sz;
     f.x += Math.cos(f.h) * sp * dt; f.y += Math.sin(f.h) * sp * 0.6 * dt;
     f.panic *= Math.exp(-dt * 2.4);
-    f.wary = Math.max(0, f.wary - dt * 0.1);
+    f.wary = Math.max(0, f.wary - dt * (resting ? 0.34 : 0.1));
     f.ph += dt * (4 + sp * 0.13);
-    f.dep += dt * 0.36;
+    if (toMoon && far < 120) f.dep += Math.sin(1.5 * Math.PI - f.dep) * dt * 1.4;       // it hangs just under the light
+    else f.dep += dt * (0.36 + (resting && depthOf(f) > SHALLOW && Math.hypot(f.x - rx, (f.y - ry) * 1.4) < 150 ? 0.7 : 0));
+    const isUp = depthOf(f) <= SHALLOW;
+    if (isUp && !f.wasUp && f.kind !== 'minnow') ring(f.x, f.y, 0.36);       // a fish arriving at the surface dimples it
+    f.wasUp = isUp;
     // a fish near the surface now and then leaves a ring: the thing to watch for
     f.ringT -= dt * (depthOf(f) < 0.3 ? 1 : 0.12);
     if (f.ringT < 0) { f.ringT = rr2(5, 11); ring(f.x, f.y, 0.3); }
@@ -822,7 +928,7 @@ function updateFish(dt) {
 
 // ---------------------------------------------------------------- the heron
 
-function ring(x, y, s) { if (rings.length < 28) rings.push({ x, y, s, age: 0, life: 2.4 + s * 0.6, seed: Math.random() }); }
+function ring(x, y, s) { if (rings.length < 56) rings.push({ x, y, s, age: 0, life: 2.4 + s * 0.6, seed: Math.random() }); }
 function puff(x, y, amt, r) { if (inj.length < 8) inj.push([x, y, r, amt]); }
 
 function aimTarget() {
@@ -844,7 +950,7 @@ function strike() {
   strikesLeft--; strikes++;
   // an unsettled fish sees it coming
   for (const f of fish) {
-    if (f.out <= 0 && f.wary > f.s.thresh && Math.hypot(f.x - a.x, (f.y - a.y) * 1.4) < 80) f.dodge = 0.07 + Math.random() * 0.07;
+    if (f.out <= 0 && f.wary > f.s.thresh && Math.hypot(f.x - a.x, (f.y - a.y) * 1.4) < 80) { f.dodge = 0.07 + Math.random() * 0.07; f.saw = strikes; }
   }
   return true;
 }
@@ -869,7 +975,7 @@ function updateHeron(dt) {
   if (hn.turn >= 0) {
     hn.turn += dt / 0.34;
     if (hn.turn >= 0.5) hn.dir = hn.turnTo;
-    if (hn.turn >= 1) { hn.turn = -1; disturbFish(hn.x, hn.y, 0, 190, 0.3); }
+    if (hn.turn >= 1) { hn.turn = -1; disturbFish(hn.x, hn.y, 0, 190, 0.3 * (1 - 0.55 * day.rain)); }
     ax = 0;
   } else if (ax && ax !== hn.dir) {
     face(ax); ax = 0;
@@ -890,7 +996,8 @@ function updateHeron(dt) {
       if (p >= 1) {
         f.sw = -1; f.lift = 0;
         puff(f.x, hn.y + 6, 0.55, 0.06); ring(f.x, hn.y, 0.55);
-        disturbFish(f.x, hn.y, 125, 300, 0.55); sfx.step();
+        const q = 1 - 0.55 * day.rain;           // rain swallows the sound of a step
+        disturbFish(f.x, hn.y, 125 * q, 300 * q, 0.55 * q); sfx.step();
       }
     } else {
       const want = ax ? (hn.x - f.x) * hn.dir > 24 : Math.abs(f.x - rest) > 20;
@@ -902,17 +1009,23 @@ function updateHeron(dt) {
     if (!hn.hit && hn.st >= 0.25) {
       hn.hit = true;
       const tx = hn.tx, ty = hn.ty;
-      let got = null;
+      let got = null, deep = false, near = false;
       for (const f of fish) {
         if (f.out > 0) continue;
-        if (depthOf(f) > SHALLOW) continue;      // too deep: the beak finds only water
-        if (Math.hypot(f.x - tx, (f.y - ty) * 1.4) < 10 + f.s.len * f.sz * 0.24 && (!got || f.s.pts > got.s.pts)) got = f;
+        const r = Math.hypot(f.x - tx, (f.y - ty) * 1.4), hit = 10 + f.s.len * f.sz * 0.24;
+        if (depthOf(f) > SHALLOW) { if (r < hit) deep = true; continue; }      // too deep: the beak finds only water
+        if (r < hit) { if (!got || f.s.pts > got.s.pts) got = f; }
+        else if (r < hit * 2.8) near = true;
       }
+      // say what happened, so a miss teaches something
+      say(got ? { minnow: 'a minnow', koi: 'a carp', elder: 'the old red carp' }[got.kind]
+        : fish.some(f => f.saw === strikes) ? 'it saw you coming' : deep ? 'too deep' : near ? 'just wide' : 'only water', tx, ty);
       if (got) {
         caught++; score += got.s.pts;
         hn.carry = { len: got.s.len * got.sz, red: !!got.s.red };
         seals.push({ pts: got.s.pts, t: time, rot: rr2(-0.09, 0.09) });
-        got.out = got.s.back;
+        if (got.kind === 'elder') { elderTaken = true; got.out = 1e9; }       // there is only one
+        else got.out = got.s.back;
         sfx.caught(got.s.pts);
       }
       puff(tx, ty + 6, 1.2, 0.085); ring(tx, ty, 1.2);
@@ -929,14 +1042,15 @@ function updateHeron(dt) {
   if (hn.ringT < 0) { hn.ringT = rr2(2.2, 3.8); const f = hn.feet[Math.random() * 2 | 0]; if (f.sw < 0) ring(f.x, hn.y, 0.45); }
   // the head follows the brush
   const a = aimTarget(), on = aim.on && playing;
-  const lx = on ? clamp((a.x - (hn.x + hn.dir * REACH.cx)) / REACH.rx, -1, 1) : 0, ly = on ? clamp((a.y - (hn.y + REACH.cy)) / REACH.ry, -1, 1) : -0.3;
+  hn.awe += ((dragon && mode === 'over' && dragon.t > 0 ? 1 : 0) - hn.awe) * Math.min(1, dt * 1.8);      // watching the sky
+  const lx = on ? clamp((a.x - (hn.x + hn.dir * REACH.cx)) / REACH.rx, -1, 1) : 0, ly = on ? clamp((a.y - (hn.y + REACH.cy)) / REACH.ry, -1, 1) : -0.3 - hn.awe * 0.7;
   const kk = 1 - Math.exp(-dt * 3.2);
   hn.lookX += (lx - hn.lookX) * kk; hn.lookY += (ly - hn.lookY) * kk;
   // a hurried head is a shadow crossing the water: fish under a fast-moving aim grow wary
   if (dt > 0) {
     const v = on ? Math.hypot(a.x - hn.ax0, a.y - hn.ay0) / dt : 0;
     hn.aimV += (Math.min(v, 900) - hn.aimV) * Math.min(1, dt * 8);
-    const hurry = clamp((hn.aimV - 45) / 260, 0, 1);
+    const hurry = clamp((hn.aimV - 45) / 260, 0, 1) * (1 - 0.6 * day.rain);
     if (hurry > 0) for (const f of fish) {
       if (f.out <= 0 && Math.hypot(f.x - a.x, (f.y - a.y) * 1.4) < 110) f.wary = Math.min(1, f.wary + dt * 1.5 * hurry);
     }
@@ -944,8 +1058,103 @@ function updateHeron(dt) {
   }
 }
 
+// ---------------------------------------------------------------- the day, the dragonfly, the dragon
+
+// Each strike spends a little of the day. The sun climbs, a shower crosses after the third
+// strike, and after the sixth an evening wash is brushed in that leaves the moon bare.
+function sunAt() {
+  const k = clamp(day.p / 0.75, 0, 1);
+  return [lerp(556, 1330, k), 302 - 196 * Math.sin(Math.PI * lerp(0.13, 0.86, k)) + day.dusk * 150];
+}
+function updateDay(dt) {
+  const goal = strikes / STRIKES, wet = goal > 0.36 && goal < 0.7, dark = goal > 0.7;
+  day.p += clamp(goal - day.p, -2 * dt, 0.07 * dt);
+  day.rain += clamp((wet ? 1 : 0) - day.rain, -dt / 3, dt / 3.5);
+  day.dusk += clamp((dark ? 1 : 0) - day.dusk, -dt / 1.6, dt / 5);
+  if (mode === 'play' && wet && !day.wet) caption('Rain. It swallows the sound of your steps.');
+  if (dark && !day.dark) {
+    if (mode === 'play') caption(elderTaken ? 'Evening comes.' : 'Evening. The old carp is rising to the moon.');
+    for (const f of fish) if (f.kind === 'elder') { if (!elderTaken && f.out > 1.5) f.out = 1.5; f.gt = 0; }
+  }
+  day.wet = wet; day.dark = dark;
+  if (day.rain > 0.02 && rings.length < 44 && Math.random() < dt * 22 * day.rain) ring(rr2(470, 1560), rr2(600, 872), rr2(0.14, 0.36));
+}
+
+// Hold still long enough and a red dragonfly settles on the bird. While it rests there the
+// pond has forgotten you: fish calm quickly, drift in under the beak and come up.
+function updateFly(dt) {
+  const hn = heron;
+  const busy = hn.moving || hn.st >= 0 || hn.turn >= 0 || hn.feet.some(f => f.sw >= 0);
+  const welcome = mode === 'play' && !busy && hn.aimV < 170 && day.rain < 0.15 && day.dusk < 0.15;
+  fly.still = welcome ? fly.still + dt : 0;
+  const p = hn.perch;
+  if (fly.st === 'away') {
+    if (fly.still > 5) {
+      fly.st = 'in'; fly.k = 0; fly.d = hn.dir;
+      fly.ax = fly.x = hn.x - hn.dir * rr2(300, 440); fly.ay = fly.y = rr2(250, 430);
+    }
+    return;
+  }
+  if (fly.st !== 'out' && !welcome) { fly.st = 'out'; fly.k = 0; fly.ax = fly.x; fly.ay = fly.y; fly.d = Math.random() < 0.5 ? -1 : 1; }
+  if (fly.st === 'in') {
+    fly.k = Math.min(1, fly.k + dt / 2.4);
+    const k = ease(fly.k), j = 1 - k;
+    fly.x = lerp(fly.ax, p[0], k) + Math.sin(anim * 8) * 30 * j;
+    fly.y = lerp(fly.ay, p[1], k) + Math.sin(anim * 12.5) * 20 * j - Math.sin(Math.PI * k) * 46;
+    if (fly.k >= 1) {
+      fly.st = 'on'; sfx.chime(); school.t = 0;
+      for (const f of fish) if (f.wary < 0.3) f.gt = Math.min(f.gt, rr2(0, 1.2));
+      if (!fly.told) { fly.told = true; caption('A dragonfly rests on you. The pond has forgotten you are there.'); }
+    }
+  } else if (fly.st === 'on') { fly.x = p[0]; fly.y = p[1]; fly.d = hn.dir; }
+  else {
+    fly.k += dt / 1.4;
+    fly.x = fly.ax + fly.d * 440 * fly.k * fly.k + Math.sin(anim * 14) * 10 * fly.k;
+    fly.y = fly.ay - 340 * fly.k + Math.sin(anim * 11) * 14 * fly.k;
+    if (fly.k >= 1) { fly.st = 'away'; fly.still = 0; }
+  }
+}
+
+// A carp that climbs high enough becomes a dragon. If the old one lives out the day, it does.
+const DLEN = 660, DSPEED = 255;
+function loft(ox, oy) {
+  crSample([[ox, oy + 40], [ox - 50, oy - 120], [lerp(ox, 880, 0.72), 465], [690, 320], [830, 170], [1080, 245], [1330, 165],
+    [1255, 0], [960, -50], [770, -230], [810, -520], [960, -900]], 16);
+  const path = [], L = [0];
+  for (let i = 0; i < scratch.length; i += 2) path.push([scratch[i], scratch[i + 1]]);
+  for (let i = 1; i < path.length; i++) L.push(L[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
+  dragon = { t: -0.9, path, L, side: -1 };
+}
+function along(s) {
+  const { path, L } = dragon;
+  let lo = 0, hi = L.length - 1;
+  if (s <= 0) return path[0];
+  if (s >= L[hi]) return path[hi];
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (L[m] < s) lo = m; else hi = m; }
+  return lerp2(path[lo], path[hi], (s - L[lo]) / (L[hi] - L[lo] || 1));
+}
+const headS = () => DSPEED * Math.max(0, dragon.t - 0.1);
+function updateDragon(dt) {
+  if (!dragon) return;
+  const was = dragon.t;
+  dragon.t += dt;
+  if (was < 0.1 && dragon.t >= 0.1) {
+    const [x, y] = dragon.path[0];
+    puff(x, y - 20, 1.7, 0.14);
+    for (let i = 0; i < 4; i++) ring(x, y - 30, 0.9 + i * 0.55);
+    for (let i = 0; i < 70; i++) drops.push({ x: x + rr2(-40, 40), y: y - 30, vx: rr2(-210, 210), vy: rr2(-540, -140), w: rr2(3, 8.5), y0: y + rr2(-30, 20), seed: Math.random() });
+    sfx.dragon();
+  }
+  const s = headS(), a = along(s - 12), b = along(s + 12), up = -(b[0] - a[0]);
+  dragon.side += clamp((up > 0 ? -1 : 1) - dragon.side, -dt * 5, dt * 5);        // the body rolls as it turns over
+  if (s - DLEN > dragon.L[dragon.L.length - 1]) dragon = null;
+}
+
 function update(dt) {
+  updateDay(dt);
   updateHeron(dt);
+  updateFly(dt);
+  updateDragon(dt);
   updateFish(dt);
   for (const r of rings) r.age += dt;
   rings = rings.filter(r => r.age < r.life);
@@ -1010,9 +1219,10 @@ function buildHeron() {
   const n1 = [Sh[0] + dx * 0.3 + fx * bulge, Sh[1] + dy * 0.3 + fy * bulge];
   const n2 = [Sh[0] + dx * 0.68 - fx * bulge * 0.85, Sh[1] + dy * 0.68 - fy * bulge * 0.85];
   const phS = clamp(Math.atan2(hn.ty - Sh[1], Math.abs(hn.tx - Sh[0])), 0.35, 1.45);
-  const ph = lerp(0.1 + 0.26 * low, phS, k) - coil * 0.1;
+  const ph = lerp(0.1 + 0.26 * low, phS, k) - coil * 0.1 - hn.awe * 0.75 * (1 - k);
   const hax = [d * Math.cos(ph), Math.sin(ph)], hpx = [hax[1] * d, -hax[0] * d];
   const hl = (a, b) => [Hd[0] + hax[0] * a + hpx[0] * b, Hd[1] + hax[1] * a + hpx[1] * b];
+  hn.perch = hl(-4, 19);
   stroke([Sh, n1, n2, hl(-8, -2)], { w: 20, prof: P.neck, dark: 0.5, dry: [0.04, 0.2], seed: 0.31, sub: 11, side: -0.72 * d });
   // breast plumes: a few thin, uneven ticks
   const PL = [[0, 0.32, 46], [0.3, 0.46, 60], [0.56, 0.28, 40], [0.82, 0.38, 52]];
@@ -1078,10 +1288,12 @@ function buildStrokes() {
     stroke([[b.x, b.y], [b.x + s * 0.5, b.y - 5], [b.x + s, b.y - 2 + fl]], { w: 2.6, prof: P.tail, dark: 0.7, seed: b.seed + 0.3, sub: 4 });
   }
 
-  // fish: paler when deep
+  // fish: a pale blur when deep; once it comes up the painter finishes it with spine, fins and eyes
   for (const f of fish) {
     if (f.out > 0) continue;
-    const fade = lerp(1.08, 0.3, Math.pow(depthOf(f), 0.8)) * clamp(f.age / 2.5, 0, 1);
+    const depth = depthOf(f), up = clamp((SHALLOW + 0.03 - depth) / 0.13, 0, 1);
+    const seen = clamp(f.age / 2.5, 0, 1) * (1 - 0.15 * day.rain);
+    const fade = (lerp(0.66, 0.3, depth) + 0.52 * up) * seen;
     const hx = Math.cos(f.h), hy = Math.sin(f.h) * 0.6, hl = Math.hypot(hx, hy) || 1, dx = hx / hl, dy = hy / hl, nx = -dy, ny = dx;
     const L = f.s.len * f.sz, wig = (a, p) => Math.sin(f.ph - p) * a * L / 54;
     const pt = (along, side) => [f.x + dx * along + nx * side, f.y + dy * along + ny * side];
@@ -1092,8 +1304,23 @@ function buildStrokes() {
       stroke([p3, pt(-L * 0.72, wig(9, 2.6) + s * L * 0.13)], { w: L * 0.11, prof: P.head, dark: f.s.dark * 0.85 * fade, seed: f.seed + 0.2 + s * 0.1, sub: 3 });
     }
     // the old carp wears the only colour in the water
-    if (f.s.red) stroke([pt(L * 0.3, 0), pt(L * 0.05, wig(1.5, 0.5)), pt(-L * 0.2, wig(3, 1.2))], { w: L * 0.15, prof: P.leaf, dark: 0.75 * fade, tint: 1, seed: f.seed + 0.4 });
+    if (f.s.red) stroke([pt(L * 0.3, 0), pt(L * 0.05, wig(1.5, 0.5)), pt(-L * 0.2, wig(3, 1.2))], { w: L * 0.15, prof: P.leaf, dark: 0.75 * Math.min(1, fade), tint: 1, seed: f.seed + 0.4 });
+    if (up > 0.02) {
+      const a = up * seen;
+      stroke([pt(L * 0.32, 0), pt(L * 0.06, wig(1.5, 0.5)), pt(-L * 0.3, wig(3.4, 1.5))], { w: Math.max(2, L * 0.07), prof: P.tail, dark: 0.84 * a, seed: f.seed + 0.6, sub: 5 });
+      for (const s of [1, -1]) {
+        stroke([pt(L * 0.4, s * L * 0.085), pt(L * 0.345, s * L * 0.1)], { w: Math.max(2.8, L * 0.08), prof: P.leaf, dark: 0.98 * a, seed: f.seed + 0.7, sub: 3 });
+        stroke([pt(L * 0.2, s * L * 0.11), pt(L * 0.11, s * L * 0.25), pt(-L * 0.03, s * L * 0.31)], { w: L * 0.09, prof: P.tail, dark: 0.55 * a, dry: [0.1, 0.5], seed: f.seed + 0.8 + s * 0.05, sub: 4 });
+      }
+    }
   }
+  // rain: short slanting flicks of a nearly dry brush
+  for (let i = 0, n = Math.round(day.rain * 170); i < n; i++) {
+    const y = (hash1(i + 17) * 930 + anim * (880 + hash1(i + 3) * 460)) % 930 - 50;
+    const x = hash1(i) * 2200 - 280 - y * 0.17;
+    stroke([[x, y], [x - 9, y + 54]], { w: 2.1, prof: P.leaf, dark: 0.4 * day.rain, seed: hash1(i + 5), sub: 2 });
+  }
+  buildClouds();
   for (const r of rings) {
     const p = r.age / r.life, rad = lerp(8, 24 + 62 * r.s, Math.pow(p, 0.7)), a = Math.pow(1 - p, 1.2);
     for (let seg = 0; seg < 2; seg++) {
@@ -1134,6 +1361,134 @@ function buildStrokes() {
   }
   iSplit = iN;
   buildHeron();
+  buildFly();
+  buildDragon();
+}
+
+// the red dragonfly: four quick pale wings and a slim body
+function buildFly() {
+  if (fly.st === 'away') return;
+  const x = fly.x, y = fly.y, d = fly.d, on = fly.st === 'on', flap = on ? 0 : Math.sin(time * 68);
+  for (const [at, len, back, lift] of [[3, 40, 0.55, 0.9], [-3, 36, 0.85, 0.55], [2, 31, 0.05, 0.7], [-5, 28, 0.7, 0.28]]) {
+    const h = len * (on ? lift * 0.68 : lift * flap + (lift > 0.6 ? 0.2 : -0.2));
+    stroke([[x + d * at, y - 3], [x + d * (at - back * len * 0.45), y - 3 - h * 0.7], [x + d * (at - back * len), y - 3 - h]],
+      { w: 6.5, prof: P.leaf, dark: 0.27, dry: [0, 0.3], seed: 0.15 + len * 0.01, sub: 5 });
+  }
+  stroke([[x + d * 3, y], [x - d * 15, y + 2], [x - d * 31, y - 1]], { w: 5.4, prof: P.tail, dark: 0.98, tint: 1, seed: 0.37 });
+  stroke([[x - d * 2, y], [x + d * 10, y - 1.5]], { w: 8.5, prof: P.leaf, dark: 0.95, tint: 1, seed: 0.39, sub: 5 });
+  stroke([[x + d * 8.5, y - 2], [x + d * 13.5, y - 2]], { w: 6.5, prof: P.leaf, dark: 1, seed: 0.4, sub: 3 });
+}
+
+// cloud scrolls that are brushed in around the climbing dragon, behind everything that moves
+const CLOUDS = [[610, 350, 76, 1], [900, 80, 58, -1], [1370, 300, 66, 1], [1010, -40, 52, -1], [700, -170, 78, 1]];
+const cloudArr = new Float32Array(20);
+const cloudGrow = c => clamp((dragon.t - 0.5 - c * 0.55) / 1.5, 0, 1);
+const cloudStay = () => clamp((dragon.L[dragon.L.length - 1] + DLEN - headS()) / 600, 0, 1);
+function buildClouds() {
+  cloudArr.fill(0);
+  if (!dragon || dragon.t < 0) return;
+  const stay = cloudStay();
+  for (let c = 0; c < CLOUDS.length; c++) {
+    const [x, y, r, dir] = CLOUDS[c], a = cloudGrow(c);
+    cloudArr.set([x, y, r * (0.7 + 0.3 * a), a * stay], c * 4);
+    if (a <= 0) continue;
+    const pts = [];
+    for (let i = 0; i <= 12; i++) { const an = dir * i * 0.56 + c * 1.9, q = r * (0.86 - i * 0.062); pts.push([x + dir * r * 0.5 + Math.cos(an) * q * 1.35, y + Math.sin(an) * q * 0.6]); }
+    stroke(pts, { w: 10, prof: P.tail, dark: 0.34 * stay, dry: [0.05, 0.6], seed: 0.13 + 0.17 * c, side: 0.8 * dir, rev: a, sub: 6 });
+    stroke([[x - r * 2.3, y + r * 0.55], [x - r * 0.9, y + r * 0.76], [x + r * 0.6, y + r * 0.6]], { w: 7, prof: P.leaf, dark: 0.26 * a * stay, dry: [0.2, 0.75], seed: 0.4 + 0.11 * c, sub: 6 });
+  }
+}
+
+// The dragon: a pale body washed out of the paper, an ink back with a ridge of spines and
+// scales, the carp's red running along it, then claws, tail and head.
+function buildDragon() {
+  if (!dragon || dragon.t < 0.1) return;
+  const s = headS(), N = 36, sp = [], side = dragon.side, t = dragon.t;
+  for (let i = 0; i <= N; i++) {
+    const u = i / N, at = s - DLEN * (1 - u);
+    if (at < 0) continue;
+    const a = along(at - 9), b = along(at + 9), p = along(at);
+    let tx = b[0] - a[0], ty = b[1] - a[1];
+    const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+    const mx = ty, my = -tx, wave = Math.sin(at * 0.025 - t * 5.4) * 24 * (1 - u * 0.78);
+    const hw = lerp(4, 31, ease(clamp(u / 0.55, 0, 1))) * (1 - 0.2 * clamp((u - 0.85) / 0.15, 0, 1));
+    sp.push({ x: p[0] + mx * wave, y: p[1] + my * wave, tx, ty, mx, my, hw, u, i });
+  }
+  if (sp.length < 3) return;
+  const off = (p, k, j) => [p.x + p.mx * side * p.hw * k + p.tx * (j || 0), p.y + p.my * side * p.hw * k + p.ty * (j || 0)];
+  for (let k = 1; k < sp.length; k++) {
+    const a = sp[k - 1], b = sp[k];
+    mTri(off(a, 1), off(a, -1), off(b, 1), 3); mTri(off(b, 1), off(a, -1), off(b, -1), 3);
+  }
+  const grow = q => 0.18 + 0.82 * ease(clamp(q / 0.55, 0, 1));
+  stroke(sp.map(p => off(p, 0.36)), { w: 33, prof: grow, dark: 0.46, dry: [0.82, 0.18], seed: 0.34, side: 0.8, sub: 3 });
+  stroke(sp.map(p => off(p, 0.9)), { w: 11, prof: grow, dark: 0.93, dry: [0.55, 0.05], seed: 0.12, side: 0.4, sub: 3 });
+  stroke(sp.map(p => off(p, -0.9)), { w: 5, prof: grow, dark: 0.72, dry: [0.45, 0.1], seed: 0.22, sub: 3 });
+  stroke(sp.map(p => off(p, 0.06)), { w: 9, prof: grow, dark: 0.6, dry: [0.7, 0.25], tint: 1, seed: 0.58, sub: 3 });
+  for (const p of sp) {
+    const base = off(p, 0.92), h = 7 + p.hw * 0.62;
+    stroke([base, [base[0] + p.mx * side * h * 0.7 - p.tx * 7, base[1] + p.my * side * h * 0.7 - p.ty * 7], [base[0] + p.mx * side * h - p.tx * 19, base[1] + p.my * side * h - p.ty * 19]],
+      { w: 4 + p.hw * 0.27, prof: P.tail, dark: 0.92, dry: [0, 0.45], seed: 0.41 + p.i * 0.017, sub: 3 });
+    if (p.hw < 12) continue;
+    for (const [k, q] of [[0.4, 1], [-0.12, 1], [-0.58, 0.7]]) {
+      const c = off(p, k, (p.i % 2) * 7 - (k < 0 ? 6 : 0)), r = p.hw * 0.27 * q;
+      stroke([[c[0] + p.tx * r * 0.6 + p.mx * r, c[1] + p.ty * r * 0.6 + p.my * r], [c[0] - p.tx * r * 0.7, c[1] - p.ty * r * 0.7], [c[0] + p.tx * r * 0.6 - p.mx * r, c[1] + p.ty * r * 0.6 - p.my * r]],
+        { w: 2.6, prof: P.leaf, dark: 0.62 * q, seed: 0.2 + p.i * 0.029 + k * 0.1, sub: 3 });
+    }
+  }
+  // two pairs of claws
+  for (const u of [0.34, 0.74]) {
+    const p = sp.find(q => q.u >= u);
+    if (!p || p.u > u + 0.04) continue;
+    const kick = Math.sin(t * 4.2 + u * 9) * 9;
+    for (const [lead, dk] of [[0, 0.9], [22, 0.55]]) {
+      const hip = off(p, -0.35, lead);
+      const knee = [hip[0] - p.mx * side * (40 - lead * 0.4) - p.tx * 20, hip[1] - p.my * side * (40 - lead * 0.4) - p.ty * 20];
+      const paw = [knee[0] + p.tx * (30 + kick) - p.mx * side * 16, knee[1] + p.ty * (30 + kick) - p.my * side * 16];
+      stroke([hip, knee, paw], { w: 16, prof: P.leg, dark: dk, dry: [0, 0.4], seed: 0.55 + u + lead * 0.01, side: 0.5 });
+      const base = Math.atan2(paw[1] - knee[1], paw[0] - knee[0]);
+      for (const k of [-1.1, -0.38, 0.32, 1.15]) {
+        const an = base + k, mid = [paw[0] + Math.cos(an) * 18, paw[1] + Math.sin(an) * 18];
+        stroke([paw, mid, [mid[0] + Math.cos(an + 0.8 * side) * 13, mid[1] + Math.sin(an + 0.8 * side) * 13]], { w: 6, prof: P.tail, dark: dk, seed: 0.6 + k * 0.1, sub: 4 });
+      }
+    }
+  }
+  // the tail ends in a tuft of dry strokes
+  if (sp[0].u === 0) {
+    const p = sp[0];
+    for (let k = -2; k <= 2; k++) {
+      const w = Math.sin(t * 6 + k) * 11, L = 86 - Math.abs(k) * 12;
+      stroke([[p.x, p.y], [p.x - p.tx * L * 0.45 + p.mx * (k * 13 + w * 0.4), p.y - p.ty * L * 0.45 + p.my * (k * 13 + w * 0.4)], [p.x - p.tx * L + p.mx * (k * 28 + w), p.y - p.ty * L + p.my * (k * 28 + w)]],
+        { w: 10, prof: P.tail, dark: 0.82, dry: [0.1, 0.8], seed: 0.7 + k * 0.05 });
+    }
+  }
+  // the head
+  const H = sp[sp.length - 1], K = 1.22;
+  const hl = (a, b) => [H.x + (H.tx * a + H.mx * side * b) * K, H.y + (H.ty * a + H.my * side * b) * K];
+  mFan(hl(12, 2), [hl(-22, 24), hl(14, 31), hl(48, 19), hl(74, 24), hl(80, 9), hl(30, 0), hl(60, -20), hl(24, -29), hl(-20, -20)], 3);
+  for (let i = 0; i < 8; i++) {
+    const b = lerp(24, -28, i / 7), w = Math.sin(t * 7 + i * 1.3) * 9;
+    stroke([hl(-6, b), hl(-46, b * 1.35 + w * 0.5), hl(-96 - (i % 3) * 18, b * 1.55 + w)], { w: 12, prof: P.tail, dark: 0.84, dry: [0.22, 0.9], seed: 0.21 + i * 0.09, tint: i === 2 ? 1 : 0 });
+  }
+  stroke([hl(-14, 20), hl(8, 31), hl(30, 22), hl(52, 14), hl(70, 23), hl(81, 13)], { w: 11, prof: P.sweep, dark: 0.95, dry: [0, 0.2], seed: 0.14, side: 0.4 });
+  stroke([hl(70, 23), hl(66, 32), hl(57, 28)], { w: 6, prof: P.tail, dark: 0.95, seed: 0.19, sub: 5 });
+  stroke([hl(80, 9), hl(52, 3), hl(24, 1), hl(0, -6)], { w: 6, prof: P.sweep, dark: 0.9, seed: 0.24 });
+  stroke([hl(-12, -14), hl(16, -25), hl(46, -27), hl(62, -18)], { w: 12, prof: P.tail, dark: 0.9, dry: [0, 0.25], seed: 0.29 });
+  stroke([hl(4, -9), hl(32, -15), hl(52, -11), hl(70, -2)], { w: 5.5, prof: P.tail, dark: 0.95, tint: 1, seed: 0.33 });
+  for (const a of [28, 43, 58, 71]) {
+    stroke([hl(a, 4), hl(a - 3, -7)], { w: 4.6, prof: P.tail, dark: 0.92, seed: 0.36 + a * 0.003, sub: 3 });
+    if (a < 60) stroke([hl(a - 8, -22), hl(a - 6, -12)], { w: 4, prof: P.tail, dark: 0.92, seed: 0.46 + a * 0.003, sub: 3 });
+  }
+  stroke([hl(10, 17), hl(25, 18)], { w: 12, prof: P.leaf, dark: 0.92, tint: 1, seed: 0.5, sub: 5 });
+  stroke([hl(18, 17.5), hl(22.5, 18)], { w: 7, prof: P.leaf, dark: 1, seed: 0.53, sub: 3 });
+  stroke([hl(-2, 24), hl(18, 31), hl(38, 22)], { w: 8, prof: P.leaf, dark: 1, seed: 0.57 });
+  stroke([hl(4, 28), hl(-26, 50), hl(-62, 52), hl(-100, 72)], { w: 10, prof: P.tail, dark: 0.97, dry: [0, 0.3], seed: 0.63 });
+  stroke([hl(-36, 51), hl(-50, 72), hl(-52, 90)], { w: 6.5, prof: P.tail, dark: 0.95, seed: 0.66 });
+  stroke([hl(-12, 24), hl(-44, 37), hl(-86, 32)], { w: 8, prof: P.tail, dark: 0.72, dry: [0, 0.45], seed: 0.69 });
+  const w = Math.sin(t * 4.6) * 9;
+  stroke([hl(70, 17), hl(98, 42 + w), hl(74, 74 + w * 1.4), hl(18, 88 + w), hl(-52, 72 + w * 1.8)], { w: 5.4, prof: P.tail, dark: 0.92, seed: 0.74, sub: 9 });
+  stroke([hl(62, 0), hl(92, -26 - w), hl(62, -52 - w), hl(0, -58 - w * 1.5), hl(-46, -48 - w * 2)], { w: 4.4, prof: P.tail, dark: 0.85, seed: 0.79, sub: 9 });
+  stroke([hl(46, -29), hl(30, -46), hl(0, -50)], { w: 6.5, prof: P.tail, dark: 0.78, dry: [0.2, 0.8], seed: 0.83 });
 }
 
 // ---------------------------------------------------------------- render
@@ -1220,7 +1575,13 @@ function render(dt) {
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, simTex[simCur]);
   gl.uniform1i(pComp.u.uMask, 1);
   gl.uniform1i(pComp.u.uInk, 2);
-  gl.uniform1f(pComp.u.uMist, T.mist);
+  gl.uniform1f(pComp.u.uMist, T.mist * (1 - 0.35 * Math.sin(Math.PI * clamp(day.p / 0.75, 0, 1))));
+  const sun = sunAt();
+  gl.uniform4f(pComp.u.uSun, sun[0], sun[1], 37, (1 - day.rain) * (1 - day.dusk));
+  gl.uniform3f(pComp.u.uMoon, MOON[0], MOON[1], MOON[2]);
+  gl.uniform2f(pComp.u.uDusk, day.dusk > 0.001 ? 0.58 : 0, lerp(-440, 2200, day.dusk));
+  gl.uniform1f(pComp.u.uRain, day.rain);
+  gl.uniform4fv(pComp.u.uCloud, cloudArr);
   gl.uniform4f(pComp.u.uField, FX0, WY0, 1 / (FX1 - FX0), 1 / (DH - WY0));
   const vx1 = (W - offX) / S;
   gl.uniform4f(pComp.u.uFront, 1e6, 1e6, 1e6, 1e6);
@@ -1273,30 +1634,74 @@ function render(dt) {
 // ---------------------------------------------------------------- flow, input and loop
 
 const elLabel = document.getElementById('label'), elHint = document.getElementById('hint'), elOver = document.getElementById('over');
+const elCap = document.getElementById('cap'), elWord = document.getElementById('word'), elSnd = document.getElementById('snd');
+function caption(text) { elCap.textContent = text; elCap.classList.remove('gone'); capUntil = time + 6; }
+function say(text, x, y) { elWord.textContent = text; word.x = x; word.y = y; word.t = time; }
+function placeWord() {
+  const age = time - word.t, a = clamp(age / 0.2, 0, 1) * clamp((2.3 - age) / 0.7, 0, 1);
+  elWord.style.opacity = (0.94 * a).toFixed(3);
+  if (a <= 0) return;
+  const dpr = W / (cv.clientWidth || 1);
+  elWord.style.left = clamp((word.x * S + offX) / dpr, 80, Math.max(80, cv.clientWidth - 80)) + 'px';
+  elWord.style.top = ((word.y - 44 - age * 12) * S + offY) / dpr + 'px';
+}
+function setMuted(m) { muted = m; elSnd.textContent = muted ? 'sound off' : 'sound on'; }
+elSnd.addEventListener('click', () => { audio(); setMuted(!muted); elSnd.blur(); });
 function touchUI() {
   touchSeen = true;
+  document.getElementById('overN').textContent = 'tap to wait for another day';
   elHint.innerHTML = 'Tap the water near the beak to strike &middot; tap above the waterline, or below the pond, to wade that way &middot; wait for a fish to rise and darken';
 }
 function begin() {
   if (mode !== 'still') return;
   mode = 'play'; playT = 0;
-  elLabel.classList.add('gone'); elHint.classList.remove('gone');
+  elLabel.classList.add('gone'); elHint.classList.remove('gone'); elSnd.classList.remove('gone');
   sfx.wake();
 }
+// three lines for the day, depending on what became of the old carp
+const POEMS = {
+  taken: ['one strike in the dark', 'the old red carp will never', 'become a dragon'],
+  none: ['nothing in my beak', 'but the old one rose past me', 'wearing the whole sky'],
+  some: ['a few small suppers', 'then the old carp climbed the moon', 'and was not a carp'],
+  many: ['full to the feathers', 'I watched what I could not catch', 'go up through the clouds'],
+};
 function endDay() {
-  mode = 'over'; overT = time;
+  mode = 'over'; overT = time; overShown = false;
+  overWait = elderTaken ? 0.5 : 7.5;
+  if (!elderTaken) {
+    const e = fish.find(f => f.kind === 'elder'), here = e && e.out <= 0;
+    const ox = here ? e.x : MOON[0];
+    loft(ox, here ? e.y : ROAD);
+    face(Math.sign(ox - heron.x) || 1);
+    if (e) e.out = 1e9;
+  }
+  const poem = POEMS[elderTaken ? 'taken' : score <= 0 ? 'none' : score < 11 ? 'some' : 'many'];
+  document.getElementById('overP').innerHTML = poem.map(l => '<div>' + l + '</div>').join('');
+  const record = score > best;
+  const was = best;
+  if (record) { best = score; try { localStorage.setItem('heron.best', String(best)); } catch (e) { /* ignore */ } }
   const title = score <= 0 ? 'An empty beak' : score < 6 ? 'A lean day' : score < 12 ? 'A fair day’s fishing' : score < 20 ? 'A patient hunter' : 'Still water, full belly';
   document.getElementById('overT').textContent = title;
-  document.getElementById('overS').textContent = caught + (caught === 1 ? ' fish' : ' fish') + ' from ' + STRIKES + ' strikes · ' + score + (score === 1 ? ' point' : ' points');
-  elOver.classList.remove('gone'); elHint.classList.add('gone');
+  document.getElementById('overS').textContent = caught + ' fish from ' + STRIKES + ' strikes · ' + score + (score === 1 ? ' point' : ' points')
+    + (record && was > 0 ? ' · your best day yet' : !record && best > 0 ? ' · best day ' + best : '');
+  elHint.classList.add('gone'); elCap.classList.add('gone'); capUntil = 0;
   sfx.over();
 }
 function newDay() {
   strikesLeft = STRIKES; strikes = 0; caught = 0; score = 0; seals = [];
   heron.carry = null; heron.goal = null;
-  for (const f of fish) f.wary = Math.min(f.wary, 0.3);
+  dragon = null; elderTaken = false;
+  fish = fish.filter(f => f.kind !== 'elder');
+  const e = spawnFish('elder', false); e.out = 7; fish.push(e);
+  for (const f of fish) { f.wary = Math.min(f.wary, 0.3); f.saw = 0; }
   mode = 'play'; playT = 0;
-  elOver.classList.add('gone');
+  elOver.classList.add('gone'); elOver.classList.remove('written');
+}
+// After the day: one tap during the dragon brings the words early, the next starts another day.
+function overPress() {
+  const waited = time - overT;
+  if (waited > overWait + 1.2) newDay();
+  else if (waited > 2.5) overWait = Math.min(overWait, waited);
 }
 function toDesign(e) {
   const r = cv.getBoundingClientRect(), k = W / r.width;
@@ -1306,7 +1711,7 @@ function setAim(x, y) { aim.x = x; aim.y = y; aim.on = y > WATER[0] && y < WATER
 function press(x, y) {
   audio();
   if (mode === 'still') { begin(); return; }
-  if (mode === 'over') { if (time - overT > 1.2) newDay(); return; }
+  if (mode === 'over') { overPress(); return; }
   setAim(x, y);
   const side = Math.sign(x - heron.x) || 1, ahead = (x - heron.x) * heron.dir;
   if (!aim.on) {
@@ -1325,7 +1730,10 @@ cv.addEventListener('pointermove', e => { const [x, y] = toDesign(e); setAim(x, 
 cv.addEventListener('pointerleave', () => { aim.on = false; });
 cv.addEventListener('pointerdown', e => {
   if (e.pointerType !== 'mouse' && !touchSeen) touchUI();
-  const [x, y] = toDesign(e); press(x, y);
+  const [x, y] = toDesign(e);
+  // a finger arrives from nowhere: that is not the head hurrying across the water
+  if (e.pointerType !== 'mouse') { setAim(x, y); const a = aimTarget(); heron.ax0 = a.x; heron.ay0 = a.y; }
+  press(x, y);
 });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
@@ -1334,9 +1742,9 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyD' || e.code === 'ArrowRight') { keys.right = true; audio(); begin(); }
   else if (e.code === 'Space' || e.code === 'Enter') {
     e.preventDefault(); audio();
-    if (mode === 'still') begin(); else if (mode === 'over') { if (time - overT > 1.2) newDay(); } else strike();
+    if (mode === 'still') begin(); else if (mode === 'over') overPress(); else strike();
   }
-  else if (e.code === 'KeyM') muted = !muted;
+  else if (e.code === 'KeyM') setMuted(!muted);
   else if (e.code === 'KeyF') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); }
 });
 addEventListener('keyup', e => {
@@ -1350,8 +1758,9 @@ function camera(dt) {
   if (camLock) return;
   const visHalf = W / 2 / S;
   if (!(visHalf < DW / 2)) { view.cx = DW / 2; return; }
-  const target = clamp(heron.x + heron.dir * 70, visHalf, DW - visHalf);
-  view.cx = mode === 'still' ? target : view.cx + (target - view.cx) * (1 - Math.exp(-dt * 1.4));
+  const lead = dragon && dragon.t > 0.1 ? along(headS())[0] : heron.x + heron.dir * 70;     // on a tall screen, look where the dragon goes
+  const target = clamp(lead, visHalf, DW - visHalf);
+  view.cx = mode === 'still' ? target : view.cx + (target - view.cx) * (1 - Math.exp(-dt * (dragon ? 2.4 : 1.4)));
 }
 function tick(dt) {
   time += dt; reachShow = Math.max(0, reachShow - dt);
@@ -1364,8 +1773,12 @@ function tick(dt) {
     hudA = Q.has('nohud') ? 0 : Math.min(1, hudA + dt / 1.5);
     if (playT > 14 || strikes > 0) elHint.classList.add('gone');
     update(ld);
+    ambience(dt);
   }
+  if (capUntil && time > capUntil) { elCap.classList.add('gone'); capUntil = 0; }
+  if (mode === 'over' && !overShown && time - overT >= overWait) { overShown = true; elOver.classList.remove('gone'); elOver.classList.add('written'); }
   resize(); camera(dt); resize(); buildStrokes(); render(ld);
+  placeWord();
 }
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
@@ -1381,6 +1794,14 @@ window.HERON = {
   get score() { return score; }, get caught() { return caught; }, get strikesLeft() { return strikesLeft; },
   get segments() { return iN / 6; }, get reachShow() { return reachShow; }, get seals() { return seals.length; },
   begin, newDay, strike, aimTarget, press,
+  day, fly, get dragon() { return dragon; }, get elderTaken() { return elderTaken; }, get best() { return best; }, endDay,
+  // jump to the part of the day after n strikes
+  skip(n) {
+    strikes = n; strikesLeft = STRIKES - n; day.p = Math.min(1, n / STRIKES);
+    day.wet = n / STRIKES > 0.36 && n / STRIKES < 0.7; day.dark = n / STRIKES > 0.7;
+    day.rain = day.wet ? 1 : 0; day.dusk = day.dark ? 1 : 0;
+    if (day.dark) for (const f of fish) if (f.kind === 'elder' && !elderTaken) { f.out = Math.min(f.out, 0.01); f.gt = 0; }
+  },
   aim(x, y) { setAim(x, y); },
   walk(dir) { heron.auto = dir; },
   view(cx, cy, z) { camLock = cx !== undefined; if (camLock) { view.cx = cx; view.cy = cy; view.z = z || 1; } else { view.cy = DH / 2; view.z = 1; } },
