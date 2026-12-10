@@ -21,7 +21,7 @@
 "use strict";
 // Nuts! — browser port of the Godot project "Nuts!" (E:\AI Projects\games\squirrel).
 // Logic, level generation and layout follow scripts/game.gd, game_logic.gd, level_data.gd and procedural_audio.gd.
-// All art is drawn in code at start-up; the page loads no image files.
+// All art is rendered in code, at start-up or on first use (see "drawn art"); the page loads no image files.
 
 // ---------------------------------------------------------------- constants
 const W = 1080, H = 1920, SAFE_TOP = 84;
@@ -319,7 +319,7 @@ class GameLogic {
 
 // ---------------------------------------------------------------- canvas and images
 const canvas = document.getElementById("game");
-const ctx = canvas.getContext("2d");
+let ctx = canvas.getContext("2d"); // swapped briefly to pre-draw panels
 let viewScale = 1, viewX = 0, viewY = 0;
 function resize() {
   const vw = window.innerWidth, vh = window.innerHeight;
@@ -336,10 +336,12 @@ let artReady = false;
 resize();
 
 // ---------------------------------------------------------------- drawn art
-// Every sprite, texture and backdrop is painted into an offscreen canvas at start-up, in the same
-// layouts the Godot textures used (4-cell item strips, a 4x3 squirrel sheet, 2x2 hazard sheet).
+// Every sprite, texture and backdrop is rendered in code at start-up; no image files are loaded.
+// Solid things (squirrel, nuts, cones, birds, boughs) are 3D shapes rasterised into a depth buffer and
+// lit per pixel, with fur and moss strands painted over them. Backdrops are stacked layers with
+// depth-of-field blur, haze and light shafts. Layouts match the Godot sheets, so game code is unchanged.
 const img = {};
-function mk(w, h, fn) { const c = document.createElement("canvas"); c.width = w; c.height = h; fn(c.getContext("2d"), w, h); return c; }
+function mk(w, h, fn) { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); fn(c.getContext("2d"), c.width, c.height); return c; }
 function mix(a, b, t) { const A = hexRGB(a), B = hexRGB(b); return rgba(lerp(A[0], B[0], t), lerp(A[1], B[1], t), lerp(A[2], B[2], t), 1); }
 function E(g, x, y, rx, ry, fill, rot = 0) { g.beginPath(); g.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), rot, 0, TAU); if (fill) { g.fillStyle = fill; g.fill(); } }
 function P(g, pts, fill, stroke, lw) {
@@ -355,500 +357,1347 @@ function bez(p0, c1, c2, p1, t) {
   const u = 1 - t;
   return [u*u*u*p0[0] + 3*u*u*t*c1[0] + 3*u*t*t*c2[0] + t*t*t*p1[0], u*u*u*p0[1] + 3*u*u*t*c1[1] + 3*u*t*t*c2[1] + t*t*t*p1[1]];
 }
-// A filled curve whose width tapers from w0 to w1 (boughs, roots, branches).
-function taper(g, p0, c1, c2, p1, w0, w1, fill) {
-  const left = [], right = [], N = 24;
+const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+const blend3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+// ---- value noise (optionally tiling every px by py cells)
+const NOISE = (() => { const r = new Rng(90210), t = new Float32Array(65536); for (let i = 0; i < 65536; i++) t[i] = r.randf(); return t; })();
+function noise(x, y, px = 256, py = 256) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const x0 = ((xi % px) + px) % px, y0 = ((yi % py) + py) % py, x1 = (x0 + 1) % px, y1 = (y0 + 1) % py;
+  const a = NOISE[y0 * 256 + x0], b = NOISE[y0 * 256 + x1], c = NOISE[y1 * 256 + x0], d = NOISE[y1 * 256 + x1];
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+const fbm = (x, y) => noise(x, y) * 0.55 + noise(x * 2.03 + 17, y * 2.01 + 9) * 0.3 + noise(x * 4.1 + 31, y * 4.07 + 47) * 0.15;
+
+// ---------------------------------------------------------------- the solid renderer
+// Orthographic, +z toward the viewer, y down. Parts are given in design units and scaled by `s`.
+class Solid {
+  constructor(w, h, s = 1) {
+    this.s = s; this.w = Math.max(1, Math.round(w * s)); this.h = Math.max(1, Math.round(h * s));
+    const n = this.w * this.h;
+    this.z = new Float32Array(n); this.a = new Float32Array(n); this.col = new Float32Array(n * 3); this.nr = new Float32Array(n * 3);
+    this.spec = new Float32Array(n); this.gloss = new Float32Array(n); this.fur = new Float32Array(n); this.flow = new Float32Array(n * 2);
+    this.m = { r: 0, g: 0, b: 0, spec: 0, gloss: 12, fur: 0, fx: 0, fy: 1, dx: 0, dy: 0 };
+  }
+  put(i, z, cov, nx, ny, nz, k) {
+    const m = this.m, a = this.a[i];
+    const t = a <= 0 ? 1 : clamp((z - this.z[i]) / (2 * k) + 0.5, 0, 1) * cov;
+    if (t <= 0) { if (cov > a) this.a[i] = cov; return; }
+    const j = i * 3, u = 1 - t;
+    this.col[j] = this.col[j] * u + m.r * t; this.col[j + 1] = this.col[j + 1] * u + m.g * t; this.col[j + 2] = this.col[j + 2] * u + m.b * t;
+    this.nr[j] = this.nr[j] * u + nx * t; this.nr[j + 1] = this.nr[j + 1] * u + ny * t; this.nr[j + 2] = this.nr[j + 2] * u + nz * t;
+    this.spec[i] = this.spec[i] * u + m.spec * t; this.gloss[i] = this.gloss[i] * u + m.gloss * t; this.fur[i] = this.fur[i] * u + m.fur * t;
+    this.flow[i * 2] = this.flow[i * 2] * u + m.fx * t; this.flow[i * 2 + 1] = this.flow[i * 2 + 1] * u + m.fy * t;
+    this.z[i] = a <= 0 ? z : Math.max(this.z[i], this.z[i] * u + z * t);
+    if (cov > a) this.a[i] = cov;
+  }
+  reset() { const m = this.m; m.spec = 0.05; m.gloss = 10; m.fur = 0; m.fx = 0; m.fy = 1; m.dx = 0; m.dy = 0; }
+  // Ellipsoid: centre c, radii r, either `roll` (in the screen plane) or explicit local axes.
+  ell(c, r, mat, o = {}) {
+    const s = this.s, cx = c[0] * s, cy = c[1] * s, cz = c[2] * s, rx = r[0] * s, ry = r[1] * s, rz = r[2] * s;
+    const roll = o.roll || 0, co = Math.cos(roll), si = Math.sin(roll);
+    const [ax, ay, az] = o.axes || [[co, si, 0], [-si, co, 0], [0, 0, 1]];
+    const ex = Math.hypot(ax[0] * rx, ay[0] * ry, az[0] * rz), ey = Math.hypot(ax[1] * rx, ay[1] * ry, az[1] * rz);
+    const reff = Math.max(1, Math.min(ex, ey)), k = (o.k === undefined ? 3 : o.k) * s;
+    const d0 = ax[2] / rx, d1 = ay[2] / ry, d2 = az[2] / rz, A = d0 * d0 + d1 * d1 + d2 * d2;
+    const x0 = Math.max(0, Math.floor(cx - ex - 1)), x1 = Math.min(this.w - 1, Math.ceil(cx + ex + 1));
+    const y0 = Math.max(0, Math.floor(cy - ey - 1)), y1 = Math.min(this.h - 1, Math.ceil(cy + ey + 1));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const px = x + 0.5 - cx, py = y + 0.5 - cy;
+      const q0 = (px * ax[0] + py * ax[1]) / rx, q1 = (px * ay[0] + py * ay[1]) / ry, q2 = (px * az[0] + py * az[1]) / rz;
+      const b = q0 * d0 + q1 * d1 + q2 * d2, qq = q0 * q0 + q1 * q1 + q2 * q2;
+      const mm = Math.sqrt(Math.max(0, qq - b * b / A)), cov = clamp((1 - mm) * reff + 0.5, 0, 1);
+      if (cov <= 0) continue;
+      const u = (-b + Math.sqrt(Math.max(0, b * b - A * (qq - 1)))) / A;
+      const h0 = q0 + u * d0, h1 = q1 + u * d1, h2 = q2 + u * d2;
+      let nx = ax[0] * h0 / rx + ay[0] * h1 / ry + az[0] * h2 / rz, ny = ax[1] * h0 / rx + ay[1] * h1 / ry + az[1] * h2 / rz, nz = ax[2] * h0 / rx + ay[2] * h1 / ry + az[2] * h2 / rz;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      this.reset();
+      mat(this.m, h0, h1, h2, (x + 0.5) / s, (y + 0.5) / s);
+      this.put(y * this.w + x, cz + u, cov, nx / l + this.m.dx, ny / l + this.m.dy, nz / l, k);
+    }
+  }
+  // Surface of revolution about a vertical axis: half(y) gives the radius; mat gets (angle, y).
+  revolve(cx, y0, y1, cz, half, mat, o = {}) {
+    const s = this.s, k = (o.k === undefined ? 1 : o.k) * s, bottom = o.bottom;
+    const top = Math.max(0, Math.floor(y0 * s)), end = Math.min(this.h - 1, Math.ceil((y1 + (o.sag || 0)) * s));
+    for (let y = top; y <= end; y++) {
+      const dy = (y + 0.5) / s, yy = Math.min(y1, dy), w = half(yy), dw = (half(Math.min(y1, yy + 0.6)) - half(Math.max(y0, yy - 0.6))) / 1.2;
+      if (w <= 0.2 || dy < y0) continue;
+      for (let x = Math.max(0, Math.floor((cx - w) * s - 1)); x <= Math.min(this.w - 1, Math.ceil((cx + w) * s + 1)); x++) {
+        const dx = (x + 0.5) / s - cx, q = clamp(dx / w, -1, 1);
+        let cov = clamp((w - Math.abs(dx)) * s + 0.5, 0, 1);
+        if (bottom) cov *= clamp((bottom(q) - dy) * s + 0.5, 0, 1); else if (dy > y1) cov = 0;
+        if (cov <= 0) continue;
+        const z = Math.sqrt(Math.max(0, 1 - q * q));
+        let nx = q, ny = -clamp(dw, -3, 3) * 0.9, nz = z;
+        const l = Math.hypot(nx, ny, nz) || 1;
+        this.reset();
+        mat(this.m, Math.asin(q), dy, q);
+        this.put(y * this.w + x, (cz + z * w) * s, cov, nx / l + this.m.dx, ny / l + this.m.dy, nz / l, k);
+      }
+    }
+  }
+  // Tapered tube along a polyline of [x, y, radius, z]; mat gets (distance along, distance around).
+  tube(pts, mat, o = {}) {
+    const s = this.s, k = (o.k === undefined ? 4 : o.k) * s;
+    let along = 0;
+    for (let n = 0; n < pts.length - 1; n++) {
+      const [ax, ay, ar, az = 0] = pts[n], [bx, by, br, bz = 0] = pts[n + 1];
+      const len = Math.hypot(bx - ax, by - ay) || 1, tx = (bx - ax) / len, ty = (by - ay) / len, rm = Math.max(ar, br);
+      const x0 = Math.max(0, Math.floor((Math.min(ax, bx) - rm) * s)), x1 = Math.min(this.w - 1, Math.ceil((Math.max(ax, bx) + rm) * s));
+      const y0 = Math.max(0, Math.floor((Math.min(ay, by) - rm) * s)), y1 = Math.min(this.h - 1, Math.ceil((Math.max(ay, by) + rm) * s));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const px = (x + 0.5) / s - ax, py = (y + 0.5) / s - ay;
+        const run = px * tx + py * ty, h = clamp(run, 0, len), f = h / len, r = ar + (br - ar) * f;
+        const ox = px - tx * h, oy = py - ty * h, d = Math.hypot(ox, oy), cov = clamp((r - d) * s + 0.5, 0, 1);
+        if (cov <= 0) continue;
+        const q = Math.min(1, d / Math.max(0.01, r)), z = Math.sqrt(1 - q * q), across = clamp((px * -ty + py * tx) / Math.max(0.01, r), -1, 1);
+        const nx = d > 0.001 ? ox / d * q : 0, ny = d > 0.001 ? oy / d * q : 0;
+        this.reset();
+        mat(this.m, along + run, across * r * 1.15, tx, ty);
+        this.put(y * this.w + x, (az + (bz - az) * f + z * r) * s, cov, nx + this.m.dx, ny + this.m.dy, z, k);
+      }
+      along += len;
+    }
+  }
+  // One lighting pass (warm sun from upper left, cool sky fill, back rim, contact shade) then strands.
+  render(o = {}) {
+    const { w, h, s } = this, out = new ImageData(w, h), D = out.data, Z = this.z, A = this.a;
+    const lx = -0.52, ly = -0.64, lz = 0.57, hx = -0.294, hy = -0.362, hz = 0.884, exposure = o.exposure || 1;
+    const ao = Math.max(1, Math.round(5 * s)), offs = [[ao, 0], [-ao, 0], [0, ao], [0, -ao], [ao * 2, -ao], [-ao * 2, -ao], [ao, -ao * 2], [-ao, ao]];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (A[i] <= 0) continue;
+      const j = i * 3;
+      let nx = this.nr[j], ny = this.nr[j + 1], nz = this.nr[j + 2];
+      const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      let occ = 0;
+      for (const [ox, oy] of offs) {
+        const qx = x + ox, qy = y + oy;
+        if (qx < 0 || qy < 0 || qx >= w || qy >= h) continue;
+        const q = qy * w + qx;
+        if (A[q] > 0.5) occ += clamp((Z[q] - Z[i] - 2 * s) / (14 * s), 0, 1);
+      }
+      let shade = 1;
+      for (let t = 1; t <= 7 && shade >= 0.55; t++) {
+        const qx = Math.round(x + lx * t * 3.2 * s), qy = Math.round(y + ly * t * 3.2 * s);
+        if (qx < 0 || qy < 0 || qx >= w || qy >= h) break;
+        const q = qy * w + qx, gap = Z[q] - (Z[i] + lz * t * 3.2 * s);
+        if (A[q] > 0.5 && gap > 2.5 * s && gap < 60 * s) shade = Math.min(shade, 1 - 0.48 * smooth(2.5 * s, 7 * s, gap));
+      }
+      const amb = 1 - Math.min(0.72, occ * 0.2);
+      const ndl = nx * lx + ny * ly + nz * lz, key = clamp((ndl + 0.28) / 1.28, 0, 1) * shade * 1.3;
+      const sky = 0.5 - 0.5 * ny;
+      const ar = (0.20 + 0.14 * sky + 0.10 * (1 - sky)) * amb, ag = (0.17 + 0.19 * sky + 0.07 * (1 - sky)) * amb, ab = (0.15 + 0.30 * sky) * amb;
+      const edge = 1 - nz, rim = edge * edge * Math.max(0, nx * 0.75 - ny * 0.55) * 0.9 * amb;
+      const nh = Math.max(0, nx * hx + ny * hy + nz * hz), sp = this.spec[i] * Math.pow(nh, this.gloss[i]) * shade;
+      const cr = this.col[j] / 255, cg = this.col[j + 1] / 255, cb = this.col[j + 2] / 255;
+      const R0 = cr * cr * (key * 1.12 + ar + rim * 1.6) + sp + rim * 0.05;
+      const G0 = cg * cg * (key * 1.0 + ag + rim * 1.2) + sp * 0.95 + rim * 0.035;
+      const B0 = cb * cb * (key * 0.86 + ab + rim * 0.8) + sp * 0.85 + rim * 0.02;
+      D[i * 4] = 255 * Math.sqrt(clamp(R0 * exposure, 0, 1));
+      D[i * 4 + 1] = 255 * Math.sqrt(clamp(G0 * exposure, 0, 1));
+      D[i * 4 + 2] = 255 * Math.sqrt(clamp(B0 * exposure, 0, 1));
+      D[i * 4 + 3] = 255 * A[i];
+    }
+    return mk(w, h, g => { g.putImageData(out, 0, 0); if (o.strands !== false) this.strands(g, D, o); });
+  }
+  // Fur: short curved strokes seeded on a jittered grid, coloured from the lit surface underneath.
+  strands(g, D, o) {
+    const { w, h, s } = this, rng = new Rng(o.seed || 31), step = Math.max(1.4, (o.step || 1.5) * s);
+    const slabs = [new Map(), new Map(), new Map()];
+    let zmin = 1e9, zmax = -1e9;
+    for (let i = 0; i < w * h; i++) if (this.fur[i] > 0.3) { zmin = Math.min(zmin, this.z[i]); zmax = Math.max(zmax, this.z[i]); }
+    if (zmin > zmax) return;
+    for (let gy = 0; gy < h; gy += step) for (let gx = 0; gx < w; gx += step) {
+      const x = clamp(Math.floor(gx + rng.randf() * step), 0, w - 1), y = clamp(Math.floor(gy + rng.randf() * step), 0, h - 1), i = y * w + x;
+      const len = this.fur[i] * s * (0.6 + rng.randf() * 0.8);
+      if (this.fur[i] <= 0.3 || this.a[i] < 0.3) continue;
+      let fx = this.flow[i * 2], fy = this.flow[i * 2 + 1];
+      const fl = Math.hypot(fx, fy) || 1, turn = (rng.randf() - 0.5) * 0.7, c = Math.cos(turn), sn = Math.sin(turn);
+      [fx, fy] = [(fx * c - fy * sn) / fl, (fx * sn + fy * c) / fl];
+      const roll = rng.randf(), k = roll < 0.07 ? 1.65 : roll < 0.28 ? 0.55 : 0.86 + rng.randf() * 0.42;
+      const q = v => Math.min(255, Math.round(v * k / 12) * 12);
+      const key = `rgb(${q(D[i * 4])},${q(D[i * 4 + 1])},${q(D[i * 4 + 2])})`;
+      const slab = slabs[Math.min(2, Math.floor((this.z[i] - zmin) / (zmax - zmin + 1) * 3))];
+      let path = slab.get(key);
+      if (!path) slab.set(key, path = new Path2D());
+      path.moveTo(x - fx * len * 0.25, y - fy * len * 0.25);
+      path.quadraticCurveTo(x + fx * len * 0.4 - fy * len * 0.12, y + fy * len * 0.4 + fx * len * 0.12, x + fx * len * 0.85, y + fy * len * 0.85);
+    }
+    g.lineCap = "round"; g.lineWidth = Math.max(0.7, (o.width || 0.7) * s); g.globalAlpha = o.alpha || 0.82;
+    for (const slab of slabs) for (const [key, path] of slab) { g.strokeStyle = key; g.stroke(path); }
+    g.globalAlpha = 1;
+  }
+}
+
+// ---------------------------------------------------------------- squirrel
+const HIDE = { back: [138, 82, 46], flank: [172, 98, 48], warm: [196, 118, 58], cream: [232, 212, 178], tail: [150, 74, 32], frost: [222, 168, 110] };
+function hair(m, x, y, base) { // agouti grizzle: every hair is banded, so the coat speckles
+  const n = noise(x * 0.85, y * 0.85) * 0.6 + noise(x * 0.23 + 40, y * 0.23) * 0.4, k = 0.62 + n * 0.78;
+  m.r = Math.min(255, base[0] * k); m.g = Math.min(255, base[1] * k); m.b = Math.min(255, base[2] * k); m.spec = 0.05; m.gloss = 8;
+}
+const away = (m, x, y, ox, oy, gx = 0, gy = 0) => { const dx = x - ox, dy = y - oy, l = Math.hypot(dx, dy) || 1; m.fx = dx / l + gx; m.fy = dy / l + gy; };
+function matBody(origin, fur = 6) {
+  return (m, a, b, c, x, y) => { hair(m, x, y, blend3(HIDE.back, HIDE.warm, smooth(-0.8, 0.7, b + a * 0.25))); m.fur = fur; away(m, x, y, origin[0], origin[1], -0.15, 0.35); };
+}
+function matHead(nose, fur = 3.2, tone = null) {
+  return (m, a, b, c, x, y) => { hair(m, x, y, tone || blend3(HIDE.back, HIDE.warm, smooth(-0.75, 0.55, b))); m.fur = fur; away(m, x, y, nose[0], nose[1], 0, 0.08); };
+}
+const matBelly = (m, a, b, c, x, y) => { hair(m, x, y, [236, 214, 178]); const k = 0.8 + noise(x * 0.6, y * 0.6) * 0.3; m.r = Math.min(255, 224 * k); m.g = Math.min(255, 202 * k); m.b = Math.min(255, 166 * k); m.fur = 4.5; m.fx = a * 0.3; m.fy = 1; };
+const matPaw = (m, a, b, c, x, y) => { hair(m, x, y, [156, 100, 62]); m.fur = 2; m.fx = 1; m.fy = 0.25; };
+const matToe = (m, a, b, c, x, y) => { hair(m, x, y, [132, 88, 66]); m.spec = 0.15; m.gloss = 20; };
+const matEye = (m, a, b) => { const iris = smooth(0.75, 0.45, Math.hypot(a, b)); m.r = 20 + iris * 22; m.g = 11 + iris * 8; m.b = 7; m.spec = 1.4; m.gloss = 90; };
+const matNose = (m, a, b, c, x, y) => { const k = 0.8 + noise(x * 1.6, y * 1.6) * 0.45; m.r = 92 * k; m.g = 56 * k; m.b = 50 * k; m.spec = 0.45; m.gloss = 28; };
+const matEarIn = (m, a, b, c, x, y) => { hair(m, x, y, [188, 128, 104]); m.fur = 2.4; m.fx = a * 0.4; m.fy = -1; };
+const matRing = (m, a, b, c, x, y) => { hair(m, x, y, [226, 192, 150]); m.fur = 1.4; m.fx = a; m.fy = b; };
+
+// A bushy tail: a chain of soft blobs with long hair swept toward the tip and out from the spine.
+function tail(S, p0, c1, c2, p1, widths, z, fur = 15) {
+  const N = 20;
   for (let i = 0; i <= N; i++) {
-    const t = i / N, a = bez(p0, c1, c2, p1, t), b = bez(p0, c1, c2, p1, Math.min(1, t + 0.01)), c = bez(p0, c1, c2, p1, Math.max(0, t - 0.01));
-    let nx = -(b[1] - c[1]), ny = b[0] - c[0]; const len = Math.hypot(nx, ny) || 1; nx /= len; ny /= len;
-    const w = lerp(w0, w1, t) / 2;
-    left.push([a[0] + nx * w, a[1] + ny * w]); right.push([a[0] - nx * w, a[1] - ny * w]);
-  }
-  P(g, left.concat(right.reverse()), fill);
-}
-
-const FUR = "#b8642c", FUR_D = "#7c3f1b", FUR_L = "#dc8a4c", BELLY = "#f2d7a6", INK = "#2a160b";
-// Ellipse lit from the upper left, with a warm highlight and a dark rim.
-function shadeE(g, x, y, rx, ry, base, rot = 0, light = 0.3, dark = 0.34) {
-  const gr = g.createRadialGradient(x - rx * 0.35, y - ry * 0.45, Math.min(rx, ry) * 0.08, x, y, Math.max(rx, ry) * 1.05);
-  gr.addColorStop(0, mix(base, "#fff3dc", light)); gr.addColorStop(0.55, base); gr.addColorStop(1, mix(base, "#1a0c04", dark));
-  E(g, x, y, rx, ry, gr, rot);
-}
-// Short fur strands around an ellipse's outline.
-function furEdge(g, x, y, rx, ry, color, n, len, from = 0, to = TAU) {
-  for (let k = 0; k < n; k++) {
-    const a = from + (to - from) * (k + 0.5) / n, c = Math.cos(a), s = Math.sin(a);
-    L(g, [[x + c * rx * 0.86, y + s * ry * 0.86], [x + c * (rx + len), y + s * (ry + len) + len * 0.25]], color, Math.max(1.5, len * 0.32));
+    const t = i / N, q = bez(p0, c1, c2, p1, t), q2 = bez(p0, c1, c2, p1, Math.min(1, t + 0.03)), q1 = bez(p0, c1, c2, p1, Math.max(0, t - 0.03));
+    let tx = q2[0] - q1[0], ty = q2[1] - q1[1]; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
+    const r = t < 0.55 ? lerp(widths[0], widths[1], smooth(0, 0.55, t)) : lerp(widths[1], widths[2], smooth(0.55, 1, t));
+    S.ell([q[0], q[1], z + t * 6], [r, r, r * 0.8], (m, a, b, c, x, y) => {
+      const d = Math.min(1, Math.hypot(a, b));
+      const streak = noise((a * -ty + b * tx) * r * 0.55 + 9, t * 9);
+      let base = blend3(HIDE.tail, HIDE.warm, smooth(0.15, 0.75, d + (streak - 0.5) * 0.7));
+      base = blend3(base, HIDE.frost, smooth(0.72, 1, d) * smooth(0.45, 0.7, noise(x * 0.4, y * 0.4)));
+      hair(m, x, y, base);
+      m.fur = fur * (0.45 + d * 0.65) * (r / widths[1] * 0.5 + 0.5);
+      m.fx = tx * 0.85 + a * 0.95; m.fy = ty * 0.85 + b * 0.95;
+    }, { k: 12 });
   }
 }
-function bushyTail(g, p0, c1, c2, p1, w) {
-  const N = 22, pts = [];
-  for (let i = 0; i <= N; i++) { const t = i / N, q = bez(p0, c1, c2, p1, t); pts.push([q[0], q[1], w * (0.45 + 0.55 * Math.sin(Math.PI * Math.min(1, t * 0.85 + 0.15))), t]); }
-  for (const [x, y, r, t] of pts) {
-    E(g, x, y, r + 5, r + 5, FUR_D);
-    for (let k = 0; k < 6; k++) { const a = k * TAU / 6 + t * 5; L(g, [[x + Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7], [x + Math.cos(a) * (r + 10), y + Math.sin(a) * (r + 10)]], FUR_D, 3.2); }
+function limb(S, from, to, r0, r1, z, mat, k = 4) {
+  const dx = to[0] - from[0], dy = to[1] - from[1], len = Math.hypot(dx, dy), roll = Math.atan2(dy, dx);
+  S.ell([from[0] + dx * 0.3, from[1] + dy * 0.3, z], [len * 0.36 + r0, r0, r0], mat, { roll, k });
+  S.ell([from[0] + dx * 0.72, from[1] + dy * 0.72, z + 1], [len * 0.34 + r1, r1, r1], mat, { roll, k });
+}
+function toes(S, x, y, z, dirx, diry, n = 3, len = 5) {
+  for (let i = 0; i < n; i++) {
+    const o = (i - (n - 1) / 2) * 2.7, roll = Math.atan2(diry, dirx);
+    S.ell([x + dirx * 3 - diry * o, y + diry * 3 + dirx * o, z + i * 0.6], [len, 1.5, 1.8], matToe, { roll, k: 0.8 });
   }
-  for (const [x, y, r] of pts) shadeE(g, x, y, r, r, FUR, 0, 0.22, 0.22);
-  const curve = () => { g.beginPath(); g.moveTo(...p0); g.bezierCurveTo(...c1, ...c2, ...p1); };
-  g.lineCap = "round";
-  g.globalAlpha = 0.55; curve(); g.strokeStyle = FUR_L; g.lineWidth = w * 0.5; g.stroke();
-  g.globalAlpha = 0.35; curve(); g.strokeStyle = "#ffe2b4"; g.lineWidth = w * 0.14; g.stroke();
-  g.globalAlpha = 0.16;
-  for (let i = 1; i < N; i += 2) {
-    const [x, y, r, t] = pts[i];
-    for (let k = -1; k <= 1; k += 2) L(g, [[x + k * r * 0.25, y - r * 0.2], [x + k * r * 0.55, y + r * 0.25]], "#5a2a0e", 2);
+}
+// Side-view head facing right, centred at (x, y).
+function headSide(S, x, y, k, z = 14) {
+  const nose = [x + 41 * k, y + 5 * k];
+  S.ell([x - 5 * k, y - 28 * k, z - 22], [7 * k, 17 * k, 5 * k], matHead([x, y], 2.4, [110, 64, 38]), { roll: 0.22, k: 1.5 });
+  S.ell([x, y, z], [29 * k, 26 * k, 24 * k], matHead(nose), { k: 6 });
+  S.ell([x + 18 * k, y + 1 * k, z + 3], [20 * k, 15 * k, 18 * k], matHead(nose, 2.4), { roll: 0.2, k: 7 });
+  S.ell([x + 29 * k, y + 7 * k, z + 5], [13 * k, 11.5 * k, 13 * k], matHead(nose, 1.8, [190, 124, 70]), { k: 6 });
+  S.ell([x + 17 * k, y + 13 * k, z + 12], [17 * k, 11 * k, 14 * k], matHead(nose, 2.8, [208, 160, 108]), { k: 7 });
+  S.ell([x + 26 * k, y + 18 * k, z + 9], [11 * k, 6 * k, 9 * k], matBelly, { k: 3 });
+  S.ell([x + 40.5 * k, y + 4 * k, z + 13], [4.6 * k, 4.4 * k, 4.5 * k], matNose, { k: 1.2 });
+  S.ell([x + 11 * k, y - 6 * k, z + 21 * k], [9.8 * k, 9.6 * k, 5 * k], matRing, { k: 1.5 });
+  S.ell([x + 12 * k, y - 6 * k, z + 25 * k], [7 * k, 7.2 * k, 5 * k], matEye, { k: 0.5 });
+  S.ell([x - 15 * k, y - 26 * k, z + 8], [9 * k, 18 * k, 6 * k], matHead([x, y], 2.6), { roll: -0.3, k: 2 });
+  S.ell([x - 13.5 * k, y - 25 * k, z + 13], [5 * k, 12.5 * k, 3 * k], matEarIn, { roll: -0.3, k: 1 });
+}
+// Whiskers, ear tuft, catchlights and mouth, drawn over the rendered fur.
+function faceDetail(g, s, x, y, k) {
+  g.save(); g.scale(s, s); g.lineCap = "round";
+  const rng = new Rng(517);
+  for (let i = 0; i < 26; i++) {
+    const bx = x - 20.5 * k + (rng.randf() - 0.5) * 7 * k, by = y - 42 * k + rng.randf() * 5 * k;
+    g.beginPath(); g.moveTo(bx, by); g.quadraticCurveTo(bx - 2 * k, by - 7 * k, bx - (3 + rng.randf() * 7) * k, by - (6 + rng.randf() * 9) * k);
+    g.strokeStyle = i % 3 ? "rgba(98,52,28,0.85)" : "rgba(176,116,70,0.8)"; g.lineWidth = 0.8; g.stroke();
   }
-  g.globalAlpha = 1;
-}
-function squirrelHead(g, x, y, r) { // side view, facing right
-  P(g, [[x - r*0.62, y - r*0.55], [x - r*0.32, y - r*1.6], [x + r*0.12, y - r*0.72]], FUR_D);
-  L(g, [[x - r*0.32, y - r*1.6], [x - r*0.36, y - r*1.82]], FUR_D, r * 0.12); // ear tuft
-  const eg = g.createLinearGradient(x, y - r*1.25, x, y - r*0.7); eg.addColorStop(0, "#f2b394"); eg.addColorStop(1, "#c9785a");
-  P(g, [[x - r*0.46, y - r*0.68], [x - r*0.32, y - r*1.25], [x - r*0.03, y - r*0.78]], eg);
-  shadeE(g, x, y, r, r * 0.92, FUR);
-  furEdge(g, x, y, r, r * 0.92, FUR, 7, r * 0.18, Math.PI * 0.55, Math.PI * 1.25);
-  shadeE(g, x + r*0.62, y + r*0.18, r*0.56, r*0.42, FUR_L, 0, 0.35, 0.15);
-  shadeE(g, x + r*0.32, y + r*0.44, r*0.5, r*0.34, BELLY, 0, 0.3, 0.12);
-  E(g, x + r*0.48, y + r*0.32, r*0.18, r*0.1, "rgba(230,120,110,0.35)");
-  E(g, x + r*1.12, y + r*0.05, r*0.14, r*0.12, INK);
-  E(g, x + r*1.08, y + r*0.0, r*0.05, r*0.04, "rgba(255,255,255,0.6)");
-  for (const k of [-1, 1]) L(g, [[x + r*0.95, y + r*0.22], [x + r*1.55, y + r*(0.12 + k*0.16)]], "rgba(60,30,15,0.45)", 1.2);
-  E(g, x + r*0.3, y - r*0.18, r*0.22, r*0.25, INK);
-  E(g, x + r*0.3, y - r*0.18, r*0.13, r*0.15, "#4a2a14");
-  E(g, x + r*0.38, y - r*0.28, r*0.08, r*0.08, "#fff");
-  E(g, x + r*0.24, y - r*0.08, r*0.035, r*0.035, "rgba(255,255,255,0.8)");
-  g.beginPath(); g.ellipse(x + r*0.3, y - r*0.2, r*0.28, r*0.3, 0, Math.PI * 1.15, Math.PI * 1.75); g.strokeStyle = "rgba(60,25,8,0.6)"; g.lineWidth = r*0.05; g.stroke();
-}
-function squirrelIdle(g, armsUp) { // 256 cell, feet on y = 232
-  bushyTail(g, [104, 220], [20, 214], [8, 78], [80, 50], 30);
-  furEdge(g, 132, 180, 46, 54, FUR_D, 9, 7, Math.PI * 0.6, Math.PI * 1.4);
-  shadeE(g, 132, 180, 46, 54, FUR);
-  const bg = g.createLinearGradient(130, 150, 170, 230); bg.addColorStop(0, "#fbe8c4"); bg.addColorStop(1, "#d9b07c");
-  E(g, 151, 192, 27, 39, bg);
-  furEdge(g, 151, 192, 27, 39, "rgba(184,100,44,0.5)", 6, 4, -0.9, 0.9);
-  E(g, 114, 213, 33, 21, FUR_D);
-  shadeE(g, 118, 211, 29, 18, FUR);
-  shadeE(g, 146, 229, 25, 6, FUR_D, 0, 0.25, 0.2);
-  if (armsUp) { L(g, [[160, 160], [188, 104]], FUR, 15); shadeE(g, 190, 100, 10, 9, FUR_D); }
-  else shadeE(g, 177, 168, 11, 9, FUR_D, 0, 0.3, 0.2);
-  squirrelHead(g, 160, 116, 34);
-}
-function squirrelRun(g, phase) { // faces right; the sheet mirrors it so run cells face left
-  const a = phase * Math.PI / 2, bob = -Math.abs(Math.sin(a)) * 7;
-  g.save(); g.translate(0, bob);
-  bushyTail(g, [80, 186], [36, 190 + Math.sin(a) * 10], [6, 128 + Math.sin(a) * 14], [34, 86 + Math.cos(a) * 10], 25);
-  shadeE(g, 92 - Math.cos(a) * 16, 222, 21, 8, FUR_D, -0.2 + Math.cos(a) * 0.3, 0.2, 0.2);
-  shadeE(g, 170 + Math.cos(a) * 18, 224, 17, 7, FUR_D, 0.2 - Math.cos(a) * 0.3, 0.2, 0.2);
-  furEdge(g, 128, 188, 62, 32, FUR_D, 10, 6, Math.PI * 1.1, Math.PI * 1.9);
-  shadeE(g, 128, 188, 62, 32, FUR, -0.12);
-  const bg = g.createLinearGradient(0, 192, 0, 216); bg.addColorStop(0, "#fbe8c4"); bg.addColorStop(1, "#d9b07c");
-  E(g, 140, 202, 40, 15, bg, -0.12);
-  shadeE(g, 94, 190, 30, 27, FUR);
-  shadeE(g, 158 - Math.cos(a) * 12, 220, 14, 7, FUR_D, 0.4, 0.2, 0.2);
-  squirrelHead(g, 186, 158, 30);
+  for (let i = 0; i < 7; i++) {
+    const bx = x + (31 + rng.randf() * 4) * k, by = y + (8 + i * 1.3) * k;
+    g.beginPath(); g.moveTo(bx, by); g.quadraticCurveTo(bx + 14 * k, by + (i - 3) * 2.4 * k, bx + (22 + rng.randf() * 10) * k, by + (i - 2.6) * 5 * k);
+    g.strokeStyle = i % 2 ? "rgba(250,240,220,0.75)" : "rgba(50,30,18,0.6)"; g.lineWidth = 0.55; g.stroke();
+  }
+  g.beginPath(); g.moveTo(x + 39 * k, y + 9 * k); g.quadraticCurveTo(x + 37 * k, y + 15 * k, x + 29 * k, y + 15.5 * k);
+  g.strokeStyle = "rgba(60,28,16,0.65)"; g.lineWidth = 1.1; g.stroke();
+  g.beginPath(); g.ellipse(x + 12 * k, y - 6.2 * k, 7.4 * k, 7.6 * k, 0, Math.PI * 1.08, Math.PI * 1.92); g.strokeStyle = "rgba(38,16,6,0.85)"; g.lineWidth = 1.4; g.stroke();
+  E(g, x + 14.6 * k, y - 8.8 * k, 2.1 * k, 1.9 * k, "rgba(255,255,255,0.96)");
+  E(g, x + 9.4 * k, y - 3.4 * k, 1.1 * k, 0.9 * k, "rgba(190,215,255,0.65)");
+  E(g, x + 41.8 * k, y + 2.4 * k, 1.5 * k, 1 * k, "rgba(255,240,230,0.55)");
   g.restore();
 }
-function squirrelFront(g, mode) { // 586 x 671 canvas, feet on y = 616
-  bushyTail(g, [340, 600], [540, 610], [580, 250], [440, 150], 62);
-  shadeE(g, 230, 612, 52, 18, FUR_D, 0, 0.25, 0.2); shadeE(g, 356, 612, 52, 18, FUR_D, 0, 0.25, 0.2);
-  furEdge(g, 293, 470, 128, 150, FUR_D, 18, 12, Math.PI * 0.55, Math.PI * 2.45);
-  shadeE(g, 293, 470, 128, 150, FUR);
-  const bg = g.createLinearGradient(260, 390, 330, 610); bg.addColorStop(0, "#fdeccc"); bg.addColorStop(1, "#d6aa74");
-  E(g, 293, 498, 84, 112, bg);
-  furEdge(g, 293, 498, 84, 112, "rgba(184,100,44,0.45)", 14, 7, Math.PI * 0.75, Math.PI * 2.25);
-  for (const s of [-1, 1]) {
-    P(g, [[293 + s*90, 198], [293 + s*84, 78], [293 + s*26, 160]], FUR_D);
-    L(g, [[293 + s*84, 80], [293 + s*90, 50]], FUR_D, 10); L(g, [[293 + s*84, 80], [293 + s*76, 54]], FUR_D, 7);
-    const eg = g.createLinearGradient(0, 110, 0, 180); eg.addColorStop(0, "#f2b394"); eg.addColorStop(1, "#c9785a");
-    P(g, [[293 + s*78, 182], [293 + s*76, 110], [293 + s*40, 162]], eg);
-  }
-  furEdge(g, 293, 262, 112, 104, FUR, 16, 12, Math.PI * 0.15, Math.PI * 0.85);
-  shadeE(g, 293, 262, 112, 104, FUR);
-  shadeE(g, 238, 302, 46, 36, BELLY, 0, 0.25, 0.1); shadeE(g, 348, 302, 46, 36, BELLY, 0, 0.25, 0.1);
-  for (const s of [-1, 1]) E(g, 293 + s*62, 296, 22, 13, "rgba(235,120,110,0.32)");
-  shadeE(g, 293, 306, 44, 30, BELLY, 0, 0.3, 0.1);
-  E(g, 293, 287, 15, 11, INK); E(g, 289, 283, 5, 3, "rgba(255,255,255,0.55)");
-  L(g, [[293, 296], [293, 312], [278, 322]], INK, 4); L(g, [[293, 312], [308, 322]], INK, 4);
-  for (const s of [-1, 1]) for (const k of [-1, 0, 1]) L(g, [[293 + s*38, 300 + k*6], [293 + s*104, 292 + k*16]], "rgba(60,30,15,0.4)", 1.6);
-  for (const s of [-1, 1]) {
-    E(g, 293 + s*45, 244, 19, 23, INK); E(g, 293 + s*45, 246, 12, 15, "#4a2a14");
-    E(g, 293 + s*45 + 6, 235, 7, 7, "#fff"); E(g, 293 + s*45 - 5, 254, 3, 3, "rgba(255,255,255,0.8)");
-    g.beginPath(); g.ellipse(293 + s*45, 241, 24, 27, 0, Math.PI * 1.2, Math.PI * 1.8); g.strokeStyle = "rgba(70,30,10,0.55)"; g.lineWidth = 3; g.stroke();
-  }
-  if (mode === "acorn") {
-    paintAcorn(g, 293, 420, 130, 0);
-    shadeE(g, 236, 430, 27, 21, FUR_D, 0, 0.3, 0.2); shadeE(g, 350, 430, 27, 21, FUR_D, 0, 0.3, 0.2);
+// Poses are built at sheet resolution; sx/sy squash or stretch the whole animal about its feet, and dx
+// nudges it right so the tail stays inside the cell. `part` renders the tail or the rest on its own.
+const POSE_SHIFT = { run: 10, idle: 12, crouch: 8, flat: 6, jump: 6 };
+function squirrelPose(kind, phase = 0, s = 1.5, part = "all") {
+  const S = new Solid(256, 256, s);
+  const [sx, sy] = kind === "crouch" ? [1.12, 0.68] : kind === "flat" ? [1.12, 0.3] : kind === "jump" ? [0.9, 1.1] : [1, 1];
+  const dx = POSE_SHIFT[kind], X = x => 128 + (x - 128) * sx + dx, Y = y => 232 + (y - 232) * sy;
+  const ell = S.ell.bind(S); // route every part through the squash and shift
+  S.ell = (c, r, mat, o) => ell([X(c[0]), Y(c[1]), c[2]], [r[0] * sx, r[1] * sy, r[2]], (m, a, b, cc, x, y) => mat(m, a, b, cc, x - dx, y), o);
+  let face;
+  if (kind === "run") {
+    const a = phase * Math.PI / 2, bob = -Math.abs(Math.sin(a)) * 7;
+    const hind = [[62, 214], [84, 228], [138, 228], [92, 228]][phase], front = [[214, 212], [190, 228], [158, 224], [206, 202]][phase];
+    const rump = [94, 188 + bob], chest = [158, 184 + bob], arch = [0, -2, -9, -1][phase];
+    tail(S, [80, 188 + bob], [44, 194 + bob + Math.sin(a) * 10], [24, 134 + Math.sin(a) * 14], [46, 92 + Math.cos(a) * 10], [11, 23, 15], -18, 15);
+    limb(S, [chest[0], chest[1] + 8], [front[0] - 9, front[1] - 3], 9, 5.5, -22, matPaw);
+    limb(S, [rump[0] + 4, rump[1] + 8], [hind[0] + 10, hind[1] - 3], 11, 6, -24, matPaw);
+    S.ell([126, 186 + bob + arch, 0], [44, 27, 27], matBody([186, 156 + bob]), { roll: -0.1, k: 12 });
+    S.ell([rump[0], rump[1] + arch * 0.4, 2], [31, 29, 29], matBody([180, 150 + bob]), { k: 12 });
+    S.ell([chest[0], chest[1], 2], [27, 26, 25], matBody([188, 150 + bob]), { k: 12 });
+    S.ell([138, 202 + bob + arch * 0.5, 14], [38, 12, 18], matBelly, { roll: -0.1, k: 8 });
+    S.ell([174, 172 + bob, 8], [19, 22, 20], matBody([196, 150 + bob], 4.5), { roll: 0.6, k: 10 });
+    headSide(S, 184, 160 + bob, 0.86);
+    limb(S, [rump[0], rump[1] + 6], [rump[0] + (hind[0] - rump[0]) * 0.35 + 6, rump[1] + 18], 18, 11, 24, matBody([150, 160]), 7);
+    limb(S, [rump[0] + (hind[0] - rump[0]) * 0.35 + 6, rump[1] + 18], [hind[0], hind[1] - 2], 9, 5, 26, matPaw);
+    S.ell([hind[0] + 7, hind[1], 28], [14, 4.6, 7], matPaw, { k: 2 }); toes(S, hind[0] + 17, hind[1], 30, 1, 0.1);
+    limb(S, [chest[0] + 4, chest[1] + 8], [front[0], front[1] - 2], 10, 5.5, 24, matBody([170, 150], 3.5), 6);
+    S.ell([front[0] + 3, front[1], 27], [8, 5, 6], matPaw, { k: 2 }); toes(S, front[0] + 8, front[1], 29, 1, 0.2);
+    face = [184, 160 + bob, 0.86];
   } else {
-    shadeE(g, 236, 440, 26, 21, FUR_D, 0, 0.3, 0.2);
-    L(g, [[362, 430], [402, 396]], FUR, 34);
-    shadeE(g, 406, 392, 27, 23, FUR_D, 0, 0.3, 0.2);
-  }
-}
-const ACORN_BODY = ["#bb7136", "#d9a465", "#8064a8", "#e3ae35"], ACORN_CAP = ["#6b4426", "#c94838", "#4f3a66", "#8a5f22"];
-function paintAcorn(g, cx, cy, s, v) { // s = overall height
-  const by = cy + s * 0.08, body = ACORN_BODY[v];
-  const nut = () => { g.beginPath(); g.moveTo(cx - s*0.3, by - s*0.14); g.bezierCurveTo(cx - s*0.33, by + s*0.24, cx - s*0.08, by + s*0.4, cx, by + s*0.44);
-    g.bezierCurveTo(cx + s*0.08, by + s*0.4, cx + s*0.33, by + s*0.24, cx + s*0.3, by - s*0.14); g.closePath(); };
-  const gr = g.createRadialGradient(cx - s*0.1, by - s*0.02, s*0.02, cx, by + s*0.1, s*0.42);
-  gr.addColorStop(0, mix(body, "#ffffff", 0.35)); gr.addColorStop(0.6, body); gr.addColorStop(1, mix(body, "#000000", 0.35));
-  nut(); g.fillStyle = gr; g.fill(); g.strokeStyle = mix(body, "#000000", 0.5); g.lineWidth = s * 0.025; g.stroke();
-  if (v === 2) { g.save(); nut(); g.clip(); for (const dx of [-0.16, 0, 0.16]) L(g, [[cx + dx*s, by - s*0.2], [cx + dx*s*0.8, by + s*0.45]], "rgba(241,210,139,0.85)", s*0.05); g.restore(); }
-  if (v === 3) P(g, [[cx - s*0.1, by + s*0.02], [cx - s*0.085, by - s*0.04], [cx - s*0.07, by + s*0.02], [cx - s*0.085, by + s*0.08]], "#fff8d0");
-  E(g, cx - s*0.12, by + s*0.02, s*0.05, s*0.1, "rgba(255,255,255,0.25)", -0.3);
-  const cap = ACORN_CAP[v];
-  E(g, cx, cy - s*0.15, s*0.37, s*0.18, cap);
-  g.save(); E(g, cx, cy - s*0.15, s*0.37, s*0.18); g.clip();
-  for (let k = -6; k <= 6; k++) {
-    L(g, [[cx + k*s*0.07 - s*0.2, cy - s*0.35], [cx + k*s*0.07 + s*0.2, cy + s*0.05]], mix(cap, "#000000", 0.35), s*0.018);
-    L(g, [[cx + k*s*0.07 + s*0.2, cy - s*0.35], [cx + k*s*0.07 - s*0.2, cy + s*0.05]], mix(cap, "#ffffff", 0.2), s*0.012);
-  }
-  g.restore();
-  g.beginPath(); g.ellipse(cx, cy - s*0.15, s*0.37, s*0.18, 0, 0.1, Math.PI - 0.1); g.strokeStyle = mix(cap, "#000000", 0.45); g.lineWidth = s*0.03; g.stroke();
-  L(g, [[cx, cy - s*0.3], [cx + s*0.07, cy - s*0.45]], "#4b2e18", s*0.055);
-}
-const PINE = [["#8a5328", 0.6, 1.0], ["#c08a52", 0.44, 1.12], ["#9b4a2c", 0.42, 1.05], ["#6d5f8f", 0.54, 0.95]];
-function paintPinecone(g, cx, cy, s, v) {
-  const [c, wf, hf] = PINE[v], h = s * 0.84 * hf, w = s * wf, top = cy - h / 2, rows = 10;
-  L(g, [[cx, top + 4], [cx + s*0.04, top - s*0.07]], "#4b2e18", s*0.05);
-  E(g, cx, cy, w * 0.42, h * 0.48, mix(c, "#000000", 0.55));
-  for (let r = 0; r < rows; r++) {
-    const t = (r + 0.5) / rows, y = top + t * h;
-    const rowW = w * 0.5 * Math.pow(Math.sin(Math.PI * Math.min(0.98, 0.12 + t * 0.95)), 0.8);
-    const count = r % 2 ? 4 : 3;
-    for (let k = 0; k < count; k++) {
-      const x = cx + (k - (count - 1) / 2) * (rowW * 2 / count);
-      const rx = rowW / count * 1.25, ry = h / rows * 0.9;
-      const side = (x - cx) / Math.max(1, rowW); // darker toward the right edge
-      E(g, x, y, rx, ry, mix(c, "#000000", 0.5));
-      const gr = g.createLinearGradient(x, y - ry, x, y + ry);
-      gr.addColorStop(0, mix(c, "#000000", 0.25)); gr.addColorStop(0.7, mix(c, "#fff0d0", 0.18 - side * 0.1)); gr.addColorStop(1, mix(c, "#fff0d0", 0.4 - side * 0.15));
-      E(g, x, y + ry * 0.12, rx * 0.82, ry * 0.74, gr);
-      E(g, x - rx * 0.15, y + ry * 0.45, rx * 0.32, ry * 0.18, "rgba(255,245,220,0.45)");
+    if (part !== "body") tail(S, [102, 220], [36, 226], [28, 86], [92, 50], [12, 28, 17], -20, 15);
+    if (part === "tail") return S.render({ seed: 31, step: 1.25, width: 0.62 });
+    S.ell([160, 227, -16], [18, 5, 8], matPaw, { k: 2 }); toes(S, 176, 228, -14, 1, 0.1);
+    if (kind !== "jump") limb(S, [150, 152], [180, 168], 8, 5.5, -14, matPaw);
+    else { limb(S, [152, 156], [190, 138], 8, 5.5, -12, matPaw); S.ell([193, 135, -10], [6.5, 6, 6], matPaw, { k: 2 }); toes(S, 196, 132, -8, 0.7, -0.7, 3); }
+    S.ell([126, 188, 0], [37, 42, 31], matBody([166, 112]), { roll: 0.3, k: 12 });
+    S.ell([141, 158, 2], [29, 33, 27], matBody([172, 108]), { roll: 0.45, k: 12 });
+    S.ell([150, 138, 6], [21, 23, 21], matBody([186, 112], 4.5), { roll: 0.4, k: 10 });
+    S.ell([150, 181, 16], [21, 36, 19], matBelly, { roll: 0.22, k: 9 });
+    S.ell([118, 206, 20], [31, 26, 20], matBody([150, 170], 6), { roll: -0.35, k: 5 });
+    S.ell([134, 228, 28], [25, 6, 9], matPaw, { k: 2.5 }); toes(S, 156, 229, 30, 1, 0.08, 3, 6);
+    headSide(S, 157, 116, 1.04);
+    if (kind === "jump") {
+      // both paws lifted under the chin to take the nut
+      limb(S, [143, 158], [160, 176], 11, 8, 30, matBody([140, 170], 3.5), 6);
+      limb(S, [160, 176], [189, 147], 7.5, 5, 40, matPaw, 5);
+      S.ell([192, 143, 42], [7, 6.5, 6], matPaw, { k: 2 }); toes(S, 195, 140, 44, 0.65, -0.75, 4);
+    } else {
+      limb(S, [143, 158], [158, 183], 11, 8, 28, matBody([140, 130], 3.5), 6);
+      limb(S, [157, 183], [179, 172], 7.5, 5, 34, matPaw, 5);
+      S.ell([181, 171, 36], [7, 6, 6], matPaw, { k: 2 }); toes(S, 184, 170, 38, 0.95, -0.25, 4);
     }
+    face = [157, 116, 1.04];
   }
-  g.globalAlpha = 0.18; E(g, cx - w * 0.18, cy - h * 0.1, w * 0.12, h * 0.35, "#ffffff"); g.globalAlpha = 1;
-}
-function paintLeaf(g, cx, cy, len, col, lobes, rot) { // points up before rotation
-  g.save(); g.translate(cx, cy); g.rotate(rot);
-  const right = [], left = [];
-  for (let i = 0; i <= 60; i++) {
-    const t = i / 60, y = len / 2 - t * len;
-    const hw = len * 0.32 * Math.pow(Math.sin(Math.PI * t), 0.9) * (1 + (lobes ? 0.24 * Math.sin(t * Math.PI * lobes * 2) : 0));
-    right.push([hw, y]); left.unshift([-hw, y]);
-  }
-  P(g, right.concat(left), col, mix(col, "#000000", 0.4), len * 0.02);
-  L(g, [[0, len * 0.62], [0, -len * 0.45]], mix(col, "#000000", 0.35), len * 0.025);
-  for (let k = 1; k <= 4; k++) { const y = len / 2 - k * len * 0.2; L(g, [[0, y], [len*0.2, y - len*0.12]], mix(col, "#000000", 0.25), len*0.012); L(g, [[0, y], [-len*0.2, y - len*0.12]], mix(col, "#000000", 0.25), len*0.012); }
-  g.restore();
-}
-function paintBird(g, owl) { // 256 square, diving head-down
-  const wing = owl ? "#8a7a68" : "#7a4a26", tip = owl ? "#4a3e32" : "#3e2414", belly = owl ? "#d9cdb8" : "#ead9b6";
-  for (const s of [-1, 1]) {
-    const x = v => 128 + s * v;
-    P(g, [[x(14), 104], [x(70), 64], [x(122), 58], [x(110), 82], [x(118), 92], [x(104), 106], [x(110), 118], [x(92), 128], [x(24), 150]], wing, tip, 3);
-    for (let k = 0; k < 4; k++) L(g, [[x(60 + k * 14), 76 + k * 6], [x(84 + k * 10), 96 + k * 9]], tip, 3);
-  }
-  P(g, [[112, 92], [98, 22], [128, 12], [158, 22], [144, 92]], owl ? "#7a6a58" : "#a0522d", tip, 3);
-  for (let k = 0; k < 3; k++) L(g, [[110 + k * 2, 40 + k * 16], [146 - k * 2, 40 + k * 16]], tip, 2);
-  E(g, 128, 124, 28, 52, wing);
-  E(g, 128, 134, 18, 38, belly);
-  for (let k = 0; k < 4; k++) L(g, [[120, 116 + k * 12], [124, 122 + k * 12]], tip, 2), L(g, [[136, 116 + k * 12], [132, 122 + k * 12]], tip, 2);
-  E(g, 128, 180, 26, 25, wing);
-  if (owl) {
-    E(g, 128, 182, 23, 21, "#efe4d0");
-    for (const s of [-1, 1]) { E(g, 128 + s * 10, 178, 8, 8, "#f0a020"); E(g, 128 + s * 10, 179, 4, 4, INK); }
-    P(g, [[124, 188], [132, 188], [128, 197]], "#c89a3a");
-  } else {
-    E(g, 128, 186, 16, 14, belly);
-    for (const s of [-1, 1]) { E(g, 128 + s * 14, 176, 5, 5, "#f0c040"); E(g, 128 + s * 14, 176, 2.4, 2.4, INK); }
-    P(g, [[121, 192], [135, 192], [128, 210]], "#f0c040", "#6a4a10", 2);
-  }
-}
-
-// Backdrops are painted at half size in 1080 x 1920 coordinates.
-const BG_PAL = {
-  spring: { sky: ["#cfe8c0", "#e9f2d0", "#a9cf8a"], leaves: ["#7fb456", "#94c562", "#6aa046"], trunk: "#6a4a30", ground: "#6f9a44", haze: "#e4f0d0", type: "oak" },
-  summer: { sky: ["#a7d3c4", "#d9ecc0", "#5f8d3c"], leaves: ["#3f7a34", "#4f8f3b", "#2f6a2c"], trunk: "#5a3e28", ground: "#4f7a2e", haze: "#cfe5c4", type: "oak", rays: true },
-  autumn: { sky: ["#f2c894", "#f6dfb0", "#b97a3a"], leaves: ["#d86f2a", "#e3a03a", "#b84a22", "#c98a2a"], trunk: "#5a3a24", ground: "#9a6a34", haze: "#f6e0bc", type: "oak" },
-  pine: { sky: ["#a8c9c4", "#d4e3d2", "#5d7d5a"], leaves: ["#2f5a44", "#3a6a4e", "#26503c"], trunk: "#4a3426", ground: "#4a5f3a", haze: "#d4e3d6", type: "pine" },
-  winter: { sky: ["#b8cde0", "#e6eef5", "#f4f8fb"], leaves: ["#2f4f50", "#36595a", "#294545"], trunk: "#3e3430", ground: "#f2f6fa", haze: "#e6eef5", type: "pine", snow: true }
-};
-function skyGrad(g, stops) { const gr = g.createLinearGradient(0, 0, 0, 1920); stops.forEach((c, i) => gr.addColorStop(i / (stops.length - 1), c)); g.fillStyle = gr; g.fillRect(0, 0, 1080, 1920); }
-// A shaded clump of small leaves: dark core, lit toward the upper left.
-function leafMass(g, x, y, r, base, rng, density = 1) {
-  const dark = mix(base, "#0a1408", 0.2), light = mix(base, "#fff6c0", 0.32);
-  E(g, x, y + r * 0.06, r, r * 0.84, dark);
-  const n = Math.min(60, Math.floor(r / 3 * density) + 10);
-  for (let k = 0; k < n; k++) {
-    const a = rng.randf() * TAU, d = Math.sqrt(rng.randf()) * r * 0.86;
-    const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d * 0.82;
-    const lit = clamp(0.5 - (Math.cos(a) + Math.sin(a)) * 0.35 * (d / r) + (rng.randf() - 0.5) * 0.3, 0, 1);
-    const col = lit < 0.35 ? mix(base, "#0a1408", 0.12) : lit < 0.7 ? base : light;
-    E(g, px, py, r * (0.2 + rng.randf() * 0.1), r * (0.14 + rng.randf() * 0.06), col, a);
-  }
-}
-function oakTree(g, x, baseY, h, trunk, leaves, rng) {
-  const tw = h * 0.09, tg = g.createLinearGradient(x - tw, 0, x + tw, 0);
-  tg.addColorStop(0, mix(trunk, "#000000", 0.3)); tg.addColorStop(0.4, mix(trunk, "#ffffff", 0.12)); tg.addColorStop(1, mix(trunk, "#000000", 0.4));
-  taper(g, [x, baseY], [x - 4, baseY - h * 0.3], [x + 6, baseY - h * 0.5], [x, baseY - h * 0.7], tw, h * 0.04, tg);
-  for (const s of [-1, 1]) taper(g, [x, baseY - h * 0.5], [x + s * h * 0.08, baseY - h * 0.58], [x + s * h * 0.14, baseY - h * 0.66], [x + s * h * 0.2, baseY - h * 0.72], h * 0.03, h * 0.01, tg);
-  for (let k = 0; k < 9; k++) {
-    const a = rng.randf() * TAU, d = rng.randf() * h * 0.2;
-    leafMass(g, x + Math.cos(a) * d * 1.3, baseY - h * 0.72 + Math.sin(a) * d * 0.8, h * (0.11 + rng.randf() * 0.07), leaves[k % leaves.length], rng, 0.8);
-  }
-}
-function pineTree(g, x, baseY, h, col, snow) {
-  g.fillStyle = "#3e2c20"; g.fillRect(x - h * 0.025, baseY - h * 0.2, h * 0.05, h * 0.2);
-  for (let k = 0; k < 5; k++) {
-    const y = baseY - h * 0.12 - k * h * 0.17, w = h * (0.3 - k * 0.05), tip = y - h * 0.3;
-    const gr = g.createLinearGradient(x - w, 0, x + w, 0);
-    gr.addColorStop(0, mix(col, "#fff6c0", 0.18)); gr.addColorStop(0.5, col); gr.addColorStop(1, mix(col, "#000000", 0.35));
-    const pts = [[x, tip]];
-    for (let j = 0; j <= 8; j++) { const t = j / 8; pts.push([x + w * (2 * t - 1) * 1, y + (j % 2 ? -h * 0.025 : 0)]); }
-    P(g, [[x - w, y], [x, tip], [x + w, y], ...pts.slice(1).reverse()], gr);
-    L(g, [[x - w * 0.9, y - 2], [x + w * 0.9, y - 2]], mix(col, "#000000", 0.45), 2);
-    if (snow) P(g, [[x - w * 0.55, y - h * 0.13], [x, tip], [x + w * 0.55, y - h * 0.13], [x + w * 0.25, y - h * 0.1], [x, y - h * 0.125], [x - w * 0.2, y - h * 0.1]], "#f4f8fb");
-  }
-}
-function forestLayers(g, pal, rng, groundY) {
-  const layers = [[0.72, 520, 18], [0.45, 700, 12], [0.14, 980, 7]];
-  layers.forEach(([haze, h, count], li) => {
-    const leaves = pal.leaves.map(c => mix(c, pal.haze, haze));
-    const trunk = mix(pal.trunk, pal.haze, haze);
-    for (let k = 0; k < count; k++) {
-      const x = (k + rng.randf() * 0.8) * (1180 / count) - 50, base = groundY + li * 40 + rng.randf() * 30, th = h * (0.75 + rng.randf() * 0.5);
-      if (pal.type === "pine") pineTree(g, x, base, th, leaves[k % leaves.length], pal.snow); else oakTree(g, x, base, th, trunk, leaves, rng);
-    }
-    const gy = groundY + li * 40 + 20, gg = g.createLinearGradient(0, gy, 0, gy + 300);
-    gg.addColorStop(0, mix(pal.ground, pal.haze, haze)); gg.addColorStop(1, mix(pal.ground, "#000000", 0.2 * (1 - haze)));
-    g.fillStyle = gg; g.fillRect(0, gy, 1080, 1920);
-    // mist between depth layers
-    const mg = g.createLinearGradient(0, gy - 260, 0, gy + 40); mg.addColorStop(0, "rgba(255,255,255,0)"); mg.addColorStop(1, mix(pal.haze, pal.haze, 0).replace(",1)", ",0.45)"));
-    g.fillStyle = mg; g.fillRect(0, gy - 260, 1080, 300);
+  const base = S.render({ seed: 31 + phase, step: 1.25, width: 0.62 });
+  return mk(base.width, base.height, g => {
+    g.drawImage(base, 0, 0);
+    const [fx, fy, k] = face;
+    g.save(); g.translate(X(fx) * s, Y(fy) * s); g.scale(sx, sy); faceDetail(g, s, 0, 0, k); g.restore();
   });
 }
-function vignette(g, strength) {
-  const v = g.createRadialGradient(540, 820, 300, 540, 900, 1250);
-  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, `rgba(10,20,10,${strength})`);
-  g.fillStyle = v; g.fillRect(0, 0, 1080, 1920);
+// Front view used on the title (holding an acorn) and the results screen (waving). 586 x 671 design.
+function shadeBehind(layer, caster, s) { // the caster's soft shadow, falling only where `layer` has paint
+  return mk(layer.width, layer.height, g => {
+    g.drawImage(layer, 0, 0); g.globalCompositeOperation = "source-atop";
+    g.shadowColor = "rgba(34,13,2,0.55)"; g.shadowBlur = 12 * s; g.shadowOffsetX = 7 * s + 4000; g.shadowOffsetY = 5 * s;
+    g.drawImage(caster, -4000, 0);
+  });
 }
-function paintForest(g, key) {
-  const pal = BG_PAL[key], rng = new Rng(key.length * 977 + 13);
-  g.scale(0.5, 0.5);
-  skyGrad(g, pal.sky);
-  const sun = g.createRadialGradient(780, 260, 10, 780, 260, 700);
-  sun.addColorStop(0, pal.snow ? "rgba(255,255,255,0.7)" : "rgba(255,248,210,0.75)"); sun.addColorStop(1, "rgba(255,248,210,0)");
-  g.fillStyle = sun; g.fillRect(0, 0, 1080, 1100);
-  forestLayers(g, pal, rng, 1250);
-  for (let k = 0; k < 7; k++) P(g, [[700 + k * 50, 0], [760 + k * 50, 0], [200 + k * 160, 1920], [80 + k * 160, 1920]], `rgba(255,250,215,${pal.rays ? 0.07 : 0.035})`);
-  for (let k = 0; k < 70; k++) {
-    const x = rng.randf() * 1080, y = 1480 + rng.randf() * 440;
-    if (pal.snow) { E(g, x, y, 30 + rng.randf() * 40, 8, "rgba(200,215,235,0.55)"); E(g, x - 6, y - 3, 20, 4, "rgba(255,255,255,0.8)"); continue; }
-    for (let j = -2; j <= 2; j++) L(g, [[x + j * 4, y], [x + j * 7 + (rng.randf() - 0.5) * 8, y - 18 - rng.randf() * 18]], j % 2 ? mix(pal.ground, "#000000", 0.3) : mix(pal.ground, "#fff6c0", 0.25), 3);
-    if (key === "spring" && k % 3 === 0) { const fc = ["#f6e7f0", "#f7d34a", "#e88fb0"][k % 3]; for (let p = 0; p < 5; p++) E(g, x + 10 + Math.cos(p * 1.26) * 6, y - 30 + Math.sin(p * 1.26) * 6, 5, 5, fc); E(g, x + 10, y - 30, 3, 3, "#f0b030"); }
-    if (key === "autumn" && k % 2 === 0) paintLeaf(g, x, y - 6, 22, ["#d86f2a", "#e3a03a", "#b84a22"][k % 3], 2, rng.randf() * TAU);
+function squirrelFront(mode, s, split = false) {
+  const S = new Solid(586, 671, s), nose = [277, 296], shift = -17;
+  const nudge = T => { const ell = T.ell.bind(T); T.ell = (c, r, m, o) => ell([c[0] + shift, c[1], c[2]], r, m, o); };
+  nudge(S);
+  const behind = split ? new Solid(586, 671, s) : S;
+  if (split) nudge(behind);
+  tail(behind, [338, 600], [502, 628], [546, 270], [426, 150], [42, 68, 46], -130, 36);
+  const body = matBody([293, 250], 13);
+  S.ell([293, 478, 0], [118, 146, 96], body, { k: 30 });
+  S.ell([293, 392, 20], [92, 86, 78], body, { k: 30 });
+  S.ell([206, 546, 36], [58, 74, 60], body, { roll: 0.3, k: 14 });
+  S.ell([380, 546, 36], [58, 74, 60], body, { roll: -0.3, k: 14 });
+  S.ell([293, 488, 62], [72, 112, 46], (m, a, b, c, x, y) => { matBelly(m, a, b, c, x, y); m.fur = 12; }, { k: 24 });
+  for (const q of [-1, 1]) {
+    S.ell([293 + q * 66, 616, 78], [46, 17, 40], matPaw, { roll: q * 0.12, k: 5 });
+    for (let t = -1; t <= 1; t++) S.ell([293 + q * 66 + t * 19, 626, 112], [7.5, 8.5, 10], matToe, { k: 2 });
+    S.ell([293 + q * 78, 160, -4], [27, 58, 18], matHead([293, 270], 7), { roll: q * 0.34, k: 6 });
+    S.ell([293 + q * 76, 166, 12], [14, 39, 9], (m, a, b, c, x, y) => { matEarIn(m, a, b, c, x, y); m.fur = 7; }, { roll: q * 0.34, k: 3 });
   }
-  if (key === "summer" || key === "spring") for (let k = 0; k < 4; k++) { const x = 100 + rng.randf() * 880, y = 1600 + rng.randf() * 250; E(g, x, y + 12, 24, 6, "rgba(0,0,0,0.25)"); taper(g, [x, y + 12], [x, y], [x, y - 10], [x, y - 18], 10, 8, "#f2e6d0"); E(g, x, y - 20, 22, 13, "#c0402a"); E(g, x - 6, y - 24, 4, 3, "#fff"); E(g, x + 8, y - 20, 3, 2, "#fff"); }
-  vignette(g, 0.4);
+  const headFur = matHead(nose, 8.5);
+  S.ell([293, 266, 34], [106, 96, 88], headFur, { k: 20 });
+  for (const q of [-1, 1]) {
+    S.ell([293 + q * 54, 304, 82], [52, 42, 46], matHead(nose, 8, [206, 150, 96]), { k: 22 });
+    S.ell([293 + q * 50, 246, 106], [28, 29, 14], matRing, { k: 7 });
+    S.ell([293 + q * 51, 246, 114], [19.5, 21, 14], matEye, { k: 1 });
+  }
+  S.ell([293, 278, 96], [27, 48, 36], matHead(nose, 5), { k: 20 });
+  S.ell([293, 314, 112], [38, 30, 36], matHead(nose, 4.5, [226, 196, 156]), { k: 16 });
+  S.ell([293, 340, 100], [26, 15, 24], matBelly, { k: 8 });
+  S.ell([293, 297, 146], [14, 10, 10], matNose, { k: 3 });
+  if (mode !== "acorn") {
+    limb(S, [366, 418], [412, 372], 28, 21, 98, matBody([360, 440], 8), 14);
+    S.ell([417, 363, 112], [24, 22, 18], matPaw, { k: 8 });
+    for (let t = -1; t <= 2; t++) S.ell([417 + t * 11 - 3, 342 + Math.abs(t) * 4, 118], [5.5, 14, 7], matToe, { roll: t * 0.28, k: 3 });
+  }
+  const base = S.render({ seed: 8, step: 1.8, width: 0.75, exposure: 1.08 });
+  const arms = new Solid(586, 671, s);
+  nudge(arms);
+  const arm = matBody([293, 300], 9);
+  for (const q of mode === "acorn" ? [-1, 1] : [-1]) {
+    limb(arms, [293 + q * 96, 396], [293 + q * 66, 456], 27, 19, 130, arm, 14);
+    arms.ell([293 + q * 56, 444, 158], [25, 22, 18], matPaw, { k: 8 });
+    for (let t = 0; t < 4; t++) arms.ell([293 + q * 36, 423 + t * 13, 166], [16, 5.6, 7], matToe, { roll: -q * 0.18, k: 2 });
+  }
+  const front = arms.render({ seed: 9, step: 1.8, width: 0.75, exposure: 1.08 });
+  const figure = mk(base.width, base.height, g => {
+    g.drawImage(base, 0, 0);
+    if (mode === "acorn") {
+      const nut = acornSprite(0, Math.round(198 * s));
+      g.save(); g.shadowColor = "rgba(40,18,4,0.55)"; g.shadowBlur = 22 * s; g.shadowOffsetY = 8 * s;
+      g.drawImage(nut, (293 + shift - 99) * s, (428 - 99) * s); g.restore();
+    }
+    g.drawImage(front, 0, 0);
+    g.scale(s, s); g.translate(shift, 0); g.lineCap = "round";
+    const rng = new Rng(66);
+    for (const q of [-1, 1]) {
+      for (let i = 0; i < 70; i++) {
+        const bx = 293 + q * (88 + rng.randf() * 14), by = 108 + rng.randf() * 14;
+        g.beginPath(); g.moveTo(bx, by); g.quadraticCurveTo(bx + q * 4, by - 24, bx + q * (2 + rng.randf() * 22), by - 22 - rng.randf() * 36);
+        g.strokeStyle = i % 3 ? "rgba(104,54,28,0.8)" : "rgba(186,124,76,0.75)"; g.lineWidth = 1.4; g.stroke();
+      }
+      for (let i = 0; i < 8; i++) {
+        const bx = 293 + q * (28 + rng.randf() * 14), by = 300 + i * 4;
+        g.beginPath(); g.moveTo(bx, by); g.quadraticCurveTo(bx + q * 60, by + (i - 4) * 5, bx + q * (96 + rng.randf() * 36), by + (i - 3) * 13);
+        g.strokeStyle = i % 2 ? "rgba(255,246,228,0.8)" : "rgba(52,30,16,0.55)"; g.lineWidth = 1.3; g.stroke();
+      }
+      g.beginPath(); g.ellipse(293 + q * 51, 245, 21, 22, 0, Math.PI * 1.08, Math.PI * 1.92); g.strokeStyle = "rgba(40,18,6,0.85)"; g.lineWidth = 3.4; g.stroke();
+      E(g, 293 + q * 51 + 6, 238, 6, 5.5, "rgba(255,255,255,0.96)");
+      E(g, 293 + q * 51 - 7, 256, 3.4, 2.6, "rgba(190,215,255,0.65)");
+    }
+    E(g, 288, 292, 4.5, 2.6, "rgba(255,240,230,0.55)");
+    L(g, [[293, 306], [293, 320]], "rgba(56,26,14,0.75)", 2.6);
+    for (const q of [-1, 1]) { g.beginPath(); g.moveTo(293, 320); g.quadraticCurveTo(293 + q * 8, 328, 293 + q * 18, 323); g.strokeStyle = "rgba(56,26,14,0.7)"; g.lineWidth = 2.4; g.stroke(); }
+  });
+  if (!split) return figure;
+  return { body: figure, tail: shadeBehind(behind.render({ seed: 8, step: 1.8, width: 0.75, exposure: 1.08 }), figure, s) };
 }
-function canopyClusters(g, rng, cols, wood) {
-  for (const side of [0, 1]) {
-    const wg = g.createLinearGradient(0, 300 + side * 300, 0, 440 + side * 300); wg.addColorStop(0, mix(wood, "#ffffff", 0.15)); wg.addColorStop(1, mix(wood, "#000000", 0.35));
-    taper(g, [side ? 1100 : -20, 420 + side * 300], [side ? 980 : 100, 380 + side * 300], [side ? 900 : 180, 330 + side * 300], [side ? 820 : 260, 300 + side * 300], 60, 14, wg);
-    for (let k = 0; k < 22; k++) {
-      const x = side ? 1080 - rng.randf() * 240 : rng.randf() * 240, y = rng.randf() * 1500;
-      leafMass(g, x, y, 70 + rng.randf() * 70, cols[k % cols.length], rng);
+
+// ---------------------------------------------------------------- nuts and cones
+const ACORN_BODY = [[168, 94, 36], [212, 164, 96], [116, 82, 158], [240, 180, 40]], ACORN_CAP = [[122, 90, 58], [178, 64, 44], [82, 60, 102], [156, 108, 38]];
+function acornSprite(v, size = 256) {
+  const S = new Solid(256, 256, size / 256), body = ACORN_BODY[v], cap = ACORN_CAP[v];
+  S.revolve(128, 92, 226, 0, y => { const t = (y - 92) / 134; return 62 * Math.pow(Math.max(0, 1 - Math.pow(t, 2.5)), 0.6) * (0.92 + 0.08 * smooth(0, 0.3, t)); },
+    (m, th, y) => {
+      const grain = noise(th * 24 + 7, y * 0.025), fine = noise(th * 70, y * 0.09), blot = fbm(th * 3 + v * 9, y * 0.05);
+      let k = 0.74 + grain * 0.32 + fine * 0.14 + blot * 0.22;
+      const tipDark = 1 - 0.42 * smooth(198, 224, y), pale = smooth(128, 100, y);
+      let c = blend3(body, [Math.min(255, body[0] * 1.18), Math.min(255, body[1] * 1.3), body[2] * 1.25], pale);
+      if (v === 2) c = blend3(c, [236, 202, 118], smooth(0.86, 0.97, Math.abs(Math.cos(th * 4.2 + 0.3))) * 0.92);
+      m.r = c[0] * k * tipDark; m.g = c[1] * k * tipDark; m.b = c[2] * k * tipDark;
+      m.spec = v === 3 ? 1.2 : 0.55; m.gloss = v === 3 ? 42 : 30; m.dx = (noise(th * 24 + 7.2, y * 0.025) - grain) * 0.5;
+    });
+  S.ell([128, 226, 0], [4.5, 7, 4.5], (m) => { m.r = 74; m.g = 48; m.b = 26; m.spec = 0.2; }, { k: 2 });
+  const half = y => { const t = clamp((y - 60) / 48, 0, 1); return 74 * Math.pow(Math.sin(t * Math.PI / 2), 0.62) * (1 - 0.04 * smooth(108, 122, y)); };
+  S.revolve(128, 60, 116, 5, half, (m, th, y) => {
+    const rowH = 9.5, row = Math.floor(y / rowH), u = th * 74 / 13 + (row & 1) * 0.5 + noise(th * 5, row) * 0.18;
+    const fu = u - Math.floor(u) - 0.5, fv = y / rowH - row - 0.5;
+    const bump = clamp(1 - (fu * fu * 3.4 + fv * fv * 2.6), 0, 1);
+    const k = 0.5 + bump * 0.62 + noise(th * 30, y * 0.5) * 0.28 + (noise(Math.floor(u) * 3.1, row * 5.7) - 0.5) * 0.24;
+    m.r = cap[0] * k; m.g = cap[1] * k; m.b = cap[2] * k; m.spec = 0.1; m.gloss = 12;
+    m.dx = fu * 1.15; m.dy = fv * 1.1;
+  }, { bottom: q => 108 + 13 * Math.sqrt(Math.max(0, 1 - q * q)), sag: 14 });
+  S.tube([[128, 66, 9, 40], [130, 50, 7, 36], [139, 37, 6, 30]], (m, u, a) => { const k = 0.7 + noise(a * 0.8, u * 0.2) * 0.6; m.r = 104 * k; m.g = 74 * k; m.b = 46 * k; m.dx = (noise(a * 0.9, u * 0.15) - 0.5) * 0.7; });
+  const out = S.render({ strands: false, exposure: v === 2 ? 1.18 : 1.1 });
+  if (v === 3) { const g = out.getContext("2d"), k = size / 256; g.save(); g.scale(k, k); g.globalCompositeOperation = "lighter"; for (const [dx, dy] of [[1, 0.13], [0.13, 1]]) E(g, 106, 144, 22 * dx, 22 * dy, "rgba(255,240,190,0.7)"); E(g, 106, 144, 5, 5, "#fff"); g.restore(); }
+  return out;
+}
+const PINE = [[[150, 94, 50], 0.6, 1.0], [[202, 150, 92], 0.44, 1.12], [[190, 66, 40], 0.42, 1.05], [[118, 102, 158], 0.54, 0.95]];
+function pineconeSprite(v) {
+  const [c, wf, hf] = PINE[v], S = new Solid(256, 256, 1), h = 230 * 0.84 * hf, w = 230 * wf, top = 132 - h / 2, N = 86;
+  const dark = [c[0] * 0.3, c[1] * 0.3, c[2] * 0.3];
+  S.ell([128, 134, 0], [w * 0.3, h * 0.45, w * 0.3], m => { m.r = dark[0]; m.g = dark[1]; m.b = dark[2]; });
+  S.tube([[128, top + 16, 8, 10], [129, top, 6, 12], [135, top - 12, 5, 12]], (m, u, a) => { const k = 0.7 + noise(a, u * 0.2) * 0.5; m.r = 96 * k; m.g = 66 * k; m.b = 40 * k; });
+  for (let i = 0; i < N; i++) {
+    const t = (i + 0.5) / N, phi = i * 2.39996 + v, cp = Math.cos(phi), sp = Math.sin(phi);
+    if (cp < -0.3) continue;
+    const rad = w * 0.5 * Math.pow(Math.sin(Math.PI * (0.13 + t * 0.78)), 0.75), size = (0.62 + 0.55 * Math.sin(Math.PI * (0.12 + t * 0.8))) * (h / 193);
+    let long = [sp * 0.7, 0.72, cp * 0.7]; const ll = Math.hypot(...long); long = long.map(n => n / ll);
+    const wide = [cp, 0, -sp];
+    const thin = [long[1] * wide[2] - long[2] * wide[1], long[2] * wide[0] - long[0] * wide[2], long[0] * wide[1] - long[1] * wide[0]];
+    const base = [128 + sp * rad * 0.66, top + 8 + t * h * 0.86, cp * rad * 0.66];
+    const tone = 0.86 + noise(i * 1.7, v * 3) * 0.28;
+    S.ell([base[0] + long[0] * 9 * size, base[1] + long[1] * 7 * size, base[2] + long[2] * 9 * size], [13.5 * size, 14.5 * size, 5.6 * size], (m, a, b, d, x, y) => {
+      const tip = smooth(0.32, 0.66, b), ridge = smooth(0.2, 0, Math.abs(a)) * tip, grain = 0.8 + noise(a * 9 + i, b * 2.5) * 0.4;
+      const k = (0.48 + 0.55 * smooth(-0.8, 0.5, b) + tip * 0.24 + ridge * 0.18) * tone * grain;
+      m.r = Math.min(255, c[0] * k); m.g = Math.min(255, c[1] * k); m.b = Math.min(255, c[2] * k);
+      m.spec = 0.18 + tip * 0.14; m.gloss = 16; m.dy = tip > 0.3 && b < 0.72 ? -0.22 : 0;
+    }, { axes: [wide, long, thin], k: 0.6 });
+    S.ell([base[0] + long[0] * 21 * size, base[1] + long[1] * 18 * size, base[2] + long[2] * 21 * size + 1], [3.4 * size, 2.8 * size, 3.4 * size], m => { m.r = Math.min(255, c[0] * 0.78); m.g = c[1] * 0.7; m.b = c[2] * 0.66; m.spec = 0.25; }, { k: 0.8 });
+  }
+  return S.render({ strands: false, exposure: 1.15 });
+}
+
+// ---------------------------------------------------------------- leaves
+// A pixel-shaded leaf pointing up before rotation: lobes, midrib and side veins, mottling, brown edges.
+function leafSprite(len, color, lobes, seed = 1, wide = 0.33) {
+  const S = Math.ceil(len * 1.36), c = hexRGB(color).map(n => n * 255);
+  return mk(S, S, g => {
+    const out = g.createImageData(S, S), D = out.data;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const lx = x + 0.5 - S / 2, ly = y + 0.5 - S / 2, t = (len / 2 - ly) / len, ax = Math.abs(lx), i = (y * S + x) * 4;
+      let hw = 0;
+      if (t > 0 && t < 1) {
+        hw = len * wide * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.82)), 0.82);
+        if (lobes) hw *= 0.9 + 0.24 * Math.sin((t - ax / len * 0.55) * Math.PI * lobes * 2 - 1.1);
+        hw += (noise(t * 38 + seed, lx > 0 ? 3 : 9) - 0.5) * len * 0.025;
+      }
+      const cov = hw > 0 ? clamp(hw - ax + 0.5, 0, 1) : 0, stem = ly > 0 && ly < len * 0.66 && t < 0.04 && ax < len * 0.018;
+      if (cov <= 0 && !stem) continue;
+      const mottle = fbm(lx / len * 7 + seed * 5, ly / len * 7), speck = noise(lx / len * 34 + seed, ly / len * 34);
+      let r = c[0], gr = c[1], b = c[2];
+      const k = 0.7 + mottle * 0.5 + speck * 0.14;
+      r *= k; gr *= k; b *= k;
+      const edge = smooth(len * 0.09, 0, hw - ax + (mottle - 0.5) * len * 0.12), blot = smooth(0.76, 0.9, noise(lx / len * 12 + 30, ly / len * 12 + seed));
+      const brown = Math.max(edge * 0.42, blot * 0.42);
+      r = lerp(r, 112, brown); gr = lerp(gr, 68, brown); b = lerp(b, 28, brown);
+      const vs = (-ly - ax * 0.85) / (len * 0.145), vd = Math.abs(vs - Math.round(vs)) * len * 0.145;
+      const vein = Math.max(smooth(len * 0.017 * (1.2 - t), 0, ax), smooth(len * 0.009, 0, vd) * smooth(hw, hw * 0.4, ax) * 0.7);
+      r = lerp(r, 232, vein * 0.42); gr = lerp(gr, 224, vein * 0.42); b = lerp(b, 150, vein * 0.34);
+      const cup = hw > 0 ? lx / hw : 0, lit = 0.9 - cup * 0.2 - ly / len * 0.2 + smooth(len * 0.02, len * 0.006, vd) * 0.07;
+      const sheen = Math.pow(Math.max(0, 1 - Math.hypot(lx + len * 0.13, ly + len * 0.16) / (len * 0.3)), 2) * 46;
+      D[i] = clamp(r * lit + sheen, 0, 255); D[i + 1] = clamp(gr * lit + sheen, 0, 255); D[i + 2] = clamp(b * lit + sheen * 0.8, 0, 255);
+      D[i + 3] = stem ? 255 : cov * 255;
+    }
+    g.putImageData(out, 0, 0);
+  });
+}
+function stamp(g, im, x, y, size, rot, alpha = 1) {
+  g.save(); g.translate(x, y); g.rotate(rot); g.globalAlpha = alpha; g.drawImage(im, -size / 2, -size / 2, size, size); g.restore();
+}
+function paintLeaf(g, cx, cy, len, color, lobes, rot) { stamp(g, leafSprite(Math.round(len), color, lobes, Math.round(cx + len) % 17), cx, cy, Math.ceil(len * 1.36), rot); }
+
+// ---------------------------------------------------------------- ice
+// Icicles are shaded per pixel: clouded blue ice, a darker refracting band inside each edge, a bright rim,
+// two hard glints, trapped bubbles, and more see-through in the middle than at the sides.
+function icicleSprite() {
+  return mk(256, 256, g => {
+    const out = g.createImageData(256, 256), D = out.data;
+    for (const [x0, top, R0, len, bend] of [[96, 26, 17, 132, -7], [178, 30, 13, 96, 6], [138, 22, 28, 224, 5], [116, 30, 11, 70, -2]]) {
+      for (let y = top; y < top + len; y++) {
+        const t = (y - top) / len, ripple = 1 + (noise(y * 0.085, x0) - 0.5) * 0.24 + Math.sin(y * 0.31 + x0) * 0.028;
+        const r = R0 * Math.pow(1 - t, 0.82) * ripple + 0.7, cx = x0 + bend * t * t + (noise(y * 0.03, x0 + 7) - 0.5) * 2.4;
+        for (let x = Math.floor(cx - r - 1); x <= Math.ceil(cx + r + 1); x++) {
+          const q = (x + 0.5 - cx) / r, aq = Math.abs(q), cov = clamp((1 - aq) * r + 0.5, 0, 1);
+          if (cov <= 0 || x < 0 || x > 255) continue;
+          const cloud = fbm(x * 0.07 + x0, y * 0.035);
+          let cr = lerp(86, 206, cloud), cg = lerp(148, 232, cloud), cb = lerp(204, 252, cloud);
+          const band = smooth(0.42, 0.7, aq) * smooth(0.94, 0.78, aq);
+          cr -= band * 52; cg -= band * 40; cb -= band * 18;
+          const rim = smooth(0.84, 1, aq); cr = lerp(cr, 232, rim); cg = lerp(cg, 246, rim); cb = lerp(cb, 255, rim);
+          const glint = Math.min(1, Math.exp(-((q + 0.4) ** 2) / 0.014) * (0.45 + noise(y * 0.08, 3) * 0.8) + Math.exp(-((q - 0.52) ** 2) / 0.007) * noise(y * 0.12, 9) * 0.7);
+          const bubble = smooth(0.8, 0.88, noise(x * 0.34, y * 0.22 + x0)) * smooth(0.8, 0.4, aq);
+          const lit = Math.max(glint, bubble * 0.7);
+          cr = lerp(cr, 255, lit); cg = lerp(cg, 255, lit); cb = lerp(cb, 255, lit);
+          const al = Math.min(1, 0.5 + 0.38 * aq * aq * aq + band * 0.18 + lit * 0.45) * cov, i = (y * 256 + x) * 4, under = D[i + 3] / 255, mix = al + under * (1 - al);
+          D[i] = (cr * al + D[i] * under * (1 - al)) / mix; D[i + 1] = (cg * al + D[i + 1] * under * (1 - al)) / mix; D[i + 2] = (cb * al + D[i + 2] * under * (1 - al)) / mix; D[i + 3] = mix * 255;
+        }
+      }
+    }
+    g.putImageData(out, 0, 0);
+    const rng = new Rng(311);
+    const ledge = g.createLinearGradient(0, 8, 0, 44); ledge.addColorStop(0, "#ffffff"); ledge.addColorStop(0.6, "#e6f0fb"); ledge.addColorStop(1, "#a9c4e4");
+    g.beginPath(); g.moveTo(72, 30);
+    for (let x = 72; x <= 202; x += 5) g.lineTo(x, 27 - Math.sin((x - 72) / 130 * Math.PI) * 13 - noise(x * 0.14, 2) * 8);
+    for (let x = 202; x >= 72; x -= 5) g.lineTo(x, 30 + Math.sin((x - 72) / 130 * Math.PI) * 6 + noise(x * 0.17, 8) * 7);
+    g.closePath(); g.fillStyle = ledge; g.fill(); // the crust of snow they broke away with
+    for (let k = 0; k < 60; k++) { // soft lumps across it
+      const x = 78 + rng.randf() * 118, y = 15 + rng.randf() * 17, r = 3 + rng.randf() * 6;
+      const gr = g.createRadialGradient(x - r * 0.3, y - r * 0.4, 0, x, y, r);
+      gr.addColorStop(0, "rgba(255,255,255,0.95)"); gr.addColorStop(0.6, "rgba(232,242,253,0.6)"); gr.addColorStop(1, "rgba(190,214,242,0)");
+      E(g, x, y, r, r * 0.8, gr);
+    }
+    for (let k = 0; k < 110; k++) E(g, 72 + rng.randf() * 130, 12 + rng.randf() * 30, 0.9, 0.9, k % 3 ? "rgba(255,255,255,0.95)" : "rgba(140,174,214,0.7)");
+    for (const [x, y, r] of [[127, 74, 9], [144, 152, 6], [92, 66, 5]]) glint(g, x, y, r);
+  });
+}
+function glint(g, x, y, r) { // a four-point sparkle
+  glow(g, x, y, r * 1.5, "rgba(255,255,255,0.8)", "source-over");
+  P(g, [[x, y - r * 1.7], [x + r * 0.2, y - r * 0.2], [x + r * 1.7, y], [x + r * 0.2, y + r * 0.2], [x, y + r * 1.7], [x - r * 0.2, y + r * 0.2], [x - r * 1.7, y], [x - r * 0.2, y - r * 0.2]], "rgba(255,255,255,0.95)");
+}
+// A six-armed stellar crystal: tapered blades with their own ridge, side plates and a faceted hub.
+function snowflakeSprite() {
+  return mk(256, 256, g => {
+    glow(g, 128, 128, 118, "rgba(206,232,255,0.42)", "source-over");
+    const blade = (x, y, a, len, wide, pass) => {
+      const ux = Math.sin(a), uy = -Math.cos(a), vx = -uy, vy = ux;
+      const at = (d, side) => [x + ux * d + vx * side, y + uy * d + vy * side];
+      const pts = [at(0, -wide * 0.55), at(len * 0.55, -wide), at(len, 0), at(len * 0.55, wide), at(0, wide * 0.55)];
+      if (pass === 0) { P(g, pts.map(([px, py]) => [px + 2, py + 3]), "rgba(54,96,150,0.42)"); return; }
+      const gr = g.createLinearGradient(...at(0, -wide), ...at(0, wide));
+      gr.addColorStop(0, "rgba(246,252,255,0.98)"); gr.addColorStop(0.5, "rgba(190,222,250,0.8)"); gr.addColorStop(1, "rgba(120,170,224,0.9)");
+      P(g, pts, gr, "rgba(236,248,255,0.95)", 1);
+      L(g, [at(0, 0), at(len * 0.94, 0)], "rgba(255,255,255,0.95)", 1.4);
+    };
+    for (const pass of [0, 1]) {
+      for (let k = 0; k < 6; k++) {
+        const a = k * Math.PI / 3, ux = Math.sin(a), uy = -Math.cos(a), on = d => [128 + ux * d, 128 + uy * d];
+        blade(...on(0), a, 108, 7.5, pass);
+        for (const [d, len, w] of [[36, 24, 4.4], [58, 36, 5.4], [80, 23, 4.2]]) for (const side of [-1, 1]) {
+          const root = on(d), b = a + side * Math.PI / 3;
+          blade(...root, b, len, w, pass);
+          if (len > 30) blade(root[0] + Math.sin(b) * 18, root[1] - Math.cos(b) * 18, a, 15, 2.8, pass);
+        }
+        blade(...on(94), a - Math.PI / 3, 12, 3.4, pass); blade(...on(94), a + Math.PI / 3, 12, 3.4, pass);
+      }
+    }
+    const hex = (r, turn = 0) => Array.from({ length: 6 }, (_, k) => [128 + Math.cos(k * Math.PI / 3 + turn) * r, 128 + Math.sin(k * Math.PI / 3 + turn) * r]);
+    const hub = g.createRadialGradient(122, 120, 2, 128, 128, 27); hub.addColorStop(0, "#ffffff"); hub.addColorStop(0.6, "rgba(206,232,253,0.92)"); hub.addColorStop(1, "rgba(140,188,236,0.92)");
+    P(g, hex(26, Math.PI / 6), hub, "rgba(248,253,255,0.98)", 1.8);
+    P(g, hex(15), null, "rgba(255,255,255,0.9)", 1.4); P(g, hex(7, Math.PI / 6), "rgba(255,255,255,0.75)", "rgba(120,170,222,0.8)", 1);
+    for (const [x, y] of hex(15)) L(g, [[128, 128], [x, y]], "rgba(150,194,236,0.75)", 1);
+    for (const [x, y, r] of [[128, 38, 6], [196, 168, 5], [88, 150, 4]]) glint(g, x, y, r);
+  });
+}
+
+// ---------------------------------------------------------------- bark
+function barkMat(tone, o = {}) {
+  const sc = o.scale || 1;
+  const height = (u, v) => {
+    const warp = noise(u * 0.03 / sc, v * 0.05 / sc) * 1.3;
+    const a = 1 - Math.abs(noise(u * 0.014 / sc, v * 0.15 / sc + warp) * 2 - 1);
+    const f = 1 - Math.abs(noise(u * 0.04 / sc + 31, v * 0.23 / sc + warp * 1.5) * 2 - 1);
+    const b = noise(u * 0.07 / sc + 9, v * 0.17 / sc + warp);
+    return smooth(0.97, 0.55, a) * 0.55 + smooth(0.98, 0.7, f) * 0.22 + b * 0.23;
+  };
+  return (m, u, v, tx = 1, ty = 0) => {
+    const h = height(u, v), du = height(u + 1.5 * sc, v) - h, dv = height(u, v + 1.5 * sc) - h;
+    const grain = noise(u * 0.13 / sc, v * 0.27 / sc);
+    let c = blend3([tone[0] * 0.36, tone[1] * 0.33, tone[2] * 0.31], tone, smooth(0.08, 0.82, h));
+    c = blend3(c, [150, 152, 126], smooth(0.62, 0.76, noise(u * 0.018 / sc + 70, v * 0.055 / sc)) * 0.45 * h);
+    const k = 0.84 + grain * 0.32;
+    m.r = c[0] * k; m.g = c[1] * k; m.b = c[2] * k; m.spec = 0.06;
+    m.dx = -(du * tx - dv * ty) * 2.2; m.dy = -(du * ty + dv * tx) * 2.2;
+    if (o.moss && v * (tx < 0 ? -1 : 1) < -(o.mossLine || 12) + (noise(u * 0.05, 4) - 0.5) * 22 && noise(u * 0.045 + 3, v * 0.09) > 0.36) {
+      const g = 0.6 + noise(u * 0.5, v * 0.5) * 0.8;
+      m.r = 66 * g; m.g = 86 * g; m.b = 34 * g; m.fur = 3.4; m.fx = (noise(u * 0.3, v) - 0.5) * 1.4; m.fy = -1;
+    }
+  };
+}
+function curvePts(p0, c1, c2, p1, r0, r1, n = 14, z = 0) {
+  return Array.from({ length: n + 1 }, (_, i) => { const t = i / n, q = bez(p0, c1, c2, p1, t); return [q[0], q[1], lerp(r0, r1, t), z]; });
+}
+function boughSprite(day) { // the squirrel's feet rest on y = 250; the limb runs the full screen width
+  const S = new Solid(1080, 340, 1);
+  const top = x => 250 - Math.sin(x / 800 * Math.PI) * 6;
+  const pts = [];
+  for (let x = -40; x <= 1120; x += 40) { const r = 38 + (noise(x * 0.03, 2) - 0.5) * 5 + Math.max(0, x - 720) * 0.016; pts.push([x, top(x) + r - 2, r]); }
+  const bark = barkMat(day ? [168, 122, 84] : [126, 100, 80], { moss: !day, mossLine: 20, scale: 1.1 });
+  S.tube(curvePts([590, 292], [630, 300], [660, 324], [690, 336], 15, 6, 8, -30), bark);
+  S.tube(pts, bark, { k: 6 });
+  for (const [kx, kr] of [[300, 15], [620, 10], [930, 13]]) {
+    S.ell([kx, 292, 33], [kr * 1.5, kr * 0.95, 8], (m, a, b) => {
+      const d = Math.hypot(a, b), ring = 0.7 + 0.45 * Math.sin(d * 19);
+      m.r = (d < 0.38 ? 46 : 140 * ring); m.g = (d < 0.38 ? 28 : 98 * ring); m.b = (d < 0.38 ? 16 : 62 * ring);
+    }, { k: 2 });
+  }
+  const wood = S.render({ seed: 12, step: 2.2, width: 0.9 });
+  return mk(1080, 340, g => {
+    const sh = g.createRadialGradient(540, 0, 20, 540, 0, 580); sh.addColorStop(0, "rgba(0,0,0,0.34)"); sh.addColorStop(1, "rgba(0,0,0,0)");
+    g.save(); g.translate(0, 326); g.scale(1, 0.05); g.fillStyle = sh; g.fillRect(0, -600, 1080, 1200); g.restore();
+    g.drawImage(wood, 0, 0);
+    const cols = day ? ["#4f8a2c", "#6da33a", "#3c7228"] : ["#2f5a30", "#44703a", "#264a2a"];
+    const rng = new Rng(day ? 5 : 6);
+    for (const [cx, cy] of [[36, 232], [884, 228]]) {
+      L(g, [[cx - 22, cy + 28], [cx - 8, cy + 10], [cx + 10, cy - 14]], day ? "#5a3c22" : "#332215", 5);
+      for (let k = 0; k < 15; k++) paintLeaf(g, cx + (rng.randf() - 0.5) * 118, cy + (rng.randf() - 0.62) * 44, 36 + rng.randf() * 18, cols[k % 3], k % 2 ? 3 : 0, (rng.randf() - 0.5) * 4);
+    }
+  });
+}
+
+// ---------------------------------------------------------------- birds (256 square, diving head-down)
+function birdSprite(owl, part) { // part: "wings" or "body" (with tail and head)
+  const S = new Solid(256, 256, 1);
+  const wing = owl ? [158, 136, 108] : [128, 78, 42], breast = owl ? [226, 212, 186] : [232, 208, 168], dark = owl ? [72, 58, 44] : [58, 34, 20];
+  const feather = (x0, y0, x1, y1, wid, z, base, bars, seed) => {
+    const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+    S.ell([(x0 + x1) / 2, (y0 + y1) / 2, z], [wid, len / 2, 3.2], (m, a, b, c, x, y) => {
+      const bar = smooth(0.15, 0.55, Math.sin(b * bars + seed + Math.abs(a) * 1.6)), shaft = smooth(0.13, 0.03, Math.abs(a)), rim = smooth(0.6, 0.98, Math.abs(a));
+      let col = blend3(base, dark, bar * 0.62 + smooth(0.55, 1, b) * 0.4);
+      col = blend3(blend3(col, [214, 186, 140], shaft * 0.16), dark, rim * 0.42);
+      const k = 0.8 + noise(a * 11 + seed, b * 5) * 0.28 + noise(x * 0.5, y * 0.5) * 0.16;
+      m.r = col[0] * k; m.g = col[1] * k; m.b = col[2] * k; m.spec = 0.12; m.gloss = 14; m.dx = a * 0.35 * uy; m.dy = -a * 0.35 * ux;
+    }, { axes: [[uy, -ux, 0], [ux, uy, 0], [0, 0, 1]], k: 0.7 });
+  };
+  if (part === "body") for (let i = -3; i <= 3; i++) feather(128 + i * 3, 96, 128 + i * 15, 14 + Math.abs(i) * 4, 11, -14 + (3 - Math.abs(i)), wing, 9, i);
+  if (part === "wings") for (const s of [-1, 1]) {
+    for (let i = 0; i < 9; i++) { const t = i / 8; const x = 128 + s * (24 + t * 66), y = 128 - t * 44; feather(x, y, x + s * (4 + t * 44), y - 62 + t * 20, 9.5, -8 + i * 0.4, wing, 7, i); }
+    for (let i = 0; i < 6; i++) feather(128 + s * (82 + i * 3), 80 - i * 2, 128 + s * (116 + Math.sin(i * 0.7) * 10), 18 + i * 13, 7, -3 + i * 0.5, dark, 5, i + 3);
+    for (let i = 0; i < 10; i++) { const t = i / 9; const x = 128 + s * (20 + t * 76), y = 134 - t * 56; feather(x, y, x + s * (6 + t * 20), y - 34 + t * 6, 8.5, 2 + (i % 2), blend3(wing, breast, 0.12), 5, i * 2); }
+    for (let i = 0; i < 9; i++) { const t = i / 8; const x = 128 + s * (18 + t * 84), y = 139 - t * 66; feather(x, y, x + s * 6, y - 18, 7.5, 7 + (i % 2), blend3(wing, dark, 0.22), 3, i); }
+  }
+  const finish = () => S.render({ seed: owl ? 71 : 72, step: 1.7, width: 0.8, exposure: 1.2 });
+  if (part === "wings") return finish();
+  const plumage = (base, streak) => (m, a, b, c, x, y) => {
+    const st = smooth(0.62, 0.74, noise(x * 0.34, y * 0.16)) * streak, k = 0.8 + noise(x * 0.7, y * 0.45) * 0.42;
+    const col = blend3(base, dark, st); m.r = col[0] * k; m.g = col[1] * k; m.b = col[2] * k; m.fur = 5; m.fx = a * 0.5; m.fy = -1;
+  };
+  S.ell([128, 126, 6], [29, 54, 24], plumage(wing, 0.5), { k: 6 });
+  S.ell([128, 140, 18], [21, 42, 18], plumage(breast, 0.85), { k: 7 });
+  S.ell([128, 181, 22], [owl ? 31 : 24, owl ? 28 : 25, 22], plumage(wing, 0.35), { k: 5 });
+  const gold = (m, a, b) => { m.r = 240; m.g = owl ? 148 : 188; m.b = 30; m.spec = 0.8; m.gloss = 60; if (Math.hypot(a, b) > 0.82) { m.r = 70; m.g = 40; m.b = 10; } };
+  const black = m => { m.r = 14; m.g = 10; m.b = 8; m.spec = 1.2; m.gloss = 80; };
+  if (owl) {
+    for (const s of [-1, 1]) S.ell([128 + s * 12, 181, 40], [15, 18, 9], (m, a, b, c, x, y) => {
+      const d = Math.hypot(a, b), k = 0.82 + noise(Math.atan2(b, a) * 14, d * 3) * 0.34 - smooth(0.72, 0.95, d) * 0.42;
+      m.r = 228 * k; m.g = 212 * k; m.b = 184 * k; m.fur = 3.5; m.fx = a; m.fy = b;
+    }, { k: 2 });
+    for (const s of [-1, 1]) { S.ell([128 + s * 11, 178, 47], [8.5, 8.5, 6], gold, { k: 0.5 }); S.ell([128 + s * 11, 179, 52], [4.6, 4.6, 4], black, { k: 0.5 }); }
+    S.ell([128, 192, 50], [4.5, 9, 7], (m) => { m.r = 150; m.g = 120; m.b = 62; m.spec = 0.6; m.gloss = 30; }, { k: 1 });
+  } else {
+    S.ell([128, 190, 34], [14, 15, 14], plumage(breast, 0.2), { k: 5 });
+    for (const s of [-1, 1]) {
+      S.ell([128 + s * 13, 177, 41], [6, 6, 5], gold, { k: 0.5 }); S.ell([128 + s * 13.6, 177.6, 45], [2.9, 2.9, 3], black, { k: 0.5 });
+      S.ell([128 + s * 13, 171, 43], [10, 3.2, 5], plumage(dark, 0), { roll: s * 0.35, k: 2 });
+    }
+    S.ell([128, 195, 48], [8, 8, 9], (m) => { m.r = 232; m.g = 186; m.b = 64; m.spec = 0.6; m.gloss = 30; }, { k: 1 });
+    S.ell([128, 205, 50], [5, 9, 7], (m, a, b) => { const k = smooth(-0.3, 0.6, b); m.r = lerp(188, 42, k); m.g = lerp(152, 34, k); m.b = lerp(80, 28, k); m.spec = 0.8; m.gloss = 40; }, { k: 1.5 });
+  }
+  const out = finish();
+  const g = out.getContext("2d");
+  for (const s of [-1, 1]) E(g, 128 + s * (owl ? 11 : 13) - 2.2, owl ? 175.5 : 175.5, owl ? 2.2 : 1.4, owl ? 2 : 1.3, "#fff");
+  return out;
+}
+
+// ---------------------------------------------------------------- backdrops
+// 540 x 960 canvases drawn at 1080 x 1920. Layers are painted sharp, then thrown out of focus.
+const CAN_FILTER = "filter" in CanvasRenderingContext2D.prototype;
+function defocus(g, radius, paint, o = {}) {
+  const layer = mk(540, 960, paint);
+  g.save(); g.globalAlpha = o.alpha === undefined ? 1 : o.alpha; if (o.mode) g.globalCompositeOperation = o.mode;
+  if (radius <= 0) g.drawImage(layer, 0, 0);
+  else if (CAN_FILTER) { g.filter = `blur(${radius}px)`; g.drawImage(layer, 0, 0); }
+  else {
+    const f = 1 + radius * 0.8, small = mk(540 / f, 960 / f, (q, w, h) => q.drawImage(layer, 0, 0, w, h));
+    g.imageSmoothingQuality = "high"; g.drawImage(small, 0, 0, 540, 960);
+    small.width = 0;
+  }
+  g.restore();
+  layer.width = 0;
+}
+function wash(g, stops, y0 = 0, y1 = 960) {
+  const gr = g.createLinearGradient(0, y0, 0, y1);
+  stops.forEach(([t, c]) => gr.addColorStop(t, c)); g.fillStyle = gr; g.fillRect(0, y0, 540, y1 - y0);
+}
+function glow(g, x, y, r, color, mode = "screen") {
+  const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, color); gr.addColorStop(1, color.replace(/[\d.]+\)$/, "0)"));
+  g.save(); g.globalCompositeOperation = mode; g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); g.restore();
+}
+const stampCache = new Map();
+function leafSet(color, haze = null, hazeAmt = 0) { // lit, mid and shaded versions of one leaf colour
+  const key = color + haze + hazeAmt;
+  if (!stampCache.has(key)) {
+    const base = hexRGB(color), hz = haze ? hexRGB(haze) : base;
+    stampCache.set(key, [[1.28, 1.2, 0.8], [1, 1, 1], [0.55, 0.62, 0.7]].map((k, i) => {
+      const c = base.map((n, j) => lerp(clamp(n * k[j], 0, 1), hz[j], hazeAmt));
+      const hex = "#" + c.map(n => Math.round(n * 255).toString(16).padStart(2, "0")).join("");
+      return leafSprite(36, hex, i === 1 ? 3 : 0, i * 3 + 2);
+    }));
+  }
+  return stampCache.get(key);
+}
+// A clump of real leaves: shaded ones deep inside, lit ones toward the sun (upper right/top).
+function clump(g, x, y, r, set, rng, n, size) {
+  for (let i = 0; i < n; i++) {
+    const a = rng.randf() * TAU, d = Math.sqrt(rng.randf()) * r, px = x + Math.cos(a) * d, py = y + Math.sin(a) * d * 0.72;
+    const lit = (px - x) / r * 0.45 - (py - y) / r + (i / n - 0.5) * 1.6 + (rng.randf() - 0.5) * 0.6;
+    stamp(g, set[lit > 0.55 ? 0 : lit > -0.45 ? 1 : 2], px, py, size * (0.75 + rng.randf() * 0.55), rng.randf() * TAU);
+  }
+}
+function trunkLine(g, x, y0, y1, w, tone, rng) { // a distant trunk with soft vertical bark
+  const lean = (rng.randf() - 0.5) * w * 2;
+  const gr = g.createLinearGradient(x - w, 0, x + w, 0);
+  gr.addColorStop(0, rgb(blend3(tone, [0, 0, 0], 0.35))); gr.addColorStop(0.72, rgb(blend3(tone, [255, 230, 190], 0.14))); gr.addColorStop(1, rgb(blend3(tone, [0, 0, 0], 0.2)));
+  P(g, [[x - w / 2 + lean, y0], [x + w / 2 + lean, y0], [x + w * 0.62, y1 - w], [x + w * 1.15, y1], [x - w * 1.15, y1], [x - w * 0.62, y1 - w]], gr);
+  for (let k = 0; k < w * 0.7; k++) {
+    const dx = (rng.randf() - 0.5) * w * 0.9, yy = y0 + rng.randf() * (y1 - y0);
+    L(g, [[x + dx + lean * (1 - (yy - y0) / (y1 - y0)), yy], [x + dx + (rng.randf() - 0.5) * 3, yy + 12 + rng.randf() * 40]], "rgba(20,12,6,0.28)", 1 + rng.randf() * 1.5);
+  }
+}
+function conifer(g, x, base, h, tone, snow, rng) {
+  L(g, [[x, base], [x, base - h * 0.9]], rgb(blend3(tone, [40, 24, 14], 0.7)), h * 0.025);
+  for (let k = 0; k < 26; k++) {
+    const t = k / 26, y = base - h * 0.14 - t * h * 0.84, w = h * 0.23 * (1 - t * 0.92);
+    for (let j = 0; j < 26; j++) {
+      const u = (rng.randf() - 0.5) * 2, px = x + u * w, py = y + Math.abs(u) * h * 0.035 + (rng.randf() - 0.5) * h * 0.025;
+      const c = blend3(tone, u > 0 ? [220, 232, 170] : [6, 18, 22], Math.abs(u) * (u > 0 ? 0.28 : 0.4));
+      L(g, [[px, py], [px + u * h * 0.035, py + h * 0.018 + rng.randf() * 4]], rgb(c), 1.6 + rng.randf() * 1.6);
+    }
+    if (snow) for (let j = 0; j < 6; j++) { const u = (rng.randf() - 0.5) * 1.8; E(g, x + u * w, y + Math.abs(u) * h * 0.03 - 3, 2 + rng.randf() * w * 0.12, 1.5 + rng.randf() * 2, "rgba(240,247,255,0.92)"); }
+  }
+}
+function bigTrunk(g, x, w, tone, moss) { // a close trunk with lit, ridged bark
+  const x0 = x - w - 10, c = w + 10, S = new Solid(w * 2 + 20, 960, 1), mat = barkMat(tone, { scale: 1.5 });
+  const skin = (m, u, v, tx, ty) => {
+    mat(m, u, v, tx, ty);
+    if (!moss) return;
+    const patch = fbm(u * 0.021 + 4, v * 0.038) * 0.72 + noise(u * 0.13, v * 0.17) * 0.28 + smooth(520, 920, u) * 0.17;
+    const cover = smooth(0.56, 0.8, patch) * smooth(360, 660, u);
+    if (cover <= 0) return;
+    const k = 0.42 + noise(u * 0.55, v * 0.55) * 0.62 + noise(u * 1.4, v * 1.4) * 0.42;
+    m.r = lerp(m.r, 80 * k, cover); m.g = lerp(m.g, 96 * k, cover); m.b = lerp(m.b, 36 * k, cover);
+    m.dx += (noise(u * 0.5, v * 0.5) - 0.5) * cover; m.dy += (noise(u * 0.5 + 9, v * 0.5) - 0.5) * cover;
+    m.fur = cover > 0.35 ? 3.2 * cover : 0; m.fx = noise(u * 0.7, v * 0.7) - 0.5; m.fy = -1;
+  };
+  const rng = new Rng(Math.round(x * 7 + w)), side = x < 270 ? 1 : -1; // `side` faces the clearing
+  const bole = [[c + 6, -60, w * 0.46]];
+  for (let y = 30; y < 800; y += 62) {
+    const f = y / 850;
+    bole.push([c - 4 * Math.sin(f * 4.2) + (rng.randf() - 0.5) * w * 0.07, y, w * (0.47 + f * 0.11 + (rng.randf() - 0.5) * 0.075)]);
+  }
+  bole.push([c, 850, w * 0.6], [c, 940, w * 0.66], [c, 1060, w * 0.76]);
+  S.tube(bole, skin);
+  for (let i = 0; i < 3; i++) { // knots, one of them breaking the outline
+    const y = 190 + i * 215 + rng.randf() * 90, kx = c + side * w * (i === 1 ? 0.5 : 0.1 + rng.randf() * 0.22);
+    S.ell([kx, y, w * (i === 1 ? 0.06 : 0.46)], [w * 0.09, w * 0.15, w * 0.09], (m, a, b) => {
+      const d = Math.hypot(a, b), k = 0.34 + d * 0.56 + noise(a * 7 + i, b * 3) * 0.26 + 0.07 * Math.sin(d * 11);
+      m.r = tone[0] * k; m.g = tone[1] * k; m.b = tone[2] * k; m.spec = 0.03; m.gloss = 6;
+    }, { k: w * 0.07 });
+  }
+  for (const d of [-1, 1]) S.tube(curvePts([c + d * w * 0.2, 845], [c + d * w * 0.5, 905], [c + d * w * 0.68, 934], [c + d * w, 958], w * 0.24, w * 0.07, 8, 6), skin, { k: 8 });
+  g.drawImage(S.render({ strands: !!moss, seed: 5, step: 1.8, width: 0.8 }), x0, 0);
+}
+const BG_PAL = {
+  spring: { sky: ["#9fc6e0", "#e6efd8", "#b4cf94"], leaves: ["#6ea63a", "#8dbc48", "#578f34"], trunk: [118, 94, 70], haze: "#dce9cf", ground: ["#7c9a46", "#37491e"], litter: ["#8a6a34", "#7fa23c", "#a88c48"], type: "oak", sun: "rgba(255,244,205,0.85)" },
+  summer: { sky: ["#8dbfd8", "#d5e8c6", "#6f9550"], leaves: ["#356f28", "#4c8a30", "#28581f"], trunk: [104, 80, 56], haze: "#bcd6b0", ground: ["#567c30", "#1f3412"], litter: ["#5c4424", "#4c7a2a", "#7a642c"], type: "oak", sun: "rgba(255,240,180,0.85)" },
+  autumn: { sky: ["#a9bfd2", "#f4dcae", "#c08a4c"], leaves: ["#c8621e", "#dc9828", "#a43a1a", "#b8801c"], trunk: [110, 78, 52], haze: "#ecd3a8", ground: ["#9a6a30", "#3e2410"], litter: ["#c8621e", "#a43a1a", "#d89a28", "#7a4a1c"], type: "oak", sun: "rgba(255,214,140,0.9)" },
+  pine: { sky: ["#86aab6", "#cfdcd2", "#6a8466"], leaves: ["#2c5640"], trunk: [96, 70, 52], haze: "#bfd0c6", ground: ["#5a6038", "#20281a"], litter: ["#7a5428", "#5a3c20", "#8a6c34"], type: "pine", sun: "rgba(246,240,214,0.75)" },
+  winter: { sky: ["#8ca6c4", "#dfe8f2", "#eef3f8"], leaves: ["#33504e"], trunk: [86, 76, 72], haze: "#d6e1ee", ground: ["#f2f7fc", "#a9bcd6"], litter: ["#8a9ab0"], type: "pine", snow: true, sun: "rgba(255,250,236,0.8)" }
+};
+function snowFloor(g, rng) { // rolling drifts, snow-laden brush on the far edge, a trail of tracks
+  defocus(g, 1.5, q => {
+    for (let k = 0; k < 5; k++) {
+      const top = 802 + k * 10 + k * k * 5;
+      if (k === 1) for (let i = 0; i < 22; i++) { // brush half buried behind the second drift
+        const x = rng.randf() * 540, y = top + 4 + rng.randf() * 8, r = 7 + rng.randf() * 15;
+        for (let n = 0; n < 12; n++) L(q, [[x + (rng.randf() - 0.5) * r * 0.5, y], [x + (rng.randf() - 0.5) * r * 2, y - 4 - rng.randf() * r * 1.4]], "rgba(66,66,70,0.55)", 0.9);
+        for (let n = 0; n < 6; n++) E(q, x + (rng.randf() - 0.5) * r * 1.5, y - 3 - rng.randf() * r, 1.6 + rng.randf() * r * 0.26, 1.2 + rng.randf() * 1.8, "rgba(246,250,255,0.94)");
+      }
+      q.beginPath(); q.moveTo(-10, 975);
+      for (let x = -10; x <= 550; x += 10) q.lineTo(x, top + (noise(x * (0.015 - k * 0.0016) + k * 7.3, k * 3.1) - 0.5) * (26 + k * 9));
+      q.lineTo(550, 975); q.closePath();
+      const gr = q.createLinearGradient(0, top - 12, 0, top + 34 + k * 12);
+      gr.addColorStop(0, k < 2 ? "#e6eef9" : "#ffffff"); gr.addColorStop(0.4, "#e4edf9"); gr.addColorStop(1, "#bfcfe8");
+      q.fillStyle = gr; q.fill();
+    }
+  });
+  for (const [x, y, len, turn] of [[470, 868, 150, -0.1], [150, 900, 120, -0.14], [330, 842, 90, -0.06], [560, 930, 170, -0.16]]) { // shadows of the trunks
+    g.save(); g.translate(x, y); g.rotate(turn); g.scale(1, 0.09); glow(g, 0, 0, len, "rgba(104,130,184,0.42)", "multiply"); g.restore();
+  }
+  for (let i = 0; i < 13; i++) { // squirrel tracks hopping away: two small prints ahead of two long ones
+    const t = i / 12, x = 84 + t * 300 + Math.sin(t * 5) * 26, y = 948 - t * 112, k = 1 - t * 0.62;
+    for (const [dx, dy, rx, ry] of [[-5, 4, 3, 4.6], [6, 5, 3, 4.6], [-2.6, -6, 2, 2.2], [3.4, -5.4, 2, 2.2]]) {
+      E(g, x + dx * k * 1.2, y + dy * k * 0.55, rx * k, ry * k * 0.5, "rgba(120,145,190,0.55)");
+      E(g, x + dx * k * 1.2, y + dy * k * 0.55 + ry * k * 0.42, rx * k * 0.9, ry * k * 0.14, "rgba(255,255,255,0.85)");
     }
   }
-  for (let k = 0; k < 16; k++) leafMass(g, rng.randf() * 1080, rng.randf() * 160 - 40, 90 + rng.randf() * 60, cols[k % cols.length], rng);
+  for (let i = 0; i < 520; i++) E(g, rng.randf() * 540, 828 + rng.randf() * 132, 0.9, 0.9, `rgba(255,255,255,${rng.randf()})`);
+}
+function snowLoad(g, line, thick) { // one soft, lumpy ridge of snow lying along a branch
+  const top = [], under = [];
+  for (let k = 0; k <= 28; k++) {
+    const t = k / 29, p = bez(...line, t), ends = clamp(t * 14 + 0.25, 0, 1) * clamp((1 - t) * 5, 0, 1);
+    const h = thick * (1 - t * 0.5) * (0.3 + noise(k * 0.55, line[0][1] * 0.13) * 1.4) * ends;
+    top.push([p[0], p[1] - h - 0.8]); under.push([p[0], p[1] + 0.4]);
+  }
+  P(g, top.concat(under.slice().reverse()), "rgba(241,247,255,0.97)");
+  L(g, under, "rgba(146,170,212,0.65)", 1.1);
+}
+function forestFloor(g, pal, rng) {
+  if (pal.snow) return snowFloor(g, rng);
+  const hz = hexRGB(pal.haze).map(n => n * 255), near = hexRGB(pal.ground[1]).map(n => n * 255), mid = hexRGB(pal.ground[0]).map(n => n * 255);
+  g.beginPath(); g.moveTo(0, 812); for (let x = 0; x <= 540; x += 20) g.lineTo(x, 806 + noise(x * 0.016, 7) * 30); g.lineTo(540, 960); g.lineTo(0, 960); g.closePath();
+  const gr = g.createLinearGradient(0, 806, 0, 960);
+  gr.addColorStop(0, rgb(blend3(mid, hz, 0.45))); gr.addColorStop(0.35, rgb(mid)); gr.addColorStop(1, rgb(near)); g.fillStyle = gr; g.fill();
+  const sets = pal.litter.map(c => leafSet(c));
+  for (let i = 0; i < 900; i++) {
+    const t = i / 900, y = 826 + t * 134 + (rng.randf() - 0.5) * 12, x = rng.randf() * 540, size = 5 + t * 17;
+    g.save(); g.translate(x, y); g.scale(1, 0.46); stamp(g, sets[i % sets.length][rng.randf() < 0.3 ? 0 : rng.randf() < 0.6 ? 1 : 2], 0, 0, size * (0.7 + rng.randf() * 0.6), rng.randf() * TAU, 0.5 + t * 0.5); g.restore();
+    if (i % 3 === 0 && pal.type === "oak") for (let k = -2; k <= 2; k++) { const gx = x + 11 + k * 2; L(g, [[gx, y], [gx + k * 2 + (rng.randf() - 0.5) * 4, y - (4 + t * 16) * (0.5 + rng.randf())]], rgb(blend3(near, [200, 220, 90], rng.randf() * 0.7)), 0.8 + t); }
+  }
+  for (let i = 0; i < 12; i++) { g.save(); g.translate(rng.randf() * 540, 850 + rng.randf() * 100); g.scale(1, 0.22); glow(g, 0, 0, 30 + rng.randf() * 55, "rgba(255,232,150,0.3)"); g.restore(); }
+}
+function paintForest(g, key) {
+  const pal = BG_PAL[key], rng = new Rng(key.length * 977 + 13), haze = hexRGB(pal.haze).map(n => n * 255);
+  wash(g, [[0, pal.sky[0]], [0.55, pal.sky[1]], [1, pal.sky[2]]]);
+  glow(g, 410, 130, 360, pal.sun);
+  const pine = pal.type === "pine";
+  if (!pine) defocus(g, 6, q => { // the depth of the wood: a soft wall of foliage
+    for (let i = 0; i < 110; i++) {
+      const y = 300 + Math.sqrt(rng.randf()) * 520;
+      clump(q, rng.randf() * 540, y, 30 + rng.randf() * 30, leafSet(pal.leaves[i % pal.leaves.length], pal.haze, y > 640 ? 0.52 : 0.68), rng, 30, 15);
+    }
+  });
+  defocus(g, 4, q => { // far woods
+    for (let i = 0; i < 30; i++) {
+      const x = (i + rng.randf()) * 19 - 10;
+      if (pine) conifer(q, x, 850, 260 + rng.randf() * 260, blend3([46, 86, 66], haze, 0.62), pal.snow, rng);
+      else { trunkLine(q, x, 120 + rng.randf() * 200, 842, 4 + rng.randf() * 6, blend3(pal.trunk, haze, 0.62), rng); for (let k = 0; k < 4; k++) clump(q, x + (rng.randf() - 0.5) * 50, 110 + rng.randf() * 500, 30 + rng.randf() * 16, leafSet(pal.leaves[(i + k) % pal.leaves.length], pal.haze, 0.58), rng, 28, 13); }
+    }
+  });
+  wash(g, [[0, "rgba(255,255,255,0)"], [1, rgb(haze, 0.42)]], 420, 850);
+  defocus(g, 1.8, q => { // middle woods
+    for (let i = 0; i < 8; i++) {
+      const x = i * 74 + rng.randf() * 40 - 10, slot = x > 150 && x < 390 ? 0.7 : 1;
+      if (pine) conifer(q, x, 870 + rng.randf() * 14, (330 + rng.randf() * 300) * slot, blend3([36, 78, 54], haze, 0.22), pal.snow, rng);
+      else {
+        const w = 11 + rng.randf() * 15;
+        trunkLine(q, x, 60, 876 + rng.randf() * 10, w * slot, blend3(pal.trunk, haze, 0.22), rng);
+        for (let b = 0; b < 2; b++) {
+          const d = rng.randf() < 0.5 ? -1 : 1, y = 170 + rng.randf() * 400, len = 26 + rng.randf() * 52, ey = y - 16 - rng.randf() * 34;
+          q.beginPath(); q.moveTo(x, y + 24); q.quadraticCurveTo(x + d * len * 0.35, y - 4, x + d * len, ey);
+          q.strokeStyle = rgb(blend3(pal.trunk, haze, 0.26)); q.lineWidth = w * 0.17; q.lineCap = "round"; q.stroke();
+          clump(q, x + d * len, ey, 20 + rng.randf() * 20, leafSet(pal.leaves[(i + b) % pal.leaves.length], pal.haze, 0.2), rng, 26, 16);
+        }
+        for (let k = 0; k < 4; k++) clump(q, x + (rng.randf() - 0.5) * 110, 60 + rng.randf() * 300 * slot, 50, leafSet(pal.leaves[(i + k) % pal.leaves.length], pal.haze, 0.18), rng, 52, 18);
+      }
+    }
+    if (!pal.snow) for (let i = 0; i < 18; i++) // undergrowth along the far edge of the clearing
+      clump(q, i * 32 + rng.randf() * 26, 826 + rng.randf() * 18, 18 + rng.randf() * 24, leafSet(pine ? "#3c6444" : pal.leaves[i % pal.leaves.length], pal.haze, 0.2), rng, 34, 14);
+  });
+  if (!pine) defocus(g, 1.4, q => {
+    const S = new Solid(540, 960, 1), lm = barkMat(blend3(pal.trunk, haze, 0.2), { scale: 0.9 });
+    for (const [x, w, d] of [[118, 20, 1], [428, 25, -1]]) {
+      S.tube([[x + d * 8, 40, w * 0.55], [x, 380, w * 0.72], [x - d * 5, 640, w * 0.86], [x, 840, w], [x, 872, w * 1.5]], lm);
+      S.tube(curvePts([x, 440], [x + d * 30, 360], [x + d * 66, 372], [x + d * 104, 286], w * 0.44, 3, 12, -10), lm);
+      S.tube(curvePts([x, 320], [x - d * 22, 258], [x - d * 62, 252], [x - d * 78, 190], w * 0.34, 2.5, 12, -10), lm);
+    }
+    q.drawImage(S.render({ strands: false, exposure: 1.2 }), 0, 0);
+    for (const [x, y] of [[222, 284], [40, 190], [190, 120], [324, 288], [506, 190], [394, 90], [112, 60], [436, 40]])
+      clump(q, x, y, 46, leafSet(pal.leaves[(x + y) % pal.leaves.length], pal.haze, 0.1), rng, 56, 19);
+    for (let i = 0; i < 9; i++) { // saplings
+      const x = rng.randf() * 540, y = 620 + rng.randf() * 150;
+      L(q, [[x, 842], [x + (rng.randf() - 0.5) * 18, y]], rgb(blend3(pal.trunk, haze, 0.35)), 2.5);
+      clump(q, x, y, 22 + rng.randf() * 18, leafSet(pal.leaves[i % pal.leaves.length], pal.haze, 0.24), rng, 30, 13);
+    }
+  });
+  wash(g, [[0, "rgba(255,255,255,0)"], [0.8, rgb(haze, 0.22)], [1, "rgba(255,255,255,0)"]], 560, 900);
+  forestFloor(g, pal, rng);
+  defocus(g, 0.7, q => { // framing trunks and boughs
+    bigTrunk(q, -14, 108, pal.trunk, !pal.snow);
+    bigTrunk(q, 566, 94, pal.trunk, !pal.snow);
+    const limbs = new Solid(540, 260, 1), lm = barkMat(pal.trunk, { scale: 0.7 });
+    const a1 = [[6, 206], [84, 134], [150, 166], [240, 108]], a2 = [[540, 128], [466, 84], [404, 122], [322, 62]];
+    limbs.tube(curvePts(...a1, 10, 2.5, 18), lm); limbs.tube(curvePts(...a2, 9, 2, 18), lm);
+    limbs.tube(curvePts([108, 150], [118, 120], [140, 104], [146, 80], 4, 1.2, 8), lm);
+    limbs.tube(curvePts([440, 105], [428, 130], [404, 150], [398, 172], 4, 1.2, 8), lm);
+    q.drawImage(limbs.render({ strands: false }), 0, 0);
+    if (pal.snow) for (const a of [a1, a2]) snowLoad(q, a.map(([x, y]) => [x, y - 5]), 8);
+    if (pine) {
+      for (const [bx, by, d] of [[10, 150, 1], [20, 340, 1], [530, 240, -1], [525, 70, -1]]) {
+        const twig = [[bx, by], [bx + d * 54, by - 4], [bx + d * 118, by + 24], [bx + d * 172, by + 62]];
+        const spray = (p, size, lift) => { // one tuft: needles fanning down and outward from the twig
+          for (let n = 0; n < 17; n++) {
+            const a = Math.PI / 2 - d * (rng.randf() * 1.9 - 0.45) + (n % 5 === 0 ? Math.PI : 0), len = size * (0.5 + rng.randf() * 0.7) * (n % 5 === 0 ? 0.5 : 1);
+            L(q, [[p[0], p[1]], [p[0] + Math.cos(a) * len, p[1] + Math.sin(a) * len]], rgb(blend3([26, 62, 44], [150, 190, 118], clamp(rng.randf() * 0.65 + lift, 0, 1))), 1.15);
+          }
+        };
+        const shoot = (line, size, wood, tufts) => { // needles under the wood, wood, lit needles over it
+          for (let k = 0; k < tufts; k++) { const t = k / tufts; spray(bez(...line, t), size * (1 - t * 0.55), 0); }
+          q.beginPath(); q.moveTo(...line[0]); q.bezierCurveTo(...line[1], ...line[2], ...line[3]); q.strokeStyle = "#4a3222"; q.lineWidth = wood; q.lineCap = "round"; q.stroke();
+          for (let k = 0; k < tufts - 3; k++) { const t = k / (tufts - 3) + 0.02; spray(bez(...line, t), size * 0.72 * (1 - t * 0.5), 0.3); }
+          if (pal.snow) snowLoad(q, line, size * 0.3);
+        };
+        for (const [at, turn, reach] of [[0.14, 0.85, 62], [0.34, -0.8, 34], [0.4, 0.8, 50], [0.62, 0.72, 36], [0.66, -0.7, 22]]) { // side shoots
+          const p = bez(...twig, at), n = bez(...twig, at + 0.03), ang = Math.atan2(n[1] - p[1], n[0] - p[0]) + turn * d * (0.85 + rng.randf() * 0.3);
+          const ex = p[0] + Math.cos(ang) * reach, ey = p[1] + Math.sin(ang) * reach + 7;
+          shoot([p, [lerp(p[0], ex, 0.35), lerp(p[1], ey, 0.2)], [lerp(p[0], ex, 0.7), lerp(p[1], ey, 0.6)], [ex, ey]], 14, 1.6, 15);
+        }
+        shoot(twig, 23, 3.4, 34);
+      }
+    } else for (let k = 0; k < 11; k++) {
+      const left = k % 2 === 0, x = left ? rng.randf() * 190 : 540 - rng.randf() * 190, y = rng.randf() * 150 - 6;
+      clump(q, x, y, 54, leafSet(pal.leaves[k % pal.leaves.length]), rng, 44, 28);
+    }
+  });
+  if (!pal.snow) defocus(g, 0.6, q => { // ferns in the near corners
+    for (let i = 0; i < 18; i++) {
+      const left = i % 2 === 0, x = left ? rng.randf() * 76 : 540 - rng.randf() * 76, y = 940 + rng.randf() * 34;
+      const lean = (left ? 1 : -1) * (rng.randf() * 1.3 - 0.35), len = 46 + rng.randf() * 62;
+      const c1 = [x + lean * len * 0.2, y - len * 0.8], c2 = [x + lean * len * 0.6, y - len], end = [x + lean * len, y - len * (0.62 + rng.randf() * 0.3)];
+      const tone = key === "autumn" ? [168, 108, 36] : pine ? [62, 104, 56] : [86, 134, 42];
+      const col = k => rgb(blend3(tone, k > 0 ? [214, 232, 130] : [10, 28, 8], Math.abs(k)));
+      q.beginPath(); q.moveTo(x, y); q.bezierCurveTo(...c1, ...c2, ...end); q.strokeStyle = col(-0.35); q.lineWidth = 1.8; q.stroke();
+      for (let t = 0.12; t < 0.99; t += 0.055) {
+        const p = bez([x, y], c1, c2, end, t), n = bez([x, y], c1, c2, end, Math.min(1, t + 0.02));
+        const ang = Math.atan2(n[1] - p[1], n[0] - p[0]), size = len * 0.2 * (1 - t) + 3;
+        for (const side of [-1, 1]) {
+          const a = ang + side * 1.15, ex = p[0] + Math.cos(a) * size, ey = p[1] + Math.sin(a) * size;
+          E(q, (p[0] + ex) / 2, (p[1] + ey) / 2, size / 2, size * 0.17 + 0.6, col((rng.randf() - 0.4) * 0.6), a);
+        }
+      }
+    }
+  });
+  defocus(g, 15, q => { // shafts of light
+    for (let k = 0; k < 6; k++) { const x = 250 + k * 56 + rng.randf() * 30; P(q, [[x + 60, -30], [x + 74 + rng.randf() * 28, -30], [x - 190 + rng.randf() * 60, 900], [x - 270, 900]], `rgba(255,244,196,${pal.snow ? 0.16 : 0.2 + rng.randf() * 0.16})`); }
+  }, { mode: "screen", alpha: 0.85 });
+  defocus(g, 2.4, q => { // bokeh where light punches through the leaves
+    for (let i = 0; i < 46; i++) E(q, 90 + rng.randf() * 380, rng.randf() * 430, 2 + rng.randf() * 7, 2 + rng.randf() * 7, `rgba(255,250,214,${0.1 + rng.randf() * 0.32})`);
+  }, { mode: "screen" });
+  vignette(g, pal.snow ? 0.3 : 0.5);
+}
+function vignette(g, strength) { // in 540 x 960 space
+  const v = g.createRadialGradient(270, 430, 170, 270, 470, 640);
+  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, `rgba(6,14,10,${strength})`);
+  g.fillStyle = v; g.fillRect(0, 0, 540, 960);
+}
+function clouds(g, seed, cover, lit, shade, alpha = 1, stretch = 1.9) {
+  const small = mk(270, 480, q => {
+    const out = q.createImageData(270, 480), D = out.data;
+    for (let y = 0; y < 480; y++) for (let x = 0; x < 270; x++) {
+      const d = (u, v) => fbm(u / (46 * stretch) + seed, v / 46) * 0.75 + fbm(u / 13 + seed * 3, v / 11) * 0.25;
+      const n = d(x, y), i = (y * 270 + x) * 4, body = smooth(cover, cover + 0.2, n);
+      if (body <= 0) continue;
+      const top = clamp((n - d(x, y - 7)) * 4 + 0.5, 0, 1), c = blend3(shade, lit, top);
+      D[i] = c[0]; D[i + 1] = c[1]; D[i + 2] = c[2]; D[i + 3] = 255 * body * alpha;
+    }
+    q.putImageData(out, 0, 0);
+  });
+  g.drawImage(small, 0, 0, 540, 960);
 }
 function paintCanopy(g, kind) {
   const rng = new Rng(kind.length * 331 + 7);
-  g.scale(0.5, 0.5);
-  const cloud = (x, y, s, col) => { for (let j = 0; j < 6; j++) { const cx = x + (j - 2.5) * 55 * s, cy = y - Math.sin(j / 5 * Math.PI) * 40 * s; E(g, cx, cy + 10 * s, 70 * s, 42 * s, col.replace("A", "0.35")); E(g, cx, cy, 66 * s, 44 * s, col.replace("A", "0.85")); } };
-  if (kind === "day") {
-    skyGrad(g, ["#6aa8e0", "#b4daf4", "#e2f2e0"]);
-    const sun = g.createRadialGradient(820, 220, 10, 820, 220, 600); sun.addColorStop(0, "rgba(255,250,215,0.9)"); sun.addColorStop(1, "rgba(255,250,215,0)");
-    g.fillStyle = sun; g.fillRect(0, 0, 1080, 1000);
-    for (let k = 0; k < 7; k++) cloud(rng.randf() * 1080, 300 + rng.randf() * 900, 0.7 + rng.randf() * 0.6, "rgba(255,255,255,A)");
-    for (let k = 0; k < 9; k++) oakTree(g, k * 130 + 20, 1950, 520, "#7a6a5a", ["#9fc28e", "#b0cc9a"], rng);
-    canopyClusters(g, rng, ["#4f8f3b", "#5f9f45", "#3f7a34"], "#6a4a30");
-    vignette(g, 0.25);
-  } else if (kind === "night") {
-    skyGrad(g, ["#081028", "#16244a", "#1c2c48"]);
-    for (let k = 0; k < 140; k++) { const x = rng.randf() * 1080, y = rng.randf() * 1400, r = 1.2 + rng.randf() * 2.6; E(g, x, y, r, r, `rgba(255,255,230,${0.35 + rng.randf() * 0.6})`); if (r > 3.2) { L(g, [[x - 8, y], [x + 8, y]], "rgba(255,255,230,0.4)", 1); L(g, [[x, y - 8], [x, y + 8]], "rgba(255,255,230,0.4)", 1); } }
-    const glow = g.createRadialGradient(760, 360, 60, 760, 360, 340); glow.addColorStop(0, "rgba(240,235,200,0.35)"); glow.addColorStop(1, "rgba(240,235,200,0)");
-    g.fillStyle = glow; g.fillRect(300, 0, 780, 800);
-    E(g, 760, 360, 90, 90, "#f4efd0"); E(g, 735, 340, 16, 14, "rgba(200,190,150,0.5)"); E(g, 790, 390, 22, 18, "rgba(200,190,150,0.45)"); E(g, 765, 405, 10, 9, "rgba(200,190,150,0.5)");
-    for (let k = 0; k < 4; k++) cloud(rng.randf() * 1080, 500 + rng.randf() * 700, 0.8, "rgba(40,55,90,A)");
-    for (let k = 0; k < 9; k++) oakTree(g, k * 130 + 20, 1950, 520, "#141c2e", ["#1a2840", "#1e2e48"], rng);
-    canopyClusters(g, rng, ["#173a30", "#1c4236", "#122c24"], "#2a1e18");
-    vignette(g, 0.45);
+  const night = kind === "night", storm = kind === "storm";
+  if (night) {
+    wash(g, [[0, "#04081a"], [0.55, "#142448"], [1, "#26344e"]]);
+    for (let k = 0; k < 520; k++) { const r = Math.pow(rng.randf(), 5) * 1.9 + 0.35; E(g, rng.randf() * 540, rng.randf() * 760, r, r, `rgba(${210 + rng.randf() * 45},${225 + rng.randf() * 30},255,${0.25 + rng.randf() * 0.7})`); }
+    glow(g, 380, 180, 190, "rgba(170,195,235,0.5)");
+    g.drawImage(mk(96, 96, q => { const S = new Solid(96, 96, 1); S.ell([48, 48, 0], [44, 44, 44], (m, a, b) => { const n = fbm(a * 3.4 + 3, b * 3.4 + 8), k = 0.72 + n * 0.52 - smooth(0.62, 0.74, noise(a * 7, b * 7)) * 0.14; m.r = 236 * k; m.g = 234 * k; m.b = 216 * k; }); q.drawImage(S.render({ strands: false, exposure: 1.5 }), 0, 0); }), 334, 134);
+    clouds(g, 11, 0.56, [78, 96, 138], [24, 34, 64], 0.75);
+  } else if (storm) {
+    wash(g, [[0, "#232a36"], [0.55, "#566270"], [1, "#3a444e"]]);
+    clouds(g, 4, 0.4, [112, 124, 140], [34, 40, 52], 0.95);
+    clouds(g, 23, 0.54, [80, 90, 106], [22, 26, 36], 0.85, 2.6);
+    glow(g, 190, 300, 230, "rgba(190,205,235,0.22)");
   } else {
-    skyGrad(g, ["#2e3644", "#525c6c", "#424c58"]);
-    for (let k = 0; k < 14; k++) cloud(rng.randf() * 1080, 100 + rng.randf() * 760, 1 + rng.randf() * 0.6, `rgba(${38 + k * 4},${44 + k * 4},${56 + k * 4},A)`);
-    for (let k = 0; k < 110; k++) { const x = rng.randf() * 1080, y = rng.randf() * 1920; L(g, [[x, y], [x - 14, y + 60]], "rgba(190,205,225,0.22)", 2); }
-    for (let k = 0; k < 9; k++) oakTree(g, k * 130 + 20, 1950, 520, "#2a2e34", ["#34403c", "#3a4842"], rng);
-    canopyClusters(g, rng, ["#2a443c", "#324c42", "#22382f"], "#3a2c22");
-    vignette(g, 0.5);
+    wash(g, [[0, "#3f7fc4"], [0.55, "#9cc8e8"], [1, "#dfeede"]]);
+    clouds(g, 7, 0.52, [255, 253, 246], [170, 190, 214], 0.95);
+    glow(g, 430, 110, 300, "rgba(255,244,200,0.8)");
   }
+  const dim = night ? ["#142a2c", "#1a3434"] : storm ? ["#2c423a", "#36503e"] : ["#4f7c3c", "#6a9448"];
+  const hz = night ? "#1a2844" : storm ? "#4a5664" : "#bcd8e4";
+  defocus(g, 4, q => { for (let i = 0; i < 46; i++) clump(q, rng.randf() * 540, 830 + rng.randf() * 150 - Math.sin(i) * 24, 52, leafSet(dim[i % 2], hz, 0.55), rng, 36, 17); });
+  defocus(g, 2, q => { for (let i = 0; i < 22; i++) clump(q, rng.randf() * 540, 900 + rng.randf() * 90, 56, leafSet(dim[i % 2], hz, 0.2), rng, 40, 22); });
+  const cols = night ? ["#1c4636", "#245240", "#143428"] : storm ? ["#2f5440", "#3c6246", "#244434"] : ["#3f7a2a", "#589234", "#2f6224"];
+  defocus(g, 0.8, q => {
+    for (const side of [0, 1]) {
+      const S = new Solid(540, 960, 1), x0 = side ? 560 : -20, d = side ? -1 : 1;
+      S.tube(curvePts([x0, 214 + side * 150], [x0 + d * 60, 190 + side * 150], [x0 + d * 100, 160 + side * 150], [x0 + d * 150, 150 + side * 150], 24, 6), barkMat(night ? [74, 62, 58] : [128, 96, 70]));
+      q.drawImage(S.render({ strands: false, exposure: night ? 0.55 : storm ? 0.75 : 1 }), 0, 0);
+      for (let k = 0; k < 17; k++) clump(q, side ? 540 - rng.randf() * 82 : rng.randf() * 82, rng.randf() * 760, 40 + rng.randf() * 24, leafSet(cols[k % 3]), rng, 34, 27);
+    }
+    for (let k = 0; k < 11; k++) clump(q, rng.randf() * 540, rng.randf() * 60 - 20, 56, leafSet(cols[k % 3]), rng, 40, 28);
+  });
+  if (!night && !storm) defocus(g, 15, q => { for (let k = 0; k < 5; k++) { const x = 300 + k * 52; P(q, [[x + 50, -30], [x + 78, -30], [x - 210, 900], [x - 270, 900]], "rgba(255,244,196,0.22)"); } }, { mode: "screen" });
+  if (storm) defocus(g, 0.6, q => { for (let k = 0; k < 240; k++) { const x = rng.randf() * 580, y = rng.randf() * 960; L(q, [[x, y], [x - 7 - rng.randf() * 4, y + 26 + rng.randf() * 22]], `rgba(200,214,235,${0.08 + rng.randf() * 0.2})`, 0.8 + rng.randf()); } });
+  vignette(g, night ? 0.5 : storm ? 0.52 : 0.34);
 }
 const TRAIL_PAL = [
-  { sky: ["#cfe8c0", "#e9f2d0", "#9cc47e"], leaves: ["#7fb456", "#94c562", "#5f9a40"], trunk: ["#4e3424", "#7a5236"], haze: "#e4f0d0", ground: "#5f8a3c" },
-  { sky: ["#a7d3c4", "#d9ecc0", "#5f8d3c"], leaves: ["#3f7a34", "#4f8f3b", "#2f6a2c"], trunk: ["#3e2a1e", "#6a4a30"], haze: "#cfe5c4", ground: "#4a7030" },
-  { sky: ["#f2c894", "#f6dfb0", "#b97a3a"], leaves: ["#d86f2a", "#e3a03a", "#b84a22"], trunk: ["#3e2818", "#6e4a2c"], haze: "#f6e0bc", ground: "#8a5e30" },
-  { sky: ["#b8cde0", "#e6eef5", "#f4f8fb"], leaves: ["#2f4f50", "#e8f0f6", "#36595a"], trunk: ["#3a302c", "#62544c"], haze: "#e6eef5", ground: "#eef3f8" },
-  { sky: ["#f0b98a", "#c98aa0", "#4a4a7a"], leaves: ["#2c5a58", "#366a66", "#244a4a"], trunk: ["#2e2420", "#5a463a"], haze: "#d8a8a8", ground: "#3a4a4a" }
+  { sky: ["#9fc6e0", "#e6efd8", "#a6c484"], leaves: ["#6ea63a", "#8dbc48", "#578f34"], trunk: [128, 94, 64], haze: "#dce9cf", ground: ["#7c9a46", "#37491e"], litter: ["#8a6a34", "#7fa23c"] },
+  { sky: ["#8dbfd8", "#d5e8c6", "#5f8646"], leaves: ["#356f28", "#4c8a30", "#28581f"], trunk: [110, 82, 58], haze: "#bcd6b0", ground: ["#567c30", "#1f3412"], litter: ["#5c4424", "#4c7a2a"] },
+  { sky: ["#a9bfd2", "#f4dcae", "#b47c40"], leaves: ["#c8621e", "#dc9828", "#a43a1a"], trunk: [118, 82, 54], haze: "#ecd3a8", ground: ["#9a6a30", "#3e2410"], litter: ["#c8621e", "#d89a28"] },
+  { sky: ["#8ca6c4", "#dfe8f2", "#eef3f8"], leaves: ["#33504e", "#47645e", "#2c4644"], trunk: [100, 88, 82], haze: "#d6e1ee", ground: ["#f2f7fc", "#a9bcd6"], litter: ["#8a9ab0"], snow: true },
+  { sky: ["#3a3c74", "#c08aa0", "#f0b488"], leaves: ["#2c5a58", "#366a66", "#244a4a"], trunk: [92, 70, 62], haze: "#c8969c", ground: ["#3c5050", "#162226"], litter: ["#5c4444", "#366a66"] }
 ];
 function paintTrail(g, idx) {
-  const pal = TRAIL_PAL[idx], rng = new Rng(idx * 7919 + 3), nodes = MAP_NODE_POSITIONS[idx];
-  g.scale(0.5, 0.5);
-  skyGrad(g, pal.sky);
-  const sun = g.createRadialGradient(860, 200, 10, 860, 200, 700); sun.addColorStop(0, "rgba(255,248,215,0.6)"); sun.addColorStop(1, "rgba(255,248,215,0)");
-  g.fillStyle = sun; g.fillRect(0, 0, 1080, 1100);
-  for (let k = 0; k < 16; k++) {
-    const x = k * 75 - 20, h = 500 + rng.randf() * 300;
-    oakTree(g, x, 1700, h, mix(pal.trunk[0], pal.haze, 0.6), pal.leaves.map(c => mix(c, pal.haze, 0.6)), rng);
-  }
-  const gg = g.createLinearGradient(0, 1640, 0, 1920); gg.addColorStop(0, mix(pal.ground, pal.haze, 0.3)); gg.addColorStop(1, mix(pal.ground, "#000000", 0.25));
-  g.fillStyle = gg; g.fillRect(0, 1640, 1080, 400);
-  const sway = y => Math.sin(y * 0.004) * 28;
-  const barkGrad = (x0, x1) => { const tg = g.createLinearGradient(x0, 0, x1, 0); tg.addColorStop(0, mix(pal.trunk[0], "#000000", 0.25)); tg.addColorStop(0.42, pal.trunk[1]); tg.addColorStop(0.6, mix(pal.trunk[1], pal.trunk[0], 0.4)); tg.addColorStop(1, mix(pal.trunk[0], "#000000", 0.35)); return tg; };
-  for (const [ex, ey] of [[180, 1930], [330, 1940], [760, 1940], [930, 1925]]) taper(g, [540 + (ex < 540 ? -120 : 120), 1760], [540 + (ex < 540 ? -200 : 200), 1840], [ex, 1880], [ex, ey], 90, 20, barkGrad(ex - 80, ex + 80));
-  nodes.forEach((n) => {
-    const s = n.x < 540 ? -1 : 1, y = n.y + 30;
-    const bg = g.createLinearGradient(0, y - 120, 0, y + 50); bg.addColorStop(0, pal.trunk[1]); bg.addColorStop(1, mix(pal.trunk[0], "#000000", 0.3));
-    taper(g, [540 + sway(y), y + 40], [540 + s * 200, y], [540 + s * 340, y - 60], [540 + s * 470, y - 110], 70, 12, bg);
-    taper(g, [540 + sway(y), y + 30], [540 + s * 200, y - 10], [540 + s * 340, y - 70], [540 + s * 470, y - 116], 18, 3, "rgba(255,240,210,0.16)");
-    for (let k = 0; k < 5; k++) leafMass(g, 540 + s * (420 + rng.randf() * 120), y - 120 + rng.randf() * 80, 52 + rng.randf() * 36, pal.leaves[k % pal.leaves.length], rng);
+  const pal = TRAIL_PAL[idx], rng = new Rng(idx * 7919 + 3), nodes = MAP_NODE_POSITIONS[idx], haze = hexRGB(pal.haze).map(n => n * 255);
+  wash(g, [[0, pal.sky[0]], [0.55, pal.sky[1]], [1, pal.sky[2]]]);
+  glow(g, 430, 100, 330, "rgba(255,240,200,0.7)");
+  defocus(g, 3.4, q => {
+    for (let k = 0; k < 20; k++) {
+      const x = k * 29 - 6 + rng.randf() * 18;
+      trunkLine(q, x, 330 + rng.randf() * 240, 880, 5 + rng.randf() * 8, blend3(pal.trunk, haze, 0.62), rng);
+      clump(q, x, 440 + rng.randf() * 260, 42, leafSet(pal.leaves[k % pal.leaves.length], pal.haze, 0.6), rng, 34, 15);
+    }
   });
-  const left = [], right = [];
-  for (let k = 0; k <= 20; k++) { const y = 1920 - k * 85, w = lerp(190, 50, k / 20); left.push([540 + sway(y) - w, y]); right.unshift([540 + sway(y) + w, y]); }
-  P(g, left.concat(right), barkGrad(350, 730));
-  for (let k = 0; k < 22; k++) {
-    const x0 = (rng.randf() - 0.5) * 300, pts = [];
-    for (let y = 1900; y > 260; y -= 50) pts.push([540 + sway(y) + x0 * lerp(1, 0.28, (1900 - y) / 1640) + Math.sin(y * 0.03 + k) * 7, y]);
-    L(g, pts, k % 3 ? "rgba(0,0,0,0.2)" : "rgba(255,235,200,0.1)", k % 3 ? 4 : 3);
+  forestFloor(g, pal, rng);
+  const S = new Solid(540, 960, 1), bark = barkMat(pal.trunk, { scale: 1.1 });
+  const sway = y => Math.sin(y * 0.008) * 14;
+  for (const [ex, ey] of [[88, 966], [165, 972], [380, 972], [466, 962]]) S.tube(curvePts([270 + (ex < 270 ? -44 : 44), 872], [270 + (ex < 270 ? -96 : 96), 914], [ex, 930], [ex, ey], 36, 9, 10), bark);
+  nodes.forEach(n => {
+    const s = n.x < 540 ? -1 : 1, y = (n.y + 30) / 2;
+    S.tube(curvePts([270 + sway(y), y + 20], [270 + s * 90, y], [270 + s * 160, y - 26], [270 + s * 232, y - 54], 18, 4, 12, -12), bark);
+  });
+  S.tube(Array.from({ length: 19 }, (_, j) => { const k = j - 2, y = 975 - k * 52; return [270 + sway(y), y, lerp(88, 24, k / 16) + (k === 0 ? 14 : 0), 0]; }), bark, { k: 8 });
+  for (const [kx, ky, kr] of [[-20, 750, 13], [25, 560, 10], [-10, 380, 8]]) S.ell([270 + sway(ky) + kx, ky, 56], [kr, kr * 1.5, 7], (m, a, b) => { const d = Math.hypot(a, b), k = d < 0.55 ? 0.22 : 0.9 + 0.4 * Math.sin(d * 17); m.r = pal.trunk[0] * k; m.g = pal.trunk[1] * k; m.b = pal.trunk[2] * k; }, { k: 2 });
+  g.drawImage(S.render({ strands: false, exposure: 1.1 }), 0, 0);
+  nodes.forEach(n => {
+    const s = n.x < 540 ? -1 : 1, y = (n.y + 30) / 2;
+    for (let k = 0; k < 3; k++) clump(g, 270 + s * (214 + rng.randf() * 60), y - 62 + rng.randf() * 36, 30, leafSet(pal.leaves[k % pal.leaves.length]), rng, 28, 19);
+  });
+  for (let k = 0; k < 24; k++) clump(g, 100 + rng.randf() * 340, 30 + rng.randf() * 150, 58, leafSet(pal.leaves[k % pal.leaves.length]), rng, 46, 24);
+  if (pal.snow) {
+    const cap = (x, y, r) => { E(g, x, y + 1.5, r, r * 0.42, "rgba(150,172,206,0.85)"); E(g, x - r * 0.1, y, r * 0.88, r * 0.34, "rgba(246,250,255,0.96)"); };
+    for (let k = 0; k < 130; k++) cap(60 + rng.randf() * 420, 6 + rng.randf() * 160, 3 + rng.randf() * 11);
+    nodes.forEach(n => {
+      const s = n.x < 540 ? -1 : 1, y = (n.y + 30) / 2, limbPts = [[270 + sway(y), y + 20], [270 + s * 90, y], [270 + s * 160, y - 26], [270 + s * 232, y - 54]];
+      for (let k = 6; k < 22; k++) { const t = k / 22, p = bez(...limbPts, t); cap(p[0], p[1] - lerp(17, 5, t), 4 + rng.randf() * 7); }
+      for (let k = 0; k < 14; k++) cap(270 + s * (200 + rng.randf() * 76), y - 86 + rng.randf() * 44, 3 + rng.randf() * 8);
+    });
   }
-  for (const [kx, ky, kr] of [[-40, 1500, 28], [50, 1120, 20], [-20, 760, 16]]) { E(g, 540 + sway(ky) + kx, ky, kr, kr * 1.4, mix(pal.trunk[0], "#000000", 0.5)); E(g, 540 + sway(ky) + kx, ky + 4, kr * 0.6, kr * 0.95, "#140a05"); }
-  for (let k = 0; k < 26; k++) leafMass(g, 200 + rng.randf() * 680, 60 + rng.randf() * 320, 90 + rng.randf() * 70, pal.leaves[k % pal.leaves.length], rng);
-  for (let k = 0; k < 6; k++) { const x = 80 + rng.randf() * 920, y = 1760 + rng.randf() * 140; if (Math.abs(x - 540) < 260) continue; E(g, x, y, 34, 18, mix(pal.ground, "#7a7a70", 0.6)); E(g, x - 8, y - 6, 18, 7, "rgba(255,255,255,0.25)"); }
-  vignette(g, 0.42);
+  vignette(g, 0.48);
 }
+
+// ---------------------------------------------------------------- wood for the interface
+function woodGrain(size = 256) { // tiling planks of sawn timber
+  return mk(size, size, g => {
+    const out = g.createImageData(size, size), D = out.data;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const warp = noise(x / 64, y / 32, 4, 8) * 3.2 + noise(x / 16, y / 64, 16, 4) * 0.8;
+      const ring = Math.pow(0.5 + 0.5 * Math.sin((y / size * 17 + warp) * TAU), 3);
+      const fibre = noise(x / 8, y / 1, 32, 256), pore = noise(x / 3.2, y / 1.6, 80, 160);
+      const k = 0.78 + fibre * 0.34 - ring * 0.34 - (pore > 0.78 ? 0.16 : 0);
+      const i = (y * size + x) * 4;
+      D[i] = clamp(158 * k, 0, 255); D[i + 1] = clamp(112 * k, 0, 255); D[i + 2] = clamp(76 * k, 0, 255); D[i + 3] = 255;
+    }
+    g.putImageData(out, 0, 0);
+  });
+}
+function logEnd(size, dim = false) { // sawn log: growth rings, checks and a bark rim
+  return mk(size, size, g => {
+    const out = g.createImageData(size, size), D = out.data, c = size / 2;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const dx = (x + 0.5 - c) / c, dy = (y + 0.5 - c) / c, a = Math.atan2(dy, dx), d = Math.hypot(dx, dy);
+      const edge = 0.965 + (noise(a * 9 + 20, 1) - 0.5) * 0.06, cov = clamp((edge - d) * c + 0.5, 0, 1);
+      if (cov <= 0) continue;
+      const wob = d + (noise(dx * 3 + 5, dy * 3 + 5) - 0.5) * 0.09;
+      const ring = Math.pow(0.5 + 0.5 * Math.sin(wob * 74 + noise(wob * 20, 3) * 5), 4), ray = noise(a * 46, d * 3);
+      let col = blend3([214, 168, 108], [168, 112, 66], smooth(0.5, 0.1, wob));
+      let k = 0.86 + noise(x * 0.35, y * 0.35) * 0.22 - ring * 0.28 + (ray > 0.7 ? 0.1 : 0);
+      const check = smooth(0.05, 0, Math.abs(a - 1.9 - noise(d * 9, 2) * 0.14)) * smooth(0.22, 0.5, d) + smooth(0.035, 0, Math.abs(a + 0.7 - noise(d * 8, 6) * 0.1)) * smooth(0.5, 0.75, d);
+      k -= check * 0.55;
+      if (d > 0.82 + (noise(a * 14, 5) - 0.5) * 0.04) { const b = 0.5 + noise(a * 40, d * 20) * 0.8; col = [104, 74, 50]; k = b; }
+      const lit = 1.04 - (dx + dy) * 0.14;
+      let r = col[0] * k * lit, gg = col[1] * k * lit, bb = col[2] * k * lit;
+      if (dim) { const grey = (r * 0.3 + gg * 0.55 + bb * 0.15) * 0.62; r = grey * 0.94; gg = grey; bb = grey * 0.98; }
+      const i = (y * size + x) * 4;
+      D[i] = clamp(r, 0, 255); D[i + 1] = clamp(gg, 0, 255); D[i + 2] = clamp(bb, 0, 255); D[i + 3] = cov * 255;
+    }
+    g.putImageData(out, 0, 0);
+  });
+}
+function softDot(size, color) { return mk(size, size, g => glow(g, size / 2, size / 2, size / 2, color, "source-over")); }
+
+const FG_LEAVES = { bg_spring: ["#74ac3c", "#94c24c"], bg_summer: ["#3c762a", "#528f32"], bg_autumn: ["#cc661e", "#e09c2a"],
+  bg_canopy_day: ["#42802c", "#5e9a36"], bg_canopy_night: ["#173a2e", "#1e4636"], bg_canopy_storm: ["#2c503c", "#375c42"] };
+const sprigCache = new Map();
+function sprig(key, side) { // a leafy twig reaching in from a top corner, slightly out of focus
+  const id = key + side;
+  if (!sprigCache.has(id)) {
+    const rng = new Rng(side * 71 + key.length), cols = FG_LEAVES[key];
+    const sharp = mk(210, 180, g => {
+      const twig = [[0, 38], [52, 40], [92, 62], [146, 70]];
+      g.beginPath(); g.moveTo(...twig[0]); g.bezierCurveTo(...twig[1], ...twig[2], ...twig[3]); g.strokeStyle = "#3a2616"; g.lineWidth = 4; g.stroke();
+      for (let i = 0; i < 30; i++) {
+        const p = bez(...twig, rng.randf()), size = 30 + rng.randf() * 20;
+        stamp(g, leafSet(cols[i % 2])[i % 5 === 0 ? 0 : i % 3 === 0 ? 2 : 1], p[0] + (rng.randf() - 0.5) * 44, p[1] + (rng.randf() - 0.4) * 48, size, (rng.randf() - 0.5) * 3.4 + 2.2);
+      }
+    });
+    sprigCache.set(id, CAN_FILTER ? mk(210, 180, g => { g.filter = "blur(1.3px)"; g.drawImage(sharp, 0, 0); }) : sharp);
+  }
+  return sprigCache.get(id);
+}
+function drawAtmosphere(t) {
+  if (screen === "map" || screen === "settings") return;
+  const th = theme();
+  if (!th.night && !th.lightning && background !== "bg_winter") {
+    ctx.save(); ctx.globalCompositeOperation = "screen"; ctx.globalAlpha = 0.17 + 0.09 * Math.sin(t * 0.45);
+    ctx.drawImage(img.rays, Math.sin(t * 0.17) * 46 - 46, 0, W + 92, H); ctx.restore();
+  }
+  if (!FG_LEAVES[background]) return;
+  const wind = th.gusts || th.lightning ? 2.8 : 1;
+  for (const side of [0, 1]) {
+    ctx.save(); ctx.translate(side ? W : 0, side ? 120 : 190);
+    ctx.rotate((Math.sin(t * 1.1 + side * 2) * 0.024 + Math.sin(t * 2.7 + side) * 0.01) * wind);
+    ctx.scale(side ? -1 : 1, 1); ctx.drawImage(sprig(background, side), -24, -84, 378, 324);
+    ctx.restore();
+  }
+}
+
+const FG_GROUND = { bg_spring: ["#3f5c1c", "#a6cc5c"], bg_summer: ["#1f3a10", "#6f9c3a"], bg_autumn: ["#5a3612", "#cf9a4a"], bg_pine: ["#27321a", "#86945a"], bg_winter: ["#6a6248", "#cdbf96"] };
+const fgCache = new Map();
+function foreground(key) { // 540 x 80, drawn along the bottom edge
+  if (!fgCache.has(key)) {
+    const [dark, light] = FG_GROUND[key].map(h => hexRGB(h).map(n => n * 255)), rng = new Rng(key.length * 97);
+    const sharp = mk(540, 80, g => {
+      for (let tuft = 0; tuft < (key === "bg_winter" ? 14 : 62); tuft++) {
+        const tx = rng.randf() * 540, ty = 70 + rng.randf() * 18, tall = 20 + rng.randf() * rng.randf() * 40, tone = rng.randf();
+        for (let k = 0; k < 11; k++) {
+          const x = tx + (rng.randf() - 0.5) * 16, lean = (x - tx) * 1.5 + (rng.randf() - 0.5) * 12, h = tall * (0.5 + rng.randf() * 0.65);
+          const root = ty + rng.randf() * 12;
+          g.beginPath(); g.moveTo(x - 1.1, root); g.quadraticCurveTo(x + lean * 0.2, root - h * 0.7, x + lean, root - h); g.quadraticCurveTo(x + lean * 0.25, root - h * 0.55, x + 1.1, root);
+          g.fillStyle = rgb(blend3(dark, light, clamp(tone * 0.7 + rng.randf() * 0.45, 0, 1))); g.fill();
+        }
+      }
+      if (key === "bg_autumn" || key === "bg_summer") for (let k = 0; k < (key === "bg_autumn" ? 26 : 5); k++) {
+        paintLeaf(g, rng.randf() * 540, 64 + rng.randf() * 16, 14 + rng.randf() * 8, ["#8e4a18", "#76300f", "#9c6c20", "#5c3814"][k % 4], k % 3 ? 3 : 0, rng.randf() * TAU);
+      }
+      if (key === "bg_winter") {
+        const drift = g.createLinearGradient(0, 42, 0, 80); drift.addColorStop(0, "rgba(251,253,255,0.92)"); drift.addColorStop(0.45, "#e7f0fb"); drift.addColorStop(1, "#b4c6e4");
+        g.beginPath(); g.moveTo(0, 80);
+        for (let x = 0; x <= 540; x += 6) g.lineTo(x, 66 - noise(x * 0.021, 3) * 22 - noise(x * 0.08, 7) * 4);
+        g.lineTo(540, 80); g.closePath(); g.fillStyle = drift; g.fill();
+        g.save(); g.globalCompositeOperation = "source-atop";
+        for (let k = 0; k < 16; k++) glow(g, rng.randf() * 540, 62 + rng.randf() * 18, 16 + rng.randf() * 26, "rgba(124,152,200,0.34)", "source-atop");
+        g.restore();
+        for (let k = 0; k < 90; k++) E(g, rng.randf() * 540, 58 + rng.randf() * 22, 0.8, 0.8, "rgba(255,255,255,0.95)");
+      }
+    });
+    fgCache.set(key, CAN_FILTER ? mk(540, 80, g => { g.filter = `blur(${key === "bg_winter" ? 1.8 : 0.7}px)`; g.drawImage(sharp, 0, 0); }) : sharp);
+  }
+  return fgCache.get(key);
+}
+function drawForeground(t) {
+  if (screen !== "play" && screen !== "recover") return;
+  const th = theme();
+  if (th.lightning) { // drops bursting on the wet bough
+    const ground = playSurfaceY();
+    ctx.lineWidth = 2.8;
+    for (let i = 0; i < 20; i++) {
+      const cycle = t * 2.4 + i * 0.618, ph = cycle % 1, x = posmod(Math.floor(cycle) * 173 + i * 97, PLAY_RIGHT), a = (1 - ph) * 0.95;
+      ctx.strokeStyle = `rgba(214,230,252,${a})`; ctx.beginPath(); ctx.ellipse(x, ground + 4 + (i % 3) * 5, 4 + ph * 24, 1.5 + ph * 6.5, 0, 0, TAU); ctx.stroke();
+      for (const side of [-1, -0.35, 0.4, 1]) circle(x + side * ph * 23, ground + 3 - Math.sin(ph * Math.PI) * (24 + (i % 4) * 5 - Math.abs(side) * 6), 3 * (1 - ph) + 0.8, `rgba(232,242,255,${a})`);
+    }
+    return;
+  }
+  if (th.play_limb || !FG_GROUND[background]) return;
+  ctx.save(); ctx.translate(0, H); ctx.transform(1, 0, Math.sin(t * 1.15) * 0.014, 1, 0, 0);
+  ctx.drawImage(foreground(background), -4, -160, W + 8, 160); ctx.restore();
+}
+
 // Re-draws a painted sheet with a soft drop shadow so items stand out against busy backdrops.
-function withShadow(c, blur = 9, dy = 4, alpha = 0.42) {
-  return mk(c.width, c.height, g => { g.shadowColor = `rgba(25,12,4,${alpha})`; g.shadowBlur = blur; g.shadowOffsetY = dy; g.drawImage(c, 0, 0); });
+function withShadow(c, blur = 11, dy = 5, alpha = 0.55) {
+  return mk(c.width, c.height, g => { g.shadowColor = `rgba(16,8,2,${alpha})`; g.shadowBlur = blur; g.shadowOffsetY = dy; g.drawImage(c, 0, 0); });
+}
+function lazy(key, make) { let v = null; Object.defineProperty(img, key, { get() { return v || (v = make()); }, enumerable: true, configurable: true }); }
+// Art that the title does not need is built one piece at a time while a menu is up (or on first use).
+function warm(keys) {
+  const next = () => {
+    if (!keys.length) return;
+    if (screen !== "play" && screen !== "recover") void img[keys.shift()];
+    setTimeout(next, 120);
+  };
+  setTimeout(next, 600);
 }
 function paintArt() {
-  const sheetCell = 256;
-  img.squirrel_sheet = mk(sheetCell * 4, sheetCell * 3, g => {
-    const cell = (i, fn) => { g.save(); g.translate((i % 4) * sheetCell, Math.floor(i / 4) * sheetCell); g.beginPath(); g.rect(0, 0, sheetCell, sheetCell); g.clip(); fn(); g.restore(); };
-    for (let p = 0; p < 4; p++) cell(p, () => { g.translate(sheetCell, 0); g.scale(-1, 1); squirrelRun(g, p); });
-    cell(8, () => squirrelIdle(g, false));
-    cell(9, () => { g.translate(128, 232); g.scale(1.15, 0.6); g.translate(-128, -232); squirrelIdle(g, false); });
-    cell(10, () => {
-      g.save(); g.translate(128, 232); g.scale(1.3, 0.24); g.translate(-128, -232); squirrelIdle(g, false); g.restore();
-      for (let k = 0; k < 3; k++) { const x = 92 + k * 36, y = 176 - (k % 2) * 10; P(g, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(j => [x + Math.cos(j * Math.PI / 5 - Math.PI / 2) * (j % 2 ? 5 : 12), y + Math.sin(j * Math.PI / 5 - Math.PI / 2) * (j % 2 ? 5 : 12)]), "#ffe58b"); }
-    });
-    cell(11, () => { g.translate(128, 232); g.scale(0.88, 1.12); g.translate(-128, -232); squirrelIdle(g, true); });
-  });
-  img.squirrel_title = mk(586, 671, g => squirrelFront(g, "acorn"));
-  img.squirrel_results = mk(608, 648, g => { g.translate(11, 14); squirrelFront(g, "wave"); });
-  img.acorn_strip = withShadow(mk(1024, 256, g => { for (let v = 0; v < 4; v++) paintAcorn(g, v * 256 + 128, 128, 200, v); }));
-  img.pinecone_strip = withShadow(mk(1024, 256, g => { for (let v = 0; v < 4; v++) paintPinecone(g, v * 256 + 128, 132, 230, v); }));
-  img.leaf_strip = withShadow(mk(1024, 256, g => {
-    [["#6f9f3a", 3], ["#e0892e", 3], ["#c0392b", 5], ["#8a5a2c", 0]].forEach(([c, lobes], v) => paintLeaf(g, v * 256 + 128, 128, 190, c, lobes, 0.5));
+  const q = clamp(canvas.width / W, 0.75, 1), cell = Math.round(96 * q) * 4, s = cell / 256;
+  for (let p = 0; p < 4; p++) lazy("pose_run" + p, () => squirrelPose("run", p, s));
+  for (const kind of ["crouch", "flat", "jump"]) lazy("pose_" + kind, () => squirrelPose(kind, 0, s));
+  lazy("idle_body", () => squirrelPose("idle", 0, s, "body"));
+  lazy("idle_tail", () => shadeBehind(squirrelPose("idle", 0, s, "tail"), img.idle_body, s));
+  lazy("squirrel_sheet", () => mk(cell * 4, cell * 3, g => {
+    const place = (i, c, mirror) => {
+      g.save(); g.translate((i % 4) * cell, Math.floor(i / 4) * cell);
+      if (mirror) { g.translate(cell, 0); g.scale(-1, 1); }
+      g.drawImage(c, 0, 0); g.restore();
+    };
+    for (let p = 0; p < 4; p++) place(p, img["pose_run" + p], true);
+    place(8, mk(cell, cell, q => { q.drawImage(img.idle_tail, 0, 0); q.drawImage(img.idle_body, 0, 0); }));
+    place(9, img.pose_crouch);
+    place(10, img.pose_flat);
+    g.save(); g.translate(2 * cell, 2 * cell); g.scale(s, s);
+    for (let k = 0; k < 3; k++) { // dizzy stars, polished gold
+      const x = 98 + k * 36, y = 170 - (k % 2) * 10, pts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(j => [x + Math.cos(j * Math.PI / 5 - Math.PI / 2 + (k - 1) * 0.22) * (j % 2 ? 5.6 : 13), y + Math.sin(j * Math.PI / 5 - Math.PI / 2 + (k - 1) * 0.22) * (j % 2 ? 5.6 : 13)]);
+      glow(g, x, y, 22, "rgba(255,226,120,0.7)", "source-over");
+      const gold = g.createLinearGradient(x - 9, y - 11, x + 9, y + 11); gold.addColorStop(0, "#fff6c0"); gold.addColorStop(0.45, "#ffcf45"); gold.addColorStop(1, "#b8741a");
+      P(g, pts, gold, "#8a5410", 1.1);
+      P(g, [pts[0], pts[1], [x, y], pts[9]], "rgba(255,255,240,0.55)");
+    }
+    g.restore();
+    place(11, img.pose_jump);
   }));
-  img.leaf_yellow = withShadow(mk(256, 256, g => paintLeaf(g, 128, 128, 190, "#e8c13a", 2, -0.4)));
+  const posed = squirrelFront("acorn", 1.25 * q, true);
+  img.squirrel_title = posed.body; img.title_tail = posed.tail;
+  lazy("results_parts", () => squirrelFront("wave", 1, true));
+  lazy("squirrel_results", () => mk(608, 648, g => g.drawImage(img.results_parts.body, 11, 14)));
+  lazy("results_tail", () => mk(608, 648, g => g.drawImage(img.results_parts.tail, 11, 14)));
+  img.acorn_strip = withShadow(mk(1024, 256, g => { for (let v = 0; v < 4; v++) g.drawImage(acornSprite(v), v * 256, 0); }));
+  lazy("pinecone_strip", () => withShadow(mk(1024, 256, g => { for (let v = 0; v < 4; v++) g.drawImage(pineconeSprite(v), v * 256, 0); })));
+  img.leaf_strip = withShadow(mk(1024, 256, g => {
+    [["#6f9f2e", 3], ["#e0842a", 3], ["#bc3022", 2], ["#94602c", 0]].forEach(([c, lobes], v) => paintLeaf(g, v * 256 + 128, 128, 184, c, lobes, 0.5));
+  }));
+  img.leaf_yellow = withShadow(mk(256, 256, g => paintLeaf(g, 128, 128, 184, "#e6bc2c", 2, -0.4)));
   img.needle = withShadow(mk(256, 256, g => {
-    for (let k = 0; k < 16; k++) { const a = -2.6 + k * 0.14, l = 90 + (k % 3) * 14; L(g, [[128, 190], [128 + Math.cos(a) * l, 190 + Math.sin(a) * l]], ["#3f7a3c", "#5a9a4a", "#2f6030"][k % 3], 5); }
-    E(g, 128, 194, 12, 9, "#7a4a26");
+    const rng = new Rng(19);
+    for (let k = 0; k < 64; k++) {
+      const a = -2.75 + rng.randf() * 2.36, l = 74 + rng.randf() * 52, ex = 128 + Math.cos(a) * l, ey = 190 + Math.sin(a) * l;
+      const gr = g.createLinearGradient(128, 190, ex, ey); gr.addColorStop(0, "#27451f"); gr.addColorStop(0.7, ["#4e8a3a", "#6aa646", "#356a30"][k % 3]); gr.addColorStop(1, "#a9c064");
+      g.beginPath(); g.moveTo(128, 190); g.quadraticCurveTo((128 + ex) / 2 + (rng.randf() - 0.5) * 16, (190 + ey) / 2, ex, ey); g.strokeStyle = gr; g.lineWidth = 2.6; g.lineCap = "round"; g.stroke();
+    }
+    const S = new Solid(256, 256, 1); S.tube([[128, 184, 10], [128, 200, 9], [132, 214, 6]], barkMat([140, 96, 60], { scale: 0.4 })); g.drawImage(S.render({ strands: false }), 0, 0);
   }));
   img.branch = withShadow(mk(300, 276, g => {
-    taper(g, [6, 180], [100, 160], [200, 130], [294, 110], 44, 12, "#6a4428");
-    taper(g, [6, 176], [100, 156], [200, 126], [294, 106], 18, 4, "#8f6038");
-    taper(g, [120, 158], [140, 110], [160, 80], [170, 50], 16, 4, "#6a4428");
-    taper(g, [210, 132], [230, 160], [250, 190], [270, 214], 12, 3, "#6a4428");
-    E(g, 80, 172, 9, 6, "#3e2616");
-    paintLeaf(g, 172, 40, 60, "#6f9f3a", 0, 0.5); paintLeaf(g, 272, 222, 54, "#c9702a", 0, 2.4); paintLeaf(g, 290, 98, 50, "#8fae3e", 0, 1.3);
+    const S = new Solid(300, 276, 1), bark = barkMat([156, 112, 76], { scale: 0.62 });
+    S.tube(curvePts([14, 180], [100, 160], [200, 130], [292, 110], 22, 7), bark);
+    S.tube(curvePts([120, 156], [140, 110], [160, 80], [170, 50], 9, 3), bark);
+    S.tube(curvePts([210, 132], [230, 160], [250, 190], [270, 214], 7, 2.5), bark);
+    S.ell([14, 180, 0], [11, 22, 16], (m, a, b) => { const d = Math.hypot(a, b), k = 0.8 + 0.3 * Math.sin(d * 18); m.r = 214 * k; m.g = 166 * k; m.b = 104 * k; }, { roll: -0.22, k: 2 });
+    g.drawImage(S.render({ strands: false, exposure: 1.15 }), 0, 0);
+    paintLeaf(g, 172, 40, 62, "#6f9f2e", 3, 0.5); paintLeaf(g, 272, 222, 56, "#c26a24", 3, 2.4); paintLeaf(g, 270, 94, 52, "#8aaa36", 0, 1.3);
   }));
-  img.seasonal_hazards = withShadow(mk(512, 512, g => {
-    g.save(); g.translate(128, 384); // snowflake (cell 2)
-    for (let k = 0; k < 6; k++) { g.save(); g.rotate(k * Math.PI / 3); L(g, [[0, 0], [0, -96]], "#eaf6ff", 9); L(g, [[0, -50], [-24, -74]], "#eaf6ff", 7); L(g, [[0, -50], [24, -74]], "#eaf6ff", 7); L(g, [[0, -80], [-14, -94]], "#eaf6ff", 5); L(g, [[0, -80], [14, -94]], "#eaf6ff", 5); g.restore(); }
-    E(g, 0, 0, 14, 14, "#ffffff"); g.restore();
-    const ig = g.createLinearGradient(330, 0, 430, 0); ig.addColorStop(0, "#b8e2f4"); ig.addColorStop(0.5, "#f4fcff"); ig.addColorStop(1, "#8ec8e4");
-    P(g, [[322, 268], [434, 268], [394, 340], [384, 500], [374, 360], [356, 420], [348, 330]], ig, "#7ab4d4", 3); // icicle (cell 3)
+  img.seasonal_hazards = withShadow(mk(512, 512, g => { // cell 2 snowflake, cell 3 icicles
+    g.drawImage(snowflakeSprite(), 0, 256); g.drawImage(icicleSprite(), 256, 256);
   }));
-  img.limb_day = mk(800, 340, g => paintBough(g, true));
-  img.limb_sway = mk(800, 340, g => paintBough(g, false));
-  img.hawk = withShadow(mk(256, 256, g => paintBird(g, false)));
-  img.owl = withShadow(mk(256, 256, g => paintBird(g, true)));
+  lazy("limb_day", () => boughSprite(true));
+  lazy("limb_sway", () => boughSprite(false));
+  for (const [key, owl] of [["hawk", false], ["owl", true]]) lazy(key, () => ({ wings: withShadow(birdSprite(owl, "wings")), body: withShadow(birdSprite(owl, "body")) }));
   img.lightning = mk(256, 512, g => {
-    const rng = new Rng(4242), main = []; let x = 128, y = 0;
-    while (y < 512) { main.push([x, y]); y += 30 + rng.randf() * 34; x = clamp(x + rng.randf_range(-44, 44), 30, 226); }
-    const branches = [main, ...[3, 6].map(i => { const b = [main[i]]; let [bx, by] = main[i]; for (let k = 0; k < 4; k++) { bx += (i === 3 ? -1 : 1) * (14 + rng.randf() * 22); by += 26 + rng.randf() * 22; b.push([bx, by]); } return b; })];
-    g.shadowColor = "#9fd0ff"; g.shadowBlur = 26;
-    for (const b of branches) L(g, b, "rgba(170,210,255,0.6)", b === main ? 16 : 9);
-    g.shadowBlur = 0;
-    for (const b of branches) { L(g, b, "#dff1ff", b === main ? 7 : 4); L(g, b, "#ffffff", b === main ? 2.5 : 1.5); }
-  });
-  img.fireflies = mk(128, 128, g => {
-    const halo = g.createRadialGradient(64, 64, 4, 64, 64, 62); halo.addColorStop(0, "rgba(240,255,170,0.35)"); halo.addColorStop(1, "rgba(240,255,170,0)");
-    g.fillStyle = halo; g.fillRect(0, 0, 128, 128);
-    for (const [x, y] of [[50, 56], [74, 44], [80, 76], [56, 84], [64, 64], [40, 72]]) {
-      const d = g.createRadialGradient(x, y, 0, x, y, 12); d.addColorStop(0, "rgba(255,255,220,1)"); d.addColorStop(0.35, "rgba(230,255,120,0.9)"); d.addColorStop(1, "rgba(200,255,90,0)");
-      g.fillStyle = d; g.fillRect(x - 12, y - 12, 24, 24);
+    const rng = new Rng(4242);
+    const jag = (x, y, x2, y2, depth, out) => { if (depth <= 0) { out.push([x2, y2]); return; } const mx = (x + x2) / 2 + (rng.randf() - 0.5) * Math.abs(y2 - y) * 0.42, my = (y + y2) / 2 + (rng.randf() - 0.5) * 10; jag(x, y, mx, my, depth - 1, out); jag(mx, my, x2, y2, depth - 1, out); };
+    const main = [[128, 0]]; jag(128, 0, 140, 510, 6, main);
+    const branches = [main];
+    for (const i of [10, 22, 34, 47]) { const [x, y] = main[i], b = [[x, y]]; jag(x, y, clamp(x + (i % 4 < 2 ? -1 : 1) * (40 + rng.randf() * 60), 10, 246), y + 60 + rng.randf() * 70, 4, b); branches.push(b); }
+    for (const [color, w, blur] of [["rgba(120,160,255,0.45)", 14, 30], ["rgba(190,220,255,0.8)", 5, 14], ["#ffffff", 2.2, 4]]) {
+      g.shadowColor = "#9fc4ff"; g.shadowBlur = blur;
+      for (const b of branches) L(g, b, color, b === main ? w : w * 0.5);
     }
+    g.shadowBlur = 0;
+  });
+  img.lightning = tintedCanvas(img.lightning, 0.86, 0.94, 1);
+  img.glowbug = softDot(48, "rgba(204,255,88,0.92)");
+  img.contact = softDot(128, "rgba(14,7,2,0.5)");
+  img.gear = mk(96, 96, g => { // cast brass
+    g.translate(48, 48); g.beginPath();
+    for (let k = 0; k < 8; k++) {
+      const a = k * TAU / 8;
+      for (const [turn, r] of [[-0.25, 31], [-0.15, 42], [0.15, 42], [0.25, 31]]) g.lineTo(Math.cos(a + turn) * r, Math.sin(a + turn) * r);
+      g.arc(0, 0, 31, a + 0.25, a + TAU / 8 - 0.25);
+    }
+    g.closePath();
+    const brass = g.createLinearGradient(-30, -34, 30, 34); brass.addColorStop(0, "#ffeab4"); brass.addColorStop(0.42, "#dda24a"); brass.addColorStop(0.7, "#b9782c"); brass.addColorStop(1, "#6e421a");
+    g.shadowColor = "rgba(20,10,2,0.65)"; g.shadowBlur = 6; g.shadowOffsetY = 3; g.fillStyle = brass; g.fill(); g.shadowColor = "transparent";
+    g.strokeStyle = "rgba(70,38,12,0.95)"; g.lineWidth = 2; g.stroke();
+    g.beginPath(); g.arc(0, 0, 22, 0, TAU); g.strokeStyle = "rgba(255,242,205,0.8)"; g.lineWidth = 2.5; g.stroke();
+    const hole = g.createRadialGradient(0, 3, 1, 0, 0, 12); hole.addColorStop(0, "#55361a"); hole.addColorStop(1, "#1d0f05");
+    g.beginPath(); g.arc(0, 0, 11.5, 0, TAU); g.fillStyle = hole; g.fill(); g.strokeStyle = "rgba(255,232,182,0.85)"; g.lineWidth = 2; g.stroke();
   });
   img.plaque = mk(512, 192, g => {
-    const gr = g.createLinearGradient(0, 20, 0, 172); gr.addColorStop(0, "#c98a4e"); gr.addColorStop(1, "#8f5a30");
-    g.beginPath(); g.roundRect ? g.roundRect(10, 22, 492, 148, 74) : g.rect(10, 22, 492, 148); g.fillStyle = gr; g.fill();
-    g.save(); g.clip(); for (let k = 0; k < 9; k++) L(g, Array.from({ length: 12 }, (_, j) => [j * 48, 40 + k * 16 + Math.sin(j * 0.9 + k) * 5]), "rgba(80,44,20,0.22)", 2); g.restore();
-    g.strokeStyle = "#5a361e"; g.lineWidth = 8; g.stroke();
+    g.beginPath(); g.roundRect ? g.roundRect(10, 22, 492, 148, 74) : g.rect(10, 22, 492, 148);
+    g.save(); g.clip(); g.drawImage(woodGrain(), 0, 0, 512, 256); g.restore(); g.strokeStyle = "#4a2c16"; g.lineWidth = 8; g.stroke();
   });
-  img.leaf_green = mk(192, 128, g => paintLeaf(g, 96, 64, 168, "#5e9a3c", 3, Math.PI / 2));
-  img.leaf_amber = mk(192, 128, g => paintLeaf(g, 96, 64, 168, "#e0952e", 3, Math.PI / 2));
-  img.pause_log = mk(176, 176, g => {
-    E(g, 88, 88, 82, 82, "#5a3a22"); E(g, 88, 88, 68, 68, "#d9a96a");
-    for (const r of [56, 42, 28, 14]) { g.beginPath(); g.arc(86, 90, r, 0, TAU); g.strokeStyle = "#b07a44"; g.lineWidth = 3; g.stroke(); }
-    g.fillStyle = "#4a2a16"; g.fillRect(62, 54, 18, 70); g.fillRect(96, 54, 18, 70);
-  });
-  img.bark = mk(256, 256, g => {
-    const rng = new Rng(77); g.fillStyle = "#6e4529"; g.fillRect(0, 0, 256, 256);
-    for (let k = 0; k < 46; k++) {
-      const x0 = rng.randf() * 256, amp = 3 + rng.randf() * 6, lw = 2 + rng.randf() * 5, c = rng.randf() < 0.6 ? "rgba(40,22,10,0.45)" : "rgba(170,120,80,0.35)";
-      for (const off of [-256, 0, 256]) L(g, Array.from({ length: 17 }, (_, j) => [x0 + off + Math.sin(j / 16 * TAU * 2 + k) * amp, j * 16]), c, lw);
-    }
-  });
+  img.leaf_green = mk(192, 128, g => paintLeaf(g, 96, 64, 168, "#5c9632", 3, Math.PI / 2));
+  img.leaf_amber = mk(192, 128, g => paintLeaf(g, 96, 64, 168, "#dc8c24", 3, Math.PI / 2));
+  lazy("log_end", () => logEnd(512));
+  lazy("log_locked", () => logEnd(192, true));
+  lazy("pause_log", () => mk(176, 176, g => {
+    g.shadowColor = "rgba(0,0,0,0.45)"; g.shadowBlur = 8; g.shadowOffsetY = 4; g.drawImage(img.log_end, 6, 6, 164, 164); g.shadowColor = "transparent";
+    for (const x of [60, 96]) { g.fillStyle = "#3a1e0c"; g.fillRect(x, 52, 20, 72); g.fillStyle = "rgba(255,230,180,0.5)"; g.fillRect(x + 20, 54, 3, 72); }
+  }));
+  img.bark = woodGrain();
   img.moss = mk(256, 256, g => {
-    const rng = new Rng(91); g.fillStyle = "#56703a"; g.fillRect(0, 0, 256, 256);
-    for (let k = 0; k < 220; k++) {
-      const x = rng.randf() * 256, y = rng.randf() * 256, r = 4 + rng.randf() * 10, c = ["rgba(111,138,69,0.5)", "rgba(63,90,42,0.5)", "rgba(138,160,85,0.5)"][k % 3];
-      for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) E(g, x + ox, y + oy, r, r * 0.8, c);
+    const rng = new Rng(91); g.fillStyle = "#4e6832"; g.fillRect(0, 0, 256, 256);
+    for (let k = 0; k < 2600; k++) {
+      const x = rng.randf() * 256, y = rng.randf() * 256, c = ["rgba(138,166,76,0.7)", "rgba(40,62,26,0.7)", "rgba(172,190,96,0.6)"][k % 3];
+      L(g, [[x, y], [x + (rng.randf() - 0.5) * 7, y - 2 - rng.randf() * 5]], c, 1.6);
     }
   });
-  for (const key of Object.keys(BG_PAL)) img["bg_" + key] = mk(540, 960, g => paintForest(g, key));
-  for (const kind of ["day", "night", "storm"]) img["bg_canopy_" + kind] = mk(540, 960, g => paintCanopy(g, kind));
-  for (let i = 0; i < 5; i++) img["trail_" + (i + 1)] = mk(540, 960, g => paintTrail(g, i));
-}
-function paintBough(g, day) { // the squirrel's feet rest on y = 250
-  const top = x => 250 - Math.sin(x / 800 * Math.PI) * 6;
-  const pts = [];
-  for (let x = -20; x <= 820; x += 20) pts.push([x, top(x)]);
-  for (let x = 820; x >= -20; x -= 20) pts.push([x, top(x) + 70 - (x > 700 ? (x - 700) * 0.25 : 0)]);
-  E(g, 400, 330, 430, 12, "rgba(0,0,0,0.25)");
-  const gr = g.createLinearGradient(0, 245, 0, 322);
-  gr.addColorStop(0, day ? "#c08a56" : "#8a6a4c"); gr.addColorStop(0.18, day ? "#a8784a" : "#7a5a40"); gr.addColorStop(1, day ? "#3e2616" : "#261a12");
-  P(g, pts, gr, day ? "#3a2414" : "#22160e", 3);
-  g.save(); P(g, pts); g.clip();
-  for (let k = 0; k < 9; k++) L(g, Array.from({ length: 22 }, (_, j) => [j * 40 - 20, top(j * 40) + 12 + k * 7 + Math.sin(j * 0.7 + k * 1.9) * 3]), k % 3 ? "rgba(30,16,8,0.32)" : "rgba(255,230,190,0.14)", k % 3 ? 2.5 : 1.5);
-  for (let k = 0; k < 26; k++) { const x = k * 32 + 6, y = top(x) + 30 + (k % 3) * 12; L(g, [[x, y], [x + 18, y + 2]], "rgba(20,10,4,0.4)", 2); }
-  g.restore();
-  L(g, Array.from({ length: 22 }, (_, j) => [j * 40 - 20, top(j * 40) + 3]), day ? "rgba(255,225,180,0.45)" : "rgba(220,200,170,0.25)", 3);
-  for (const [kx, kr] of [[300, 18], [620, 12]]) { E(g, kx, 285, kr, kr * 0.58, day ? "#3e2616" : "#1e140c"); E(g, kx, 285, kr * 0.5, kr * 0.28, day ? "#8a5a34" : "#5a4030"); g.beginPath(); g.ellipse(kx, 285, kr * 1.4, kr * 0.85, 0, 0, TAU); g.strokeStyle = "rgba(30,16,8,0.4)"; g.lineWidth = 2; g.stroke(); }
-  if (!day) for (let x = 0; x < 800; x += 22) { E(g, x + 10, top(x) + 3, 15, 6, x % 44 ? "#4a6a34" : "#5a7a3e"); E(g, x + 6, top(x) + 1, 6, 2.5, "rgba(170,200,120,0.5)"); }
-  const leafCols = day ? ["#5f9f45", "#7fb456", "#4f8f3b"] : ["#3f6a40", "#4f7a48", "#2f5a38"];
-  for (const [cx, cy] of [[40, 226], [770, 222]]) { taper(g, [cx - 20, cy + 26], [cx - 10, cy + 10], [cx, cy], [cx + 10, cy - 14], 8, 3, day ? "#6a4428" : "#3a2818"); for (let k = 0; k < 11; k++) paintLeaf(g, cx + (k - 5) * 12, cy + Math.abs(k - 5) * 3 - 4, 46, leafCols[k % 3], 2, (k - 5) * 0.33); }
+  img.mote = softDot(64, "rgba(255,244,200,0.95)");
+  lazy("rays", () => mk(540, 960, g => defocus(g, 17, q => {
+    const rng = new Rng(53);
+    for (let k = 0; k < 6; k++) { const x = 210 + k * 66 + rng.randf() * 30; P(q, [[x + 56, -40], [x + 70 + rng.randf() * 30, -40], [x - 200 + rng.randf() * 70, 940], [x - 280, 940]], `rgba(255,240,184,${0.4 + rng.randf() * 0.5})`); }
+  })));
+  img.flake = softDot(48, "rgba(244,250,255,0.95)");
+  for (const key of Object.keys(BG_PAL)) lazy("bg_" + key, () => mk(540, 960, g => paintForest(g, key)));
+  for (const kind of ["day", "night", "storm"]) lazy("bg_canopy_" + kind, () => mk(540, 960, g => paintCanopy(g, kind)));
+  for (let i = 0; i < 5; i++) lazy("trail_" + (i + 1), () => mk(540, 960, g => paintTrail(g, i)));
+  warm(["log_end", "log_locked", "trail_1", "pose_run0", "pose_run1", "pose_run2", "pose_run3", "idle_body", "idle_tail", "pose_crouch", "pose_flat", "pose_jump", "squirrel_sheet",
+    "pause_log", "hawk", "owl", "pinecone_strip", "squirrel_results", "results_tail", "limb_day", "limb_sway"]);
 }
 const BACKGROUNDS = { spring_oak: "bg_spring", summer_oak: "bg_summer", autumn_oak: "bg_autumn", pine_grove: "bg_pine", winter_pine: "bg_winter",
   high_canopy_day: "bg_canopy_day", high_canopy_night: "bg_canopy_night", high_canopy_storm: "bg_canopy_storm" };
@@ -896,6 +1745,7 @@ function tintedCanvas(im, r, g, b) {
 }
 let barkPattern = null, mossPattern = null;
 function buildPatterns() {
+  panelCache.clear();
   if (img.bark) barkPattern = ctx.createPattern(tintedCanvas(img.bark, 1.0, 0.82, 0.63), "repeat");
   if (img.moss) mossPattern = ctx.createPattern(tintedCanvas(img.moss, 0.66, 0.88, 0.62), "repeat");
 }
@@ -915,16 +1765,17 @@ function hexRGB(hex) {
 // ---------------------------------------------------------------- drawing primitives (Godot CanvasItem equivalents)
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 function text(str, x, y, size, color = "#fff", align = "left", width = -1) {
-  ctx.font = `600 ${size}px ${FONT}`;
-  ctx.fillStyle = color;
+  ctx.font = `700 ${size}px ${FONT}`;
   ctx.textBaseline = "alphabetic";
+  const drop = Math.max(2, size * 0.065);
+  const put = (px, py) => { ctx.fillStyle = "rgba(22,10,2,0.72)"; ctx.fillText(str, px + drop * 0.35, py + drop); ctx.fillStyle = color; ctx.fillText(str, px, py); };
   if (align === "center" && width > 0) {
     ctx.textAlign = "center";
     const mw = ctx.measureText(str).width;
     if (mw > width) { // keep long labels inside their plaque
-      ctx.save(); ctx.translate(x + width / 2, y); ctx.scale(width / mw, 1); ctx.fillText(str, 0, 0); ctx.restore();
-    } else ctx.fillText(str, x + width / 2, y);
-  } else { ctx.textAlign = "left"; ctx.fillText(str, x, y); }
+      ctx.save(); ctx.translate(x + width / 2, y); ctx.scale(width / mw, 1); put(0, 0); ctx.restore();
+    } else put(x + width / 2, y);
+  } else { ctx.textAlign = "left"; put(x, y); }
 }
 function circle(x, y, r, color) { if (r <= 0) return; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = color; ctx.fill(); }
 function arc(x, y, r, a0, a1, color, width) { ctx.beginPath(); ctx.arc(x, y, Math.max(0, r), a0, a1); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(); }
@@ -949,7 +1800,18 @@ function styleBox(r, bg, radius, border, bw) {
 function grow(r, d) { return R(r.x - d, r.y - d, r.w + d * 2, r.h + d * 2); }
 
 function texturedPanel(r, color, radius = 28) {
-  styleBox(r, col("#5b3b29", 0.98), radius, col("#f4d98a", 0.62), 4);
+  rrPath(r.x - 3, r.y + 4, r.w + 6, r.h + 7, radius + 3); ctx.fillStyle = "rgba(8,5,2,0.2)"; ctx.fill();
+  rrPath(r.x + 2, r.y + 8, r.w - 4, r.h + 7, radius); ctx.fillStyle = "rgba(8,5,2,0.24)"; ctx.fill();
+  styleBox(r, col("#5b3b29", 0.98), radius, col("#2b190d", 0.9), 3);
+  if (barkPattern) {
+    ctx.save(); rrPath(r.x, r.y, r.w, r.h, radius); ctx.clip();
+    barkPattern.setTransform(new DOMMatrix([1.4, 0, 0, 1.4, r.x, r.y])); ctx.fillStyle = barkPattern; ctx.fillRect(r.x, r.y, r.w, r.h);
+    const bevel = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
+    bevel.addColorStop(0, "rgba(255,226,170,0.3)"); bevel.addColorStop(Math.min(0.4, 26 / r.h), "rgba(255,226,170,0)");
+    bevel.addColorStop(Math.max(0.6, 1 - 30 / r.h), "rgba(20,9,2,0)"); bevel.addColorStop(1, "rgba(20,9,2,0.5)");
+    ctx.fillStyle = bevel; ctx.fillRect(r.x, r.y, r.w, r.h); ctx.restore();
+  }
+  rrPath(r.x + 2.5, r.y + 2.5, r.w - 5, r.h - 5, Math.max(0, radius - 2)); ctx.strokeStyle = "rgba(246,214,140,0.5)"; ctx.lineWidth = 2; ctx.stroke();
   const inset = grow(r, -17);
   const innerRadius = Math.max(7, radius - 11);
   if (mossPattern && inset.w > 0 && inset.h > 0) {
@@ -957,16 +1819,31 @@ function texturedPanel(r, color, radius = 28) {
     rrPath(inset.x, inset.y, inset.w, inset.h, innerRadius); ctx.clip();
     const m = new DOMMatrix([2, 0, 0, 2, inset.x, inset.y]);
     if (barkPattern) { barkPattern.setTransform(m); ctx.globalAlpha = 0.62; ctx.fillStyle = barkPattern; ctx.fillRect(inset.x, inset.y, inset.w, inset.h); }
-    mossPattern.setTransform(m); ctx.globalAlpha = 0.34; ctx.fillStyle = mossPattern; ctx.fillRect(inset.x, inset.y, inset.w, inset.h);
+    mossPattern.setTransform(m); ctx.globalAlpha = 0.14; ctx.fillStyle = mossPattern; ctx.fillRect(inset.x, inset.y, inset.w, inset.h);
     ctx.restore();
   }
   const [cr, cg, cb] = hexRGB(color.hex);
   styleBox(inset, rgba(cr, cg, cb, color.a * 0.54), innerRadius, col("#f4d98a", 0.18), 1);
 }
 const C = (hex, a = 1) => ({ hex, a });
-function panel(r, color = C("#253d32", 0.9)) { texturedPanel(r, color); }
-function woodPanel(r, color = C("#253d32", 0.9)) {
-  panel(r, color);
+// The layered bark-and-moss panels are costly to compose, so each size and colour is built once.
+const panelCache = new Map();
+function cachedPanel(r, color, trim) {
+  const key = `${r.w}|${r.h}|${color.hex}|${color.a}|${trim}|${viewScale}`;
+  let c = panelCache.get(key);
+  if (!c) {
+    if (panelCache.size >= 48) panelCache.clear();
+    c = mk((r.w + 16) * viewScale, (r.h + 24) * viewScale, g => {
+      const screenCtx = ctx, box = R(8, 4, r.w, r.h);
+      ctx = g; g.scale(viewScale, viewScale); texturedPanel(box, color); if (trim) panelTrim(box); ctx = screenCtx;
+    });
+    panelCache.set(key, c);
+  }
+  ctx.drawImage(c, r.x - 8, r.y - 4, c.width / viewScale, c.height / viewScale);
+}
+function panel(r, color = C("#253d32", 0.9)) { cachedPanel(r, color, false); }
+function woodPanel(r, color = C("#253d32", 0.9)) { cachedPanel(r, color, true); }
+function panelTrim(r) {
   const inset = 17;
   line(r.x + inset, r.y + inset, r.x + r.w - inset, r.y + inset, col("#f2d489", 0.34), 4);
   line(r.x + inset, r.y + r.h - inset, r.x + r.w - inset, r.y + r.h - inset, col("#1f3028", 0.48), 5);
@@ -1001,34 +1878,16 @@ function natureHeading(r, label) {
   text(label, r.x, r.y + 115, 58, "#fff3b7", "center", r.w);
 }
 function treeRing(c, radius) {
-  circle(c.x, c.y, radius + 18, col("#523321", 0.98));
-  circle(c.x, c.y, radius + 11, col("#73472c", 0.98));
-  circle(c.x, c.y, radius + 4, col("#9a6037", 0.98));
-  circle(c.x, c.y, radius - 4, col("#bd7c47", 0.98));
-  circle(c.x, c.y, radius - 20, col("#d7a66a", 0.98));
-  circle(c.x - 7, c.y + 6, radius * 0.32, col("#e4bd81", 0.18));
-  for (let notch = 0; notch < 16; notch++) {
-    const a = TAU * notch / 16, ca = Math.cos(a), sa = Math.sin(a);
-    line(c.x + ca * (radius - 8), c.y + sa * (radius - 8), c.x + ca * (radius + 15), c.y + sa * (radius + 15), col("#6d4129", 0.88), 7);
-  }
+  const d = (radius + 18) * 2;
+  shadowEllipse(c.x + 6, c.y + 16, radius + 16, radius + 16, "rgba(6,4,1,0.35)");
+  ctx.drawImage(img.log_end, c.x - d / 2, c.y - d / 2, d, d);
 }
-function settingsGear(cx, cy, radius) {
-  for (let tooth = 0; tooth < 8; tooth++) {
-    const a = TAU * tooth / 8;
-    line(cx + Math.cos(a) * (radius - 2), cy + Math.sin(a) * (radius - 2), cx + Math.cos(a) * (radius + 8), cy + Math.sin(a) * (radius + 8), "#d79b56", 7);
-  }
-  circle(cx, cy, radius, col("#6f472d", 0.95));
-  circle(cx, cy, radius * 0.72, col("#d79b56", 0.92));
-  circle(cx, cy, radius * 0.42, "#3f6946");
-  uiLeaf(img.leaf_green, cx - radius * 0.56, cy - radius * 0.34, UI_LEAF_GEAR_SIZE, -0.55);
-}
+function settingsGear(cx, cy, radius) { ctx.drawImage(img.gear, cx - radius * 1.45, cy - radius * 1.45, radius * 2.9, radius * 2.9); }
 function medallion(cx, cy, radius, unlocked, completed) {
-  circle(cx, cy, radius, unlocked ? col("#8d5a33", 0.78) : col("#45514b", 0.92));
-  arc(cx, cy, radius - 4, 0, TAU, unlocked ? col("#f3d58c", 0.58) : col("#a6b0a3", 0.42), 3);
-  circle(cx, cy, radius - 9, unlocked ? col("#a76c3e", 0.76) : col("#58645d", 0.9));
-  arc(cx, cy, radius - 12, 0, TAU, col("#56331f", 0.65), 3);
-  circle(cx, cy, radius - 15, completed ? col("#d9a15c", 0.62) : unlocked ? col("#b57842", 0.58) : col("#69746c", 0.72));
-  arc(cx, cy, radius - 19, 0, TAU, unlocked ? col("#f5d893", 0.25) : col("#c7d0c2", 0.2), 2);
+  shadowEllipse(cx + 3, cy + 8, radius, radius, "rgba(6,4,1,0.4)");
+  ctx.drawImage(unlocked ? img.log_end : img.log_locked, cx - radius, cy - radius, radius * 2, radius * 2);
+  circle(cx, cy, radius * 0.56, unlocked ? "rgba(46,22,6,0.42)" : "rgba(14,20,16,0.45)");
+  if (completed) arc(cx, cy, radius - 8, 0, TAU, "rgba(255,214,110,0.85)", 5);
 }
 function shadowEllipse(cx, cy, rx, ry, color) { ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, TAU); ctx.fillStyle = color; ctx.fill(); }
 
@@ -1519,15 +2378,22 @@ function nightVisibility(x, y) {
 function nightModulate(x, y) { const v = nightVisibility(x, y); return v >= 1 ? null : [v, Math.min(1, v * 1.04), Math.min(1, v * 1.16)]; }
 function drawFireflies() {
   const cs = fireflyCenters();
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  for (const p of cs) { ctx.globalAlpha = 0.16; ctx.drawImage(img.mote, p.x - 170, p.y - 170, 340, 340); }
+  ctx.restore();
+  ctx.save();
   cs.forEach((p, i) => {
-    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 2.8 + i * 1.9);
-    if (img.fireflies) {
-      const s = 156 + pulse * 12;
-      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.sin(elapsed * 0.7 + i) * 0.055);
-      ctx.globalAlpha = 0.64 + pulse * 0.18; ctx.drawImage(img.fireflies, -s / 2, -s / 2, s, s);
-      ctx.restore();
-    } else circle(p.x, p.y, 9, col("#f4ffac", 0.92));
+    for (let k = 0; k < 7; k++) {
+      const ph = i * 7.3 + k * 2.17, t = elapsed;
+      const x = p.x + Math.sin(t * (0.7 + k * 0.13) + ph) * 36 + Math.sin(t * (1.9 + k * 0.07) + ph * 2) * 13;
+      const y = p.y + Math.cos(t * (0.6 + k * 0.11) + ph * 1.4) * 30 + Math.sin(t * (2.3 + k * 0.05) + ph) * 10;
+      const lamp = 0.22 + 0.78 * Math.pow(Math.max(0, Math.sin(t * (1.5 + k * 0.19) + ph * 3)), 0.6);
+      ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = lamp * 0.85; ctx.drawImage(img.glowbug, x - 23, y - 23, 46, 46);
+      ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+      shadowEllipse(x, y, 3.2, 4.2, `rgba(${250 * lamp + 5 | 0},${255 * lamp + 20 | 0},${170 * lamp + 20 | 0},1)`);
+    }
   });
+  ctx.restore();
 }
 function lightningWarningStrength() {
   let s = 0;
@@ -1552,11 +2418,11 @@ function drawLightning() {
       const mirror = (bi + variant) % 2 === 1 ? -1 : 1;
       const rot = (-0.07 + bi * 0.09) * (variant === 1 ? -1 : 1);
       ctx.save(); ctx.translate(r.x + r.w / 2, r.y + r.h / 2); ctx.rotate(rot); ctx.scale(mirror, 1);
-      drawTinted(img.lightning, 0, 0, img.lightning.width, img.lightning.height, -r.w / 2, -r.h / 2, r.w, r.h, [0.86, 0.94, 1.0, Math.max(0, alpha * (1 - bi * 0.16))]);
+      drawTinted(img.lightning, 0, 0, img.lightning.width, img.lightning.height, -r.w / 2, -r.h / 2, r.w, r.h, [1, 1, 1, Math.max(0, alpha * (1 - bi * 0.16))]);
       ctx.restore();
     });
   }
-  if (flash > 0) rect(R(0, SAFE_TOP, PLAY_RIGHT, H - SAFE_TOP), rgba(0.88, 0.95, 1.0, 0.18 + flash * 0.42));
+  if (flash > 0) rect(R(0, 0, W, H), rgba(0.88, 0.95, 1.0, 0.18 + flash * 0.42)); // whole sky; items and HUD draw over it
 }
 
 // ---------------------------------------------------------------- screens
@@ -1596,7 +2462,8 @@ function drawMap() {
     arc(p.x, p.y, MAP_NODE_RADIUS, 0, TAU, col("#fff0b4", 0.74), 4);
     if (n === save.unlocked) arc(p.x, p.y, MAP_NODE_RADIUS + 12 + Math.sin(uiTime * 4) * 4, 0, TAU, col("#fff3a8", 0.88), 4);
     text(String(n), p.x - 60, p.y + 14, 40, "#fff", "center", 120);
-    for (let slot = 0; slot < 3; slot++) collectible(p.x - 29 + slot * 29, p.y + 82, 0, slot, 0.19, "acorn", slot >= stars);
+    if (unlocked) styleBox(R(p.x - 50, p.y + 65, 100, 34), "rgba(34,18,6,0.66)", 17, "rgba(255,218,140,0.4)", 2);
+    for (let slot = 0; slot < 3; slot++) collectible(p.x - 29 + slot * 29, p.y + 82, 0, slot, 0.21, "acorn", slot >= stars);
     const lr = mapLabelRect(p);
     panel(lr, C("#315544", 0.74));
     text(LevelData.levelName(n), lr.x + 6, lr.y + 25, 19, "#f6f2ce", "center", lr.w - 12);
@@ -1633,6 +2500,7 @@ function drawResults() {
 }
 function drawGoal() {
   woodPanel(R(824, 235, 228, 790), C("#244239", 0.93));
+  const resampling = ctx.imageSmoothingQuality; ctx.imageSmoothingQuality = "high";
   text("GOAL", 850, 292, 36, "#fff0aa");
   const fam = theme().family || "acorn";
   for (let i = 0; i < logic.recipe.length; i++) {
@@ -1642,6 +2510,18 @@ function drawGoal() {
     collectible(938, y, 0, logic.recipe[i], 0.72, fam, state === "held");
     text(String(i + 1), 850, y + 12, 25, "#fff");
   }
+  ctx.imageSmoothingQuality = resampling;
+}
+// Each wing turns about its own shoulder and foreshortens on the down-stroke; the body sits over the joint.
+function drawBird(kind, x, y, tint) {
+  const bird = img[kind], w = bird.wings.width, h = bird.wings.height;
+  const beat = Math.sin((elapsed || uiTime) * (kind === "hawk" ? 9.5 : 6.5) + x);
+  for (const side of [-1, 1]) {
+    ctx.save(); ctx.translate(x + side * 17, y + 6); ctx.rotate(side * beat * 0.24); ctx.scale(1 - Math.max(0, beat) * 0.13, 1); ctx.translate(-x - side * 17, -y - 6);
+    drawTinted(bird.wings, side < 0 ? 0 : w / 2, 0, w / 2, h, side < 0 ? x - 110 : x, y - 110, 110, 220, tint);
+    ctx.restore();
+  }
+  drawTinted(bird.body, 0, 0, w, h, x - 110, y - 110, 220, 220, tint);
 }
 function drawDrop(d) {
   if (d.kind === "gust") {
@@ -1651,9 +2531,8 @@ function drawDrop(d) {
   }
   if (d.kind === "lightning") return;
   if (d.kind === "predator") {
-    const im = d.skin === "hawk" ? img.hawk : img.owl;
     const m = nightModulate(d.x, d.y);
-    if (im) drawTinted(im, 0, 0, im.width, im.height, d.x - 110, d.y - 110, 220, 220, m ? [m[0], m[1], m[2], 1] : null);
+    drawBird(d.skin === "hawk" ? "hawk" : "owl", d.x, d.y, m ? [m[0], m[1], m[2], 1] : null);
     if (d.phase === "warning") text("LOOK UP!", d.x - 100, 270, 31, "#fff2a6", "center", 200);
     return;
   }
@@ -1670,7 +2549,15 @@ function drawDrop(d) {
       text("INCOMING!", lr.x, lr.y + 46, 31, "#fff2a6", "center", lr.w);
     } else hazard(d.x, d.y, d.rotation, d.skin, d.variant, 1.35 * d.width, nightModulate(d.x, d.y));
   } else if (d.kind === "leaf") hazard(d.x, d.y, d.rotation, d.skin, d.variant, d.scale, nightModulate(d.x, d.y));
-  else collectible(d.x, d.y + d.bob, d.rotation, d.variant, 1, d.family, false, nightModulate(d.x, d.y + d.bob));
+  else {
+    const y = d.y + d.bob, m = nightModulate(d.x, y), ground = playSurfaceY(), near = clamp(1 - (ground - y) / 900, 0, 1);
+    if (near > 0 && y < ground) shadowEllipse(d.x, ground + 3, 62 - near * 30, 11 - near * 4, `rgba(18,9,2,${near * near * 0.34})`);
+    if (!m) {
+      ctx.globalAlpha = 0.1; collectible(d.x, y - 34, d.rotation, d.variant, 0.98, d.family, false, m);
+      ctx.globalAlpha = 0.2; collectible(d.x, y - 17, d.rotation, d.variant, 0.99, d.family, false, m);
+    }
+    ctx.globalAlpha = 1; collectible(d.x, y, d.rotation, d.variant, 1, d.family, false, m);
+  }
 }
 function finaleLabel() {
   if (levelNumber !== LevelData.MAX_LEVEL) return "";
@@ -1680,29 +2567,36 @@ function drawGame() {
   const th = theme();
   if (th.play_limb) {
     const im = th.play_limb_skin === "day" ? img.limb_day : img.limb_sway;
-    if (im) ctx.drawImage(im, 0, playSurfaceY() - 250, PLAY_RIGHT, 340);
+    if (im) ctx.drawImage(im, 0, playSurfaceY() - 250, W, 340);
   }
   if (th.night) drawFireflies();
   else if (!th.lightning && !th.ambient) {
-    for (let i = 0; i < 22; i++) { // drifting pollen / light motes
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 30; i++) { // drifting pollen / dust catching the light
+      const near = i % 7 === 0;
       const x = posmod(i * 197 + Math.sin(elapsed * 0.4 + i) * 40 + elapsed * (6 + i % 4 * 3), PLAY_RIGHT);
       const y = posmod(i * 331 - elapsed * (14 + i % 5 * 5), H);
-      const a = 0.25 + 0.25 * Math.sin(elapsed * 1.7 + i * 2.1), r = 3 + i % 3;
-      ctx.globalAlpha = a * 0.5; circle(x, y, r * 3, "#fff6c8"); ctx.globalAlpha = a; circle(x, y, r, "#fffbe6"); ctx.globalAlpha = 1;
+      const a = 0.26 + 0.2 * Math.sin(elapsed * 1.7 + i * 2.1), d = near ? 52 : 13 + (i % 3) * 5;
+      ctx.globalAlpha = near ? a * 0.45 : a; ctx.drawImage(img.mote, x - d / 2, y - d / 2, d, d);
     }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
   }
   if (th.lightning) {
-    ctx.strokeStyle = "rgba(200,215,235,0.35)"; ctx.lineWidth = 2.5; ctx.beginPath();
-    for (let i = 0; i < 70; i++) { const x = posmod(i * 151 - elapsed * 120, PLAY_RIGHT + 60), y = posmod(i * 277 + elapsed * 1150, H); ctx.moveTo(x, y); ctx.lineTo(x - 12, y + 46); }
-    ctx.stroke();
+    for (const [count, speed, len, lw, a] of [[90, 900, 30, 1.4, 0.2], [55, 1250, 52, 2.4, 0.32], [10, 1700, 110, 5, 0.14]]) {
+      ctx.strokeStyle = `rgba(205,220,242,${a})`; ctx.lineWidth = lw; ctx.beginPath();
+      for (let i = 0; i < count; i++) { const x = posmod(i * 151 + lw * 97 - elapsed * speed * 0.11, PLAY_RIGHT + 60), y = posmod(i * 277 + elapsed * speed, H); ctx.moveTo(x, y); ctx.lineTo(x - len * 0.26, y + len); }
+      ctx.stroke();
+    }
   }
   drawLightning();
   if (th.ambient) {
-    for (let i = 0; i < 28; i++) {
-      const x = (i * 137 + elapsed * (18 + (i % 4) * 7)) % PLAY_RIGHT;
-      const y = (i * 83 + elapsed * (55 + (i % 5) * 8)) % H;
-      circle(x, y, 2 + (i % 3), col("#eaf7ff", 0.72));
+    for (let i = 0; i < 60; i++) { // snow: a few big soft flakes close to the lens, many small ones behind
+      const d = i % 11 === 0 ? 40 : 7 + (i % 4) * 4;
+      const x = posmod(i * 137 + elapsed * (18 + (i % 4) * 7) + Math.sin(elapsed * 1.1 + i) * 26, PLAY_RIGHT);
+      const y = posmod(i * 283 + elapsed * (48 + d * 3), H);
+      ctx.globalAlpha = d > 30 ? 0.34 : 0.85; ctx.drawImage(img.flake, x - d / 2, y - d / 2, d, d);
     }
+    ctx.globalAlpha = 1;
   }
   if (!hideHud) {
     drawGoal();
@@ -1712,7 +2606,18 @@ function drawGame() {
     if (img.pause_log) ctx.drawImage(img.pause_log, PAUSE_RECT.x, PAUSE_RECT.y, PAUSE_RECT.w, PAUSE_RECT.h);
   }
   for (const d of drops) drawDrop(d);
-  for (const p of particles) { const r = 7 * p.life + 2; ctx.globalAlpha = 0.35; circle(p.x, p.y, r * 2.2, p.color); ctx.globalAlpha = 1; circle(p.x, p.y, r, p.color); circle(p.x - r * 0.3, p.y - r * 0.3, r * 0.4, "rgba(255,255,240,0.8)"); }
+  for (const p of particles) {
+    const r = 7 * p.life + 2;
+    if (p.color === "#8d5533") { // splinters of bark thrown up by a falling limb
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.life * 13 + p.vx * 0.01);
+      ctx.fillStyle = "#4a2c16"; ctx.fillRect(-r * 1.4, -r * 0.45, r * 2.8, r * 0.9);
+      ctx.fillStyle = "#c89862"; ctx.fillRect(-r * 1.4, -r * 0.45, r * 2.8, r * 0.34); ctx.restore();
+    } else { // a glint of light around each fleck
+      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = clamp(p.life * 1.3, 0, 1) * 0.6;
+      ctx.drawImage(img.mote, p.x - r * 3.5, p.y - r * 3.5, r * 7, r * 7); ctx.restore();
+      ctx.globalAlpha = clamp(p.life * 2.2, 0, 1); circle(p.x, p.y, r * 0.6, p.color); ctx.globalAlpha = 1;
+    }
+  }
   if (statusTime > 0 && !hideHud) {
     panel(R(80, 1290, 700, 90), C("#315443", 0.93));
     text(statusText, 105, 1350, 35, "#fff5cc", "center", 650);
@@ -1726,15 +2631,51 @@ function drawGame() {
   }
 }
 
+// A living still: the tail sways (with a flick now and then), the chest breathes and the eyes blink.
+function tailAngle(t) { const f = t % 5.3; return Math.sin(t * 1.35) * 0.026 + Math.sin(t * 0.47) * 0.016 + (f < 0.5 ? Math.sin(f * 25) * (0.5 - f) * 0.09 : 0); }
+const blinking = t => (t % 3.7) < 0.13 || (t % 11.9) > 11.62 && (t % 11.9) < 11.74;
+function turned(x, y, angle, draw) { ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.translate(-x, -y); draw(); ctx.restore(); }
+function breathed(y, amount, draw) { ctx.save(); ctx.translate(0, y); ctx.scale(1, 1 + amount); ctx.translate(0, -y); draw(); ctx.restore(); }
+// Closes one eye with a patch of the sprite's own fur, taken (fx, fy) eye-radii away. (ex, ey, rx, ry) are
+// design units, `ppu` sprite pixels per design unit; (x, y, u) place the design space on the canvas.
+function shutEye(sprite, ppu, ex, ey, rx, ry, x, y, u, fx, fy) {
+  const cx = x + ex * u, cy = y + ey * u, a = rx * u, b = ry * u;
+  ctx.save(); ctx.beginPath(); ctx.ellipse(cx, cy, a * 1.14, b * 1.14, 0, 0, TAU); ctx.clip();
+  ctx.drawImage(sprite, (ex + rx * (fx - 1)) * ppu, (ey + ry * (fy - 1)) * ppu, rx * 2 * ppu, ry * 2 * ppu, cx - a * 1.2, cy - b * 1.2, a * 2.4, b * 2.4);
+  ctx.beginPath(); ctx.moveTo(cx - a, cy + b * 0.05); ctx.quadraticCurveTo(cx, cy + b * 0.75, cx + a, cy + b * 0.05);
+  ctx.strokeStyle = "rgba(42,18,6,0.9)"; ctx.lineWidth = Math.max(1, a * 0.2); ctx.lineCap = "round"; ctx.stroke();
+  ctx.restore();
+}
+function drawIdleSquirrel(size, t) {
+  const u = size / 256, o = -size / 2, dx = POSE_SHIFT.idle;
+  turned(o + (102 + dx) * u, o + 220 * u, tailAngle(t), () => ctx.drawImage(img.idle_tail, o, o, size, size));
+  breathed(o + 232 * u, Math.sin(t * 2.4) * 0.012, () => {
+    ctx.drawImage(img.idle_body, o, o, size, size);
+    if (blinking(t)) shutEye(img.idle_body, img.idle_body.width / 256, 157 + 12 * 1.04 + dx, 116 - 6 * 1.04, 7.4, 7.6, o, o, u, -2.5, -0.2);
+  });
+}
+// The big front-facing squirrel on the title and results screens.
+function drawPortrait(body, behind, x, y, w, h, cw, ox, oy, t) {
+  const u = w / cw, px = x + (338 - 17 + ox) * u, py = y + (600 + oy) * u;
+  turned(px, py, tailAngle(t) * 1.25, () => ctx.drawImage(behind, x, y, w, h));
+  breathed(y + h, Math.sin(t * 2.1) * 0.008, () => {
+    ctx.drawImage(body, x, y, w, h);
+    if (blinking(t + 1.9)) for (const side of [-1, 1]) shutEye(body, body.width / cw, 293 + side * 51 - 17 + ox, 246 + oy, 20, 21.5, x, y, u, 0, -2.3);
+  });
+}
 function drawSquirrel() {
   const sh = img.squirrel_sheet;
   if (!squirrel.visible || !sh) return;
   const cw = sh.width / 4, chh = sh.height / 3;
   const idx = ANIMS[squirrel.anim].frames[squirrel.frame];
   const size = 512 * squirrel.scale; // packed cells are 512 px in the source sheet
-  if (crossingTime <= 0) { const k = squirrel.scale / SQUIRREL_BASE_SCALE; shadowEllipse(squirrel.x, playSurfaceY() + 2, 92 * k, 13 * k, "rgba(20,10,4,0.32)"); }
+  if (crossingTime <= 0) {
+    const k = squirrel.scale / SQUIRREL_BASE_SCALE;
+    for (const [w, h] of [[168, 28], [104, 15]]) ctx.drawImage(img.contact, squirrel.x - w * k, playSurfaceY() + 2 - h * k, w * k * 2, h * k * 2);
+  }
   ctx.save(); ctx.translate(squirrel.x, squirrel.y); ctx.rotate(squirrel.rotation); ctx.scale(squirrel.flip ? -1 : 1, 1);
-  ctx.drawImage(sh, (idx % 4) * cw, Math.floor(idx / 4) * chh, cw, chh, -size / 2, -size / 2, size, size);
+  if (idx === 8) drawIdleSquirrel(size, performance.now() / 1000);
+  else ctx.drawImage(sh, (idx % 4) * cw, Math.floor(idx / 4) * chh, cw, chh, -size / 2, -size / 2, size, size);
   ctx.restore();
 }
 function drawCarryStack() {
@@ -1752,7 +2693,7 @@ function drawCarryStack() {
       rot = wobble + (i % 2 === 0 ? -0.08 : 0.08);
     } else {
       const side = playerLane === 4 ? -1 : 1;
-      x = playerX + side * (76 + (i % 2) * 11); y = playSurfaceY() - SQUIRREL_FOOT_OFFSET - 56 - i * 42;
+      x = playerX + side * (103 + (i % 2) * 9); y = playSurfaceY() - SQUIRREL_FOOT_OFFSET - 56 - i * 42;
       rot = wobble * side;
     }
     const k = 74 / cw;
@@ -1764,11 +2705,13 @@ function drawCarryStack() {
 
 function draw() {
   ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
-  if (TEST.get("shot") === "sheet") { ctx.fillStyle = "#7a9a80"; ctx.fillRect(0, 0, W, H); ctx.drawImage(img.squirrel_sheet, 0, 0, W, W * 0.75); ctx.drawImage(img.acorn_strip, 0, 860, W, W / 4); ctx.drawImage(img.pinecone_strip, 0, 1130, W, W / 4); ctx.drawImage(img.leaf_strip, 0, 1400, W, W / 4); ctx.drawImage(img.hawk, 0, 1660, 260, 260); ctx.drawImage(img.owl, 270, 1660, 260, 260); ctx.drawImage(img.seasonal_hazards, 540, 1660, 260, 260); ctx.drawImage(img.branch, 810, 1660, 270, 248); return; }
-  ctx.fillStyle = "#4d4d4d"; ctx.fillRect(0, 0, W, H);
+  if (TEST.get("shot") === "sheet") { ctx.fillStyle = "#7a9a80"; ctx.fillRect(0, 0, W, H); ctx.drawImage(img.squirrel_sheet, 0, 0, W, W * 0.75); ctx.drawImage(img.acorn_strip, 0, 860, W, W / 4); ctx.drawImage(img.pinecone_strip, 0, 1130, W, W / 4); ctx.drawImage(img.leaf_strip, 0, 1400, W, W / 4); for (const [bird, bx] of [[img.hawk, 0], [img.owl, 270]]) { ctx.drawImage(bird.wings, bx, 1660, 260, 260); ctx.drawImage(bird.body, bx, 1660, 260, 260); } ctx.drawImage(img.seasonal_hazards, 540, 1660, 260, 260); ctx.drawImage(img.branch, 810, 1660, 270, 248); return; }
+  ctx.imageSmoothingQuality = (screen === "play" || screen === "recover") && !paused ? "low" : "high";
+  ctx.fillStyle = "#26352a"; ctx.fillRect(0, 0, W, H);
   const bg = img[screen === "map" ? "trail_" + mapPage : background];
-  if (bg) { ctx.globalAlpha = 0.9; ctx.drawImage(bg, 0, 0, W, H); ctx.globalAlpha = 1; }
-  rect(R(0, 0, W, H), col("#173f37", 0.16));
+  if (bg) ctx.drawImage(bg, 0, 0, W, H);
+  rect(R(0, 0, W, H), col("#12261f", screen === "play" || screen === "recover" ? 0.05 : 0.12));
+  drawAtmosphere(performance.now() / 1000);
   if (screen === "title") drawTitle();
   else if (screen === "map") drawMap();
   else if (screen === "settings") drawSettings();
@@ -1778,13 +2721,14 @@ function draw() {
   if (screen === "play" || screen === "recover" || crossingTime > 0) drawSquirrel();
   if (screen === "title" && img.squirrel_title) {
     const w = TITLE_SQUIRREL_SOURCE_SIZE.x * TITLE_SQUIRREL_SCALE, h = TITLE_SQUIRREL_SOURCE_SIZE.y * TITLE_SQUIRREL_SCALE;
-    ctx.drawImage(img.squirrel_title, TITLE_SQUIRREL_POSITION.x - w / 2, TITLE_SQUIRREL_POSITION.y - h / 2, w, h);
+    drawPortrait(img.squirrel_title, img.title_tail, TITLE_SQUIRREL_POSITION.x - w / 2, TITLE_SQUIRREL_POSITION.y - h / 2, w, h, 586, 0, 0, performance.now() / 1000);
   }
   if (screen === "results" && img.squirrel_results) {
     const w = RESULTS_SQUIRREL_SOURCE_SIZE.x * RESULTS_SQUIRREL_SCALE, h = RESULTS_SQUIRREL_SOURCE_SIZE.y * RESULTS_SQUIRREL_SCALE;
-    ctx.drawImage(img.squirrel_results, RESULTS_SQUIRREL_POSITION.x - w / 2, RESULTS_SQUIRREL_POSITION.y - h / 2, w, h);
+    drawPortrait(img.squirrel_results, img.results_tail, RESULTS_SQUIRREL_POSITION.x - w / 2, RESULTS_SQUIRREL_POSITION.y - h / 2, w, h, 608, 11, 14, performance.now() / 1000);
   }
   drawCarryStack();
+  drawForeground(performance.now() / 1000);
 }
 
 // ---------------------------------------------------------------- loop
