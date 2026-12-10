@@ -292,7 +292,10 @@ const UNI_GLSL = `
 uniform vec3 uCam, uSun, uKey, uSunCol, uSkyCol, uFogCol, uGlow; uniform float uFogDen, uT, uExp; uniform vec4 uFlash;`;
 const NOISE_GLSL = `
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
-float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+1.),f.x), f.y); }
+// lattice values use whole-number math: some phone GPUs round the float hash differently from one cell to the
+// next, which drew hard-edged blocks in the sky
+float lh(ivec2 c){ uint n = (uint(c.x)*1597334677u) ^ (uint(c.y)*3812015801u); n *= 1597334677u; return float(n >> 8)*(1./16777216.); }
+float vn(vec2 p){ vec2 fl=floor(p), f=p-fl; ivec2 i=ivec2(fl); f=f*f*(3.-2.*f); return mix(mix(lh(i),lh(i+ivec2(1,0)),f.x), mix(lh(i+ivec2(0,1)),lh(i+ivec2(1,1)),f.x), f.y); }
 float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.03+17.1; a*=.5; } return s/.9375; }`;
 const ACES_GLSL = `
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.,1.); }`;
@@ -375,6 +378,9 @@ void main(){
   }
   vec3 toC = uCam - wc; float dist = length(toC); vec3 V = toC/max(dist, 1e-4);
   gl_Position = uVP*vec4(wp,1.);
+  // Daubs on a flat face share one depth and flicker. Give each a fixed order, a few depth steps apart
+  // (more on the weapon, whose depth range is squeezed).
+  gl_Position.z -= float((gl_InstanceID*37) % 61)*(uPass == 2 ? 6e-6 : 3e-7)*gl_Position.w;
   vUV = aCorner; vA = aMisc.z; vTier = tier; vSeed = float(gl_InstanceID % 977)*0.731; vBlade = (fl & 16) != 0 ? 1. : 0.; vBrush = uPass == 2 ? 0.2 : 1.;
   vec3 c;
   if (tier > 2.5) c = aCol.rgb*2.6;
@@ -1017,9 +1023,10 @@ function buildSnow() {
   }, o = { sp: 0.03, strokes: 0.1, jit: 0.1 };
   for (const [cx, cz, hx, hz] of [[0, -0.82, 1.02, 0.05], [-1.02, -0.1, 0.05, 0.76], [1.02, -0.1, 0.05, 0.76]]) {
     box(sb, [cx, ey - 0.44, cz], [hx, 0.035, hz + 0.02], board, o); box(sb, [cx, ey + 0.52, cz], [hx, 0.06, hz], board, o);
-    box(sb, [cx, ey - 1.05, cz], [hx, 0.58, hz * 0.4], board, o);
+    box(sb, [cx, ey - 1.2, cz], [hx, 0.73, hx > hz ? hz * 0.4 : hz], board, o);      // side walls run the full length
     for (let i = 0; i < 380; i++) { const t = R(-1, 1), s = R(0.009, 0.022), along = hx > hz, drift = vnoise(t * 4 + cx, cz * 3); if (drift < 0.3) continue; sb.add([cx + (along ? t * hx : R(-0.03, 0.03)), ey - 0.402 + drift * 0.016 * rnd(), cz + (along ? R(-0.035, 0.035) : t * hz)], [s * 1.35, 0, 0], [0, 0, s], [...SN, 1], [R(-0.3, 0.3), 1, R(-0.3, 0.3)], 0); }
   }
+  box(sb, [0, ey - 1.8, -0.1], [1.02, 0.03, 0.74], board, { ...o, sp: 0.045 });      // floor
   for (const [px, pz] of [[-1.02, -0.82], [1.02, -0.82], [-1.02, 0.62], [1.02, 0.62]]) box(sb, [px, ey + 0.04, pz], [0.055, 0.5, 0.055], (u, v, p) => { const k = 0.74 + 0.34 * vnoise((p[0] + p[2]) * 70, p[1] * 6); return [0.35 * k, 0.28 * k, 0.22 * k, 0.9]; }, { ...o, cover: 1.4 });      // upright grain, no plank seams
   for (const sx of [-1.25, 1.25]) for (let i = 0; i < 5; i++) cyl(sb, [sx * 0.9, ey - 1.6, -0.9], [sx, H(sx, -1.1), -1.1], 0.05, 0.05, board, { sp: 0.12 });      // front legs of the tower
   return sb;
@@ -1366,7 +1373,7 @@ function weaponTpl() {
   const bx = (sb, c, h, col, opt) => box(sb, c, h, col, { flags: mat(col), ...opt }), el = (sb, c, r, nu, nv, col, opt) => ell(sb, c, r, nu, nv, col, { flags: mat(col), ...opt });
   const stock = (sb, y0) => { tube(sb, [0, y0, -0.1], [0, y0 - 0.03, 0.07], 0.024, 0.027, walnut); tube(sb, [0, y0 - 0.03, 0.07], [0, y0 - 0.055, 0.36], 0.027, 0.042, walnut); };
   // the supporting hand: a camo glove under the fore-end and a sleeve running back out of frame
-  const hand = (sb, at, to) => { el(sb, at, [0.034, 0.027, 0.06], 12, 12, camo, { flip: true }); for (let i = 0; i < 4; i++) el(sb, [at[0] - 0.03 + 0.004 * i, at[1] + 0.022, at[2] - 0.04 + i * 0.022], [0.012, 0.02, 0.011], 4, 5, camo, { flip: true }); tube(sb, [at[0], at[1] - 0.01, at[2] + 0.04], to, 0.036, 0.05, camo, { sp: 0.01 }); };
+  const hand = (sb, at, to) => { el(sb, at, [0.034, 0.027, 0.06], 12, 12, camo, { flip: true }); for (let i = 0; i < 4; i++) el(sb, [at[0] - 0.03 + 0.004 * i, at[1] + 0.022, at[2] - 0.04 + i * 0.022], [0.012, 0.02, 0.011], 4, 5, camo, { flip: true }); tube(sb, [at[0], at[1] - 0.01, at[2] + 0.04], to, 0.036, 0.064, camo, { sp: 0.01 }); };
   let sb = new SB();
   // bolt-action rifle: tapered barrel, receiver and bolt, walnut stock, scope in two rings
   tube(sb, [0, 0, -0.3], [0, 0, -1.02], 0.0115, 0.0085, blued); tube(sb, [0, 0, -0.02], [0, 0, -0.3], 0.0165, 0.0165, blued);
@@ -1375,7 +1382,7 @@ function weaponTpl() {
   tube(sb, [0, 0.046, 0.04], [0, 0.046, -0.3], 0.0135, 0.0135, matte); tube(sb, [0, 0.046, -0.3], [0, 0.046, -0.38], 0.0135, 0.022, matte); tube(sb, [0, 0.046, 0.1], [0, 0.046, 0.04], 0.019, 0.0135, matte);
   tube(sb, [0, 0.058, -0.14], [0, 0.076, -0.14], 0.009, 0.009, matte, { nv: 2 }); tube(sb, [0.013, 0.046, -0.14], [0.031, 0.046, -0.14], 0.009, 0.009, matte, { nv: 2 });
   for (const z of [-0.05, -0.235]) { tube(sb, [0, 0.046, z], [0, 0.046, z - 0.016], 0.0165, 0.0165, alloy, { nv: 2 }); bx(sb, [0, 0.024, z - 0.008], [0.006, 0.01, 0.008], alloy, { sp }); }
-  hand(sb, [-0.004, -0.05, -0.44], [-0.24, -0.3, -0.12]);
+  hand(sb, [-0.004, -0.05, -0.44], [-0.45, -0.52, 0.17]);
   T.rifle = sb.template();
   // pump shotgun: barrel over magazine tube, vent rib and brass bead, ribbed fore-end
   sb = new SB();
@@ -1384,7 +1391,7 @@ function weaponTpl() {
   sb.add([0, 0.0195, -1.05], [0.0038, 0, 0], [0, 0.0038, 0], [1, 0.86, 0.45, 1], [0, 0, 1], 3);
   bx(sb, [0, -0.015, -0.16], [0.016, 0.022, 0.15], blued, { sp }); bx(sb, [0.0165, -0.002, -0.2], [0.0005, 0.008, 0.035], matte, { sp });
   tube(sb, [0, -0.024, -0.44], [0, -0.024, -0.64], 0.025, 0.025, (u, v) => { const k = (Math.sin(v * 60) > 0 ? 0.55 : 0.95) * (0.8 + 0.4 * rnd()); return [0.24 * k, 0.15 * k, 0.09 * k, 0.9]; }, { flags: 4 }); stock(sb, -0.04);
-  hand(sb, [-0.004, -0.058, -0.54], [-0.24, -0.3, -0.16]);
+  hand(sb, [-0.004, -0.058, -0.54], [-0.45, -0.52, 0.17]);
   T.pump = sb.template();
   // side-by-side: two barrels under one rib, case-coloured action, splinter fore-end
   sb = new SB();
@@ -1393,7 +1400,7 @@ function weaponTpl() {
   bx(sb, [0, -0.013, -0.14], [0.026, 0.019, 0.12], (u, v, p) => { const a = smooth(0.4, 0.75, vnoise(p[2] * 26 + p[0] * 20, p[1] * 34)), b = smooth(0.5, 0.82, vnoise(p[2] * 22 - 7, p[1] * 26 + p[0] * 30 + 3)), k = 0.95 + 0.1 * rnd(), c = mix3(mix3([0.24, 0.24, 0.255], [0.21, 0.25, 0.33], a), [0.31, 0.27, 0.21], b * 0.85); return [c[0] * k, c[1] * k, c[2] * k, 0.9]; }, { sp, flags: 1 });
   line(sb, [0, 0.02, -0.06], [0.012, 0.02, -0.02], 0.004, [0.4, 0.4, 0.42, 1], 1, 0.012);
   tube(sb, [0, -0.02, -0.3], [0, -0.018, -0.54], 0.022, 0.016, walnut); stock(sb, -0.04);
-  hand(sb, [-0.004, -0.05, -0.42], [-0.24, -0.3, -0.12]);
+  hand(sb, [-0.004, -0.05, -0.42], [-0.45, -0.52, 0.17]);
   T.double = sb.template();
   // compound bow: riser, split limbs, cams and cables, a sight ring above the arrow shelf, a stabiliser out front
   sb = new SB();
@@ -1408,7 +1415,7 @@ function weaponTpl() {
   for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; sb.add([0.032 * Math.cos(a), 0.09 + 0.032 * Math.sin(a), -0.12], [-0.008 * Math.sin(a), 0.008 * Math.cos(a), 0], [0, 0, 0.006], [0.05, 0.05, 0.05, 1], [Math.cos(a), Math.sin(a), 0], 0); }
   line(sb, [rx, 0.09, rz(0.09)], [0.032, 0.09, -0.12], 0.004, [0.05, 0.05, 0.05, 1], 0, 0.02);
   tube(sb, [rx, -0.11, -0.04], [rx, -0.11, -0.3], 0.007, 0.007, matte, { sp: 0.008 }); tube(sb, [rx, -0.11, -0.3], [rx, -0.11, -0.345], 0.014, 0.014, matte, { sp: 0.008 });
-  el(sb, [rx, -0.045, 0.005], [0.03, 0.055, 0.036], 9, 9, camo, { flip: true }); tube(sb, [rx, -0.07, 0.03], [-0.2, -0.36, 0.3], 0.036, 0.05, camo, { sp: 0.012 });
+  el(sb, [rx, -0.045, 0.005], [0.03, 0.055, 0.036], 9, 9, camo, { flip: true }); tube(sb, [rx, -0.07, 0.03], [-0.34, -0.55, 0.47], 0.036, 0.064, camo, { sp: 0.012 });
   T.bow = sb.template();
   sb = new SB();
   line(sb, [0, 0, 0.14], [0, 0, -0.62], 0.0034, [0.09, 0.09, 0.1, 1], 0, 0.05);

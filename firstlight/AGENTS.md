@@ -35,6 +35,9 @@ Frame order: sun shadow maps, water mirror (marsh), main pass into a 4x MSAA flo
 - Splat flags: 1 polished metal and 4 oiled wood (shine on the held weapon only), 2 translucent, 8 sway, 16 grass blade, 32 living thing (warm rim).
 - Weapon daubs are squarer and have no ragged edge. Build weapon parts from `cyl`, `box` and `ell`; a short fat `line` reads as a string of beads.
 - On walls, keep `jit` low or plank seams break into dark blotches.
+- Daubs on a flat face share one depth and flicker as the view sways. `SPLAT_VS` nudges each instance's depth by a fixed few steps; keep that line.
+- Shader value noise hashes the lattice with integers (`lh`). A float hash drew hard-edged blocks in the sky on a phone.
+- Tall phones see about 112 degrees up and down (`baseFov` holds the width). Check portrait: sleeves must run off screen and the blind needs walls and a floor below the sill. `shoot` it at 412x806.
 - Graphics button (menu and pause): `rich` or `simple`, saved in `localStorage['firstlight-gfx']`. Phones (`LOW`) start on `simple`, which drops volumetrics, reflections and moving shadows and uses smaller shadow maps. Render resolution also drops if frames stay slow.
 - Measured on a GTX 1070, forcing each frame to finish: rich about 7-9 ms at 1600x900 and 10-13 ms at 2560x1440.
 
