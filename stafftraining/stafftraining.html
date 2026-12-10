@@ -3406,7 +3406,7 @@ const L_GIFTS = story({
   },
   dropAt(it) {
     const D = HUM[1];
-    if (D.planName === 'nap' && D.lying && catOn('bed') && d2(CAT.x, CAT.z, D.x, D.z) < 1.3) return { label: 'LEAVE IT ON DANA', fn: () => { catDrop(); it.x = D.x; it.z = D.z; it.y = FBY.bed.top + 0.22; it.spot = 'dana'; pop('gift placed', it.x, it.y + 0.3, it.z, 'cat'); extraDone('napgift'); narr('MANUAL: She is asleep under a mouse. She will find out when she wakes up.', 'napgift', 4); } };
+    if (D.planName === 'nap' && D.lying && catOn('bed') && d2(CAT.x, CAT.z, D.x, D.z) < 1.3) return { label: 'LEAVE IT ON DANA', fn: () => { catDrop(); const hd = humanHead(D); it.x = hd[0]; it.z = hd[2]; it.y = hd[1] + 0.1; it.spot = 'dana'; pop('gift placed', it.x, it.y + 0.3, it.z, 'cat'); extraDone('napgift'); narr('MANUAL: A mouse, balanced on her forehead. She will find out when she wakes up.', 'napgift', 4); } };
     for (const s of GIFT_SPOTS) if (catOn(s.on) && catNear(s.x, s.z, s.r)) return { label: s.label, fn: () => { catDrop(); it.x = s.x; it.z = s.z; it.y = FBY[s.on].top + (s.id === 'shoe' ? 0.08 : s.id === 'mug' ? 0.1 : 0); it.spot = s.id; pop('gift placed', s.x, it.y + 0.3, s.z, 'cat'); if (s.id === 'keys') this.keysT = G.time + 1.2; } };
     return null;
   },
@@ -3573,7 +3573,7 @@ const L_WFH = story({
   setup() {
     placeHuman(HUM[0], { spot: 'chair', kind: 'seat', pose: 'type' }); placeHuman(HUM[1], { spot: 'tblN', kind: 'seat', pose: 'type' });
     catReset(...P(3.2, 1.6), -Math.PI / 2); G.laptop = 'call';
-    this.S = { cam: [0, 0], camAt: [0, 0], seen: [false, false], sorry: [false, false], owed: [false, false], mute: [false, false], gregT: 0, d2: 'call2' };
+    this.S = { cam: [0, 0], camAt: [0, 0], run: [0, 0], lastCam: [-99, -99], seen: [false, false], sorry: [false, false], owed: [false, false], mute: [false, false], gregT: 0, d2: 'call2' };
     // call windows [start, end] per person
     this.calls = [[[T(10, 0), T(10, 40)], [T(10, 50), T(11, 30)]], [[T(10, 3), T(10, 35)], [T(10, 45), T(11, 30)]]];
     this.obj = [{ id: 'seen', text: 'Appear on camera in both calls', n: 0, of: 2 }, { id: 'sorry', text: 'Get each of them to say "sorry, that\'s my cat"', n: 0, of: 2 }];
@@ -3616,12 +3616,14 @@ const L_WFH = story({
     for (const h of HUM) {
       h.onCallNow = this.onCall(h);
       if (h.onCallNow && this.inCam(h)) {
-        S.cam[h.id] += dt;
+        S.cam[h.id] += dt; S.run[h.id] += dt;
+        // both calls within 10 seconds: from the last moment on one camera to a proper appearance on the other
+        if (S.run[h.id] > 1.2) { if (G.time - S.lastCam[1 - h.id] < 10) extraDone('both10'); S.lastCam[h.id] = G.time; }
         if (!S.seen[h.id] && S.cam[h.id] > 1.2) { S.seen[h.id] = true; S.camAt[h.id] = G.time; AU.cam(); pop('ON CAMERA', CAT.x, CAT.y + 0.7, CAT.z, 'good'); objCount('seen', S.seen.filter(Boolean).length);
           toast('MEETING CHAT', h.id ? '"wait is that your cat" "CAT TAX PAID" "can he present instead"' : '"cat!" "hi kitty" "Marcus your cat is in charge now"');
-          if (S.seen[0] && S.seen[1] && Math.abs(S.camAt[0] - S.camAt[1]) < 10) extraDone('both10'); }
+          }
         if (h.id === 0 && S.cam[0] > 6 && !S.gregAsked) { S.gregAsked = true; extraDone('greg'); toast('MEETING CHAT', 'GREG: wait. what is the cat\'s NAME'); later(1.2, () => humanSay(h, 'His name is Biscuit, Greg. Can we go back to the budget?')); }
-      } else if (S.cam[h.id] > 0 && !S.seen[h.id]) S.cam[h.id] = Math.max(0, S.cam[h.id] - dt);
+      } else { S.run[h.id] = 0; if (S.cam[h.id] > 0 && !S.seen[h.id]) S.cam[h.id] = Math.max(0, S.cam[h.id] - dt); }
     }
   },
   draw() {
@@ -3704,7 +3706,7 @@ const L_COUCH = story({
 const L_DISC = story({
   id: 'disc', chapter: 1, title: 'THE DISC', start: T(11, 0), end: T(12, 30), rate: 0.5,
   rule: 'The Disc is not a pet. The Disc is staff. Staff can be trained.',
-  tips: ['The robot vacuum sweeps the floor on its own. If it bumps you, you will jump. Everyone will see.', 'SWAT THE DISC to turn it the way you are facing. Steer it into things: the plant, the water bowl, the box, the socks.', 'When it comes near, RIDE THE DISC. Hold still and it carries you.', 'It gets stuck under the couch, the armchair and the bed. Staff will have to fish it out.'],
+  tips: ['The robot vacuum sweeps the floor on its own. If it bumps you, you will jump. Everyone will see.', 'SWAT THE DISC to turn it the way you are facing. Steer it into things: the plant, the water bowl, the box, the socks.', 'When it comes near, RIDE THE DISC. Hold still and it carries you.', 'It gets stuck under the couch, the red armchair, the coffee table and the bed. Staff will have to fish it out.'],
   failText: 'The Disc remains untrained. It hums. It mocks you.', winText: 'The Disc now answers to you. Dana has the video. It has nine million views.',
   setup() {
     placeHuman(HUM[0], { spot: 'sink', pose: 'reach' }); placeHuman(HUM[1], { spot: 'sofaD', kind: 'seat', pose: 'phone', carry: 'phone' });
@@ -3721,7 +3723,7 @@ const L_DISC = story({
     ];
     this.S = { knocked: 0, ride: 0, swats: 0, seenSwats: 0, filmT: 0, hit: {} };
     // where it fits underneath, and gets stuck: which sides a person can reach it from, and whether it then gets carried out
-    this.under = [{ f: 'sofa', name: 'the couch', sides: ['z0'] }, { f: 'armchair', name: 'the armchair', sides: ['x0'] }, { f: 'bed', name: 'the bed', sides: ['x0', 'x1', 'z1'], carry: true }];
+    this.under = [{ f: 'sofa', name: 'the couch', sides: ['z0'] }, { f: 'armchair', name: 'the armchair', sides: ['x0'], stick: 0.35, inset: 0.02 }, { f: 'ctable', name: 'the coffee table', sides: ['z0', 'x0', 'z1', 'x1'], stick: 0.5, inset: 0.05 }, { f: 'bed', name: 'the bed', sides: ['x0', 'x1', 'z1'], carry: true }];
     this.obj = [{ id: 'knock', text: 'Make the Disc knock over 3 things', n: 0, of: 3 }, { id: 'ride', text: 'Ride the Disc for 10 seconds', n: 0, of: 10 }];
     this.extra = [{ id: 'stuck', text: 'Get it stuck under the furniture' }, { id: 'name', text: 'Get the staff to name it' }, { id: 'film', text: 'Get filmed riding it' }];
     this.events = [[T(11, 2), function () { this.D.run = true; humanSay(HUM[0], 'Okay, Disc. Do your thing.'); narr('MANUAL: The Disc is awake. Observe it. Then dominate it.', null, 5); }]];
@@ -3734,7 +3736,7 @@ const L_DISC = story({
     const r = 0.18; if (x < APT.x0 + r || x > APT.x1 - r || z < APT.z0 + r || z > APT.z1 - r) return true;
     for (const w of WALLS) if (inBox(w, x, z, r)) return true;
     for (const k in DOORS) { const d = DOORS[k]; if (doorBlocks(d) && x > d.x0 - r && x < d.x1 + r && Math.abs(z - d.z) < r + 0.06) return true; }
-    for (const f of FURN) if (f.base < 0.1 && f.id !== 'sofa' && f.id !== 'armchair' && inBox(f, x, z, r)) return true;   // it fits under the couch, the armchair and the bed (and gets stuck there)
+    for (const f of FURN) if (f.base < 0.1 && f.id !== 'sofa' && f.id !== 'armchair' && f.id !== 'ctable' && inBox(f, x, z, r)) return true;   // it fits under the couch, the armchair, the coffee table and the bed (and gets stuck there)
     for (const h of HUM) if (!h.seat && !h.lying && d2(h.x, h.z, x, z) < 0.32) return true;
     return false;
   },
@@ -3756,8 +3758,8 @@ const L_DISC = story({
       else { D.x = nx; D.z = nz; }
       D.free = (D.free || 0) - dt; D.turn += dt; if (D.free <= 0 && D.turn > 6 + rnd() * 4) { D.turn = 0; D.h += rr(-1.2, 1.2); }   // wander so it covers the room (not straight after a rescue)
       // under the couch it gets stuck
-      const u = D.free <= 0 && this.under.find(u => inBox(FBY[u.f], D.x, D.z, -0.1));
-      if (u) { D.stuckT += dt; if (D.stuckT > 1.8) { D.stuck = true; D.stuckIn = u; AU.beep(); pop('STUCK UNDER ' + u.name.toUpperCase(), D.x, 0.5, D.z, 'cat'); extraDone('stuck'); this.fishOut(); } } else D.stuckT = 0;
+      const u = D.free <= 0 && this.under.find(u => inBox(FBY[u.f], D.x, D.z, -(u.inset ?? 0.1)));
+      if (u) { D.stuckT += dt; if (D.stuckT > (u.stick || 1.8)) { D.stuck = true; D.stuckIn = u; AU.beep(); pop('STUCK UNDER ' + u.name.toUpperCase(), D.x, 0.5, D.z, 'cat'); extraDone('stuck'); this.fishOut(); } } else D.stuckT = 0;
       for (const b of this.bumps) if (!S.hit[b.id] && d2(D.x, D.z, b.x, b.z) < b.r) { if (b.hit()) { S.hit[b.id] = true; S.knocked++; objCount('knock', S.knocked); pop('THE DISC GOT ' + b.name + '!', b.x, 0.8, b.z, 'good'); for (const h of HUM) if (h.awake && humanHears(h, b.x, b.z) > 0.4) say(h, ['The Disc! No!', 'Who programmed this thing?', 'Did the Disc just-- okay.'], 'discbump', 4); } D.h += Math.PI * 0.7; }
       // bumping the cat makes it jump
       if (!S.riding && c.y < 0.12 && c.mode !== 'act' && D.spookCd <= 0 && d2(c.x, c.z, D.x, D.z) < 0.34) { D.spookCd = 6; D.h += Math.PI; if (c.sit) catRelease(); catAct('spooked', 0.8, 0.1); indignity(6); pop('SPOOKED', c.x, c.y + 0.6, c.z, 'bad'); narr('MANUAL: The Disc has asserted dominance. Groom immediately and pretend that did not happen.', 'spook');
@@ -3817,7 +3819,7 @@ const CARRIER = planned({ x: -0.6, z: 1.7 });
 const L_VET = story({
   id: 'vet', chapter: 1, title: 'THE CARRIER', start: T(8, 0), end: T(8, 55), rate: 0.3,
   rule: 'The carrier is a myth. Do not be found inside the myth.',
-  tips: ['The vet appointment is at 9:15. If you are still free at 8:55, they are late and they reschedule.', 'HIDE under the bed or the desk, in the laundry, the bathtub or the cabinet, or behind the armchair. Listen: they tell each other where they are going to look next.', 'Move after they have checked a spot. The fridge top is high: they have to go and fetch the step stool to reach you. Jump down while they do.', 'If you are grabbed, press JUMP over and over to squirm free. Do not go to the treat bag.'],
+  tips: ['The vet appointment is at 9:15. If you are still free at 8:55, they are late and they reschedule.', 'HIDE under the bed or the desk, in the laundry, the bathtub or the cabinet, or behind the armchair. Listen: they tell each other where they are going to look next.', 'Move after they have checked a spot, or better, hide in the spot they just checked: they will not look there again for a while. The fridge top is high: they have to go and fetch the step stool to reach you. Jump down while they do.', 'If you are grabbed, press JUMP over and over to squirm free. Do not go to the treat bag.'],
   failText: 'Shut in the carrier. This lesson did not happen. We do not speak of what happened next.', winText: 'They were late. They rescheduled for Thursday. You have two days to prepare.',
   tod(c) { return todMix('dawn', 'day', clamp((c - T(8, 0)) / 20, 0, 1)); },
   setup() {
@@ -3826,7 +3828,7 @@ const L_VET = story({
     [G.boxAt.x, G.boxAt.z] = P(-2.4, -1.4);   // the box is in the bedroom today
     this.S = { hid: null, used: {}, nUsed: 0, see: [0, 0], checks: {}, left: {}, sameN: 0, lureT: 22, luring: false, baited: false, caught: 0, inCarrier: false, unhideT: 0, target: [null, null] };
     this.obj = [{ id: 'free', text: 'Still free at 8:55' }, { id: 'spots', text: 'Hide in 3 different places', n: 0, of: 3 }];
-    this.extra = [{ id: 'bait', text: 'Never come to the treat bag' }, { id: 'same', text: 'Make them check a spot you just left, 3 times' }, { id: 'fridge', text: 'Be found at the end on top of the fridge' }];
+    this.extra = [{ id: 'bait', text: 'Never come to the treat bag' }, { id: 'same', text: 'Hide where they just looked' }, { id: 'fridge', text: 'Be found at the end on top of the fridge' }];
     narr('MANUAL: The carrier is out. You know what this means. Hide, before they stop pretending.', null, 5);
     this.events = [[T(8, 3), function () { humanSay(HUM[1], 'Okay. Where is he.'); later(1.6, () => humanSay(HUM[0], 'I will take the bedroom. You take the kitchen.')); }]];
     later(1.2, () => humanSay(HUM[0], 'Okay. Biscuit? Buddy? Nothing is happening. Just a normal day.'));
@@ -3842,7 +3844,7 @@ const L_VET = story({
     return null;
   },
   used(s) { const S = this.S; if (!S.used[s.id]) { S.used[s.id] = true; S.nUsed++; objCount('spots', S.nUsed); } },
-  hide(s) { const S = this.S; S.hid = s; this.used(s); CAT.mode = 'hidden'; CAT.hideAt = { x: s.ex, z: s.ez, y: s.ey }; CAT.x = s.hx; CAT.z = s.hz; CAT.y = s.ey > 0.1 ? s.ey - 0.25 : 0; AU.pat(); pop('hidden', s.hx, 0.6, s.hz, 'cat'); },
+  hide(s) { const S = this.S; S.hid = s; this.used(s); if (S.checks[s.id] !== undefined && G.time - S.checks[s.id] < 25) { extraDone('same'); pop('THEY ALREADY LOOKED HERE', s.hx, 1.0, s.hz, 'good'); } CAT.mode = 'hidden'; CAT.hideAt = { x: s.ex, z: s.ez, y: s.ey }; CAT.x = s.hx; CAT.z = s.hz; CAT.y = s.ey > 0.1 ? s.ey - 0.25 : 0; AU.pat(); pop('hidden', s.hx, 0.6, s.hz, 'cat'); },
   unhide() { const S = this.S, s = S.hid; if (!s) return; S.hid = null; S.left[s.id] = G.time; CAT.mode = 'free'; CAT.hideAt = null; CAT.x = s.ex; CAT.z = s.ez; CAT.y = s.ey; CAT.vy = 0; CAT.sit = null; },
   // the staff search: each picks the next spot nobody checked lately and says it out loud
   schedule(h) {
@@ -3855,7 +3857,7 @@ const L_VET = story({
     if (S.checks[s.id] !== undefined && now - S.checks[s.id] < 40 && rnd() < 0.6) steps.push(stepSay('Check ' + s.name.toLowerCase().replace('in the', 'the').replace('on the', 'the') + '?'), stepDo(() => later(1.4, () => humanSay(o, 'I JUST checked ' + s.name.toLowerCase().replace('in the ', 'the ').replace('on the ', 'the ').replace('under the ', 'under the ') + '.'))));
     else steps.push(stepSay(pick(['Biscuit?', 'Bis-cuit.', 'Where are you, buddy?', 'Is he ' + s.name.toLowerCase() + '?'])));
     steps.push(stepGo(s.look[0], s.look[1]), { k: 'faceTo', x: s.ex, z: s.ez }, stepDo(() => { h.checking = s.id; }), stepPose(low ? 'crouch' : 'reachHi', 1.8),
-      stepDo(() => { h.checking = null; S.checks[s.id] = G.time; S.target[h.id] = null; if (S.left[s.id] && G.time - S.left[s.id] < 14) { S.left[s.id] = 0; S.sameN++; if (S.sameN >= 3) extraDone('same'); pop('JUST MISSED YOU', s.ex, 1.4, s.ez, 'good'); }
+      stepDo(() => { h.checking = null; S.checks[s.id] = G.time; S.target[h.id] = null; if (S.left[s.id] && G.time - S.left[s.id] < 14) { S.left[s.id] = 0; pop('JUST MISSED YOU', s.ex, 1.4, s.ez, 'good'); }
         if (S.hid === s || this.hideOf() === s) this.spotted(h, s); }));
     if (s.box) steps.length = 0;
     setPlan(h, 'search', steps.length ? steps : [stepWait(1)]);

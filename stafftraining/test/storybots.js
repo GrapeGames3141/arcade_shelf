@@ -41,6 +41,9 @@ window.BOTS = {
     return B.out(); },
   wfh() { const L = LESSON, t = {};
     t.seen = B.run(() => ST.state().obj.includes('seen:Y') && ST.G.canFinish, 200, () => { const h = HUM[(Math.floor(G.time / 20)) % 2], lap = L.laptopOf(h); B.go(lap.x, lap.z + (h.id ? -0.25 : 0), FBY[h.id ? 'table' : 'desk'].top, 0); B.act(/KEYBOARD/); }, 3);
+    // both calls within 10 seconds: two seconds on Dana's camera, a few seconds' walk, then Marcus's
+    const cam = h => { const lap = L.laptopOf(h); B.go(lap.x, lap.z + (h.id ? -0.25 : 0), FBY[h.id ? 'table' : 'desk'].top, 0); };
+    if (HUM.every(h => L.onCall(h))) { cam(HUM[1]); B.run(() => false, 2, null, 0.25); B.go(...P(3.2, 1.6), 0); B.run(() => false, 5, null, 0.5); cam(HUM[0]); t.both10 = B.run(() => ST.state().extra.includes('both10'), 4, null, 0.25); }
     return B.out(t); },
   couch() { const L = LESSON, t = {}, sp = SPOT.sofaM;
     t.blanket = B.run(() => L.S.blanket, 200, () => { if (CAT.mode === 'held') { B.squirm(); return; } if (!catOn(COUCH_IDS)) B.go(sp.x, sp.z - 0.1, FBY.sofa.top, Math.PI); B.act(/LOAF/); }, 2);
@@ -51,6 +54,10 @@ window.BOTS = {
     const steer = (tx, tz) => { const a = angTo(D.x, D.z, tx, tz); B.go(D.x - Math.sin(a) * 0.45, D.z - Math.cos(a) * 0.45, undefined, a); B.act(/SWAT/); };
     for (const b of L.bumps.slice()) { if (L.S.knocked >= 3) break; t[b.id] = B.run(() => L.S.hit[b.id] || L.S.knocked >= 3, 40, () => steer(b.x, b.z), 1.2); }
     t.ride = B.run(() => ST.state().obj.includes('ride:Y'), 90, () => { if (!L.S.riding) { const a = D.h + Math.PI / 2; B.go(D.x + Math.sin(a) * 0.45, D.z + Math.cos(a) * 0.45, 0); B.act(/RIDE/); } }, 1);
+    // steer it under the coffee table, then under the red armchair
+    for (const f of ['ctable', 'armchair']) { const F = FBY[f], tx = f === 'armchair' ? F.x0 + 0.25 : (F.x0 + F.x1) / 2, tz = (F.z0 + F.z1) / 2;
+      t['stuck_' + f] = B.run(() => D.stuck && D.stuckIn && D.stuckIn.f === f, 60, () => { if (!D.stuck) steer(tx, tz); }, 0.8);
+      t['free_' + f] = B.run(() => !D.stuck && D.free > 0, 40); }
     return B.out(t); },
   night() { const L = LESSON, t = { waits: 0 };
     // far from the bedroom first; wait whenever a sleeper is low; stop at 10 or when the props run out
@@ -67,6 +74,7 @@ window.BOTS = {
     const order = ['bed', 'cab', 'tub', 'chair', 'fridge', 'desk', 'basket', 'tree'];
     let i = 0;
     t.end = B.run(() => false, 400, () => {
+      if (!L.S.hid && CAT.mode !== 'held') { const just = HIDES.find(s => !s.open && L.S.checks[s.id] !== undefined && G.time - L.S.checks[s.id] < 20 && !HUM.some(h => d2(h.x, h.z, s.ex, s.ez) < 2.2)); if (just && !t.sameAt) { B.go(just.ex, just.ez, just.ey || undefined); if (B.act(/HIDE|LIE LOW/)) { t.sameAt = just.id; t.used.push(just.id); return; } } }
       if (CAT.mode === 'held') { t.grabbed = (t.grabbed || 0) + 1; B.squirm(); return; }
       if (L.S.hid && !HUM.some(h => L.S.target[h.id] === L.S.hid.id)) return;   // move when someone heads for this spot
       if (L.S.hid) { L.unhide(); t.moved = (t.moved || 0) + 1; }
