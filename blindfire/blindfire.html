@@ -1074,9 +1074,10 @@ function buildLauncher(lite) {
     box(5.43, 5.5, 2.28, 3.02, -1.25, 1.25, black, 7);
     for (let i = 0; i < 5; i++) box(5.47, 5.54, 2.34 + i * .14, 2.4 + i * .14, -1.18, 1.18, steel, 2);
     box(5.28, 5.75, 1.35, 1.95, -2.3, 2.3, dark, 7, .1);
-    // roof: hatch, recognition panel, rails
+    // team colour: a small painted band on each door, kept off the roof
+    for (const s of [-1, 1]) box(3.5, 4.75, 2.56, 2.72, s * 2.056 - .012, s * 2.056 + .012, team, 4);
+    // roof: hatch, rails
     cyl([3.35, 4.6, .6], [3.35, 4.72, .6], .56, .52, 16, dark, 7); cyl([3.35, 4.7, .6], [3.35, 4.8, .6], .4, .34, 16, olive, 0);
-    box(2.3, 3.2, 4.62, 4.655, -1.35, -.3, team, 4);
     for (const z of [-1.7, 1.7]) box(2.15, 4.45, 4.66, 4.74, z - .04, z + .04, black, 2);
     // behind the cab: exhaust stack, air intake, stowage
     cyl([1.45, 1.8, -1.55], [1.45, 5.05, -1.55], .15, .15, 10, black, 2); cyl([1.45, 2.4, -1.55], [1.45, 3.85, -1.55], .27, .27, 12, dark, 2); cyl([1.45, 4.95, -1.55], [1.3, 5.2, -1.55], .17, .17, 8, black, 2);
@@ -1116,8 +1117,7 @@ function buildLauncher(lite) {
     for (const [x, z] of [[-4.45, -.75], [-1.5, .55]]) { box(x - .42, x + .42, 5.02, 5.12, z - .5, z + .5, olive, 7, .04); for (const d of [-.3, .3]) box(x + d - .05, x + d + .05, 5.11, 5.16, z - .12, z + .12, steel, 2); }
     cyl([-4.9, 5.1, 1.15], [.4, 5.1, 1.15], .055, .055, 6, black, 2);
     for (const x of [-4.65, .15]) for (const z of [-1.75, 1.75]) { box(x - .18, x + .18, 5.14, 5.24, z - .14, z + .14, steel, 2, .03); box(x - .1, x + .1, 5.22, 5.36, z - .05, z + .05, steel, 2, .02); }
-    for (const s of [-1, 1]) { box(-4.9, .4, 4.52, 4.82, s * 2.005 - .012, s * 2.005 + .012, team, 4); box(-4.9, .4, 3.02, 3.12, s * 2.0 - .02, s * 2.0 + .02, dark, 7); }
-    box(-3.55, -2.45, 5.105, 5.13, -1.0, 1.0, team, 4); box(-5.24, -5.215, 5.0, 5.13, -1.3, 1.3, team, 4);
+    for (const s of [-1, 1]) { box(-.56, .34, 4.3, 4.52, s * 1.93 - .012, s * 1.93 + .012, team, 4); box(-4.9, .4, 3.02, 3.12, s * 2.0 - .02, s * 2.0 + .02, dark, 7); }
     box(-1.9, -1.15, 3.35, 4.1, 1.98, 2.14, dark, 7, .05);
     for (const [y, z] of TUBES) for (const [x, d] of [[-5.06, -1], [.56, 1]]) {
       ring([x + d * .02, y, z], [d, 0, 0], .43, .52, 18, steel, 2);
@@ -1305,18 +1305,19 @@ void main(){ vec4 w=uM*vec4(aP,1.0); vW=w.xyz; vN=mat3(uM)*aN; vL=aP+vec3(0.0,uY
 in vec3 vC; in vec3 vN; in vec3 vW; in vec3 vL; flat in int vM; uniform sampler2D uD; uniform vec3 uTeam; uniform vec3 uDust; uniform vec3 uZen; uniform float uSnow; uniform float uDead; out vec4 o;
 ${GLSL_ENV}
 void main(){
-  vec3 n=normalize(vN), V=normalize(uCam-vW), a=vC; float spec=0.12, pw=20.0;
+  vec3 n=normalize(vN), V=normalize(uCam-vW), a=vC; float spec=0.12, pw=20.0; int m=vM;
+  if(m==4 && uTeam.r<0.0){ m=0; a=vec3(0.30,0.33,0.20); }
   vec4 g=texture(uD,vL.xy*0.19+vL.z*0.151);
-  if(vM==0){
+  if(m==0){
     float m1=texture(uD,vL.xz*0.062+vL.y*0.043).b, m2=texture(uD,vL.zy*0.071+vL.x*0.047+vec2(0.37,0.61)).b;
     a=mix(a,vec3(0.24,0.185,0.11),smoothstep(0.58,0.6,m1)); a=mix(a,vec3(0.125,0.16,0.10),smoothstep(0.575,0.595,m2));
     a*=0.9+0.2*g.a;
-  } else if(vM==1){ spec=0.05; pw=8.0; a*=0.8+0.4*g.b; }
-  else if(vM==2){ spec=0.5; pw=36.0; a*=0.85+0.3*g.a; }
-  else if(vM==3){ spec=1.2; pw=90.0; }
-  else if(vM==4){ a=uTeam*(0.92+0.16*g.a); spec=0.2; }
-  if(vM!=3 && vM!=5 && vM!=6) a=mix(a,uDust,(1.0-smoothstep(0.4,2.7,vL.y))*0.6*smoothstep(0.34,0.72,g.b));
-  if(uSnow>0.5 && (vM==0||vM==7) && n.y>0.85) a=mix(a,vec3(0.84,0.87,0.92),smoothstep(0.55,0.7,g.b)*0.7);
+  } else if(m==1){ spec=0.05; pw=8.0; a*=0.8+0.4*g.b; }
+  else if(m==2){ spec=0.5; pw=36.0; a*=0.85+0.3*g.a; }
+  else if(m==3){ spec=1.2; pw=90.0; }
+  else if(m==4){ a=uTeam*(0.92+0.16*g.a); spec=0.06; }
+  if(m!=3 && m!=5 && m!=6) a=mix(a,uDust,(1.0-smoothstep(0.4,2.7,vL.y))*0.6*smoothstep(0.34,0.72,g.b));
+  if(uSnow>0.5 && (m==0||m==7) && n.y>0.85) a=mix(a,vec3(0.84,0.87,0.92),smoothstep(0.55,0.7,g.b)*0.7);
   if(uDead>0.5) a*=0.22+0.25*g.b;
   float diff=max(dot(n,uSun),0.0), rim=pow(1.0-max(dot(n,V),0.0),3.0);
   vec3 col=a*(uSunC*diff+mix(uGndC,uSkyC,n.y*0.5+0.5)*1.12);
@@ -1853,7 +1854,8 @@ function glRender(dt) {
     const v = vehicleState(p), y = heightAt(p.x, p.y), [pitch, roll] = launcherTilt(p.x, p.y, p.hd), kick = recoil.get(p.i) || 0;
     const pose = m4box(p.x, y - Math.abs(kick) * .07, p.y, p.hd, pitch + kick * .016, 1, 1, 1, roll), lift = launchLift(p), pod = m4mul(pose, m4PodHinge(lift));
     vehicleFx(p, v, y); shadows.push([p.x, p.y, p.hd]);
-    gl.uniform3f(GL.vehicle.u.uTeam, ...(p.alive ? hex(pcol(p)).map(a => .12 + a * .62) : [.18, .18, .18]));
+    // your own truck is plain camouflage (a negative colour); rivals carry small marks so you can tell them apart
+    gl.uniform3f(GL.vehicle.u.uTeam, ...(p.i === G.me ? [-1, -1, -1] : p.alive ? hex(pcol(p)).map(a => .03 + a * .5) : [.18, .18, .18]));
     gl.uniform1f(GL.vehicle.u.uDead, p.alive ? 0 : 1); gl.uniform1f(GL.vehicle.u.uYoff, 0);
     part(pose, PT.chassis); part(pod, PT.pod);
     // covers blow off as each tube fires and are replaced once the reload finishes

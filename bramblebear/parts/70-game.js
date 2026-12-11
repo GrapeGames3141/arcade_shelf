@@ -1,6 +1,6 @@
 // ---------- game: journal, input, camera, HUD, loop, boot ----------
 const QS = new URLSearchParams(location.search), TEST = QS.has('test');
-const SET = { quality: 1, sound: 1 };
+const SET = { quality: 1, sound: 1, music: 1 };
 try { Object.assign(SET, JSON.parse(localStorage.getItem('bramblebear.settings') || '{}')); } catch (e) { }
 function saveSet() { try { localStorage.setItem('bramblebear.settings', JSON.stringify(SET)); } catch (e) { } }
 const GAME = { mode: 'title', belly: 0.45, stats: { fish: 0, scared: 0, berries: 0, snacks: 0, photos: 0 }, done: {}, t: 0, toastQ: [], toastT: 0 };
@@ -10,10 +10,18 @@ const GOALS = [
   { id: 'falls', icon: '🌊', t: 'Find the waterfall' },
   { id: 'fish', icon: '🐟', t: 'Catch salmon', n: 5 },
   { id: 'leap', icon: '🎣', t: 'Catch a leaping salmon' },
-  { id: 'scare', icon: '😱', t: 'Spook hikers', n: 6 },
+  { id: 'angler', icon: '🪝', t: 'Snatch a fisherman\u2019s catch' },
+  { id: 'bin', icon: '🗑️', t: 'Open the bin a tourist couldn\u2019t' },
+  { id: 'sneak', icon: '🤫', t: 'Steal a picnic basket unseen' },
+  { id: 'picnic', icon: '🧺', t: 'Eat a whole picnic' },
+  { id: 'photobomb', icon: '🤳', t: 'Photobomb a selfie' },
   { id: 'photo', icon: '📸', t: 'Pose for a photo' },
+  { id: 'scare', icon: '😱', t: 'Spook hikers', n: 6 },
+  { id: 'honey', icon: '🍯', t: 'Shake down a beehive' },
+  { id: 'bees', icon: '🐝', t: 'Lose the bees in the water' },
+  { id: 'scratch', icon: '🌲', t: 'Scratch your back on a tree' },
   { id: 'berries', icon: '🫐', t: 'Eat berries', n: 20 },
-  { id: 'picnic', icon: '🧺', t: 'Raid a picnic basket' },
+  { id: 'nap', icon: '💤', t: 'Nap with a full belly' },
   { id: 'lake', icon: '🏊', t: 'Swim across the lake' },
   { id: 'shower', icon: '🚿', t: 'Shower under the falls' },
   { id: 'clifftop', icon: '⛰️', t: 'Roar from the clifftop' }
@@ -93,6 +101,9 @@ function initInput() {
   }, { passive: true });
   const tEnd = e => { for (const t of e.changedTouches) { if (INP.joy && t.identifier === INP.joy.id) { INP.joy = null; knob.style.transform = ''; } if (INP.look && t.identifier === INP.look.id) INP.look = null; } };
   addEventListener('touchend', tEnd); addEventListener('touchcancel', tEnd);
+  const joyReset = () => { INP.joy = null; INP.look = null; knob.style.transform = ''; INP.tJump = false; };   // a lost touch-up must never latch the stick
+  addEventListener('blur', joyReset); addEventListener('pagehide', joyReset); document.addEventListener('visibilitychange', () => { if (document.hidden) joyReset(); });
+  document.getElementById('touch').addEventListener('contextmenu', e => e.preventDefault());
   const tb = (id, fn) => { const el = document.getElementById(id); el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); AUD.init(); fn(true, el); }, { passive: false }); el.addEventListener('touchend', e => { e.preventDefault(); fn(false, el); }); el.addEventListener('click', () => fn(true, el)); };
   tb('tRoar', d => { if (d) bearRoar(); });
   tb('tSwipe', d => { if (d) bearSwipe(); });
@@ -127,10 +138,14 @@ function updateCamera(dt) {
   const tgt = [BR.x, BR.y + 1.45 + BR.stand * 0.6, BR.z];
   for (let i = 0; i < 3; i++) CAM.tgt[i] = damp(CAM.tgt[i], tgt[i], 12, dt);
   const want = CAM.dist * (BR.run ? 1.12 : 1);
-  const dir = [-Math.sin(CAM.yaw) * Math.cos(CAM.pitch), Math.sin(CAM.pitch), -Math.cos(CAM.yaw) * Math.cos(CAM.pitch)];
-  // pull in if the hillside is in the way
-  let d = want;
-  for (let k = 1; k <= 10; k++) { const t = want * k / 10, x = CAM.tgt[0] + dir[0] * t, y = CAM.tgt[1] + dir[1] * t, z = CAM.tgt[2] + dir[2] * t; if (y < groundH(x, z) + 0.4) { d = Math.max(1.6, t - want * 0.1); break; } }
+  const aim = pitch => [-Math.sin(CAM.yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(CAM.yaw) * Math.cos(pitch)];
+  // how far back the lens can sit before the hillside is in the way
+  const room = v => { for (let k = 1; k <= 10; k++) { const t = want * k / 10; if (CAM.tgt[1] + v[1] * t < groundH(CAM.tgt[0] + v[0] * t, CAM.tgt[2] + v[2] * t) + 0.4) return Math.max(1.6, t - want * 0.1); } return want; };
+  // if that would put the lens against the bear's back, lift the view over the slope instead
+  let lift = 0;
+  for (let a = 0, best = room(aim(CAM.pitch)); best < 3.8 && a < 0.8;) { a += 0.16; const r = room(aim(Math.min(1.2, CAM.pitch + a))); if (r > best + 0.2) { best = r; lift = a; } }
+  CAM.lift = CAM.curD === undefined ? lift : damp(CAM.lift || 0, lift, 5, dt);
+  const dir = aim(Math.min(1.2, CAM.pitch + CAM.lift)), d = room(dir);
   CAM.curD = CAM.curD === undefined ? d : (d < CAM.curD ? d : damp(CAM.curD, d, 3, dt));
   const p = [CAM.tgt[0] + dir[0] * CAM.curD, CAM.tgt[1] + dir[1] * CAM.curD, CAM.tgt[2] + dir[2] * CAM.curD];
   { const q = [p[0], 0, p[2]]; if (colPush(q, 2.0)) { p[0] = q[0]; p[2] = q[2]; } }   // keep the lens out of tree trunks
@@ -158,9 +173,17 @@ function hudUpdate(dt) {
   }
   // what's in reach
   const pr = document.getElementById('prompt');
-  const r = GAME.mode === 'play' && !BR.carry ? reachable() : null;
+  const r = GAME.mode === 'play' && BR.carry !== 'fish' && !BR.sleep && BR.scratchT <= 0 ? reachable() : null;
   const key = document.body.classList.contains('touch') ? '' : '<kbd>E</kbd>';
-  const msg = r ? key + ({ fish: 'Grab the salmon', berry: 'Eat berries', snack: 'Eat the lunch', basket: 'Raid the basket' })[r.kind] : (GAME.belly < 0.12 ? 'Hungry' : '');
+  const names = { fish: 'Grab the salmon', afish: 'Snatch his fish!', berry: 'Eat berries', snack: 'Eat it', basket: 'Raid the basket', steal: 'Steal the basket', carry: 'Eat the picnic', bin: 'Pry the bin open', honey: 'Eat the honey', hive: 'Shake the tree', creel: 'Raid the creel', scratch: 'Scratch your back' };
+  let msg = r ? key + (r.kind === 'bin' && r.b.state === 'open' ? 'Eat the trash' : names[r.kind]) : '';
+  if (!msg && GAME.mode === 'play') {
+    const g = groupNear();
+    if (BR.sleep) msg = 'Zzz\u2026 move to wake up';
+    else if (g) msg = g.sus < 0.15 ? '🤫 Unseen \u2014 creep in from the end of the table' : g.sus < 0.6 ? '👀 They\u2019re getting suspicious\u2026' : '😳 They\u2019re about to see you!';
+    else if (BEES.on) msg = '🐝 Find water!';
+    else if (GAME.belly < 0.12) msg = 'Hungry';
+  }
   if (pr.innerHTML !== msg) pr.innerHTML = msg;
   pr.classList.toggle('on', !!msg);
   bubblesUpdate(dt);
@@ -170,9 +193,11 @@ function hudUpdate(dt) {
 const QUAL = { particles: 1 };
 function applyQuality() {
   const dpr = window.devicePixelRatio || 1;
-  const t = [[1024, 0, Math.min(dpr, 1) * 0.75, 0.5], [2048, 0, Math.min(dpr, 1.25), 0.8], [2048, 1, Math.min(dpr, 2), 1]][SET.quality] || [2048, 0, 1, 0.8];
+  // shadow map, soft taps, pixel ratio, particles, antialias samples, occlusion, water reflections, sun shafts, fur shells, draw distance
+  const dense = dpr >= 1.5;   // phone screens: Low starts sharper and gives resolution back if frames run slow
+  const t = [[1024, 0, dense ? 1.2 : Math.min(dpr, 1) * 0.75, 0.5, 0, false, false, false, 8, 0.65], [2048, 0, Math.min(dpr, 1.1), 0.8, 2, true, true, true, 12, 0.85], [2048, 1, Math.min(dpr, 1.5), 1, 4, true, true, true, 18, 1]][SET.quality] || [2048, 0, 1, 0.8, 2, true, true, true, 12, 0.85];
   if (gl && RND.shadowSize !== t[0]) glMakeShadow(t[0]);
-  RND.pcf = t[1]; RND.pixelRatio = t[2]; QUAL.particles = t[3]; RND.adaptive = SET.quality === 2; if (!RND.adaptive) RND.scale = 1;
+  RND.pcf = t[1]; RND.pixelRatio = t[2]; QUAL.particles = t[3]; [RND.samples, RND.ao, RND.ssr, RND.rays, RND.shells, RND.lod] = t.slice(4); RND.adaptive = SET.quality === 2 || SET.quality === 0 && dense; if (!RND.adaptive) RND.scale = 1;
   document.querySelectorAll('#segQ button').forEach(b => b.classList.toggle('on', +b.dataset.v === SET.quality));
   resize();
 }
@@ -183,7 +208,7 @@ function resize() {
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   RND.w = w; RND.h = h;
 }
-function setSound(v) { SET.sound = v; saveSet(); AUD.apply(); document.getElementById('bSound').textContent = v ? '🔊' : '🔇'; document.querySelectorAll('#segS button').forEach(b => b.classList.toggle('on', +b.dataset.v === v)); }
+function setSound(v) { SET.sound = v; saveSet(); AUD.apply(); document.getElementById('bSound').textContent = v ? '🔊' : '🔇'; document.querySelectorAll('#segS button').forEach(b => b.classList.toggle('on', +b.dataset.v === v)); document.querySelectorAll('#segM button').forEach(b => b.classList.toggle('on', +b.dataset.v === SET.music)); }
 
 // ---------- flow ----------
 function startGame() {
@@ -192,7 +217,7 @@ function startGame() {
   document.getElementById('hud').classList.remove('hidden');
   if (GAME.mode === 'title') { CAM.yaw = BR.yaw; CAM.curD = undefined; }
   GAME.mode = 'play'; document.body.classList.add('playing'); document.body.classList.remove('paused');
-  if (!GAME.greeted) { GAME.greeted = true; toast('Good morning, bear', 'Follow the river to the waterfall'); }
+  if (!GAME.greeted) { GAME.greeted = true; toast('Good morning, bear', document.body.classList.contains('touch') ? 'Tap 📖 for things to try today' : 'Press J for things to try today'); }
 }
 function pauseGame(on) {
   if (on && GAME.mode !== 'play') return;
@@ -201,19 +226,21 @@ function pauseGame(on) {
   if (on) {
     if (document.pointerLockElement) document.exitPointerLock();
     const s = GAME.stats, n = GOALS.filter(g => GAME.done[g.id]).length;
-    document.getElementById('pauseStats').innerHTML = `<span title="Salmon">🐟 ${s.fish}</span><span title="Berries">🫐 ${s.berries}</span><span title="Hikers spooked">😱 ${s.scared}</span><span title="Journal">📖 ${n}/${GOALS.length}</span>`;
+    document.getElementById('pauseStats').innerHTML = `<span title="Salmon">🐟 ${s.fish}</span><span title="Berries">🫐 ${s.berries}</span><span title="Snacks and trash">🥪 ${s.snacks}</span><span title="Hikers spooked">😱 ${s.scared}</span><span title="Journal">📖 ${n}/${GOALS.length}</span>`;
   }
 }
 function newDay() {
-  GAME.done = {}; GAME.stats = { fish: 0, scared: 0, berries: 0, snacks: 0, photos: 0 }; GAME.belly = 0.45; journalSave(); journalRender();
+  GAME.done = {}; GAME.stats = { fish: 0, scared: 0, berries: 0, snacks: 0, photos: 0 }; GAME.belly = 0.45; BR.sleep = false; journalSave(); journalRender();
   bearSpawn(...START); CAM.yaw = BR.yaw; CAM.curD = undefined;
   for (const b of SCENERY.berries) b.left = b.pts.length; for (const k of SCENERY.baskets) k.full = true; SNACKS.length = 0;
-  spawnHikers(HIKERS.length); pauseGame(false); toast('A new day', '');
+  for (const b of SCENERY.bins) { b.state = 'shut'; b.rattles = 0; } for (const h of SCENERY.hives) { h.state = 'hang'; h.hy = 0; } BEES.on = false; if (SCENERY.angler) SCENERY.angler.creel = 0;
+  spawnHikers(SET.quality === 0 ? 7 : 10); pauseGame(false); toast('A new day', '');
 }
 
 // ---------- simulation ----------
 function worldStep(dt) {
   for (const h of HIKERS) hikerStep(h, dt);
+  groupsStep(dt); binsStep(dt); hivesStep(dt);
   for (const f of FISH) fishStep(f, dt);
   for (const b of SCENERY.berries) if (b.left < b.pts.length) { b.regrow -= dt; if (b.regrow <= 0) { b.left = Math.min(b.pts.length, b.left + 1); b.regrow = 6; } }
   for (const k of SCENERY.baskets) if (!k.full) { k.refill -= dt; if (k.refill <= 0 && Math.hypot(BR.x - k.x, BR.z - k.z) > 40) k.full = true; }
@@ -239,19 +266,23 @@ function drawScene() {
   glResetQueue(true);
   const M = new Float32Array(16);
   drawBear();
-  for (const h of HIKERS) if (Math.hypot(h.x - RND.cam[0], h.z - RND.cam[2]) < 170) drawHiker(h);
+  for (const h of HIKERS) { const dx = h.x - RND.cam[0], dz = h.z - RND.cam[2], d = Math.hypot(dx, dz); if (d < 130 * RND.lod && (d < 14 || dx * RND.fwd[0] + dz * RND.fwd[2] > -d * 0.2)) drawHiker(h); }
   for (const f of FISH) if (Math.hypot(f.x - RND.cam[0], f.z - RND.cam[2]) < 90) drawFish(f);
   for (const b of SCENERY.berries) { if (Math.hypot(b.x - RND.cam[0], b.z - RND.cam[2]) > 90) continue; for (let q = 0; q < b.left; q++) { const p = b.pts[q]; m4basis(M, r3Y(0), p[0], p[1], p[2], 1, 1, 1); glPush(MESH.berry, M); } }
   for (const k of SCENERY.baskets) if (k.full) { m4basis(M, r3Y(0.4), k.x, k.y, k.z, 1, 1, 1); glPush(MESH.basket, M); }
-  for (const s of SNACKS) { m4basis(M, r3YPR(s.yaw, 0, 1.3), s.x, s.y + 0.12, s.z, 1, 1, 1); glPush(MESH.pack, M); }
+  drawSnacks(); drawBins(); drawHives(); drawCreel(); drawBees();
   fxDraw();
 }
 function renderFrame() {
   resize();
-  if (!CAM.fixed) glSetCamera(CAM.pos, CAM.tgt, CAM.fov, RND.w / RND.h);
+  if (!CAM.fixed) glSetCamera(CAM.pos, CAM.tgt, CAM.fov, RND.w / RND.h); else glSetCamera(CAM.fixed.pos, CAM.fixed.tgt, 0.9, RND.w / RND.h);
+  RND.bear[0] = BR.x; RND.bear[1] = BR.y; RND.bear[2] = BR.z;
+  if (GAME.mode === 'play' && !CAM.fixed) { RND.occ[0] = BR.x; RND.occ[1] = BR.y + 1.0; RND.occ[2] = BR.z; RND.occ[3] = 1; } else RND.occ[3] = 0;
+  if (SCENERY.fallsBottom) { RND.falls[0] = SCENERY.fallsBottom[0]; RND.falls[1] = SCENERY.fallsBottom[1]; RND.falls[2] = SCENERY.fallsBottom[2]; }
+  glSetLight(GAME.mode === 'play' && !CAM.fixed ? [BR.x, BR.y, BR.z] : (CAM.fixed ? CAM.fixed.tgt : CAM.tgt));
+  grassUpdate(RND.cam[0] * 0.4 + BR.x * 0.6, RND.cam[2] * 0.4 + BR.z * 0.6);
   drawScene();
-  const c = GAME.mode === 'play' ? [BR.x, BR.y, BR.z] : CAM.tgt;
-  glSetLight(c, 42);
+  scatterBuild(RND.shadowC, SHADOW_FAR);
   glRender(RND.w, RND.h, SCENERY.waters);
 }
 let lastTS = 0, frameAvg = 16;
@@ -273,11 +304,16 @@ function boot() {
   try {
     const cv = document.getElementById('gl');
     glInit(cv, TEST);
-    const s = [-0.5, 0.62, 0.6], l = Math.hypot(...s); RND.sun = s.map(v => v / l);
-    RND.sunCol = [3.0, 2.8, 2.45]; RND.exposure = 1.0;
-    glUploadAtlas(document.createElement('canvas'));
+    const s = [-0.62, 0.56, 0.48], l = Math.hypot(...s); RND.sun = s.map(v => v / l);
+    RND.sunCol = [4.1, 3.55, 2.8]; RND.exposure = 0.74;
+    buildTextures();
+    glUploadAtlas(buildAtlas());
     buildModels();
     buildWorld();
+    // start in the open: nudge the spawn until no trunk is within 9 m behind the bear
+    { const clear = (x, z) => !SCENERY.trunks.some(t => Math.hypot(t[0] - x, t[1] - z) < 7.5); let best = [START[0], START[1]];
+      for (let r = 0; r < 30 && !clear(...best); r += 1.5) for (let a = 0; a < TAU; a += 0.5) { const x = START[0] + Math.cos(a) * r, z = START[1] + Math.sin(a) * r; if (clear(x, z) && waterH(x, z) < groundH(x, z)) { best = [x, z]; r = 99; break; } }
+      START[0] = best[0]; START[1] = best[1]; }
     START[2] = Math.atan2(SCENERY.fallsBottom[0] - START[0], SCENERY.fallsBottom[2] - START[1]);
     bearSpawn(...START);
     journalLoad(); journalRender();
@@ -297,6 +333,7 @@ function boot() {
     document.getElementById('bJournal2').onclick = () => { pauseGame(false); document.getElementById('journal').classList.add('open'); };
     document.querySelectorAll('#segQ button').forEach(b => b.onclick = () => { SET.quality = +b.dataset.v; saveSet(); applyQuality(); });
     document.querySelectorAll('#segS button').forEach(b => b.onclick = () => { AUD.init(); setSound(+b.dataset.v); });
+    document.querySelectorAll('#segM button').forEach(b => b.onclick = () => { AUD.init(); SET.music = +b.dataset.v; saveSet(); AUD.apply(); setSound(SET.sound); });
     if (!localStorage.getItem('bramblebear.settings') && document.body.classList.contains('touch')) SET.quality = 0;
     applyQuality(); setSound(SET.sound);
     addEventListener('resize', resize);

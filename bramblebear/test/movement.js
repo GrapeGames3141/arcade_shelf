@@ -4,11 +4,11 @@
 const { chromium } = require('playwright');
 const PORT = process.env.BV_PORT || 8790, pages = process.argv.slice(2).length ? process.argv.slice(2) : ['bramblebear/bramblebear.html'];
 (async () => {
-  const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   for (const page of pages) {
+    const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
     const pg = await b.newPage({ viewport: { width: 640, height: 400 } }), errs = [];
     pg.on('pageerror', e => errs.push(String(e)));
-    await pg.goto(`http://127.0.0.1:${PORT}/${page}?test`); await pg.waitForFunction(() => { try { return window.BB && isFinite(BB.ground(0, 0)); } catch (e) { return false; } }, null, { timeout: 90000 });
+    await pg.goto(`http://127.0.0.1:${PORT}/${page}?test`); await pg.waitForFunction(() => { try { return window.BB && isFinite(BB.ground(0, 0)); } catch (e) { return false; } }, null, { timeout: 240000, polling: 1000 });
     const r = await pg.evaluate(() => {
       BB.start(); const out = {}, s0 = BB.state().bear, sx = s0.x, sz = s0.z;
       const reset = () => { BB.teleport(sx, sz, 0); BB.input({}); BB.advance(0.5); };
@@ -33,7 +33,6 @@ const PORT = process.env.BV_PORT || 8790, pages = process.argv.slice(2).length ?
       BB.input({}); return out;
     });
     console.log(page, JSON.stringify(r), 'ERR', errs);
-    await pg.close();
+    await b.close();
   }
-  await b.close();
 })();

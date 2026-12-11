@@ -88,6 +88,8 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Operation Blackout | `blackout/blackout.html` | `http://127.0.0.1:8000/blackout/blackout.html` |
 | Good Help | `goodhelp/goodhelp.html` | `http://127.0.0.1:8000/goodhelp/goodhelp.html` |
 | Permit Pending | `permitpending/permitpending.html` | `http://127.0.0.1:8000/permitpending/permitpending.html` |
+| Pinball Shelf | `pinball/pinball.html` | `http://127.0.0.1:8000/pinball/pinball.html` |
+| Spare Me | `spareme/spareme.html` | `http://127.0.0.1:8000/spareme/spareme.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 

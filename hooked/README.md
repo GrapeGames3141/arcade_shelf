@@ -35,11 +35,11 @@ Visual techniques were informed by the lobby's code-only water work (`experiment
 
 The angler stands on a small plank platform at the water's edge, about 1.6 m above the water, looking out toward a real horizon:
 
-- **Shore and lake:** a heightfield whose near shore follows the game's `shoreOff(x)` and whose side banks curve forward. There is a far shore at 200–300 m with hills behind it, and a lake bed that shelves from the shallows into deep water, with weed and the game's structure (rocks, logs, bars) raised on the bed. Instanced trees per water (pine, willow, mangrove, cypress, oak, dune grass) and near-shore reeds and cattails.
+- **Shore and lake:** a heightfield whose near shore follows the game's `shoreOff(x)` and whose side banks curve forward. There is a far shore at 200–300 m with hills behind it, and a lake bed that shelves from the shallows into deep water, with weed and the game's structure (rocks, logs, bars) raised on the bed. Photographic-style tree billboards per water (see *Scenery* below), meadow grass, pebbles and boulders on the near bank, and water lilies on the ponds and bayou.
 - **Water:** a full-screen composite. Each pixel's view ray hits the water plane, and the scene behind it is refracted and absorbed according to the real water thickness from the depth buffer, so the shallows show the bed and deep water darkens. That is Fresnel-mixed with a planar reflection of the sky, shore and trees (a half-resolution mirrored pass). On top come sun or moon glitter, wind waves and capillary ripples with drifting gusts, river current, ocean chop, drizzle rings, ripple rings from nibbles, splashes and fights, and shore foam.
-- **Sky:** time of day and weather drive the sun and moon direction and colour, the sky gradient, a finite-altitude cloud deck, stars at night, haze and exposure.
+- **Sky:** time of day and weather pick one of four sky panoramas (summer cumulus, golden hour, overcast, starry night) and drive the sun and moon direction and colour, haze (matched to the panorama's horizon) and exposure. A procedural sky remains as the fallback.
 - **Tackle:** a 3D rod (cork grip, blank, seven guides, spinning reel with spool and handle) that rises while charging, snaps forward on the cast and bends toward the line under tension. The line is projected from the rod tip, lying on the water when slack and straightening under tension. The bobber is 3D, floats, twitches on nibbles and plunges on a bite.
-- **Fish:** volumetric meshes for 17 body plans, built with saltaquarium's genFish method (body rings, forked/lunate/round tails, dorsal, adipose, anal, pectoral and pelvic fins, domed eyes, catfish barbels, gar and sailfish bills). They are shaded with countershading, species patterns, overlapping scales, gill lines and translucent rayed fins, and animated with the source swim deformation. They swim at depth with real underwater absorption, leap above the surface during fights, and are shown wet and close-up on the catch card. The journal uses studio renders of the same meshes.
+- **Fish:** volumetric meshes for 17 body plans, built with saltaquarium's genFish method (body rings, forked/lunate/round tails, dorsal, adipose, anal, pectoral and pelvic fins, domed eyes, catfish barbels, gar and sailfish bills). They are shaded with countershading, species patterns, overlapping scales, gill lines and translucent rayed fins, and animated with the source swim deformation. In play, each species swims and leaps as an inflated cut-out of its painting (two sheets shaped by the silhouette height map, with the same swim deformation); the meshes remain as the fallback.
 - **Fallback:** if WebGL2 or a shader fails, the game falls back to the 2D renderer with no loss of play.
 
 ### Reused local source
@@ -64,13 +64,13 @@ The angler stands on a small plank platform at the water's edge, about 1.6 m abo
 
 ### Catch close-up (third pass)
 
-- **Painted species from the source project:** the 24 fish in the Godot project's atlases (`art/ui_v1/runtime_source/*-fish-atlas-*.png`, read only) are cut out, given a height map from a smoothed distance transform of each silhouette (thick body, thin fins), and embedded as WebP by `E:\html games\work\hooked-bramble-20261206ealism-qa\supportuild_hooked_fish.py`.
+- **Painted species from the source project:** the 24 fish in the Godot project's atlases (`art/ui_v1/runtime_source/*-fish-atlas-*.png`, read only) are cut out, given a height map from a smoothed distance transform of each silhouette (thick body, thin fins), and embedded as WebP by `E:\html games\work\hooked-bramble-20261206\realism-qa\support\build_hooked_fish.py`.
 - **The catch scene:** the landed fish lies wet on weathered dock planks beside a yellow measuring tape whose zero sits at its nose and whose centimetre ticks match the catch length. The cut-out is displaced by its height map and relit by the scene's sun, with a sharp wet highlight, a broad sheen, droplets, and a soft shadow, contact darkening and a wet patch on the boards taken from its own alpha.
 - **Elsewhere:** the journal and the 2D fallback card use the same paintings. The procedural meshes still swim and leap in the lake, now with a real eye (pupil, gold iris, limbal ring), a mouth line sized per species, fin membranes with rays, glinting scales and a wet sheen. If a painting is unavailable, the catch scene falls back to the mesh on the same board.
 
 ### Textures (third pass, round two)
 
-Photographic tileable textures painted by the Codex ImageGen worker (jobs `ga-310`/`ga-311`, `F:\game assets\packs\materials-nature\_src\hooked`, `...\props\_src\hooked`) plus the library's brushed steel are embedded as WebP by `realism-qa\supportuild_hooked_tex.py`. They cover:
+Photographic tileable textures painted by the Codex ImageGen worker (jobs `ga-310`/`ga-311`, `F:\game assets\packs\materials-nature\_src\hooked`, `...\props\_src\hooked`) plus the library's brushed steel are embedded as WebP by `realism-qa\support\build_hooked_tex.py`. They cover:
 
 - **Ground:** lawn, sampled at two scales against tiling and tinted to each water.
 - **Rocks:** lichen granite, projected from three directions on the shore rocks.
@@ -80,3 +80,13 @@ Photographic tileable textures painted by the Codex ImageGen worker (jobs `ga-31
 - **Bobber:** worn enamel.
 
 Without textures the game falls back to the earlier procedural materials. `?shot=...&time=dawn|midday|dusk|night[&weather=...]` pins the lighting for review stills.
+
+### Scenery (December 2026 realism pass)
+
+Packed into `const HK_SCENE` by `E:\html games\work\hooked-realism-20261209\qa\build_hooked_scene.py`. It uses a Codex ImageGen photograph where one exists in `F:\game assets` and otherwise the local bakes, so photographs can be dropped in later without code changes. The shipped version uses the bakes:
+
+- **Trees:** pine, spruce, oak, maple, willow, bald cypress with moss, red mangrove and shrub, each built from tens of thousands of individually lit leaves (`qa\gen_trees.py`), in one 2048x1024 atlas. In the game each tree is one camera-facing quad, so a forest of several thousand costs less than the previous branch meshes. Thickets line every shore; cypress and mangrove also stand in the shallows.
+- **Skies:** volumetric clouds raymarched offline (`qa\gen_sky.html`). The photo is converted back through the ACES curve so it survives the final tone map, and the water mirrors it.
+- **Ground:** far and steep slopes take a forest-canopy texture projected from three sides; the waterline is broken up with noise and a soft wet edge.
+- **Water lilies:** pads and the odd flower lie on the surface near structure and the bank.
+- **Splashes:** a burst of streaked droplets, white water and a ring when a fish jumps and when it lands; a small one when the bobber lands.
