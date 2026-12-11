@@ -35,7 +35,12 @@ Test API: `window.ST`. Headless harness: `python test/shot.py menu | js ... | le
 | `90-main.js` | lesson flow, report card and grades, HUD and world labels, chase camera, per-frame scene, main loop, `window.ST` |
 
 ## How it plays
-- Controls: W/S walk, A/D turn, Space JUMP (hops onto the nearest furniture ahead, rise up to 1.36 m), Q MEOW (escalates over three presses),
+- Controls (FREE LOOK, the default; `SETTINGS.ctl`, saved as `ctl`): a click locks the mouse for mouse look (`lockMouse`; losing the lock pauses, and the
+  Esc that released it is ignored); W/A/S/D, the left stick and the touch stick push relative to the camera (`IN.dir = { w: world angle, m }`), and
+  the cat turns toward it (eased yaw, slower while facing away). Look input (`IN.lookX/Y`: mouse, touch drag, right stick) runs through two cascaded
+  low-pass stages in `camUpdate` and tilts with `CAMS.p`; the view only swings back behind the cat on the touch stick. CLASSIC keeps the old controls
+  below. Bots (`ST.input`) always use tank steering. `test/freelook.js` checks directions, smoothing, tilt and Classic.
+- Classic controls: W/S walk, A/D turn, Space JUMP (hops onto the nearest furniture ahead, rise up to 1.36 m), Q MEOW (escalates over three presses),
   Shift ZOOM, E MISCHIEF, F CHARM, hold H (left bumper, the HAIRBALL button) to hack. Mischief and Charm are context buttons; `buildContext()` decides what each does and the HUD shows the label.
 - Each staff member has **patience** (0-100) and, while you are demanding something, **resolve** (`h.demand.will`). Mischief lowers both.
   Charm restores patience and adds **guilt**, which multiplies pressure by `1 + guilt/100`. Resolve at 0 = they give in (`demand.def.comply`).

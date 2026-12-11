@@ -1,5 +1,6 @@
 // ---------- input: keyboard, gamepad, mouse (click to walk, floating stick), touch (fixed joystick + buttons) ----------
 const IN = {
+  lookX: 0, lookY: 0, lastLook: -9, lockLostT: -9,
   k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, auto: null, click: null, fixed: false, dir: null, look: null, hk: {}, hackHeld: false, hackLatch: false,
   press(n) { this.q[n] = true; },
   take(n) { const v = this.q[n]; this.q[n] = false; return v; },
@@ -16,12 +17,21 @@ const IN = {
     for (const p of pads) {
       if (!p) continue; const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
       if (Math.abs(ax) > 0.18) s += ax; if (Math.abs(ay) > 0.2) t -= ay;
+      if (FREE()) { const rx = p.axes[2] || 0, ry = p.axes[3] || 0; if (Math.abs(rx) > 0.15 || Math.abs(ry) > 0.15) { this.lookX += rx * 11; this.lookY += ry * 7; this.lastLook = G.time; } }   // right stick looks around
       const map = { 0: 'jump', 2: 'mis', 1: 'charm', 3: 'meow', 5: 'zoom', 7: 'zoom' };
       for (const b in map) { const on = !!(p.buttons[b] && p.buttons[b].pressed); if (on && !this.pad[b]) this.press(map[b]); this.pad[b] = on; }
       this.hk.pad = !!(p.buttons[4] && p.buttons[4].pressed);   // left bumper: hairball (held)
       const st = !!(p.buttons[9] && p.buttons[9].pressed); if (st && !this.pad.st) togglePause(); this.pad.st = st;
     }
     if (this.auto) { const r = autoDrive(this.auto); t += r[0]; s += r[1]; }
+    if (FREE()) {
+      // free look: keys, the left stick and the touch stick all push relative to the camera; the cat turns to go that way
+      let mx = s, mz = t;
+      if (this.joy.id !== null) { const R = 52; let dx = (this.joy.x - this.joy.ox) / R, dy = (this.joy.y - this.joy.oy) / R; const l = hyp(dx, dy); if (l > 1) { dx /= l; dy /= l; } const dz = 0.16, m = l < dz ? 0 : (Math.min(1, l) - dz) / (1 - dz); mx = l ? dx / l * m : 0; mz = l ? -dy / l * m : 0; }
+      const m = Math.min(1, hyp(mx, mz));
+      if (m > 0.12) { this.dir = { w: camYaw() - Math.atan2(mx, mz), m }; this.thr = m; this.steer = 0; return; }
+      if (!this.auto) { this.thr = 0; this.steer = 0; return; }
+    }
     if (this.joy.id !== null) {
       const R = 52; let dx = (this.joy.x - this.joy.ox) / R, dy = (this.joy.y - this.joy.oy) / R; const l = hyp(dx, dy); if (l > 1) { dx /= l; dy /= l; }
       // analog steering: how far the stick leans off "up" sets how hard the cat curves (a = 0 straight on, +-PI/2 a tight turn,
@@ -37,7 +47,7 @@ addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
   IN.k[e.code] = true; IN.auto = null; if (e.code === 'KeyH') IN.hk.key = true; if (map[e.code]) IN.press(map[e.code]);
-  if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
+  if ((e.code === 'Escape' || e.code === 'KeyP') && !(e.code === 'Escape' && performance.now() - IN.lockLostT < 400)) togglePause();   // the Esc that let go of the mouse already paused
   AU.init();
 });
 addEventListener('keyup', e => { IN.k[e.code] = false; if (e.code === 'KeyH') IN.hk.key = false; });
@@ -59,6 +69,7 @@ addEventListener('blur', () => { IN.k = {}; IN.hk.key = IN.hk.btn = false; });
     e.preventDefault(); AU.init();
     if (G.phase !== 'play') return;
     if (e.pointerType === 'mouse') {
+      if (FREE()) { if (!document.pointerLockElement) lockMouse(); return; }
       if (e.button !== 0) return;
       IN.click = { id: e.pointerId, x: e.clientX, y: e.clientY, t0: performance.now(), moved: false };
       if (IN.joy.id === null && e.clientX <= innerWidth * 0.55 && !IN.touch) {
@@ -70,7 +81,7 @@ addEventListener('blur', () => { IN.k = {}; IN.hk.key = IN.hk.btn = false; });
       if (IN.joy.id !== null || hyp(e.clientX - cx, e.clientY - cy) > R * 2.1) {
         // anywhere else: drag sideways to turn the cat and the view with it (sitting, held or mid-jump it is only a peek that swings back on release) (the buttons stop their own touches)
         // a peek only starts once the finger really moves sideways, and lets go on its own if the release is ever missed
-        if (!IN.look) { IN.look = { id: e.pointerId, x: e.clientX, x0: e.clientX, on: false, t: performance.now() }; try { T.setPointerCapture(e.pointerId); } catch (err) { } }
+        if (!IN.look) { IN.look = { id: e.pointerId, x: e.clientX, x0: e.clientX, y: e.clientY, y0: e.clientY, on: false, t: performance.now() }; try { T.setPointerCapture(e.pointerId); } catch (err) { } }
         return;
       }
       IN.joy.id = e.pointerId; IN.joy.fixed = true; IN.joy.ox = cx; IN.joy.oy = cy; IN.auto = null; base.classList.add('held'); joyMove(e.clientX, e.clientY);
@@ -79,6 +90,7 @@ addEventListener('blur', () => { IN.k = {}; IN.hk.key = IN.hk.btn = false; });
   });
   T.addEventListener('pointermove', e => {
     const ck = IN.click; if (ck && e.pointerId === ck.id && !ck.moved && hyp(e.clientX - ck.x, e.clientY - ck.y) > 6) { ck.moved = true; if (IN.joy.id === ck.id) { IN.auto = null; base.style.display = 'block'; } }
+    if (IN.look && e.pointerId === IN.look.id && FREE()) { const L = IN.look; L.t = performance.now(); if (!L.on && hyp(e.clientX - L.x0, e.clientY - L.y0) > 10) { L.on = true; L.x = e.clientX; L.y = e.clientY; } if (L.on) { IN.lookX += (e.clientX - L.x) * 1.5; IN.lookY += (e.clientY - L.y) * 1.5; IN.lastLook = G.time; L.x = e.clientX; L.y = e.clientY; } e.preventDefault(); return; }
     if (IN.look && e.pointerId === IN.look.id) { const L = IN.look; L.t = performance.now(); if (!L.on && Math.abs(e.clientX - L.x0) > 12) { L.on = true; L.x = e.clientX; } if (L.on) { const d = (e.clientX - L.x) * 0.0085; CAMS.h -= d; if (CAT.mode === 'free') CAT.h -= d; L.x = e.clientX; }   /* the drag turns the cat too, so the view stays where you leave it */ e.preventDefault(); return; }
     if (e.pointerId !== IN.joy.id) return; e.preventDefault(); joyMove(e.clientX, e.clientY);
   });
@@ -102,6 +114,14 @@ addEventListener('blur', () => { IN.k = {}; IN.hk.key = IN.hk.btn = false; });
     b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); AU.init(); IN.press(n); b.classList.add('down'); setTimeout(() => b.classList.remove('down'), 120); });
   }
 }
+
+// ---------- free look: the mouse turns the view (pointer lock), keys and sticks move relative to it ----------
+const FREE = () => SETTINGS.ctl !== 'classic';
+function lockMouse() { const el = document.getElementById('touch'); try { const p = el.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => { try { el.requestPointerLock(); } catch (e) { } }); } catch (e) { try { el.requestPointerLock(); } catch (e2) { } } }
+function unlockMouse() { if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock(); }
+addEventListener('mousemove', e => { if (document.pointerLockElement && G.phase === 'play' && !G.paused) { IN.lookX += e.movementX; IN.lookY += e.movementY; IN.lastLook = G.time; } });
+// losing the lock (Esc) pauses, like any other way out of the game
+document.addEventListener('pointerlockchange', () => { const on = !!document.pointerLockElement; document.body.classList.toggle('locked', on); if (!on) { IN.lockLostT = performance.now(); if (G.phase === 'play' && !G.paused && FREE()) togglePause(); } });
 
 // ---------- touch helpers: camera-relative steering, tap picking, walk-to autopilot ----------
 function camYaw() { return Math.atan2(CAM.tgt[0] - CAM.pos[0], CAM.tgt[2] - CAM.pos[2]); }

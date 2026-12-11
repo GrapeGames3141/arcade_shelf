@@ -234,6 +234,11 @@ button.cont .t{font-size:clamp(17px,4.6vw,21px);line-height:1.1}
 #brief .page,#report .page{touch-action:pan-y}
 #brief .btnrow button.big,#report .btnrow button.big{flex:1}
 
+/* free look: until the mouse is locked, say how to start looking around */
+#lookHint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 6; display: none; pointer-events: none; padding: 7px 14px; border-radius: 8px;
+  background: rgba(30, 35, 60, .72); color: #fff8ec; font: 700 13px var(--sans, system-ui, sans-serif); letter-spacing: .12em; }
+body.playing.free:not(.touch):not(.locked) #lookHint { display: block; }
+
 </style>
 </head>
 <body>
@@ -294,13 +299,14 @@ addEventListener('error', function () { if (window.ST_DRAWN) return; var d = doc
       <div class="tag small">Each friend gets a cat in the same apartment. The host picks the lesson. More cats, tougher staff.</div>
     </div>
     <div id="sheetSet" class="sheet hidden"><div class="sh"><b>SETTINGS</b><button class="mini x" data-close>&#10005;</button></div>
-      <div class="row"><button id="sndBtn" class="mini"></button><button id="qBtn" class="mini"></button><button id="unlockBtn" class="mini ghost">UNLOCK ALL</button></div>
+      <div class="row"><button id="ctlBtn" class="mini"></button><button id="sndBtn" class="mini"></button><button id="qBtn" class="mini"></button><button id="unlockBtn" class="mini ghost">UNLOCK ALL</button></div>
       <div class="sub">HOW TO PLAY</div><div id="how"></div>
     </div>
   </div>
 </div>
+<div id="lookHint">CLICK TO LOOK AROUND</div>
 <div id="brief" class="overlay hidden"><div class="page"><div class="eyebrow" id="bNum"></div><h2 id="bTitle"></h2><div class="rule" id="bRule"></div><ul id="bTips"></ul><div class="sub">TO PASS</div><ul id="bObj" class="chk"></ul><div class="row btnrow"><button id="bBegin" class="big">BEGIN LESSON</button><button id="bBack" class="mini">BACK</button></div></div></div>
-<div id="pause" class="overlay hidden"><div class="page small"><h2>PAUSED</h2><div class="rule" id="pRule"></div><ul id="pTips"></ul><div class="row btnrow col"><button id="pResume" class="big">RESUME</button><button id="pRestart" class="mini">RESTART LESSON</button><button id="pSnd" class="mini"></button><button id="pQ" class="mini"></button><button id="pQuit" class="mini">QUIT TO MANUAL</button></div></div></div>
+<div id="pause" class="overlay hidden"><div class="page small"><h2>PAUSED</h2><div class="rule" id="pRule"></div><ul id="pTips"></ul><div class="row btnrow col"><button id="pResume" class="big">RESUME</button><button id="pRestart" class="mini">RESTART LESSON</button><button id="pCtl" class="mini"></button><button id="pSnd" class="mini"></button><button id="pQ" class="mini"></button><button id="pQuit" class="mini">QUIT TO MANUAL</button></div></div></div>
 <div id="report" class="overlay hidden"><div class="page"><div class="eyebrow">REPORT CARD</div><h2 id="rTitle"></h2><div id="stamp"></div><div class="rule" id="rText"></div><ul id="rObj" class="chk"></ul><div class="sub">EXTRA CREDIT</div><ul id="rExtra" class="chk"></ul><div class="sub">STAFF EVALUATIONS</div><div id="rStaff"></div><div id="rStats"></div><div class="row btnrow"><button id="rNext" class="big">NEXT LESSON</button><button id="rRetry" class="mini">RETRY</button><button id="rMenu" class="mini">MANUAL</button></div></div></div>
 <script>
 // ===== 00-util.js =====
@@ -1632,7 +1638,12 @@ function catUpdate(dt) {
     if (c.zoomT > 0) { c.zoomT -= dt; if (thr < -0.6) c.zoomT = 0; if (c.zoomT <= 0) onZoomEnd(); }
     const zoom = c.zoomT > 0;
     let sp;
-    if (IN.dir) {
+    if (IN.dir && IN.dir.w !== undefined) {
+      // free look: turn quickly toward the pushed direction (eased, like a cat leaning into it) and set off slower while facing away
+      const m = IN.dir.m, diff = angWrap(IN.dir.w - c.h); c.uTurn = null;
+      c.yawV = damp(c.yawV || 0, -clamp(diff * (zoom ? 4 : 11), zoom ? -2.6 : -9, zoom ? 2.6 : 9), zoom ? 8 : 16, dt); c.h -= c.yawV * dt;
+      sp = (zoom ? CATK.zoom : m < 0.6 ? CATK.walk * (0.35 + 0.65 * m / 0.6) : lerp(CATK.walk, CATK.trot, (m - 0.6) / 0.4)) * (zoom ? 1 : clamp(Math.cos(diff), 0.15, 1));
+    } else if (IN.dir) {
       // stick: lean it to curve (the turn eases in and out, like a cat leaning into it), pull it back to turn round once
       const a = IN.dir.a, m = IN.dir.m, back = Math.abs(a) > 2.3; let want, k;
       if (back) {
@@ -3878,7 +3889,8 @@ const L_VET = story({
   inputHook(IN) {
     const S = this.S, d = S.luring; if (!d || S.hid || CAT.mode !== 'free') return;
     const a = angWrap(angTo(CAT.x, CAT.z, d.x, d.z) - CAT.h), a0 = a, dist = d2(CAT.x, CAT.z, d.x, d.z); if (dist > 7 || !losClear(CAT.x, CAT.z, d.x, d.z)) return;
-    if (IN.dir) { const a = clamp(IN.dir.a - clamp(a0, -1, 1) * 0.9, -Math.PI, Math.PI); IN.dir = { a, m: Math.min(1, IN.dir.m + 0.4) }; IN.thr = IN.dir.m; }
+    if (IN.dir && IN.dir.w !== undefined) { const b = angTo(CAT.x, CAT.z, d.x, d.z); IN.dir = { w: IN.dir.w + clamp(angWrap(b - IN.dir.w), -1, 1) * 0.9, m: Math.min(1, IN.dir.m + 0.4) }; IN.thr = IN.dir.m; }
+    else if (IN.dir) { const a = clamp(IN.dir.a - clamp(a0, -1, 1) * 0.9, -Math.PI, Math.PI); IN.dir = { a, m: Math.min(1, IN.dir.m + 0.4) }; IN.thr = IN.dir.m; }
     else { IN.steer = clamp(IN.steer - clamp(a, -1, 1) * 0.6, -1, 1); IN.thr = clamp(IN.thr + 0.55, -1, 1); }
     narr('MANUAL: The treat bag. Your legs are walking toward it. Push the other way.', 'lure');
   },
@@ -4860,6 +4872,7 @@ const AU = {
 // ===== 80-input.js =====
 // ---------- input: keyboard, gamepad, mouse (click to walk, floating stick), touch (fixed joystick + buttons) ----------
 const IN = {
+  lookX: 0, lookY: 0, lastLook: -9, lockLostT: -9,
   k: {}, thr: 0, steer: 0, q: {}, touch: false, joy: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, override: null, pad: {}, auto: null, click: null, fixed: false, dir: null, look: null, hk: {}, hackHeld: false, hackLatch: false,
   press(n) { this.q[n] = true; },
   take(n) { const v = this.q[n]; this.q[n] = false; return v; },
@@ -4876,12 +4889,21 @@ const IN = {
     for (const p of pads) {
       if (!p) continue; const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
       if (Math.abs(ax) > 0.18) s += ax; if (Math.abs(ay) > 0.2) t -= ay;
+      if (FREE()) { const rx = p.axes[2] || 0, ry = p.axes[3] || 0; if (Math.abs(rx) > 0.15 || Math.abs(ry) > 0.15) { this.lookX += rx * 11; this.lookY += ry * 7; this.lastLook = G.time; } }   // right stick looks around
       const map = { 0: 'jump', 2: 'mis', 1: 'charm', 3: 'meow', 5: 'zoom', 7: 'zoom' };
       for (const b in map) { const on = !!(p.buttons[b] && p.buttons[b].pressed); if (on && !this.pad[b]) this.press(map[b]); this.pad[b] = on; }
       this.hk.pad = !!(p.buttons[4] && p.buttons[4].pressed);   // left bumper: hairball (held)
       const st = !!(p.buttons[9] && p.buttons[9].pressed); if (st && !this.pad.st) togglePause(); this.pad.st = st;
     }
     if (this.auto) { const r = autoDrive(this.auto); t += r[0]; s += r[1]; }
+    if (FREE()) {
+      // free look: keys, the left stick and the touch stick all push relative to the camera; the cat turns to go that way
+      let mx = s, mz = t;
+      if (this.joy.id !== null) { const R = 52; let dx = (this.joy.x - this.joy.ox) / R, dy = (this.joy.y - this.joy.oy) / R; const l = hyp(dx, dy); if (l > 1) { dx /= l; dy /= l; } const dz = 0.16, m = l < dz ? 0 : (Math.min(1, l) - dz) / (1 - dz); mx = l ? dx / l * m : 0; mz = l ? -dy / l * m : 0; }
+      const m = Math.min(1, hyp(mx, mz));
+      if (m > 0.12) { this.dir = { w: camYaw() - Math.atan2(mx, mz), m }; this.thr = m; this.steer = 0; return; }
+      if (!this.auto) { this.thr = 0; this.steer = 0; return; }
+    }
     if (this.joy.id !== null) {
       const R = 52; let dx = (this.joy.x - this.joy.ox) / R, dy = (this.joy.y - this.joy.oy) / R; const l = hyp(dx, dy); if (l > 1) { dx /= l; dy /= l; }
       // analog steering: how far the stick leans off "up" sets how hard the cat curves (a = 0 straight on, +-PI/2 a tight turn,
@@ -4897,7 +4919,7 @@ addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
   IN.k[e.code] = true; IN.auto = null; if (e.code === 'KeyH') IN.hk.key = true; if (map[e.code]) IN.press(map[e.code]);
-  if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
+  if ((e.code === 'Escape' || e.code === 'KeyP') && !(e.code === 'Escape' && performance.now() - IN.lockLostT < 400)) togglePause();   // the Esc that let go of the mouse already paused
   AU.init();
 });
 addEventListener('keyup', e => { IN.k[e.code] = false; if (e.code === 'KeyH') IN.hk.key = false; });
@@ -4919,6 +4941,7 @@ addEventListener('blur', () => { IN.k = {}; IN.hk.key = IN.hk.btn = false; });
     e.preventDefault(); AU.init();
     if (G.phase !== 'play') return;
     if (e.pointerType === 'mouse') {
+      if (FREE()) { if (!document.pointerLockElement) lockMouse(); return; }
       if (e.button !== 0) return;
       IN.click = { id: e.pointerId, x: e.clientX, y: e.clientY, t0: performance.now(), moved: false };
       if (IN.joy.id === null && e.clientX <= innerWidth * 0.55 && !IN.touch) {
@@ -4930,7 +4953,7 @@ addEventListener('blur', () => { IN.k = {}; IN.hk.key = IN.hk.btn = false; });
       if (IN.joy.id !== null || hyp(e.clientX - cx, e.clientY - cy) > R * 2.1) {
         // anywhere else: drag sideways to turn the cat and the view with it (sitting, held or mid-jump it is only a peek that swings back on release) (the buttons stop their own touches)
         // a peek only starts once the finger really moves sideways, and lets go on its own if the release is ever missed
-        if (!IN.look) { IN.look = { id: e.pointerId, x: e.clientX, x0: e.clientX, on: false, t: performance.now() }; try { T.setPointerCapture(e.pointerId); } catch (err) { } }
+        if (!IN.look) { IN.look = { id: e.pointerId, x: e.clientX, x0: e.clientX, y: e.clientY, y0: e.clientY, on: false, t: performance.now() }; try { T.setPointerCapture(e.pointerId); } catch (err) { } }
         return;
       }
       IN.joy.id = e.pointerId; IN.joy.fixed = true; IN.joy.ox = cx; IN.joy.oy = cy; IN.auto = null; base.classList.add('held'); joyMove(e.clientX, e.clientY);
@@ -4939,6 +4962,7 @@ addEventListener('blur', () => { IN.k = {}; IN.hk.key = IN.hk.btn = false; });
   });
   T.addEventListener('pointermove', e => {
     const ck = IN.click; if (ck && e.pointerId === ck.id && !ck.moved && hyp(e.clientX - ck.x, e.clientY - ck.y) > 6) { ck.moved = true; if (IN.joy.id === ck.id) { IN.auto = null; base.style.display = 'block'; } }
+    if (IN.look && e.pointerId === IN.look.id && FREE()) { const L = IN.look; L.t = performance.now(); if (!L.on && hyp(e.clientX - L.x0, e.clientY - L.y0) > 10) { L.on = true; L.x = e.clientX; L.y = e.clientY; } if (L.on) { IN.lookX += (e.clientX - L.x) * 1.5; IN.lookY += (e.clientY - L.y) * 1.5; IN.lastLook = G.time; L.x = e.clientX; L.y = e.clientY; } e.preventDefault(); return; }
     if (IN.look && e.pointerId === IN.look.id) { const L = IN.look; L.t = performance.now(); if (!L.on && Math.abs(e.clientX - L.x0) > 12) { L.on = true; L.x = e.clientX; } if (L.on) { const d = (e.clientX - L.x) * 0.0085; CAMS.h -= d; if (CAT.mode === 'free') CAT.h -= d; L.x = e.clientX; }   /* the drag turns the cat too, so the view stays where you leave it */ e.preventDefault(); return; }
     if (e.pointerId !== IN.joy.id) return; e.preventDefault(); joyMove(e.clientX, e.clientY);
   });
@@ -4962,6 +4986,14 @@ addEventListener('blur', () => { IN.k = {}; IN.hk.key = IN.hk.btn = false; });
     b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); AU.init(); IN.press(n); b.classList.add('down'); setTimeout(() => b.classList.remove('down'), 120); });
   }
 }
+
+// ---------- free look: the mouse turns the view (pointer lock), keys and sticks move relative to it ----------
+const FREE = () => SETTINGS.ctl !== 'classic';
+function lockMouse() { const el = document.getElementById('touch'); try { const p = el.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => { try { el.requestPointerLock(); } catch (e) { } }); } catch (e) { try { el.requestPointerLock(); } catch (e2) { } } }
+function unlockMouse() { if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock(); }
+addEventListener('mousemove', e => { if (document.pointerLockElement && G.phase === 'play' && !G.paused) { IN.lookX += e.movementX; IN.lookY += e.movementY; IN.lastLook = G.time; } });
+// losing the lock (Esc) pauses, like any other way out of the game
+document.addEventListener('pointerlockchange', () => { const on = !!document.pointerLockElement; document.body.classList.toggle('locked', on); if (!on) { IN.lockLostT = performance.now(); if (G.phase === 'play' && !G.paused && FREE()) togglePause(); } });
 
 // ---------- touch helpers: camera-relative steering, tap picking, walk-to autopilot ----------
 function camYaw() { return Math.atan2(CAM.tgt[0] - CAM.pos[0], CAM.tgt[2] - CAM.pos[2]); }
@@ -5380,7 +5412,7 @@ function netInit() {
 
 // ===== 90-main.js =====
 // ---------- main: settings, HUD, labels, menus, camera, loop, test API ----------
-const SETTINGS = { quality: SAVE.get('quality', matchMedia('(pointer:coarse)').matches ? 1 : 2), sound: SAVE.get('sound', true), coat: SAVE.get('coat', 0) };
+const SETTINGS = { quality: SAVE.get('quality', matchMedia('(pointer:coarse)').matches ? 1 : 2), sound: SAVE.get('sound', true), coat: SAVE.get('coat', 0), ctl: SAVE.get('ctl', 'free') };
 const PROG = SAVE.get('prog', { unlocked: 1, grades: {} });
 if (!PROG.grades) PROG.grades = {};
 // Saves before 2026-12-06 counted unlocked lessons by position (6 Basic + the Advanced Course). Lessons 7-18 were inserted after Basic
@@ -5473,10 +5505,12 @@ function showDiploma(which) {
   $('bBegin').textContent = nc ? 'START ' + nc.title : 'START THE ADVANCED COURSE'; $('bBegin').onclick = () => showBrief(next);
 }
 function togglePause() {
-  if (G.phase !== 'play') return; G.paused = !G.paused; $('pause').classList.toggle('hidden', !G.paused);
+  if (G.phase !== 'play') return; G.paused = !G.paused; $('pause').classList.toggle('hidden', !G.paused); if (G.paused) unlockMouse();
   if (G.paused) { $('pRule').textContent = LESSON.rule; $('pTips').innerHTML = LESSON.tips.map(t => '<li>' + esc(t) + '</li>').join('') + LESSON.extra.map(e => '<li><i>Extra credit' + (e.done ? ' (done)' : '') + ': ' + esc(e.text) + '</i></li>').join(''); syncButtons(); }
 }
-function syncButtons() { for (const id of ['sndBtn', 'pSnd']) $(id).textContent = 'SOUND: ' + (SETTINGS.sound ? 'ON' : 'OFF'); for (const id of ['qBtn', 'pQ']) $(id).textContent = 'QUALITY: ' + QUALITY[SETTINGS.quality].name; }
+const HOW_CLASSIC = '<b>MOVE</b> W/S walk, A/D turn. Or click a spot and the cat walks there; click furniture to jump onto it. On a phone, use the joystick in the bottom-left corner: push up to walk, lean it left or right to curve, pull it back to turn around. Drag anywhere else to peek around.<br><b>JUMP</b> (Space) hops onto whatever is in front of you. At the edge of furniture, keep pushing to hop down.<br><b>MEOW</b> (Q) gets louder if you repeat it. <b>ZOOM</b> (Shift) is zoomies.<br><b>HAIRBALL</b> (hold H) starts the hacking, and everyone drops what they are doing to watch. Let go in time. Hold it too long and it comes up for real: no dignity, no patience, and somebody has to clean it.<br>The <b>PIANO</b> by the desk plays when you walk on the keys. It is noise, and noise gets results.<br><b>MISCHIEF</b> (E) and <b>CHARM</b> (F) change with what is nearby. The buttons always say what they will do.<br><br>Each staff member has three bars. <b>PATIENCE</b> is their mood. Above 75 % (green) they let you on the counters, fetch what you knock down, and welcome a lap or a leg rub. From 45 to 75 % (gold) they walk over, warn you and lift you down, and knocks cost more. Under 45 % (red) mischief they see gets you sprayed, which means zoomies and lost dignity. Mischief, loud meowing, breaking things and hairballs they have to clean all cost patience. Charm wins it back.<br><b>RESOLVE</b> is their will to say no. Empty it and they give in. A single meow, a slow blink, showing your belly and up to 8 seconds of staring all wear it down, and so do leg rubs and laps while they are in a good mood. Try a lap when they are not and you get pushed off.<br><b>GUILT</b> multiplies every cute move. It grows a little with a slow blink or a single meow, when you hide for more than 15 seconds, and when you stare at an empty food bowl for more than 10 seconds. Run out of dignity and you lose.';
+const HOW_FREE = HOW_CLASSIC.replace(/<b>MOVE<\/b>.*?(?=<b>)/, '<b>MOVE</b> Click the game to look around with the mouse (Esc lets go). W, A, S and D move the way the camera faces, and the cat turns to go there. On a phone, the joystick in the bottom-left corner moves the same way; drag anywhere else to look around. A gamepad\'s right stick looks. Prefer tank controls and click-to-walk? Switch CONTROLS to CLASSIC in Settings. ');
+function syncButtons() { document.body.classList.toggle('free', FREE()); for (const id of ['ctlBtn', 'pCtl']) $(id).textContent = 'CONTROLS: ' + (FREE() ? 'FREE LOOK' : 'CLASSIC'); for (const id of ['sndBtn', 'pSnd']) $(id).textContent = 'SOUND: ' + (SETTINGS.sound ? 'ON' : 'OFF'); for (const id of ['qBtn', 'pQ']) $(id).textContent = 'QUALITY: ' + QUALITY[SETTINGS.quality].name; }
 // the manual's front page fits one screen: CONTINUE, chapter tabs, one page of lessons (swipe or arrows), and a dock of sheets
 const MENU = { tab: -1, page: 0 };
 const ADV_PER = 20;
@@ -5529,9 +5563,11 @@ function openSheet(id) { for (const s of ['sheetCat', 'net', 'sheetSet']) $(s).c
 {
   const snd = () => { SETTINGS.sound = !SETTINGS.sound; SAVE.set('sound', SETTINGS.sound); AU.init(); AU.setOn(SETTINGS.sound); syncButtons(); };
   const q = () => { SETTINGS.quality = (SETTINGS.quality + 1) % QUALITY.length; SAVE.set('quality', SETTINGS.quality); syncButtons(); };
+  const ctl = () => { SETTINGS.ctl = FREE() ? 'classic' : 'free'; SAVE.set('ctl', SETTINGS.ctl); if (!FREE()) unlockMouse(); IN.dir = null; syncButtons(); setHow(); };
+  $('ctlBtn').onclick = ctl; $('pCtl').onclick = ctl;
   $('sndBtn').onclick = snd; $('pSnd').onclick = snd; $('qBtn').onclick = q; $('pQ').onclick = q;
   $('unlockBtn').onclick = () => { PROG.all = true; SAVE.set('prog', PROG); buildMenu(); };
-  $('how').innerHTML = '<b>MOVE</b> W/S walk, A/D turn. Or click a spot and the cat walks there; click furniture to jump onto it. On a phone, use the joystick in the bottom-left corner: push up to walk, lean it left or right to curve, pull it back to turn around. Drag anywhere else to peek around.<br><b>JUMP</b> (Space) hops onto whatever is in front of you. At the edge of furniture, keep pushing to hop down.<br><b>MEOW</b> (Q) gets louder if you repeat it. <b>ZOOM</b> (Shift) is zoomies.<br><b>HAIRBALL</b> (hold H) starts the hacking, and everyone drops what they are doing to watch. Let go in time. Hold it too long and it comes up for real: no dignity, no patience, and somebody has to clean it.<br>The <b>PIANO</b> by the desk plays when you walk on the keys. It is noise, and noise gets results.<br><b>MISCHIEF</b> (E) and <b>CHARM</b> (F) change with what is nearby. The buttons always say what they will do.<br><br>Each staff member has three bars. <b>PATIENCE</b> is their mood. Above 75 % (green) they let you on the counters, fetch what you knock down, and welcome a lap or a leg rub. From 45 to 75 % (gold) they walk over, warn you and lift you down, and knocks cost more. Under 45 % (red) mischief they see gets you sprayed, which means zoomies and lost dignity. Mischief, loud meowing, breaking things and hairballs they have to clean all cost patience. Charm wins it back.<br><b>RESOLVE</b> is their will to say no. Empty it and they give in. A single meow, a slow blink, showing your belly and up to 8 seconds of staring all wear it down, and so do leg rubs and laps while they are in a good mood. Try a lap when they are not and you get pushed off.<br><b>GUILT</b> multiplies every cute move. It grows a little with a slow blink or a single meow, when you hide for more than 15 seconds, and when you stare at an empty food bowl for more than 10 seconds. Run out of dignity and you lose.';
+  const setHow = () => { $('how').innerHTML = (FREE() ? HOW_FREE : HOW_CLASSIC); }; setHow();
   $('bBack').onclick = showMenu; $('pauseBtn').onclick = togglePause; $('pResume').onclick = togglePause;
   $('pRestart').onclick = () => startLesson(G.li); $('pQuit').onclick = showMenu; $('rRetry').onclick = () => startLesson(G.li); $('rMenu').onclick = showMenu;
   $('finishBtn').onclick = () => { if (!G.canFinish) return; if (NET.role === 'guest') netAct('finish'); else finishLesson(true, 'done'); };
@@ -5606,7 +5642,7 @@ function hudUpdate(dt) {
 }
 
 // ---------- camera ----------
-const CAMS = { h: 0, snap: true, off: 0, offS: 0 };
+const CAMS = { h: 0, p: 0, lk: [0, 0, 0, 0], snap: true, off: 0, offS: 0 };
 function camSnap() { CAMS.snap = true; CAMS.h = CAT.h; }
 function camUpdate(dt) {
   if (G.phase === 'menu' || G.phase === 'brief') {
@@ -5618,11 +5654,23 @@ function camUpdate(dt) {
   const c = CAT.mode === 'hidden' && CAT.hideAt ? Object.assign({}, CAT, CAT.hideAt) : CAT, port = innerHeight > innerWidth * 1.1;
   // the view always swings round behind the cat (a touch drag elsewhere holds it off while the finger is down: a peek)
   if (IN.look && (G.phase !== 'play' || performance.now() - IN.look.t > 2500)) IN.look = null;   // a stuck peek never freezes the view
-  const follow = IN.look && IN.look.on ? 0 : c.mode === 'held' ? 2 : 5.5;
-  CAMS.h += angWrap(c.h - CAMS.h) * (CAMS.snap ? 1 : 1 - Math.exp(-follow * dt));
+  let follow = IN.look && IN.look.on ? 0 : c.mode === 'held' ? 2 : 5.5;
+  if (FREE()) {
+    // free look: mouse, touch drag and right stick turn the view through two cascaded low-pass stages (smooth even when the
+    // input arrives in uneven bursts). The view only swings back behind the cat on the touch stick, when nobody has looked lately.
+    const L = CAMS.lk, kq = 1 - Math.exp(-dt * 30); L[0] += IN.lookX; L[1] += IN.lookY; IN.lookX = IN.lookY = 0;
+    const ax = L[0] * kq, ay = L[1] * kq; L[0] -= ax; L[1] -= ay; L[2] += ax; L[3] += ay;
+    const lx = L[2] * kq, ly = L[3] * kq; L[2] -= lx; L[3] -= ly;
+    CAMS.h -= lx * 0.0036; CAMS.p = clamp(CAMS.p + ly * 0.0028, -0.32, 0.75);
+    follow = IN.joy.id !== null && IN.touch && G.time - IN.lastLook > 1.5 && CAT.speed > 0.6 ? 1.2 : 0;
+    if (CAMS.snap) CAMS.p = 0;
+  }
+  CAMS.h += angWrap(c.h - CAMS.h) * (CAMS.snap && !FREE() ? 1 : CAMS.snap ? 1 : 1 - Math.exp(-follow * dt));
   // under a table: drop the view below the top so the cat stays in sight
   const over = FURN.find(f => f.base > c.y + 0.3 && f.base < c.y + 1.2 && c.x > f.x0 && c.x < f.x1 && c.z > f.z0 && c.z < f.z1);
-  const dist = (port ? 2.35 : 2.05) * (over ? 0.8 : 1), hgt = over ? Math.max(0.2, over.base - 0.16 - c.y) : port ? 1.2 : 1.02, skip = supportAt(c.x, c.z, c.y + 0.05).f, ox = c.x, oy = c.y + 0.42, oz = c.z;
+  let dist = (port ? 2.35 : 2.05) * (over ? 0.8 : 1), hgt = over ? Math.max(0.2, over.base - 0.16 - c.y) : port ? 1.2 : 1.02;
+  if (!over && CAMS.p) { const r = hyp(dist, hgt), e = clamp(Math.atan2(hgt, dist) + CAMS.p, 0.06, 1.25); dist = r * Math.cos(e); hgt = r * Math.sin(e); }   // free look: tilt the view
+  const skip = supportAt(c.x, c.z, c.y + 0.05).f, ox = c.x, oy = c.y + 0.42, oz = c.z;
   const clear = a => camRay(ox, oy, oz, c.x - Math.sin(a) * dist, c.y + hgt, c.z - Math.cos(a) * dist, skip);
   // when the view from behind is blocked (back against a wall), swing round to the clearest side
   let bo = 0, bs = -9; const k0 = clear(CAMS.h);

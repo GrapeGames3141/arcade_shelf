@@ -511,7 +511,8 @@ const L_VET = story({
   inputHook(IN) {
     const S = this.S, d = S.luring; if (!d || S.hid || CAT.mode !== 'free') return;
     const a = angWrap(angTo(CAT.x, CAT.z, d.x, d.z) - CAT.h), a0 = a, dist = d2(CAT.x, CAT.z, d.x, d.z); if (dist > 7 || !losClear(CAT.x, CAT.z, d.x, d.z)) return;
-    if (IN.dir) { const a = clamp(IN.dir.a - clamp(a0, -1, 1) * 0.9, -Math.PI, Math.PI); IN.dir = { a, m: Math.min(1, IN.dir.m + 0.4) }; IN.thr = IN.dir.m; }
+    if (IN.dir && IN.dir.w !== undefined) { const b = angTo(CAT.x, CAT.z, d.x, d.z); IN.dir = { w: IN.dir.w + clamp(angWrap(b - IN.dir.w), -1, 1) * 0.9, m: Math.min(1, IN.dir.m + 0.4) }; IN.thr = IN.dir.m; }
+    else if (IN.dir) { const a = clamp(IN.dir.a - clamp(a0, -1, 1) * 0.9, -Math.PI, Math.PI); IN.dir = { a, m: Math.min(1, IN.dir.m + 0.4) }; IN.thr = IN.dir.m; }
     else { IN.steer = clamp(IN.steer - clamp(a, -1, 1) * 0.6, -1, 1); IN.thr = clamp(IN.thr + 0.55, -1, 1); }
     narr('MANUAL: The treat bag. Your legs are walking toward it. Push the other way.', 'lure');
   },

@@ -1,5 +1,5 @@
 // ---------- main: settings, HUD, labels, menus, camera, loop, test API ----------
-const SETTINGS = { quality: SAVE.get('quality', matchMedia('(pointer:coarse)').matches ? 1 : 2), sound: SAVE.get('sound', true), coat: SAVE.get('coat', 0) };
+const SETTINGS = { quality: SAVE.get('quality', matchMedia('(pointer:coarse)').matches ? 1 : 2), sound: SAVE.get('sound', true), coat: SAVE.get('coat', 0), ctl: SAVE.get('ctl', 'free') };
 const PROG = SAVE.get('prog', { unlocked: 1, grades: {} });
 if (!PROG.grades) PROG.grades = {};
 // Saves before 2026-12-06 counted unlocked lessons by position (6 Basic + the Advanced Course). Lessons 7-18 were inserted after Basic
@@ -92,10 +92,12 @@ function showDiploma(which) {
   $('bBegin').textContent = nc ? 'START ' + nc.title : 'START THE ADVANCED COURSE'; $('bBegin').onclick = () => showBrief(next);
 }
 function togglePause() {
-  if (G.phase !== 'play') return; G.paused = !G.paused; $('pause').classList.toggle('hidden', !G.paused);
+  if (G.phase !== 'play') return; G.paused = !G.paused; $('pause').classList.toggle('hidden', !G.paused); if (G.paused) unlockMouse();
   if (G.paused) { $('pRule').textContent = LESSON.rule; $('pTips').innerHTML = LESSON.tips.map(t => '<li>' + esc(t) + '</li>').join('') + LESSON.extra.map(e => '<li><i>Extra credit' + (e.done ? ' (done)' : '') + ': ' + esc(e.text) + '</i></li>').join(''); syncButtons(); }
 }
-function syncButtons() { for (const id of ['sndBtn', 'pSnd']) $(id).textContent = 'SOUND: ' + (SETTINGS.sound ? 'ON' : 'OFF'); for (const id of ['qBtn', 'pQ']) $(id).textContent = 'QUALITY: ' + QUALITY[SETTINGS.quality].name; }
+const HOW_CLASSIC = '<b>MOVE</b> W/S walk, A/D turn. Or click a spot and the cat walks there; click furniture to jump onto it. On a phone, use the joystick in the bottom-left corner: push up to walk, lean it left or right to curve, pull it back to turn around. Drag anywhere else to peek around.<br><b>JUMP</b> (Space) hops onto whatever is in front of you. At the edge of furniture, keep pushing to hop down.<br><b>MEOW</b> (Q) gets louder if you repeat it. <b>ZOOM</b> (Shift) is zoomies.<br><b>HAIRBALL</b> (hold H) starts the hacking, and everyone drops what they are doing to watch. Let go in time. Hold it too long and it comes up for real: no dignity, no patience, and somebody has to clean it.<br>The <b>PIANO</b> by the desk plays when you walk on the keys. It is noise, and noise gets results.<br><b>MISCHIEF</b> (E) and <b>CHARM</b> (F) change with what is nearby. The buttons always say what they will do.<br><br>Each staff member has three bars. <b>PATIENCE</b> is their mood. Above 75 % (green) they let you on the counters, fetch what you knock down, and welcome a lap or a leg rub. From 45 to 75 % (gold) they walk over, warn you and lift you down, and knocks cost more. Under 45 % (red) mischief they see gets you sprayed, which means zoomies and lost dignity. Mischief, loud meowing, breaking things and hairballs they have to clean all cost patience. Charm wins it back.<br><b>RESOLVE</b> is their will to say no. Empty it and they give in. A single meow, a slow blink, showing your belly and up to 8 seconds of staring all wear it down, and so do leg rubs and laps while they are in a good mood. Try a lap when they are not and you get pushed off.<br><b>GUILT</b> multiplies every cute move. It grows a little with a slow blink or a single meow, when you hide for more than 15 seconds, and when you stare at an empty food bowl for more than 10 seconds. Run out of dignity and you lose.';
+const HOW_FREE = HOW_CLASSIC.replace(/<b>MOVE<\/b>.*?(?=<b>)/, '<b>MOVE</b> Click the game to look around with the mouse (Esc lets go). W, A, S and D move the way the camera faces, and the cat turns to go there. On a phone, the joystick in the bottom-left corner moves the same way; drag anywhere else to look around. A gamepad\'s right stick looks. Prefer tank controls and click-to-walk? Switch CONTROLS to CLASSIC in Settings. ');
+function syncButtons() { document.body.classList.toggle('free', FREE()); for (const id of ['ctlBtn', 'pCtl']) $(id).textContent = 'CONTROLS: ' + (FREE() ? 'FREE LOOK' : 'CLASSIC'); for (const id of ['sndBtn', 'pSnd']) $(id).textContent = 'SOUND: ' + (SETTINGS.sound ? 'ON' : 'OFF'); for (const id of ['qBtn', 'pQ']) $(id).textContent = 'QUALITY: ' + QUALITY[SETTINGS.quality].name; }
 // the manual's front page fits one screen: CONTINUE, chapter tabs, one page of lessons (swipe or arrows), and a dock of sheets
 const MENU = { tab: -1, page: 0 };
 const ADV_PER = 20;
@@ -148,9 +150,11 @@ function openSheet(id) { for (const s of ['sheetCat', 'net', 'sheetSet']) $(s).c
 {
   const snd = () => { SETTINGS.sound = !SETTINGS.sound; SAVE.set('sound', SETTINGS.sound); AU.init(); AU.setOn(SETTINGS.sound); syncButtons(); };
   const q = () => { SETTINGS.quality = (SETTINGS.quality + 1) % QUALITY.length; SAVE.set('quality', SETTINGS.quality); syncButtons(); };
+  const ctl = () => { SETTINGS.ctl = FREE() ? 'classic' : 'free'; SAVE.set('ctl', SETTINGS.ctl); if (!FREE()) unlockMouse(); IN.dir = null; syncButtons(); setHow(); };
+  $('ctlBtn').onclick = ctl; $('pCtl').onclick = ctl;
   $('sndBtn').onclick = snd; $('pSnd').onclick = snd; $('qBtn').onclick = q; $('pQ').onclick = q;
   $('unlockBtn').onclick = () => { PROG.all = true; SAVE.set('prog', PROG); buildMenu(); };
-  $('how').innerHTML = '<b>MOVE</b> W/S walk, A/D turn. Or click a spot and the cat walks there; click furniture to jump onto it. On a phone, use the joystick in the bottom-left corner: push up to walk, lean it left or right to curve, pull it back to turn around. Drag anywhere else to peek around.<br><b>JUMP</b> (Space) hops onto whatever is in front of you. At the edge of furniture, keep pushing to hop down.<br><b>MEOW</b> (Q) gets louder if you repeat it. <b>ZOOM</b> (Shift) is zoomies.<br><b>HAIRBALL</b> (hold H) starts the hacking, and everyone drops what they are doing to watch. Let go in time. Hold it too long and it comes up for real: no dignity, no patience, and somebody has to clean it.<br>The <b>PIANO</b> by the desk plays when you walk on the keys. It is noise, and noise gets results.<br><b>MISCHIEF</b> (E) and <b>CHARM</b> (F) change with what is nearby. The buttons always say what they will do.<br><br>Each staff member has three bars. <b>PATIENCE</b> is their mood. Above 75 % (green) they let you on the counters, fetch what you knock down, and welcome a lap or a leg rub. From 45 to 75 % (gold) they walk over, warn you and lift you down, and knocks cost more. Under 45 % (red) mischief they see gets you sprayed, which means zoomies and lost dignity. Mischief, loud meowing, breaking things and hairballs they have to clean all cost patience. Charm wins it back.<br><b>RESOLVE</b> is their will to say no. Empty it and they give in. A single meow, a slow blink, showing your belly and up to 8 seconds of staring all wear it down, and so do leg rubs and laps while they are in a good mood. Try a lap when they are not and you get pushed off.<br><b>GUILT</b> multiplies every cute move. It grows a little with a slow blink or a single meow, when you hide for more than 15 seconds, and when you stare at an empty food bowl for more than 10 seconds. Run out of dignity and you lose.';
+  const setHow = () => { $('how').innerHTML = (FREE() ? HOW_FREE : HOW_CLASSIC); }; setHow();
   $('bBack').onclick = showMenu; $('pauseBtn').onclick = togglePause; $('pResume').onclick = togglePause;
   $('pRestart').onclick = () => startLesson(G.li); $('pQuit').onclick = showMenu; $('rRetry').onclick = () => startLesson(G.li); $('rMenu').onclick = showMenu;
   $('finishBtn').onclick = () => { if (!G.canFinish) return; if (NET.role === 'guest') netAct('finish'); else finishLesson(true, 'done'); };
@@ -225,7 +229,7 @@ function hudUpdate(dt) {
 }
 
 // ---------- camera ----------
-const CAMS = { h: 0, snap: true, off: 0, offS: 0 };
+const CAMS = { h: 0, p: 0, lk: [0, 0, 0, 0], snap: true, off: 0, offS: 0 };
 function camSnap() { CAMS.snap = true; CAMS.h = CAT.h; }
 function camUpdate(dt) {
   if (G.phase === 'menu' || G.phase === 'brief') {
@@ -237,11 +241,23 @@ function camUpdate(dt) {
   const c = CAT.mode === 'hidden' && CAT.hideAt ? Object.assign({}, CAT, CAT.hideAt) : CAT, port = innerHeight > innerWidth * 1.1;
   // the view always swings round behind the cat (a touch drag elsewhere holds it off while the finger is down: a peek)
   if (IN.look && (G.phase !== 'play' || performance.now() - IN.look.t > 2500)) IN.look = null;   // a stuck peek never freezes the view
-  const follow = IN.look && IN.look.on ? 0 : c.mode === 'held' ? 2 : 5.5;
-  CAMS.h += angWrap(c.h - CAMS.h) * (CAMS.snap ? 1 : 1 - Math.exp(-follow * dt));
+  let follow = IN.look && IN.look.on ? 0 : c.mode === 'held' ? 2 : 5.5;
+  if (FREE()) {
+    // free look: mouse, touch drag and right stick turn the view through two cascaded low-pass stages (smooth even when the
+    // input arrives in uneven bursts). The view only swings back behind the cat on the touch stick, when nobody has looked lately.
+    const L = CAMS.lk, kq = 1 - Math.exp(-dt * 30); L[0] += IN.lookX; L[1] += IN.lookY; IN.lookX = IN.lookY = 0;
+    const ax = L[0] * kq, ay = L[1] * kq; L[0] -= ax; L[1] -= ay; L[2] += ax; L[3] += ay;
+    const lx = L[2] * kq, ly = L[3] * kq; L[2] -= lx; L[3] -= ly;
+    CAMS.h -= lx * 0.0036; CAMS.p = clamp(CAMS.p + ly * 0.0028, -0.32, 0.75);
+    follow = IN.joy.id !== null && IN.touch && G.time - IN.lastLook > 1.5 && CAT.speed > 0.6 ? 1.2 : 0;
+    if (CAMS.snap) CAMS.p = 0;
+  }
+  CAMS.h += angWrap(c.h - CAMS.h) * (CAMS.snap && !FREE() ? 1 : CAMS.snap ? 1 : 1 - Math.exp(-follow * dt));
   // under a table: drop the view below the top so the cat stays in sight
   const over = FURN.find(f => f.base > c.y + 0.3 && f.base < c.y + 1.2 && c.x > f.x0 && c.x < f.x1 && c.z > f.z0 && c.z < f.z1);
-  const dist = (port ? 2.35 : 2.05) * (over ? 0.8 : 1), hgt = over ? Math.max(0.2, over.base - 0.16 - c.y) : port ? 1.2 : 1.02, skip = supportAt(c.x, c.z, c.y + 0.05).f, ox = c.x, oy = c.y + 0.42, oz = c.z;
+  let dist = (port ? 2.35 : 2.05) * (over ? 0.8 : 1), hgt = over ? Math.max(0.2, over.base - 0.16 - c.y) : port ? 1.2 : 1.02;
+  if (!over && CAMS.p) { const r = hyp(dist, hgt), e = clamp(Math.atan2(hgt, dist) + CAMS.p, 0.06, 1.25); dist = r * Math.cos(e); hgt = r * Math.sin(e); }   // free look: tilt the view
+  const skip = supportAt(c.x, c.z, c.y + 0.05).f, ox = c.x, oy = c.y + 0.42, oz = c.z;
   const clear = a => camRay(ox, oy, oz, c.x - Math.sin(a) * dist, c.y + hgt, c.z - Math.cos(a) * dist, skip);
   // when the view from behind is blocked (back against a wall), swing round to the clearest side
   let bo = 0, bs = -9; const k0 = clear(CAMS.h);

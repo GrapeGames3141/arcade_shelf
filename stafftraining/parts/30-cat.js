@@ -86,7 +86,12 @@ function catUpdate(dt) {
     if (c.zoomT > 0) { c.zoomT -= dt; if (thr < -0.6) c.zoomT = 0; if (c.zoomT <= 0) onZoomEnd(); }
     const zoom = c.zoomT > 0;
     let sp;
-    if (IN.dir) {
+    if (IN.dir && IN.dir.w !== undefined) {
+      // free look: turn quickly toward the pushed direction (eased, like a cat leaning into it) and set off slower while facing away
+      const m = IN.dir.m, diff = angWrap(IN.dir.w - c.h); c.uTurn = null;
+      c.yawV = damp(c.yawV || 0, -clamp(diff * (zoom ? 4 : 11), zoom ? -2.6 : -9, zoom ? 2.6 : 9), zoom ? 8 : 16, dt); c.h -= c.yawV * dt;
+      sp = (zoom ? CATK.zoom : m < 0.6 ? CATK.walk * (0.35 + 0.65 * m / 0.6) : lerp(CATK.walk, CATK.trot, (m - 0.6) / 0.4)) * (zoom ? 1 : clamp(Math.cos(diff), 0.15, 1));
+    } else if (IN.dir) {
       // stick: lean it to curve (the turn eases in and out, like a cat leaning into it), pull it back to turn round once
       const a = IN.dir.a, m = IN.dir.m, back = Math.abs(a) > 2.3; let want, k;
       if (back) {
