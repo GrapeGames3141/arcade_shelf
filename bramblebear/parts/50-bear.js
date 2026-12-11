@@ -22,8 +22,10 @@ function bearStep(dt, inp, camYaw) {
   // turn toward the move direction; a bear turns its whole body, so turning is quick but not instant
   if (mag > 0.1 && !busy) { const want = Math.atan2(wx, wz); BR.yaw += wrapA(want - BR.yaw) * (1 - Math.exp(-(BR.run ? 7 : 9) * dt)); }
   const [fx, fz] = bearFwd();
-  // velocity follows the facing (feels heavy), blended with the stick so strafing still works a little
-  const dvx = (fx * 0.75 + wx * 0.25) * top, dvz = (fz * 0.75 + wz * 0.25) * top;
+  // velocity goes where the stick points (relative to the camera), easing in and out; the body swings round to follow,
+  // and a bear facing the wrong way sets off a little slower while it turns
+  const align = mag > 0.1 ? Math.max(0, fx * wx + fz * wz) : 1, go = top * (0.55 + 0.45 * align);
+  const dvx = wx * go, dvz = wz * go;
   const acc = BR.onGround || BR.swim ? (top > Math.hypot(BR.vx, BR.vz) ? 6 : 9) : 0.6;
   BR.vx = damp(BR.vx, dvx, acc, dt); BR.vz = damp(BR.vz, dvz, acc, dt);
   // river current pushes swimmers downstream
@@ -40,7 +42,14 @@ function bearStep(dt, inp, camYaw) {
   const h0 = groundH(BR.x, BR.z), h1 = groundH(nx, nz), step = Math.hypot(nx - BR.x, nz - BR.z);
   const wh1 = waterH(nx, nz);
   const steep = step > 1e-4 && (h1 - h0) / step > 1.25 && !(wh1 > h1 + 0.6 && wh1 - BR.y < 1.2);
-  if (steep && BR.y < h1 - 0.2) { BR.vx *= 0.3; BR.vz *= 0.3; }
+  if (steep && BR.y < h1 - 0.2) {
+    // a cliff ahead: slide along it on whichever axis is not too steep, instead of stopping dead
+    const ok = (x, z) => { const d = Math.hypot(x - BR.x, z - BR.z); return d < 1e-5 || (groundH(x, z) - h0) / d <= 1.25; };
+    const okX = ok(nx, BR.z), okZ = ok(BR.x, nz), preferX = Math.abs(BR.vx) >= Math.abs(BR.vz);
+    if (okX && (preferX || !okZ)) { BR.x = nx; BR.vz *= 0.5; }
+    else if (okZ) { BR.z = nz; BR.vx *= 0.5; }
+    else { BR.vx *= 0.3; BR.vz *= 0.3; }
+  }
   else { BR.x = nx; BR.z = nz; }
   const p = [BR.x, 0, BR.z]; if (colPush(p, 0.55)) { BR.x = p[0]; BR.z = p[2]; }
   BR.x = clamp(BR.x, -W.HALF + 10, W.HALF - 10); BR.z = clamp(BR.z, -W.HALF + 10, W.HALF - 10);

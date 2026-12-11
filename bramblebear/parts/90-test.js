@@ -12,7 +12,7 @@ window.BB = {
   start() { startGame(); },
   input(o) { INP.test = o; },
   advance(sec, step = 1 / 60) { const n = Math.round(sec / step); for (let i = 0; i < n; i++) tick(step); renderFrame(); return BB.state(); },
-  teleport(x, z, yaw = BR.yaw) { bearSpawn(x, z, yaw); CAM.yaw = yaw; CAM.curD = undefined; for (let i = 0; i < 3; i++) CAM.tgt[i] = [BR.x, BR.y + 1.45, BR.z][i]; },
+  teleport(x, z, yaw = BR.yaw) { bearSpawn(x, z, yaw); CAM.yaw = yaw; CAM.lk = [0, 0, 0, 0]; CAM.curD = undefined; for (let i = 0; i < 3; i++) CAM.tgt[i] = [BR.x, BR.y + 1.45, BR.z][i]; },
   cam(yaw, pitch, dist) { CAM.yaw = yaw; if (pitch !== undefined) CAM.pitch = pitch; if (dist !== undefined) CAM.dist = dist; },
   setCam(pos, tgt, fov = 1.0) { CAM.fixed = { pos, tgt }; glSetCamera(pos, tgt, fov, RND.w / RND.h); },
   freeCam() { CAM.fixed = null; },

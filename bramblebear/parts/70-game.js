@@ -114,12 +114,16 @@ function pollInput() {
 }
 
 // ---------- camera ----------
-const CAM = { yaw: 0, pitch: 0.32, dist: 6.5, pos: [0, 10, 0], tgt: [0, 0, 0], fov: 1.0, fixed: null };
+const CAM = { lk: [0, 0, 0, 0], yaw: 0, pitch: 0.32, dist: 6.5, pos: [0, 10, 0], tgt: [0, 0, 0], fov: 1.0, fixed: null };
 function updateCamera(dt) {
-  const sens = 0.0042;
-  CAM.yaw -= INP.lookX * sens; CAM.pitch = clamp(CAM.pitch + INP.lookY * sens * 0.8, -0.25, 1.2); INP.lookX = INP.lookY = 0;
-  // drift back behind the bear when it's moving and nobody is steering the camera
-  if (GAME.t - INP.lastLook > 1.6 && BR.speed > 1.5) CAM.yaw += wrapA(BR.yaw - CAM.yaw) * (1 - Math.exp(-dt * 0.9));
+  const sens = 0.0042, L = CAM.lk;
+  // look through two cascaded low-pass stages: uneven mouse and touch events become one smooth, steady turn
+  const kq = 1 - Math.exp(-dt * 30); L[0] += INP.lookX; L[1] += INP.lookY; INP.lookX = INP.lookY = 0;
+  const ax = L[0] * kq, ay = L[1] * kq; L[0] -= ax; L[1] -= ay; L[2] += ax; L[3] += ay;
+  const lx = L[2] * kq, ly = L[3] * kq; L[2] -= lx; L[3] -= ly;
+  CAM.yaw -= lx * sens; CAM.pitch = clamp(CAM.pitch + ly * sens * 0.8, -0.25, 1.2);
+  // on a touch stick only (no free hand for the view while walking), drift back behind the bear when nobody is steering the camera
+  if (INP.joy && GAME.t - INP.lastLook > 1.6 && BR.speed > 1.5) CAM.yaw += wrapA(BR.yaw - CAM.yaw) * (1 - Math.exp(-dt * 0.9));
   const tgt = [BR.x, BR.y + 1.45 + BR.stand * 0.6, BR.z];
   for (let i = 0; i < 3; i++) CAM.tgt[i] = damp(CAM.tgt[i], tgt[i], 12, dt);
   const want = CAM.dist * (BR.run ? 1.12 : 1);

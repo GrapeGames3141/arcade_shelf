@@ -1207,8 +1207,10 @@ function bearStep(dt, inp, camYaw) {
   // turn toward the move direction; a bear turns its whole body, so turning is quick but not instant
   if (mag > 0.1 && !busy) { const want = Math.atan2(wx, wz); BR.yaw += wrapA(want - BR.yaw) * (1 - Math.exp(-(BR.run ? 7 : 9) * dt)); }
   const [fx, fz] = bearFwd();
-  // velocity follows the facing (feels heavy), blended with the stick so strafing still works a little
-  const dvx = (fx * 0.75 + wx * 0.25) * top, dvz = (fz * 0.75 + wz * 0.25) * top;
+  // velocity goes where the stick points (relative to the camera), easing in and out; the body swings round to follow,
+  // and a bear facing the wrong way sets off a little slower while it turns
+  const align = mag > 0.1 ? Math.max(0, fx * wx + fz * wz) : 1, go = top * (0.55 + 0.45 * align);
+  const dvx = wx * go, dvz = wz * go;
   const acc = BR.onGround || BR.swim ? (top > Math.hypot(BR.vx, BR.vz) ? 6 : 9) : 0.6;
   BR.vx = damp(BR.vx, dvx, acc, dt); BR.vz = damp(BR.vz, dvz, acc, dt);
   // river current pushes swimmers downstream
@@ -1225,7 +1227,14 @@ function bearStep(dt, inp, camYaw) {
   const h0 = groundH(BR.x, BR.z), h1 = groundH(nx, nz), step = Math.hypot(nx - BR.x, nz - BR.z);
   const wh1 = waterH(nx, nz);
   const steep = step > 1e-4 && (h1 - h0) / step > 1.25 && !(wh1 > h1 + 0.6 && wh1 - BR.y < 1.2);
-  if (steep && BR.y < h1 - 0.2) { BR.vx *= 0.3; BR.vz *= 0.3; }
+  if (steep && BR.y < h1 - 0.2) {
+    // a cliff ahead: slide along it on whichever axis is not too steep, instead of stopping dead
+    const ok = (x, z) => { const d = Math.hypot(x - BR.x, z - BR.z); return d < 1e-5 || (groundH(x, z) - h0) / d <= 1.25; };
+    const okX = ok(nx, BR.z), okZ = ok(BR.x, nz), preferX = Math.abs(BR.vx) >= Math.abs(BR.vz);
+    if (okX && (preferX || !okZ)) { BR.x = nx; BR.vz *= 0.5; }
+    else if (okZ) { BR.z = nz; BR.vx *= 0.5; }
+    else { BR.vx *= 0.3; BR.vz *= 0.3; }
+  }
   else { BR.x = nx; BR.z = nz; }
   const p = [BR.x, 0, BR.z]; if (colPush(p, 0.55)) { BR.x = p[0]; BR.z = p[2]; }
   BR.x = clamp(BR.x, -W.HALF + 10, W.HALF - 10); BR.z = clamp(BR.z, -W.HALF + 10, W.HALF - 10);
@@ -1756,12 +1765,16 @@ function pollInput() {
 }
 
 // ---------- camera ----------
-const CAM = { yaw: 0, pitch: 0.32, dist: 6.5, pos: [0, 10, 0], tgt: [0, 0, 0], fov: 1.0, fixed: null };
+const CAM = { lk: [0, 0, 0, 0], yaw: 0, pitch: 0.32, dist: 6.5, pos: [0, 10, 0], tgt: [0, 0, 0], fov: 1.0, fixed: null };
 function updateCamera(dt) {
-  const sens = 0.0042;
-  CAM.yaw -= INP.lookX * sens; CAM.pitch = clamp(CAM.pitch + INP.lookY * sens * 0.8, -0.25, 1.2); INP.lookX = INP.lookY = 0;
-  // drift back behind the bear when it's moving and nobody is steering the camera
-  if (GAME.t - INP.lastLook > 1.6 && BR.speed > 1.5) CAM.yaw += wrapA(BR.yaw - CAM.yaw) * (1 - Math.exp(-dt * 0.9));
+  const sens = 0.0042, L = CAM.lk;
+  // look through two cascaded low-pass stages: uneven mouse and touch events become one smooth, steady turn
+  const kq = 1 - Math.exp(-dt * 30); L[0] += INP.lookX; L[1] += INP.lookY; INP.lookX = INP.lookY = 0;
+  const ax = L[0] * kq, ay = L[1] * kq; L[0] -= ax; L[1] -= ay; L[2] += ax; L[3] += ay;
+  const lx = L[2] * kq, ly = L[3] * kq; L[2] -= lx; L[3] -= ly;
+  CAM.yaw -= lx * sens; CAM.pitch = clamp(CAM.pitch + ly * sens * 0.8, -0.25, 1.2);
+  // on a touch stick only (no free hand for the view while walking), drift back behind the bear when nobody is steering the camera
+  if (INP.joy && GAME.t - INP.lastLook > 1.6 && BR.speed > 1.5) CAM.yaw += wrapA(BR.yaw - CAM.yaw) * (1 - Math.exp(-dt * 0.9));
   const tgt = [BR.x, BR.y + 1.45 + BR.stand * 0.6, BR.z];
   for (let i = 0; i < 3; i++) CAM.tgt[i] = damp(CAM.tgt[i], tgt[i], 12, dt);
   const want = CAM.dist * (BR.run ? 1.12 : 1);
@@ -2073,7 +2086,7 @@ window.BB = {
   start() { startGame(); },
   input(o) { INP.test = o; },
   advance(sec, step = 1 / 60) { const n = Math.round(sec / step); for (let i = 0; i < n; i++) tick(step); renderFrame(); return BB.state(); },
-  teleport(x, z, yaw = BR.yaw) { bearSpawn(x, z, yaw); CAM.yaw = yaw; CAM.curD = undefined; for (let i = 0; i < 3; i++) CAM.tgt[i] = [BR.x, BR.y + 1.45, BR.z][i]; },
+  teleport(x, z, yaw = BR.yaw) { bearSpawn(x, z, yaw); CAM.yaw = yaw; CAM.lk = [0, 0, 0, 0]; CAM.curD = undefined; for (let i = 0; i < 3; i++) CAM.tgt[i] = [BR.x, BR.y + 1.45, BR.z][i]; },
   cam(yaw, pitch, dist) { CAM.yaw = yaw; if (pitch !== undefined) CAM.pitch = pitch; if (dist !== undefined) CAM.dist = dist; },
   setCam(pos, tgt, fov = 1.0) { CAM.fixed = { pos, tgt }; glSetCamera(pos, tgt, fov, RND.w / RND.h); },
   freeCam() { CAM.fixed = null; },
