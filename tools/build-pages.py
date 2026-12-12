@@ -353,12 +353,12 @@ LOCK_SNIPPET = ("<script id=\"asg\">(function(w,d,l){{w.__shelf='(c) The Arcade 
     "try{{if(w.top!==w.self&&w.top.location.hostname!==n)o=0}}catch(e){{o=0}}"
     "if(o||l.protocol==='chrome-error:')return;try{{w.stop()}}catch(e){{}}"
     "var s=l.pathname.replace(/\\.html$/,'').split('/'),g=s.pop(),u='https://'+String.fromCharCode({home})+'/'+(g&&s.pop()===g?g+'/'+g:'');"
-    "d.documentElement.innerHTML='<head><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>The Arcade Shelf<\\/title></head>"
+    "d.documentElement.innerHTML='<head><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>The Arcade Shelf<\\/title><\\/head>"
     "<body style=\"margin:0;min-height:100vh;display:grid;place-items:center;background:#151a17;color:#f3f1e4;font:16px/1.6 Arial,sans-serif;text-align:center;padding:24px;box-sizing:border-box\">"
-    "<div style=\"max-width:520px\"><div style=\"color:#d8f56b;font-weight:800;letter-spacing:.15em;font-size:12px\">THE ARCADE \\u2733 SHELF</div>"
-    "<h1 style=\"font-size:30px;margin:12px 0\">This game was copied without permission.</h1>"
-    "<p>It belongs to The Arcade Shelf and only runs there. The real one is free to play.</p>"
-    "<p><a style=\"display:inline-block;background:#d8f56b;color:#151a17;padding:14px 20px;font-weight:800;text-decoration:none\" target=\"_top\" href=\"'+u+'\">PLAY IT AT THEARCADESHELF.COM<\\/a></p></div></body>';"
+    "<div style=\"max-width:520px\"><div style=\"color:#d8f56b;font-weight:800;letter-spacing:.15em;font-size:12px\">THE ARCADE \\u2733 SHELF<\\/div>"
+    "<h1 style=\"font-size:30px;margin:12px 0\">This game was copied without permission.<\\/h1>"
+    "<p>It belongs to The Arcade Shelf and only runs there. The real one is free to play.<\\/p>"
+    "<p><a style=\"display:inline-block;background:#d8f56b;color:#151a17;padding:14px 20px;font-weight:800;text-decoration:none\" target=\"_top\" href=\"'+u+'\">PLAY IT AT THEARCADESHELF.COM<\\/a><\\/p><\\/div><\\/body>';"
     "}})(window,document,location);</script>\n")
 
 def add_notice(page, rel):
