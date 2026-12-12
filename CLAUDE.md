@@ -108,6 +108,10 @@ The packaged site is an installable app that works offline. Root `sw.js` is the 
 
 Cache keys drop `.html` and the query string, because Cloudflare redirects `x.html` to `x`. A new game is covered automatically when it loads only files packaged with it. If it loads from a CDN, add the host to `OFFLINE_CDNS` in the build and `EXTERNAL_HOSTS` in `sw.js`. Avoid assets fetched from other origins at runtime.
 
+## Copy protection
+
+`tools/build-pages.py` stamps every packaged page except the byte-exact experiments, right after `<meta charset>`: a copyright and AI-agent notice comment, a watermark (`WM_TOKEN` plus a per-page id, also in `window.__shelf`), and a host lock. Off `thearcadeshelf.com`, `thearcadeshelf.pages.dev` and their subdomains, or inside a frame on another site, the lock stops the page and shows a "play the real one" notice. So pages built into `work/pages` do not run from `localhost`; test the source files, or map the domain to the local server (Chromium `--host-resolver-rules=MAP thearcadeshelf.com 127.0.0.1:<port>`). `_headers` also forbids framing by other sites, and the generated `robots.txt` turns away AI crawlers while still allowing search and ad crawlers. `python tools/find-copies.py` searches GitHub for the watermark.
+
 ## Guides
 
 Technique guides live as Markdown in this root folder. Read the matching guide instead of reverse-engineering another game, and add new findings to it when you learn something reusable.
