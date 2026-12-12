@@ -48,6 +48,9 @@ button:focus-visible{outline:3px solid #E3A33A;outline-offset:2px}
 #bow{position:absolute;right:6%;bottom:calc(var(--sb,64px) + 6px);width:120px;height:210px;z-index:2;pointer-events:none;display:none}
 #flash{position:absolute;inset:0;background:#B4441F;opacity:0;pointer-events:none;z-index:2;transition:opacity .4s}
 #title{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:flex-end;padding:18px 16px calc(24px + env(safe-area-inset-bottom));background:linear-gradient(transparent 42%,#0a211bad 66%,#0a201bed);gap:12px}
+#app:has(#title:not([style*="none"])) #stats{visibility:hidden}
+@media(max-height:640px){#title{gap:7px;padding:14px}#title p{font-size:14px}}
+@media(max-height:485px){#title{overflow:auto;justify-content:safe flex-end}#title h1{font-size:30px}}
 #title h1{margin:0;font-family:Georgia,serif;font-size:clamp(39px,min(12.8vw,6.45vh),60px);line-height:.95;color:#FBF6E8;text-shadow:0 3px 0 #10201588}
 #title p{margin:0;color:#F2E8CF;font-size:clamp(14px,1.92vh,16px);max-width:380px}
 #load{position:absolute;inset:0;display:grid;place-items:center;color:#F2E8CF;font-family:Kalam,cursive;font-size:18px;z-index:6;background:#1d3622;padding:24px;text-align:center}
@@ -772,7 +775,7 @@ function emergent(r,high=false,fruit=false){
  }
  for(let j=0;j<(high?10:7);j++){
   const a=j*2.399,rad=j===0?.08:.45+r()*.43,dy=(.85-rad)*span*.45+span*(r()-.5)*.39,dx=Math.cos(a)*rad*span,dz=Math.sin(a)*rad*span;
-  const start=bend.map((v,i)=>lerp(v,fork[i],.34+r()*.57)),joint=[dx*.58-.18,h+dy*.37-.67-r()*.52,dz*.61+.12],peak=[dx,h+dy+.41,dz];
+  const branchAt=.34+r()*.57,start=bend.map((v,i)=>lerp(v,fork[i],branchAt)),joint=[dx*.58-.18,h+dy*.37-.67-r()*.52,dz*.61+.12],peak=[dx,h+dy+.41,dz];
   L.push(twig(start,joint,d*.56,d*.26,bark,5),twig(joint,peak,d*.28,d*.09,bark,4));
   far.push(twig(start,peak,d*.61,d*.14,bark,3));
   if(j%3===1){
@@ -802,7 +805,15 @@ function emergent(r,high=false,fruit=false){
    const anchor=[x,y+.13*sz,z];
    for(let i=0;i<11;i++){
     const q=i*2.399+th,H=sz*(.49+.67*r()),rise=sz*(.14+.48*r()),hang=sz*(.16+.64*r());
-    B.blade(...anchor,q,H,H*(.16+.13*r()),rise,hang,col,3);
+    const W=H*(.16+.13*r());
+    B.blade(...anchor,q,H,W,rise,hang,col,3);
+    if(i===2||i===8){
+     const t=2/3,b=W*Math.pow(Math.sin(t*Math.PI),.66);
+     for(let s of [-1,1]){
+      const bud=[x+Math.cos(q)*H*t-Math.sin(q)*b*s,anchor[1]+rise*t-hang*t*t-b*.36,z+Math.sin(q)*H*t+Math.cos(q)*b*s];
+      B.blade(...bud,q+.47*s,.58*H,H*.09,rise*.37,hang*.71,col,2)
+     }
+    }
     if(i<4){
      let ba=[lerp(peak[0],x,.51),lerp(peak[1],anchor[1],.51),lerp(peak[2],z,.51)];
      B.blade(...ba,q+.38,H*.94,H*.23,rise*.61,hang+.09,0x417637,3)
@@ -1000,12 +1011,24 @@ function wildlife(R,kind){const r=rng(97+(kind||'').length*13),lush=!['rapids','
   sN(world,R,P.heli,lush?45:18,{d0:.4,d1:5,k0:1.1,k1:1.6,seed:64,tilt:.2});sN(world,R,P.banana,lush?26:10,{d0:1.2,d1:12,k0:.8,k1:1.2,seed:65,tilt:.15});sN(world,R,P.fruit,lush?20:8,{d0:2.5,d1:18,k0:.8,k1:1.2,seed:66})}
  // overhanging branches with monkeys or a toucan
  const nBr=lush?6:3;for(let i=0;i<nBr;i++){const s=.08+(i+r()*.6)/nBr*.88,sg=r()<.5?-1:1,b=bank(s,sg,1.5),h=2.4+r()*1.2,len=4+r()*2.5;const base=b.p.clone().setY(b.p.y+h),dir=new V3(Math.sin(b.face),.18,Math.cos(b.face)).normalize(),tip=base.clone().addScaledVector(dir,len);
-  const br=mesh(cyl(.09,.16,1,6),0x5a3d22);setSeg(br,base.clone().addScaledVector(dir,-1),tip);const stem=base.clone().addScaledVector(dir,-1),foot=b.p.clone().addScaledVector(dir,-1.7);foot.y-=.31;
-  world.add(br,mesh(twig([foot.x,foot.y,foot.z],[stem.x,stem.y,stem.z],.35,.152,0x574531,8)));
-  const elbow=stem.clone().addScaledVector(dir,.37);
-  world.add(mesh(twig([stem.x,stem.y,stem.z],[elbow.x+.27,elbow.y+2.6,elbow.z],.15,.084,0x574531)));
-  inst(world,P.bush,[Mc(elbow.x+.27,elbow.y+2.52,elbow.z,1.61,1.4,1.65)]);
-  const lf=[];for(let k=0;k<3;k++){const q=base.clone().addScaledVector(dir,len*(.55+k*.2));lf.push(Mc(q.x,q.y+.038,q.z,.35,.3,.35,0,r()*6,0))}inst(world,P.bush,lf);
+  // Build the whole fork together so its leaves stay on the moving shoots.
+  const foot=b.p.clone().addScaledVector(dir,-1.7);foot.y-=.49;
+  const arm=(t,y=0,x=0)=>[base.x+dir.x*t-dir.z*x,base.y+dir.y*t+y,base.z+dir.z*t+dir.x*x];
+  const root=[foot.x,foot.y,foot.z],fork=arm(-.91),top=arm(-1.23,2.81,.26),A=arm(.079*len,-.11,-.069),B=arm(len*.71),end=arm(len);
+  const L=[twig(root,fork,.36,.21,0x584632,8),twig(fork,top,.196,.074,0x564129,6),twig(fork,A,.227,.153,0x553728,7),twig(A,B,.159,.107,0x553c26,7),twig(B,end,.115,.041,0x574126,6)],leaf=foliage();
+  const sprig=(q,a,radius)=>{
+   for(let k=0;k<11;k++)leaf.blade(...q,a+k*2.4,radius*(.61+.36*Math.sin(9*k)),.139*radius,radius*(.25+.33*Math.sin(k*4.7)),radius*(.13+.18*Math.sin(k*1.39)),k%2?0x53853a:0x467135,4)
+  };
+  const bt=(a,b,f)=>a.map((p,i)=>lerp(p,b[i],f));
+  for(let k=0;k<3;k++){
+   const ang=r()*TAU,join=k===0?bt(A,B,.301):bt(B,end,k===1?.33:.69);
+   const z=arm(k===0?len*.35:len*(.83+.107*(k-1)),k===1?-.127:.34,k===1?-.48:.656);
+   L.push(twig(join,z,.081,.012,0x463720,5));sprig(z,ang,.45+.12*k);
+   const crown=arm(-1+Math.sin(ang),2.14+.48*k,Math.cos(ang));
+   L.push(twig(bt(fork,top,.65),crown,.101,.034,0x544131,5));sprig(crown,ang,1.34)
+  }
+  sprig(top,1.2,1.47);sprig(end,b.face,.51);L.push(leaf.geo());
+  const limb=solid(L,1);world.add(limb);
   const n=r()<.3?0:1+Math.floor(r()*2);for(let k=0;k<n;k++){const m=monkey(r()<.4),q=base.clone().addScaledVector(dir,len*(.45+k*.25));m.p.set(q.x,q.y+.06,q.z);m.r.y=b.face+Math.PI/2*(r()<.5?1:-1)*.6;{const _k=1.58;m.s.set(_k,_k,_k)}world.add(m);A.push({k:'mon',g:m,y0:m.p.y,ph:r()*9,ex:0})}
   if(n===0||r()<.35){const t=toucan(),q=base.clone().addScaledVector(dir,len*.85);t.p.set(q.x,q.y+.05,q.z);t.r.y=b.face+(r()-.5);{const _k=1.71;t.s.set(_k,_k,_k)}world.add(t);A.push({k:'tou',g:t,face:t.r.y,ph:r()*9})}}
  // monkeys on the bank
@@ -1713,9 +1736,10 @@ function hud(){
  const hh_=`<div class="r"><span class="cap">DAY ${G.day} · ${G.rain?'RAIN':'OMBU RIVER'}</span><span style="display:flex;gap:6px;align-items:center"><span class="chip">${left>1?`Floods in ${left} days`:left===1?'Floods close tonight':'The floods are here'}</span><button id="mute" aria-label="${AU.on?'Mute sound':'Turn sound on'}">${AU.on?'🔊':'🔇'}</button></span></div>
  <svg width="100%" height="22" viewBox="0 0 340 22" aria-hidden="true"><path d="${d}" fill="none" stroke="#7FB8B0" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>${LANDS.map((m,i)=>`<circle cx="${mx(m)}" cy="${my(m)}" r="${i===LANDS.length-1?4.5:3}" fill="${i===LANDS.length-1?'#B4441F':m<=G.map+.001?'#5A5140':'#F2E8CF'}" stroke="#2A271F" stroke-width="1"/>`).join('')}<circle cx="${mx(G.map)}" cy="${my(G.map)}" r="6" fill="#B4441F" stroke="#fff" stroke-width="2"/></svg>
  <div class="r" style="align-items:flex-end"><div><div class="tiny">${G.next}</div><div class="place">${G.place}</div></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px"><span style="font-size:13px;font-weight:700;white-space:nowrap">${hh}:${mm} · ${G.dawn?'sunrise':light>0?Math.floor(light/60)+'h '+String(Math.round(light%60)).padStart(2,'0')+' of light':'dark'}</span><div class="bar" style="width:130px"><i style="width:${G.dawn?100:clamp(light/720*100,0,100)}%;background:${light<90&&!G.dawn?'#B4441F':'#E3A33A'}"></i></div></div></div>`;if(hh_!==hud.last){hud.last=hh_;$('#hud').innerHTML=hh_}
- $('#stats').innerHTML=`<div class="st"><div class="cap">FOOD</div><b>${G.food}</b> <small>rations · ${(G.food/4).toFixed(1).replace('.0','')} days</small></div>
+ const status=`<div class="st"><div class="cap">FOOD</div><b>${G.food}</b> <small>rations · ${(G.food/4).toFixed(1).replace('.0','')} days</small></div>
  <div class="st"><div class="cap">CREW</div><div class="bar" style="margin:5px 0 3px;height:8px"><i style="width:${G.str}%;background:${G.str<35?'#B4441F':'#3D6E35'}"></i></div><small>${G.sick?`<b style="color:#B4441F">${G.sick.who} sick</b>`:G.str<35?'exhausted':G.str<60?'tired':'strong'} · ${G.str}%</small></div>
  <div class="st"><div class="cap">CANOE</div><div class="bar" style="margin:5px 0 3px;height:8px"><i style="width:${G.hull}%;background:${G.hull<45?'#B4441F':'#2E7C83'}"></i></div><small>hull ${G.hull}% · chest ${G.meds}${G.herbs?` · herbs ${G.herbs}`:''}</small></div>`;
+ if(hud.status!==status){$('#stats').innerHTML=status;hud.status=status}
  app.style.setProperty('--sb',$('#stats').offsetHeight+'px');app.style.setProperty('--hb',($('#hud').offsetHeight+8)+'px');
 }
 const meter=(label,v,col='#E3A33A',zone)=>{$('#meter').innerHTML=label?`<div>${label}<div class="mb">${zone?`<b style="left:${zone[0]*100}%;width:${(zone[1]-zone[0])*100}%"></b>`:''}<i style="width:${clamp(v,0,1)*100}%;background:${col}"></i></div></div>`:''};
@@ -2722,7 +2746,15 @@ function loop(now){
  if(S&&S.update)S.update(dt,T);
  if(camGoal){const k=1-Math.exp(-dt*camGoal.k);cam.p.lerp(camGoal.pos,k);camLook.lerp(camGoal.look,k)}
  render();
- if(LAB.length){const w=app.clientWidth,h=app.clientHeight;LAB.forEach(l=>{const q=project(l.p);l.el.style.display=q.vis?'flex':'none';l.el.style.transform=`translate(${clamp((q.x+1)/2*w-40,6,w-l.el.offsetWidth-6)}px,${clamp((1-q.y)/2*h-17,90,h-60)}px)`})}
+ if(LAB.length){
+  const w=app.clientWidth,ui=$('#ui'),card=ui.querySelector('.card');
+  const roof=$('#hud').offsetHeight+6,floor=ui.offsetTop+(card?card.offsetTop:ui.clientHeight)-42;
+  for(const l of LAB){
+   const q=project(l.p);l.el.style.visibility=q.vis&&floor>roof?'visible':'hidden';
+   const width=l.el.offsetWidth;
+   l.el.style.transform='translate('+Math.round(clamp((q.x+1)*.5*w-width*.5,6,w-width-6))+'px,'+Math.round(clamp((1-q.y)*.5*app.clientHeight-17,roof,floor))+'px)'
+  }
+ }
  hudT+=dt;if(hudT>.25&&G){hudT=0;hud()}
  requestAnimationFrame(loop);
 }
