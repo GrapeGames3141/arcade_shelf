@@ -10,5 +10,6 @@ Development prototypes live here separately from the playable arcade catalog. Th
 | Volcanic Island Walk (curated) | `procedural-demo/procedural-demo.html` | `http://127.0.0.1:8000/experiments/procedural-demo/procedural-demo.html` |
 | Art Demo (curated) | `art-demo/art-demo.html` | `http://127.0.0.1:8000/experiments/art-demo/art-demo.html` |
 | Rain Dragon Express (curated, byte-exact) | `rain-dragon-express/fable.html` | `http://127.0.0.1:8000/experiments/rain-dragon-express/fable.html` |
+| Astra 6.3 Test (curated) | `astra-6-3-test/astra-6-3-test.html` | `http://127.0.0.1:8000/experiments/astra-6-3-test/astra-6-3-test.html` |
 
-`Astra-demo`, `demo`, `procedural-demo`, `art-demo`, and `rain-dragon-express` are the five explicit nested arcade and Pages entrypoints. Rain Dragon Express is copied byte-for-byte and excluded from the shared home-tab transform. The other curated entries receive the standard home tab. Their sibling experiments, evidence, plans, and source-only folders remain excluded.
+`Astra-demo`, `demo`, `procedural-demo`, `art-demo`, `rain-dragon-express`, `aurora-slipway`, and `astra-6-3-test` are the seven explicit nested arcade and Pages entrypoints. Rain Dragon Express and Aurora Slipway are copied byte-for-byte. Astra 6.3 Test has its own home link. The other curated entries receive the standard home tab. Their sibling experiments, evidence, plans, and source-only folders remain excluded.
