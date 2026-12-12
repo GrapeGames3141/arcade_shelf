@@ -198,7 +198,7 @@ def card_info(article):
 def page_shell(title, description, canonical, body, depth, ads, extra_head=""):
     up = "../" * depth
     nav = f'<nav><a href="{up}index.html#games">Games</a><a href="{up}guides.html">Guides</a><a href="{up}about.html">About</a></nav>'
-    foot = (f'<footer class="shell"><span>THE ARCADE <b>✳</b> SHELF</span><span class="foot-links"><a href="{up}index.html">Games</a> · <a href="{up}guides.html">Guides</a> · '
+    foot = (f'<footer class="shell"><span>© 2026 THE ARCADE <b>✳</b> SHELF · ALL RIGHTS RESERVED</span><span class="foot-links"><a href="{up}index.html">Games</a> · <a href="{up}guides.html">Guides</a> · '
             f'<a href="{up}about.html">About</a> · <a href="{up}contact.html">Contact</a> · <a href="{up}terms.html">Terms</a> · <a href="{up}privacy.html">Privacy</a></span></footer>')
     return (f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="theme-color" content="#151a17">\n'
             f'<title>{escape(title)}</title>\n<meta name="description" content="{escape(description, quote=True)}">\n<link rel="canonical" href="{SITE}{pretty(canonical)}">\n'
@@ -308,6 +308,24 @@ OFFLINE_SNIPPET = ("<script id=\"arcade-offline\">(function(){if(!('serviceWorke
     "addEventListener('load',function(){navigator.serviceWorker.register('{prefix}sw.js').then(function(){"
     "if((matchMedia('(display-mode: standalone)').matches||navigator.standalone)&&!(navigator.connection&&navigator.connection.saveData))pack()}).catch(function(){})});"
     "addEventListener('appinstalled',pack)})();</script>")
+
+# Every packaged page (except the byte-exact experiments) carries an ownership notice in its source, so a copied file
+# still says whose it is and where the terms are.
+NOTICE_COMMENT = ("<!--\n  (c) 2026 The Arcade Shelf. All rights reserved. https://thearcadeshelf.com\n"
+    "  This game, its code and its assets are proprietary. Copying, redistribution, bundling into other sites, apps or game\n"
+    "  hubs, or derivative works without written permission is prohibited. Terms: https://thearcadeshelf.com/terms\n-->\n")
+NOTICE_META = '<meta name="copyright" content="(c) 2026 The Arcade Shelf. All rights reserved.">\n'
+
+def add_notice(page):
+    text = page.read_text(encoding="utf-8-sig")
+    if "The Arcade Shelf. All rights reserved." in text[:2000]: return
+    m = re.match(r"\s*<!doctype[^>]*>\s*", text, flags=re.I)
+    head, rest = (text[:m.end()], text[m.end():]) if m else ("", text)
+    text = head + NOTICE_COMMENT + rest
+    if 'name="copyright"' not in text:
+        i = text.lower().find("</head>")
+        if i >= 0: text = text[:i] + NOTICE_META + text[i:]
+    page.write_text(text, encoding="utf-8")
 
 def add_offline(page, depth):
     text = page.read_text(encoding="utf-8-sig")
@@ -468,7 +486,7 @@ def build(root=ROOT):
         add_home_tab(out / rel, len(rel.parts) - 1, kids)
     pages = [Path("index.html")] + ([Path("guides.html")] if guide_infos else []) + [Path(n) for n in INFO_PAGES if (out / n).is_file()] + [Path("guides") / f'{i["slug"]}.html' for i in guide_infos] + [Path(game.name) / entry_name(game) for game in games] + list(PROMOTED_EXPERIMENTS)
     for rel in pages:
-        if rel not in BYTE_EXACT_EXPERIMENTS: add_offline(out / rel, len(rel.parts) - 1)
+        if rel not in BYTE_EXACT_EXPERIMENTS: add_offline(out / rel, len(rel.parts) - 1); add_notice(out / rel)
     offline = write_service_worker(root, out, pages)
     for rel in pages:
         page = out / rel

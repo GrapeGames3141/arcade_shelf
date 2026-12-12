@@ -1,5 +1,7 @@
 # HTML Games
 
+**© 2026 The Arcade Shelf. All rights reserved.** This source is public to view but is **not open source**: no licence is granted to copy, redistribute, bundle or adapt any game. See [LICENSE](LICENSE) and the [terms](https://thearcadeshelf.com/terms).
+
 Portable GitHub source collection for the standalone HTML games in this folder. Branch `main` at `https://github.com/GrapeGames3141/HTML-Games` tracks every game as ordinary files, so fresh clones need no submodule setup. On this machine, Appalachian Eagle and Prism Swarm retain old local Git histories inside their folders; those histories are not required by GitHub clones.
 
 Each game’s editable entry point is named after its folder: `<game>/<game>.html` (for example `splat/splat.html`). The root `index.html` is The Arcade Shelf lobby, an intentional exception to that per-game rule. With the local server, open `http://127.0.0.1:8000/<game>/<game>.html`. Read [CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md) before any iteration. Technique guides such as [SPLAT-GUIDE.md](SPLAT-GUIDE.md) record how the splat games are built and tested.
