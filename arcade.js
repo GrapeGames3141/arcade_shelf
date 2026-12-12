@@ -19,17 +19,28 @@
     const h = haystack.get(card); return h.includes(word) || (SYN[word] && h.includes(SYN[word]));
   });
 
-  // On phones, the unfiltered library is a set of sideways-scrolling shelves, one per category.
-  const shelves = document.createElement('div'); shelves.className = 'shelves'; shelves.id = 'shelves';
-  grid.before(shelves);
+  // Category counts on the chips.
   for (const b of filters) {
     const slug = b.dataset.filter; if (slug === 'all') continue;
-    const mine = cards.filter(c => c.dataset.category === slug); if (!mine.length) continue;
-    const sec = document.createElement('section'); sec.className = 'shelf';
-    sec.innerHTML = `<div class="shelf-head"><h3>${labels[slug]} <span>${mine.length}</span></h3><button type="button" class="see-all" data-filter="${slug}">See all ↗</button></div><div class="shelf-row"></div>`;
-    const row = sec.querySelector('.shelf-row'); mine.forEach(c => row.append(c.cloneNode(true)));
-    sec.querySelector('.see-all').addEventListener('click', () => { category = slug; update(); document.querySelector('.tools').scrollIntoView({ block: 'start' }); });
+    const n = cards.filter(c => c.dataset.category === slug).length;
+    if (n && !b.querySelector('span')) b.insertAdjacentHTML('beforeend', ` <span>${n}</span>`);
+  }
+
+  // While nothing is filtered, the library is a set of short sections: newest games first,
+  // then one per category. Each shows two rows (set in CSS) and "See all" opens the rest.
+  const shelves = document.createElement('div'); shelves.className = 'shelves'; shelves.id = 'shelves';
+  grid.before(shelves);
+  const addShelf = (slug, title, list, seeAll) => {
+    const sec = document.createElement('section'); sec.className = 'shelf'; sec.dataset.category = slug;
+    sec.innerHTML = `<div class="shelf-head"><h3>${title} <span>${seeAll ? list.length : ''}</span></h3>${seeAll ? `<button type="button" class="see-all" data-filter="${slug}">See all ${list.length} <b>→</b></button>` : ''}</div><div class="game-grid"></div>`;
+    const row = sec.querySelector('.game-grid'); list.forEach(c => row.append(c.cloneNode(true)));
+    sec.querySelector('.see-all')?.addEventListener('click', () => { category = slug; update(); document.querySelector('#games').scrollIntoView({ block: 'start' }); });
     shelves.append(sec);
+  };
+  addShelf('new', 'New on the shelf', cards.filter(c => c.dataset.category !== 'experiments').slice(-10).reverse(), false);
+  for (const b of filters) {
+    const slug = b.dataset.filter; if (slug === 'all') continue;
+    const mine = cards.filter(c => c.dataset.category === slug); if (mine.length) addShelf(slug, labels[slug], mine, true);
   }
 
   function update() {
@@ -59,7 +70,8 @@
   }
 
   filters.forEach(button => button.addEventListener('click', () => { category = button.dataset.filter; update(); }));
-  search.addEventListener('input', update);
+  // Typing searches the whole shelf, not just the open category.
+  search.addEventListener('input', () => { if (search.value.trim()) category = 'all'; update(); });
   document.querySelector('#reset-filters').addEventListener('click', () => { category = 'all'; search.value = ''; update(); search.focus(); });
   document.querySelectorAll('.play-link').forEach(link => link.addEventListener('click', () => {
     try { localStorage.setItem('grapegames-last-played', link.dataset.game); } catch (_) { /* Playing does not depend on storage. */ }

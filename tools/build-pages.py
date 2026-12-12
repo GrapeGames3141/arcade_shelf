@@ -212,7 +212,7 @@ def page_shell(title, description, canonical, body, depth, ads, extra_head=""):
     return (f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="theme-color" content="#151a17">\n'
             f'<title>{escape(title)}</title>\n<meta name="description" content="{escape(description, quote=True)}">\n<link rel="canonical" href="{SITE}{pretty(canonical)}">\n'
             f'<meta property="og:title" content="{escape(title, quote=True)}">\n<meta property="og:description" content="{escape(description, quote=True)}">\n<meta property="og:type" content="website">\n'
-            f'<link rel="icon" href="{up}favicon.ico" sizes="48x48">\n<link rel="stylesheet" href="{up}arcade.css?v=arcade-5">\n{extra_head}{ADS_SNIPPET if ads else ""}\n</head>\n<body>\n'
+            f'<link rel="icon" href="{up}favicon.ico" sizes="48x48">\n<link rel="stylesheet" href="{up}arcade.css?v=arcade-7">\n{extra_head}{ADS_SNIPPET if ads else ""}\n</head>\n<body>\n'
             f'<header class="site-header shell"><a class="brand" href="{up}index.html" aria-label="The Arcade Shelf home"><span class="brand-mark" aria-hidden="true">S<span>✳</span></span><span>THE ARCADE<span> SHELF</span><small>FREE BROWSER GAMES</small></span></a>{nav}</header>\n'
             f'{body}\n{foot}\n</body>\n</html>\n')
 
