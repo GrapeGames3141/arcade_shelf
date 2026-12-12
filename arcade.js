@@ -71,64 +71,37 @@
   }
   update();
 
-  // ---------- offline play: sw.js saves the whole shelf once the site is installed, or when the player asks ----------
+  // ---------- offline status ----------
   (function offline() {
-    if (!('serviceWorker' in navigator) || !window.caches) return;
     const footLinks = document.querySelector('.foot-links');
-    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'offline-link'; btn.textContent = 'Play offline';
-    if (footLinks) { footLinks.append(document.createTextNode(' · ')); footLinks.append(btn); }
-    const pill = document.createElement('div'); pill.id = 'offline-pill'; pill.setAttribute('role', 'status');
-    pill.innerHTML = '<span></span><div class="bar"><i></i></div>'; document.body.append(pill);
-    const banner = document.createElement('div'); banner.id = 'offline-banner';
-    banner.textContent = 'You are offline. Games saved on this device still play; the rest need the internet.';
-    document.body.prepend(banner);
-    const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-    let hideTimer = 0, asked = false;
-    const say = (text, pct, done) => {
-      pill.querySelector('span').textContent = text; pill.querySelector('.bar i').style.width = (pct || 0) + '%';
-      pill.classList.toggle('done', !!done); pill.classList.add('show'); clearTimeout(hideTimer);
-      if (done) hideTimer = setTimeout(() => pill.classList.remove('show'), 5000);
-    };
-    const post = msg => navigator.serviceWorker.ready.then(r => r.active && r.active.postMessage(msg));
-    function pack(quiet) {
-      asked = quiet !== true; post({ type: 'arcade-offline-pack' });
-      if (asked) say('Getting ready to save the games…', 0);
+    if (footLinks) {
+      const info = document.createElement('a');
+      info.href = 'about.html#offline'; info.textContent = 'Offline play';
+      footLinks.append(document.createTextNode(' · '), info);
     }
-    btn.addEventListener('click', () => { if (!btn.disabled) pack(); });
-    navigator.serviceWorker.addEventListener('message', e => {
-      const m = e.data; if (!m || m.type !== 'arcade-offline') return;
-      if (m.ready) {
-        btn.textContent = '✓ Saved for offline'; btn.disabled = true; btn.title = 'Every game is saved on this device';
-        if (asked || m.finished) say(`✓ All ${cards.length} games are saved. They play without internet.`, 100, true);
-        asked = false;
-      } else if (m.running) {
-        const pct = m.totalBytes ? Math.round(m.bytes / m.totalBytes * 100) : 0;
-        btn.textContent = `Saving for offline… ${pct}%`; btn.disabled = true;
-        say(`Saving games for offline play… ${pct}% (${(m.bytes / 1e6).toFixed(0)} of ${(m.totalBytes / 1e6).toFixed(0)} MB)`, pct);
-      } else if (m.pack && m.finished && m.failed) {
-        btn.textContent = 'Play offline (finish saving)'; btn.disabled = false;
-        say(`Saved most games; ${m.failed} file${m.failed === 1 ? '' : 's'} will be tried again next time.`, 100, true);
-      } else if (m.pack && !m.running && navigator.onLine) {
-        post({ type: 'arcade-offline-pack' });   // an earlier download was interrupted: carry on where it stopped
-      }
-    });
-    navigator.serviceWorker.ready.then(() => {
-      const saveData = navigator.connection && navigator.connection.saveData;
-      if (installed && !saveData) pack(true); else post({ type: 'arcade-offline-status' });
-    });
-    addEventListener('appinstalled', () => pack());
-    // offline: say so, and grey out the games that are not saved on this device yet
-    const key = href => { const u = new URL(href, location.href); let p = u.pathname; if (p.endsWith('/index.html')) p = p.slice(0, -10); else if (p.endsWith('.html')) p = p.slice(0, -5); return u.origin + p; };
+    const banner = document.createElement('div'); banner.id = 'offline-banner';
+    banner.setAttribute('role', 'status');
+    banner.textContent = 'You’re offline. Try a game you’ve opened on this device before.';
+    document.body.prepend(banner);
+    const key = href => {
+      const u = new URL(href, location.href); let p = u.pathname;
+      if (p.endsWith('/index.html')) p = p.slice(0, -10);
+      else if (p.endsWith('.html')) p = p.slice(0, -5);
+      return u.origin + p;
+    };
     async function markSaved() {
       const off = !navigator.onLine; document.body.classList.toggle('is-offline', off);
       const all = document.querySelectorAll('.game-card');
       if (!off) { all.forEach(c => c.classList.remove('needs-net')); return; }
-      const cache = await caches.open('arcade-shelf-files');
-      for (const c of all) {
-        const a = c.querySelector('a.play-link'); if (!a) continue;
-        const local = new URL(a.href, location.href).origin === location.origin;
-        c.classList.toggle('needs-net', !local || !(await cache.match(key(a.href))));
-      }
+      try {
+        if (!window.caches) return;
+        const cache = await caches.open('arcade-shelf-files');
+        for (const c of all) {
+          const a = c.querySelector('a.play-link'); if (!a) continue;
+          const local = new URL(a.href, location.href).origin === location.origin;
+          c.classList.toggle('needs-net', !local || !(await cache.match(key(a.href))));
+        }
+      } catch (_) { /* Storage access is optional. */ }
     }
     addEventListener('online', markSaved); addEventListener('offline', markSaved); markSaved();
   })();

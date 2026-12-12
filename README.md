@@ -1,6 +1,6 @@
 # HTML Games
 
-**© 2026 The Arcade Shelf. All rights reserved.** This source is public to view but is **not open source**: no licence is granted to copy, redistribute, bundle or adapt any game. See [LICENSE](LICENSE) and the [terms](https://thearcadeshelf.com/terms).
+**© 2026 The Arcade Shelf. All rights reserved.** The games are proprietary. See [LICENSE](LICENSE) and the [terms](https://thearcadeshelf.com/terms).
 
 Portable GitHub source collection for the standalone HTML games in this folder. Branch `main` at `https://github.com/GrapeGames3141/HTML-Games` tracks every game as ordinary files, so fresh clones need no submodule setup. On this machine, Appalachian Eagle and Prism Swarm retain old local Git histories inside their folders; those histories are not required by GitHub clones.
 
@@ -109,6 +109,14 @@ The root `index.html` is The Arcade Shelf: a screenshot-led hero and card shelf 
 Castle Defense / Bastion of the Four Roads is based on `GrapeGames3141/castle-defense`, commit `1e0db1147e56025d28960f2e059e19bc6212f74a`. The arcade retains its phone landscape HUD adjustment and the upstream Tailwind CDN reference.
 
 ### Publishing (Cloudflare Pages)
+
+Keep this source repository private. On GitHub Free, private repositories need a repository-level Actions secret for `CLOUDFLARE_API_TOKEN` if the organization secret is unavailable. Cloudflare serves the deployed site independently of GitHub repository visibility.
+
+The build publishes one HTML entry per game, generated legacy redirects, and runtime assets. `tools/game-guard.mjs` becomes the server-side Pages Function `_worker.js`. The generated `_routes.json` scopes it to game URLs. The function lets people follow links directly and rejects programmatic requests that do not ask for a document. It slows bursts of more than 24 distinct games per network per minute. Replays are free within the window. The limit is approximate across Cloudflare locations and concurrent requests. Pages Functions consume the account's Workers request quota. Use Cloudflare's fail-open setting if games should stay available when that quota runs out.
+
+The installed app caches its shell and games as people visit them. Existing local saves and previously cached games are kept. The browser receives playable code, so a determined visitor can still copy a game. The server checks, embedding restrictions and watermarks limit casual copying and reuse.
+
+After packaging, run `node --test tools/test-protection.mjs` to check the deployed worker and offline behavior locally.
 
 The `Publish arcade to Cloudflare Pages` workflow (`.github/workflows/cloudflare-pages.yml`) checks the lobby, runs the packaging tests, builds `work/pages/`, and publishes it to <https://thearcadeshelf.pages.dev/> on every push to `main`. It can also be run manually. It uses the `CLOUDFLARE_API_TOKEN` organization secret. The old GitHub Pages workflow was removed; Cloudflare is the only host.
 

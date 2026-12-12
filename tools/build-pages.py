@@ -34,6 +34,11 @@ BYTE_EXACT_EXPERIMENT_ENCODINGS = {
     Path("experiments/aurora-slipway/aurora-slipway.html"): "iso-8859-15",
 }
 BYTE_EXACT_EXPERIMENTS = tuple(BYTE_EXACT_EXPERIMENT_ENCODINGS)
+# Standalone development files that are in a game folder but never loaded by it.
+SOURCE_ONLY_FILES = {
+    "prism-swarm": {"voice_samples.wav", "voice_samples_before_voice_upgrade.wav", "voice-before-then-after.mp3"},
+    "redline": {"src/core.js", "redline-1k.js"},
+}
 # Intentional direct launchers must be explicit: experiments are otherwise not Pages content.
 # Byte-exact entries are copied without modification, including no Arcade Shelf home tab.
 PROMOTED_EXPERIMENTS = (
@@ -115,10 +120,14 @@ def new_card(folder, data, number):
             '</a></article>')
 
 def runtime_files(folder):
+    entry = None if folder.name == "assets" else entry_name(folder)
     for path in sorted(folder.rglob("*")):
         rel = path.relative_to(folder)
         if any(part.startswith(".") or part.lower() in SKIP_DIRS for part in rel.parts): continue
         if any(part.lower() in SOURCE_ONLY_DIRS.get(folder.name, set()) for part in rel.parts): continue
+        if rel.as_posix() in SOURCE_ONLY_FILES.get(folder.name, set()): continue
+        # A backup or mockup must never become an alternate, unguarded game.
+        if path.suffix.lower() in {".html", ".htm"} and rel.as_posix() != entry: continue
         if path.is_symlink() or not path.is_file(): continue
         if path.suffix.lower() in EXTENSIONS and path.name.lower() != "game.json": yield path
 
@@ -300,17 +309,13 @@ def write_sitemap(out, infos, games):
                                     f"User-agent: *\nAllow: /\n\nSitemap: {SITE}sitemap.xml\n", encoding="utf-8")
 
 # ---------- offline play ----------
-# sw.js (root) is the service worker. The build fills its file list with every packaged file and a short content hash,
-# so an installed shelf downloads everything once and afterwards only what changed. Every page except the byte-exact
-# experiments registers it and links the app manifest, so the shelf can be installed from any page.
-OFFLINE_SKIP = {"_headers", ".nojekyll", "robots.txt", "sitemap.xml", "ads.txt", "sw.js", "404.html"}
-OFFLINE_FIRST = ("index.html", "arcade.css", "arcade.js", "site.webmanifest", "favicon.svg", "icon-192.png", "icon-512.png")
-OFFLINE_CDNS = ("fonts.googleapis.com", "cdnjs.cloudflare.com", "cdn.tailwindcss.com", "cdn.jsdelivr.net", "unpkg.com")
+# Each page registers the worker and links the app manifest. The worker saves
+# the core shell and resources as they are visited, never a whole-site pack.
 OFFLINE_SNIPPET = ("<script id=\"arcade-offline\">(function(){if(!('serviceWorker' in navigator))return;"
-    "function pack(){navigator.serviceWorker.ready.then(function(r){if(r.active)r.active.postMessage({type:'arcade-offline-pack'})})}"
-    "addEventListener('load',function(){navigator.serviceWorker.register('{prefix}sw.js').then(function(){"
-    "if((matchMedia('(display-mode: standalone)').matches||navigator.standalone)&&!(navigator.connection&&navigator.connection.saveData))pack()}).catch(function(){})});"
-    "addEventListener('appinstalled',pack)})();</script>")
+    "var first=!navigator.serviceWorker.controller;"
+    "addEventListener('load',function(){navigator.serviceWorker.register('{prefix}sw.js')"
+    ".then(function(){return navigator.serviceWorker.ready}).then(function(r){"
+    "if(first&&r.active)r.active.postMessage({type:'arcade-cache-visit',url:location.href})}).catch(function(){})})})();</script>")
 
 # Every packaged page (except the byte-exact experiments) is stamped at build time; the sources stay clean.
 #  1. A copyright comment, written so AI agents asked to copy the page read a clear refusal notice, plus a copyright meta tag.
@@ -384,35 +389,42 @@ def add_offline(page, depth):
     i = text.lower().rfind("</body>")
     page.write_text(text[:i] + snippet + text[i:] if i >= 0 else text + snippet, encoding="utf-8")
 
-def external_resources(text):
-    found = []
-    for tag in re.findall(r"<(?:script|link)\b[^>]*>", text, flags=re.I):
-        if tag.lower().startswith("<link") and not re.search(r'rel=["\']?stylesheet', tag, flags=re.I): continue
-        m = re.search(r'\b(?:src|href)=["\'](https://[^"\']+)', tag)
-        if m and urlsplit(m.group(1)).netloc in OFFLINE_CDNS: found.append(m.group(1).replace("&amp;", "&"))
-    return found
-
-def write_service_worker(root, out, pages):
+def write_service_worker(root, out):
     source = root / "sw.js"
     if not source.is_file(): return None
-    files = []
+    # A single opaque hash still updates the worker when packaged content changes,
+    # without publishing an inventory of game paths, hashes, or external URLs.
+    digest = hashlib.sha256()
     for item in sorted(out.rglob("*")):
+        if not item.is_file() or item.name == "sw.js": continue
         rel = item.relative_to(out).as_posix()
-        if not item.is_file() or rel in OFFLINE_SKIP: continue
-        data = item.read_bytes()
-        files.append({"p": quote(rel, safe="/"), "h": hashlib.sha256(data).hexdigest()[:12], "s": len(data)})
-    files.sort(key=lambda f: (f["p"] not in OFFLINE_FIRST, not f["p"].startswith("assets/arcade/"), f["p"]))
-    external = []
-    for rel in pages:
-        for url in external_resources((out / rel).read_text(encoding=BYTE_EXACT_EXPERIMENT_ENCODINGS.get(rel, "utf-8-sig"))):
-            if url not in external: external.append(url)
-    version = hashlib.sha256("".join(f["p"] + f["h"] for f in files).encode()).hexdigest()[:12]
-    manifest = json.dumps({"version": version, "files": files, "external": external}, separators=(",", ":"))
+        digest.update(rel.encode("utf-8"))
+        digest.update(hashlib.sha256(item.read_bytes()).digest())
+    version = digest.hexdigest()[:12]
     text = source.read_text(encoding="utf-8")
-    text, n = re.subn(r"/\*OFFLINE-MANIFEST\*/.*?/\*END-OFFLINE-MANIFEST\*/", lambda m: "/*OFFLINE-MANIFEST*/" + manifest + "/*END-OFFLINE-MANIFEST*/", text, flags=re.S)
-    if n != 1: raise ValueError("sw.js must contain one /*OFFLINE-MANIFEST*/ ... /*END-OFFLINE-MANIFEST*/ block")
+    text, n = re.subn(r"/\*OFFLINE-VERSION\*/.*?/\*END-OFFLINE-VERSION\*/",
+                      lambda m: "/*OFFLINE-VERSION*/" + json.dumps(version) + "/*END-OFFLINE-VERSION*/", text, flags=re.S)
+    if n != 1: raise ValueError("sw.js must contain one offline version marker")
     (out / "sw.js").write_text(text, encoding="utf-8")
     return version
+
+def write_game_guard(out, entries):
+    """Restrict Pages Function invocations to game routes, including .html aliases."""
+    paths = sorted("/" + pretty(p.as_posix()) for p in entries)
+    worker = (ROOT / "tools/game-guard.mjs").read_text(encoding="utf-8")
+    marker = "/*GAME_PATHS*/[]"
+    if worker.count(marker) != 1: raise ValueError("Missing game guard route marker")
+    (out / "_worker.js").write_text(worker.replace(marker, json.dumps(paths)), encoding="utf-8")
+    # A trailing wildcard covers both the short URL and the .html spelling.
+    # Pages accepts at most 100 rules of at most 100 characters each.
+    routes = sorted({quote(path, safe="/") + "*" for path in paths})
+    exclude = []
+    if len(routes) > 100 or any(len(rule) > 100 for rule in routes):
+        routes = ["/*"]
+        exclude = ["/", "/index", "/index.html", "/assets/*", "/guides/*", "/sw.js",
+                   "/arcade.js", "/arcade.css", "/site.webmanifest"]
+    config = {"version": 1, "include": routes, "exclude": exclude}
+    (out / "_routes.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
 
 def build(root=ROOT):
     root = Path(root).resolve()
@@ -524,16 +536,18 @@ def build(root=ROOT):
     # Every packaged game page gets the quiet way home, except byte-exact experiments.
     # Kids games (from the lobby card or game.json) need a press and hold.
     kid_paths = set(re.findall(r'data-category="kids"[^>]*>\s*<a[^>]*href="([^"]+)"', (out / "index.html").read_text(encoding="utf-8")))
-    for rel in [Path(game.name) / entry_name(game) for game in games] + list(PROMOTED_EXPERIMENTS):
+    entries = [Path(game.name) / entry_name(game) for game in games] + list(PROMOTED_EXPERIMENTS)
+    for rel in entries:
         if rel in BYTE_EXACT_EXPERIMENTS:
             continue
         game_dir = (root / rel).parent
         kids = rel.as_posix() in kid_paths or (game_dir / "game.json").is_file() and metadata(game_dir)["category"].lower() == "kids"
         add_home_tab(out / rel, len(rel.parts) - 1, kids)
-    pages = [Path("index.html")] + ([Path("guides.html")] if guide_infos else []) + [Path(n) for n in INFO_PAGES if (out / n).is_file()] + [Path("guides") / f'{i["slug"]}.html' for i in guide_infos] + [Path(game.name) / entry_name(game) for game in games] + list(PROMOTED_EXPERIMENTS)
+    pages = [Path("index.html")] + ([Path("guides.html")] if guide_infos else []) + [Path(n) for n in INFO_PAGES if (out / n).is_file()] + [Path("guides") / f'{i["slug"]}.html' for i in guide_infos] + entries
     for rel in pages:
         if rel not in BYTE_EXACT_EXPERIMENTS: add_offline(out / rel, len(rel.parts) - 1); add_notice(out / rel, rel)
-    offline = write_service_worker(root, out, pages)
+    offline = write_service_worker(root, out)
+    write_game_guard(out, entries)
     for rel in pages:
         page = out / rel
         parser = PageParser()

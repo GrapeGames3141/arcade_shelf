@@ -277,6 +277,32 @@ class PagesTests(unittest.TestCase):
         self.assertIn('<loc>https://thearcadeshelf.com/guides</loc>', sitemap)
         self.assertIn('Sitemap: https://thearcadeshelf.com/sitemap.xml', (out / 'robots.txt').read_text(encoding='utf-8'))
 
+    def test_game_guards_and_unpublished_sources(self):
+        spare = ['prism-swarm/index - Copy.html', 'prism-swarm/index_before_graphics.html',
+                 'prism-swarm/voice_samples.wav', 'splat/demo.htm', 'splat/unlisted.html',
+                 'assets/backup.html', 'redline/src/core.js', 'redline/redline-1k.js']
+        for rel in spare + ['redline/redline.html']:
+            path = self.root / rel
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_text('<title>Test</title>', encoding='utf-8')
+        out = builder.build(self.root)
+        for rel in spare:
+            self.assertFalse((out / rel).exists(), rel)
+            self.assertTrue((self.root / rel).exists(), rel)
+        self.assertTrue((out / 'prism-swarm/index.html').exists())
+        self.assertTrue((out / 'redline/redline.html').exists())
+        worker = (out / '_worker.js').read_text(encoding='utf-8')
+        self.assertIn('"/redline/redline"', worker)
+        self.assertNotIn('/*GAME_PATHS*/', worker)
+        headers = (out / '_headers').read_text(encoding='utf-8')
+        for rule in ('! Access-Control-Allow-Origin', 'Cross-Origin-Resource-Policy: same-origin',
+                     "frame-ancestors 'self'", 'X-Frame-Options: SAMEORIGIN'):
+            self.assertIn(rule, headers)
+        builder.write_game_guard(out, [Path(f'game{i}/launch.html') for i in range(110)])
+        config = json.loads((out / '_routes.json').read_text(encoding='utf-8'))
+        self.assertLessEqual(len(config['include']) + len(config['exclude']), 100)
+        self.assertIn('"/game109/launch"', (out / '_worker.js').read_text(encoding='utf-8'))
+
     def test_offline_service_worker(self):
         shutil.copyfile(ROOT / 'sw.js', self.root / 'sw.js')
         game = self.root / 'littles'
@@ -285,25 +311,29 @@ class PagesTests(unittest.TestCase):
         (game / 'sprite.png').write_bytes(b'png')
         out = builder.build(self.root)
         sw = (out / 'sw.js').read_text(encoding='utf-8')
-        manifest = json.loads(re.search(r'/\*OFFLINE-MANIFEST\*/(.*?)/\*END-OFFLINE-MANIFEST\*/', sw, re.S).group(1))
-        paths = [f['p'] for f in manifest['files']]
-        self.assertEqual(paths[0], 'arcade.css')
-        for wanted in ('index.html', 'littles/littles.html', 'littles/sprite.png', 'guides.html', 'site.webmanifest'):
-            self.assertIn(wanted, paths)
-        for skipped in ('_headers', 'sw.js', 'sitemap.xml', 'robots.txt'):
-            self.assertNotIn(skipped, paths)
-        self.assertIn('https://fonts.googleapis.com/css2?family=Nunito&display=swap', manifest['external'])
+        version = json.loads(re.search(r'/\*OFFLINE-VERSION\*/(.*?)/\*END-OFFLINE-VERSION\*/', sw, re.S).group(1))
+        self.assertRegex(version, r'^[0-9a-f]{12}$')
+        # A worker never publishes a list of games, resources or discovered CDN URLs.
+        for private in ('littles/littles.html', 'littles/sprite.png', 'Nunito', 'OFFLINE-MANIFEST'):
+            self.assertNotIn(private, sw)
+        self.assertNotIn('doSync', sw)
+        self.assertNotIn('caches.delete', sw)
         page = (out / 'littles/littles.html').read_text(encoding='utf-8')
         self.assertEqual(page.count('id="arcade-offline"'), 1)
         self.assertIn("register('../sw.js')", page)
         self.assertIn('<link rel="manifest" href="../site.webmanifest">', page)
+        self.assertIn('arcade-cache-visit', page)
+        self.assertNotIn('arcade-offline-pack', page)
+        self.assertNotIn('appinstalled', page)
         self.assertEqual((out / 'index.html').read_text(encoding='utf-8').count('rel="manifest"'), 1)
         self.assertIn("register('sw.js')", (out / 'index.html').read_text(encoding='utf-8'))
         for destination, payload in self.byte_exact_payloads.items():
             self.assertEqual((out / destination).read_bytes(), payload)
-        # a changed file changes the version, so installed shelves fetch it
+        # The opaque version changes after content changes, without exposing paths.
         (game / 'sprite.png').write_bytes(b'png2')
         again = builder.build(self.root)
-        self.assertNotEqual(manifest['version'], json.loads(re.search(r'/\*OFFLINE-MANIFEST\*/(.*?)/\*END', (again / 'sw.js').read_text(encoding='utf-8'), re.S).group(1))['version'])
+        revised = (again / 'sw.js').read_text(encoding='utf-8')
+        self.assertNotEqual(version, json.loads(re.search(r'/\*OFFLINE-VERSION\*/(.*?)/\*END-OFFLINE-VERSION\*/', revised, re.S).group(1)))
+        self.assertNotIn('littles/sprite.png', revised)
 
 if __name__ == '__main__': unittest.main()
