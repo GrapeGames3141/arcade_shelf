@@ -93,8 +93,10 @@
     outline: 2px solid #e9f3d5;
     outline-offset: 2px;
   }
-  @media (min-width: 561px) and (max-width: 1060px) {
-    #hint { bottom: 112px; max-width: calc(100% - 52px); }
+  @media (min-width: 561px) and (max-width: 1500px) {
+    #hint { bottom: 115px; max-width: calc(100% - 52px); }
+    nav { left: 22px; }
+    button { padding: 6px 9px; }
   }
   #error {
     display: none;
@@ -108,21 +110,27 @@
   }
   #loading { position:fixed; inset:0; display:grid; place-items:center; color:#f7f2e8; background:#286779; font:14px system-ui; letter-spacing:.12em; z-index:3; }
   @media (max-width: 560px), (pointer: coarse) {
-    p {
-      bottom: 76px;
-      left: 20px;
-    }
-    nav {
-      right: 12px;
-      bottom: 14px;
-      gap: 4px;
-    }
+    #hint { bottom: 180px; left: 16px; right: 16px; }
     #touch { display: flex; }
-    nav { bottom: 116px; }
+    nav {
+      left: 10px;
+      right: 10px;
+      bottom: 116px;
+      padding: 5px;
+      gap: 5px;
+      flex-wrap: nowrap;
+      justify-content: flex-start;
+      overflow-x: auto;
+      touch-action: pan-x;
+    }
+    nav button { flex-shrink: 0; }
     button {
       padding: 6px 9px;
       font-size: 9px;
     }
+  }
+  @media (max-height: 410px) {
+    #hint { display: none; }
   }</style
 ><canvas></canvas>
 <div id="ui">
@@ -132,6 +140,7 @@
     <button data-view="walk" aria-pressed="true">WALK</button>
     <button data-view="0" aria-pressed="false">AERIAL</button>
     <button data-view="1" aria-pressed="false">STRAND</button>
+    <button data-view="surf" aria-pressed="false">SURF</button>
     <button data-view="2" aria-pressed="false">REEF</button>
     <button data-view="falls" aria-pressed="false">FALLS</button>
     <button data-view="stream" aria-pressed="false">STREAM</button>
@@ -263,7 +272,7 @@
       const k = 1 - .97*storm;
       for (let i = 0; i < 3; i++) LIGHT.sunColor[i] = SKY.sunColor[i]*k;
       for (let j = 0; j < 9; j++) for (let i = 0; i < 3; i++) LIGHT.sh[j*3+i] = (SKY.clearSH[j][i]*(1-storm) + SKY.overcastSH[j][i]*storm)*1.35;
-      LIGHT.fog[0] = .00092*(1 + 3.2*storm); LIGHT.fog[1] = 1/70; LIGHT.fog[2] = .32*(1-storm); LIGHT.fog[3] = storm;
+      LIGHT.fog[0] = .00145*(1 + 2.4*storm); LIGHT.fog[1] = 1/70; LIGHT.fog[2] = .32*(1-storm); LIGHT.fog[3] = storm;
     }
     updateLight(0);
     // Shared GLSL for scene fragment shaders: sky LUT, SH ambient, haze and
@@ -276,7 +285,7 @@ float ccF(vec2 p){return .5*ccN(p)+.25*ccN(p*2.03)+.125*ccN(p*4.07)+.0625*ccN(p*
 vec2 ccH2(vec2 p){return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453);}
 float laceF(vec2 p){vec2 i=floor(p),f=fract(p);float d1=9.,d2=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y));float d=length(g+ccH2(i+g)*.85+.075-f);if(d<d1){d2=d1;d1=d;}else if(d<d2)d2=d;}float e=d2-d1,aa=fwidth(e)*1.5+.02;return mix(1.-smoothstep(0.,.16+aa,e),.62,clamp(aa*1.6,0.,1.));}
 // Trade-cumulus coverage of the 220-430 m cloud slab; also casts the ground shadows.
-float cloudCover(vec2 xz,float tt){vec2 p=(xz-vec2(101.,-40.))*.0024-vec2(.87,.49)*tt*.0072;float f=ccF(p+1.4*vec2(ccF(p*.55+8.),ccF(p*.55-12.)));return smoothstep(.40,.66,f+.22*fogA.w);}
+float cloudCover(vec2 xz,float tt){vec2 p=(xz-vec2(101.,-40.))*.0024-vec2(.87,.49)*tt*.0072;float f=ccF(mat2(.927,.375,-.375,.927)*p+1.7*vec2(ccF(p*.55+8.),ccF(p*.55-12.)));return smoothstep(.40,.66,f+.22*fogA.w);}
 vec3 linearOf(vec3 c){return pow(max(c,vec3(0.)),vec3(1.4));}
 float lumOf(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 vec3 shAmbient(vec3 n){return max(shA[0]+shA[1]*n.y+shA[2]*n.z+shA[3]*n.x+shA[4]*(n.x*n.z)+shA[5]*(n.y*n.z)+shA[6]*(3.*n.y*n.y-1.)+shA[7]*(n.x*n.y)+shA[8]*(n.x*n.x-n.z*n.z),vec3(0.));}
@@ -347,44 +356,135 @@ ${distantSeaGLSL}
 void main(){vec2 screen=uv*2.-1.;vec3 ray=normalize(forward+right*screen.x*aspect*tanHalfFov+up*screen.y*tanHalfFov);if(ray.y>=0.){emit(sky(ray,uv),1.,0.,0.);return;}emit(farSea(ray),1.,0.,0.);}`;
     // One shoreline field drives water, wet sand, mark removal and the CPU
     // walker.  R is signed metres (land positive); G/B are the inward normal.
-    const shoreGLSL = `uniform sampler2D shore;
+    const shoreGLSL = `uniform highp sampler2D shore;
 vec2 shoreUV(vec2 p){return clamp((p+vec2(150.,100.))/vec2(300.,200.),0.,1.)*vec2(159./160.,111./112.)+.5/vec2(160.,112.);}
 float marineAt(vec2 p){vec2 raw=(p+vec2(150.,100.))/vec2(300.,200.);if(any(lessThan(raw,vec2(0.)))||any(greaterThan(raw,vec2(1.))))return 1.;return texture(shore,shoreUV(p)).a;}
-vec3 shoreInfo(vec2 p){vec3 s=texture(shore,shoreUV(p)).rgb;return vec3((s.r*2.-1.)*48.,normalize(s.gb*2.-1.));}
-float shoreBand(float d){return smoothstep(-16.,-6.,d)*(1.-smoothstep(2.2,6.2,d));}
-float shoreSet(vec2 p,float tt){return .68+.32*sin(dot(p,vec2(.009,.014))-tt*.17);}
-// The phase remains a moving train all the way across the breaker zone.  Its
-// shore-normal term is slightly compressed at the beach so a set pitches,
-// spills and runs up instead of flattening into a stationary lap.
-float shorePhase(vec2 p,vec3 si,float tt){float sea=max(-si.x,0.),travel=-sea*(.79+.11*sea/(1.+sea)),group=.56+.44*sin(dot(p,vec2(.018,-.027))-tt*.22+.7*sin(dot(p,vec2(.006,.013))));vec2 coast=p-si.yz*si.x;return travel*(1.27+.23*shoreSet(p,tt))-tt*2.48+.82*sin(dot(coast,vec2(.071,-.046)))+.46*group;}
-float shorePhase(vec2 p,float tt){return shorePhase(p,shoreInfo(p),tt);}
-float breakerZone(float d){return smoothstep(-9.,-5.6,d)*(1.-smoothstep(.35,2.5,d));}
-float breakerPulse(vec2 p,vec3 si,float tt){float phase=shorePhase(p,si,tt),crest=smoothstep(.18,.76,max(0.,sin(phase))),peel=.60+.40*sin(dot(p-si.yz*si.x,vec2(.19,-.13))+tt*.24+.8*sin(dot(p,vec2(.047,.063))));return crest*smoothstep(.12,.88,peel);}
-float surfWave(vec2 p,vec3 si,float tt){float marine=marineAt(p),lagoon=0.;if(marine<.999){lagoon=.012*sin(dot(p,vec2(1.48,-.93))+tt*1.74)+.007*sin(dot(p,vec2(-2.37,-1.82))-tt*2.28+.7*sin(dot(p,vec2(.12,.17))));if(marine<.001)return lagoon;}float d=si.x,band=shoreBand(d),off=smoothstep(8.,28.,-d),set=shoreSet(p,tt);float swell=.20*sin(dot(p,vec2(.115,.065))-tt*1.12+.19*sin(dot(p,vec2(.021,-.037))) )+.075*sin(dot(p,vec2(.38,-.22))+tt*1.9)+.035*sin(dot(p,vec2(1.3,.9))-tt*3.2);float phase=shorePhase(p,si,tt),pulse=breakerPulse(p,si,tt),head=pow(max(0.,sin(phase)),2.)*(.10+.16*set),roll=breakerZone(d)*pulse*(.13+.12*set),run=.040*sin(phase)+head;float ocean=swell*(.24+.76*off)+band*run+roll;return marine<.999?mix(lagoon,ocean,marine):ocean;}
-float surfWave(vec2 p,float tt){return surfWave(p,shoreInfo(p),tt);}
-float shoreBreak(vec2 p,float tt){vec3 si=shoreInfo(p);return marineAt(p)*breakerZone(si.x)*breakerPulse(p,si,tt);}
-// A finite 4.1-second run-up reconstruction: old fronts advect seaward
-// along each locally sampled shore normal and shear sideways as they drain.
-float crestHistory(vec2 p,float tt){float marine=marineAt(p);if(marine<.01)return 0.;float wash=0.;for(int k=1;k<=5;k++){float age=float(k)*.82;vec3 s=shoreInfo(p);vec2 side=vec2(-s.z,s.y);vec2 past=p+s.yz*(.42+.31*age)*age+side*(.18*sin(age*3.7+dot(p,vec2(.17,-.11)))+.11*sin(age*7.1+dot(p,vec2(.43,.29))));vec3 old=shoreInfo(past);float pulse=max(0.,sin(shorePhase(past,old,tt-age)));wash=max(wash,smoothstep(.16,.84,pulse)*exp(-age*.38)*(.94-.09*float(k)));}return wash*marine;}`;
+vec3 shoreInfo(vec2 p){vec3 s=texture(shore,shoreUV(p)).rgb;return vec3(s.r,s.gb/max(.001,length(s.gb)));}
+// Match gridHeight's diagonal on both halves of every beach triangle.
+float beachFloor(highp sampler2D tex,vec2 p){
+  ivec2 cells=textureSize(tex,0)-1;
+  vec2 uv=clamp((p/vec2(300.,200.)+.5)*vec2(cells),vec2(0.),vec2(cells)-.001);
+  ivec2 i=ivec2(uv);
+  vec2 f=fract(uv);
+  float b=texelFetch(tex,i+ivec2(1,0),0).r,c=texelFetch(tex,i+ivec2(0,1),0).r;
+  if(f.x+f.y<=1.)return texelFetch(tex,i,0).r*(1.-f.x-f.y)+b*f.x+c*f.y;
+  return b*(1.-f.y)+c*(1.-f.x)+texelFetch(tex,i+ivec2(1),0).r*(f.x+f.y-1.);
+}
+// The sign convention is positive inland. Crest phase zero travels toward
+// increasing d. Longer offshore waves compress, steepen and spill in patches.
+float shoreBand(float d){return smoothstep(-18.,-9.,d)*(1.-smoothstep(2.1,5.4,d));}
+vec3 waveTrain(vec2 p,vec3 si,float tt){
+  float d=si.x, offshore=clamp(-d,0.,14.);
+  vec2 c=p-si.yz*d;
+  float bend=dot(c,vec2(.084,-.065))+.68*sin(dot(c,vec2(.037,.041)));
+  float travel=d*.96+.016*offshore*offshore;
+  // Slow overlapping sets leave real rests between the peeling sections.
+  float group=.5+.5*sin(dot(c,vec2(.014,-.021))-.115*tt+.67*sin(dot(c,vec2(.006,.009))+.043*tt));
+  float pulse=smoothstep(.11,.46,group);
+  float phase=travel-tt*1.56+.68*sin(bend)+.37*sin(bend*2.31+tt*.29)+.32*sin(travel*.38-tt*.54)
+              +.115*sin(dot(c,vec2(1.18,.72))-.77*tt)+.045*sin(dot(c,vec2(3.11,-1.9))+1.45*tt)+.16*group;
+  float set=(.57+.23*sin(.39*travel-tt*.47+bend*.83)+.11*sin(bend*2.58-tt*.71))*mix(.52,1.13,pulse);
+  float shelf=4.15+1.36*sin(bend*1.74+tt*.32)+.64*sin(dot(c,vec2(.45,.23))-.46*tt)+1.65*set+(group-.5)*.74;
+  return vec3(phase,set,d+shelf);
+}
+float waveProfile(float phase,float energy,float stage,float d){
+  float spill=smoothstep(-1.6,.58,stage), collapse=smoothstep(.05,2.25,stage);
+  float steep=.23+.46*spill-.18*collapse;
+  float f=cos(phase+steep*(1.-cos(phase)));
+  float peak=max(0.,f), hump=.56*f+.44*peak*peak*peak;
+  float crest=(.22+.41*energy)*(.70+.30*smoothstep(-8.,-1.,stage));
+  // The long trailing slope drains while a shorter front climbs the beach.
+  float bore=smoothstep(-.59,.87,f)*(.19+.21*energy);
+  float swash=bore*(1.-.66*smoothstep(-1.8,2.6,d))-.021*(1.-peak);
+  return mix(crest*hump,swash,collapse);
+}
+float swellHeight(vec2 p,float tt){
+  return .20*sin(dot(p,vec2(.115,.065))-tt*1.12+.19*sin(dot(p,vec2(.021,-.037))))
+    +.075*sin(dot(p,vec2(.38,-.22))+tt*1.9)+.035*sin(dot(p,vec2(1.3,.9))-tt*3.2);
+}
+float lagoonHeight(vec2 p,float tt){
+  return .012*sin(dot(p,vec2(1.48,-.93))+tt*1.74)+.007*sin(dot(p,vec2(-2.37,-1.82))-tt*2.28+.7*sin(dot(p,vec2(.12,.17))));
+}
+float coastalHeight(vec2 p,vec3 si,float tt,float marine){
+  if(marine<.001)return lagoonHeight(p,tt);
+  float band=shoreBand(si.x),off=smoothstep(8.,28.,-si.x);
+  float sea=swellHeight(p,tt)*(.19+.81*off);
+  if(band>0.){
+    vec3 w=waveTrain(p,si,tt);
+    sea+=band*waveProfile(w.x,w.y,w.z,si.x);
+  }
+  return marine<.999?mix(lagoonHeight(p,tt),sea,marine):sea;
+}
+float surfWave(vec2 p,float tt){return coastalHeight(p,shoreInfo(p),tt,marineAt(p));}`;
     // The same wrapped, non-random gust train is inserted in every moving
     // shader. Two irregular periods leave real calm gaps but never exhaust.
     const windGLSL = `uniform sampler2D shelterMap;uniform float stormBlend;float shelterAt(vec2 p){vec2 uv=(p+vec2(150.,100.))/vec2(300.,200.);if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))return 1.;return texture(shelterMap,uv).r;}float gustPulse(vec2 p,float tt){vec2 w=vec2(.87,.49),c=vec2(-.49,.87);float q=dot(p,w)-tt*8.4+110.;float a=abs(fract(q/148.)-.5)*148.,b=abs(fract((q+47.)/241.)-.5)*241.;float head=max(exp(-(a*a)/420.),.72*exp(-(b*b)/260.));float cross=dot(p,c)+7.*sin(q*.035);float ribbon=exp(-(cross*cross)/5200.);float teeth=.18+.82*max(0.,sin(q*.10+.4*sin(q*.027)));return clamp(head*ribbon*teeth*shelterAt(p),0.,1.);}vec2 windDrive(vec2 p,float tt,float phase){float elastic=.42*sin(tt*.83+phase+dot(p,vec2(.021,-.016)))+.16*sin(tt*1.67-phase*.7+dot(p,vec2(.049,.027)));float trade=.34+.18*sin(dot(p,vec2(.043,-.031))-tt*.43+phase)+.11*sin(dot(p,vec2(-.018,.057))+tt*.71-phase*.7)+elastic;float gust=gustPulse(p,tt);vec2 cross=vec2(-.49,.87)*(.12*sin(dot(p,vec2(.071,.029))+tt*.63+phase)+.055*sin(tt*1.7+phase*2.));return vec2(.87,.49)*(trade+gust*.72+stormBlend*(.64+gust*.92))+cross;}`;
     // Winding lanes are shared by the baked shelf and outer breaker gaps.
     const reefGLSL = `float reefGaps(float a,float r){float phase=a*3.1+r*11.+.65*sin(a*5.);return 1.-smoothstep(.10,.37,abs(sin(phase)));}`;
     const waterV = `#version 300 es
-precision highp float;layout(location=0)in vec2 xz;uniform mat4 m;uniform float t;out vec3 world,N;out float crest,reef;
+precision highp float;
+layout(location=0) in vec2 xz;
+uniform mat4 m;
+uniform float t;
+out vec3 world, N;
+out float crest;
 ${windGLSL}${shoreGLSL}${reefGLSL}
-float edgeFade(vec2 p){return 1.-smoothstep(.78,.99,max(abs(p.x)/600.,abs(p.y)/480.));}void main(){float e=.28,y=surfWave(xz,t)*edgeFade(xz),dx=surfWave(xz+vec2(e,0.),t)*edgeFade(xz+vec2(e,0.))-surfWave(xz-vec2(e,0.),t)*edgeFade(xz-vec2(e,0.)),dz=surfWave(xz+vec2(0.,e),t)*edgeFade(xz+vec2(0.,e))-surfWave(xz-vec2(0.,e),t)*edgeFade(xz-vec2(0.,e));world=vec3(xz.x,y,xz.y);N=normalize(vec3(-dx/(2.*e),1.,-dz/(2.*e)));float a=atan(xz.y/124.,xz.x/164.),r=length(xz/vec2(164.,124.))/(1.+.052*sin(a*3.+.45)+.025*sin(a*7.-1.2));float rock=1.-reefGaps(a,r),rim=smoothstep(.955,.982,r)*(1.-smoothstep(1.012,1.040,r))*rock;float ridgePhase=sin(r*31.-t*2.05+a*2.7+.55*sin(a*9.));float ridge=rim*(.22+.18*pow(max(0.,ridgePhase),2.))*smoothstep(.24,.72,.5+.5*sin(a*17.+r*11.));y+=ridge;world.y=y;reef=smoothstep(.76,.985,r)*rock;crest=shoreBreak(xz,t)+ridge;gl_Position=m*vec4(world,1.);}`;
+void main(){
+  vec3 si=shoreInfo(xz);
+  float marine=marineAt(xz), band=shoreBand(si.x)*marine;
+  float edge=1.-smoothstep(.78,.99,max(abs(xz.x)/600.,abs(xz.y)/480.));
+  float sea=swellHeight(xz,t), off=(.19+.81*smoothstep(8.,28.,-si.x))*marine;
+  float y=sea*off;
+  vec2 slope=vec2(swellHeight(xz+vec2(.16,0.),t)-sea,swellHeight(xz+vec2(0.,.16),t)-sea)*(off/.16);
+  if(marine<.999)y+=lagoonHeight(xz,t)*(1.-marine);
+  crest=0.;
+  if(band>.001){
+    vec3 w=waveTrain(xz,si,t);
+    float f=waveProfile(w.x,w.y,w.z,si.x);
+    float df=waveProfile(w.x+.095,w.y,w.z,si.x)-waveProfile(w.x-.095,w.y,w.z,si.x);
+    float curl=smoothstep(-2.1,-.1,w.z)*(1.-smoothstep(.2,1.85,w.z));
+    float lip=pow(max(0.,cos(w.x-.31)),8.)*curl;
+    // Compress the forward slope in the horizontal plane. At impact the lip
+    // drops into the same mesh as the white water, with no second surface.
+    vec2 shift=si.yz*lip*(.19+.21*w.y)*band;
+    float chop=sin(dot(xz,vec2(4.31,-2.87))+3.51*t)*sin(dot(xz,vec2(2.2,6.34))-4.31*t);
+    y+=band*(f+(.049*lip+.018*smoothstep(.1,2.,w.z)*max(0.,cos(w.x)))*chop);
+    slope+=si.yz*df*band*(.96-.032*clamp(-si.x,0.,14.))/.19;
+    world=vec3(xz.x+shift.x,y,xz.y+shift.y);
+    crest=band*(lip+.5*max(0.,f));
+  }else world=vec3(xz.x,y*edge,xz.y);
+  N=normalize(vec3(-slope.x,1.,-slope.y));
+  float a=atan(xz.y/124.,xz.x/164.),r=length(xz/vec2(164.,124.))/(1.+.052*sin(a*3.+.45)+.025*sin(a*7.-1.2));
+  float rim=smoothstep(.955,.982,r)*(1.-smoothstep(1.012,1.040,r))*(1.-reefGaps(a,r));
+  float ridgePhase=sin(r*31.-t*2.05+a*2.7+.55*sin(a*9.));
+  float ridge=rim*(.22+.18*pow(max(0.,ridgePhase),2.))*smoothstep(.24,.72,.5+.5*sin(a*17.+r*11.));
+  world.y+=ridge;crest+=ridge;
+  gl_Position=m*vec4(world,1.);
+}`;
     // The final water source is materialized in its own template: no GLSL
     // post-processing remains in the render path.
     const waterF = `#version 300 es
 precision highp float;
-in vec3 world,N;in float crest,reef;uniform vec3 eye;uniform float t;uniform sampler2D ground,bathy,reefMap,reflTex,waveTex;uniform float reflOn;uniform vec2 screenInv;uniform highp sampler2DShadow nearShadowMap;uniform mat4 nearLightM;${windGLSL}${shoreGLSL}${reefGLSL}${commonGLSL}
-float waterShadow(vec3 p){vec4 q=nearLightM*vec4(p,1.);q.xyz=q.xyz/q.w*.5+.5;if(q.x<.002||q.x>.998||q.y<.002||q.y>.998||q.z>1.)return 1.;vec2 tx=1./vec2(textureSize(nearShadowMap,0));float s=0.;for(int y=-1;y<=1;y+=2)for(int x=-1;x<=1;x+=2)s+=texture(nearShadowMap,vec3(q.xy+vec2(float(x),float(y))*tx*1.2,q.z-.0007));return s*.25;}
+in vec3 world,N;in float crest;uniform sampler2D frothTex;uniform vec3 eye;uniform float t;uniform highp sampler2D ground,bathy,reefMap,reflTex,waveTex;uniform float reflOn;uniform vec2 screenInv;uniform highp sampler2DShadow nearShadowMap;uniform mat4 nearLightM;${windGLSL}${shoreGLSL}${reefGLSL}${commonGLSL}
+float waterShadow(vec3 p){
+  vec4 q=nearLightM*vec4(p,1.);
+  q.xyz=q.xyz/q.w*.5+.5;
+  if(min(q.x,q.y)<.008||max(q.x,q.y)>.992||q.z>1.)return 1.;
+  // Diffuse skylight fills translucent water. Widen the filter across
+  // ripples so a fringe of palm leaves does not stripe a whole wave.
+  vec2 tx=1./vec2(textureSize(nearShadowMap,0));
+  vec2 tap=vec2(.92,.38);
+  float s=0.;
+  for(int i=0;i<9;i++){
+    s+=texture(nearShadowMap,vec3(q.xy+tap*tx*(1.4+.66*float(i)),q.z-.0012));
+    tap=mat2(-.737,.675,-.675,-.737)*tap;
+  }
+  return .66+.34*s/9.;
+}
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}float fb(vec2 p){return n(p)+.5*n(p*2.02)+.25*n(p*4.1);}vec2 reefHash2(vec2 p){return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453);}vec3 reefSurface(vec2 p,float m){if(m<.39)return vec3(0.);vec2 w=p+.45*vec2(n(p*1.3),n(p*1.3+7.1))-.22,q=w*3.2,i=floor(q),f=fract(q),delta=vec2(0.);float near=9.,second=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y)),o=.12+.76*reefHash2(i+g),v=g+o-f;float d=length(v)*(.75+.5*reefHash2(i+g+3.7).x);if(d<near){second=near;near=d;delta=v;}else if(d<second)second=d;}float family=smoothstep(.64,.77,m),lobes=smoothstep(.62,.18,near),groove=smoothstep(.0,.10,second-near),maze=pow(max(0.,sin(w.x*21.+3.*n(w*4.))*sin(w.y*19.-2.6*n(w*4.+3.))),1.6),branch=smoothstep(.55,.85,n(w*14.)+.35*n(w*31.)),shape=mix(lobes*(.72+.28*maze),lobes*.5+branch*.5,family)*groove,foot=smoothstep(.04,.14,max(length(dFdx(p)),length(dFdy(p))));return vec3(shape*(1.-foot)+.55*foot,-delta*lobes*2.*(1.-foot));}float field(vec2 p){return fb(p+1.5*vec2(fb(p*.55+8.),fb(p*.55-12.)));}vec2 cloudCoord(vec3 d){float hh=max(.065,d.y+.065);vec2 p=(eye.xz-vec2(101.,-40.)+d.xz*(170./hh))*.014117647;return p-vec2(.87,.49)*t*.018+vec2(fb(p*.48+vec2(t*.002,-t*.001)),fb(p*.48+vec2(9.-t*.0015,4.)))*.055;}vec3 reflectSky(vec3 d){float hi=max(d.y,0.);vec3 c=mix(vec3(.60,.76,.81),vec3(.10,.34,.61),pow(hi,.55));vec2 p=cloudCoord(d);float den=smoothstep(.55,.72,field(p)+.07*fb(p*2.7));float light=clamp(.52+3.8*(field(p)-field(p+vec2(-.115,.099))),.15,1.);return mix(c,mix(vec3(.55,.64,.70),vec3(.99,.98,.91),light),den*.74);}${distantSeaGLSL}
 void main(){
   vec2 map=world.xz/vec2(300.,200.)+.5;
-  float floor=texture(ground,map).r*4.-2.;
+  float floor=beachFloor(ground,world.xz);
   float closeDepth=world.y-floor,bathyDepth=texture(bathy,map).r*22.;
   float depth=mix(closeDepth,bathyDepth,smoothstep(.85,2.25,closeDepth));
   if(closeDepth<-.03)discard;
@@ -395,7 +495,8 @@ void main(){
   vec2 gp=world.xz*vec2(.72,1.18)+vec2(-t*.16,t*.11)+vec2(.87,.49)*gust*.085;
   vec2 g=vec2(n(gp+vec2(.05,0.))-n(gp-vec2(.05,0.)),n(gp+vec2(0.,.05))-n(gp-vec2(0.,.05)))*(1.5+gust*.75+stormBlend*1.65)*mix(.13+.12*stormBlend,1.,marine);
   vec2 sp=(texture(waveTex,world.xz/64.).rg-.5)*4.+(texture(waveTex,world.xz/11.3+.37).rg-.5)*1.8;
-  vec3 NN=normalize(N+vec3(-g.x,0.,-g.y)*.7+vec3(-sp.x,0.,-sp.y)*mix(.16,1.,marine)*(1.+stormBlend*.8));
+  float capillary=mix(.22,1.,smoothstep(.025,.78,closeDepth));
+  vec3 NN=normalize(N+(vec3(-g.x,0.,-g.y)*.65+vec3(-sp.x,0.,-sp.y)*mix(.14,.78,marine)*(1.+stormBlend*.8))*capillary);
   float fres=.04+.78*pow(1.-max(dot(V,NN),0.),4.);
   vec3 through=refract(-V,NN,1./1.333);
 
@@ -460,193 +561,72 @@ void main(){
   vec3 body=mix(deepRad,bedRad,exp(-depth/max(.14,-through.y)*sigma));
 
   vec3 si=shoreInfo(world.xz);
-  float phase=shorePhase(world.xz,si,t),pulse=smoothstep(.72,.98,sin(phase))*marine;
-  vec2 tq=mat2(.8,.6,-.6,.8)*world.xz;float torn=.62*n(tq*1.9+si.yz*3.+vec2(t*.16,-t*.11))+.38*n(mat2(.6,-.8,.8,.6)*world.xz*4.3+vec2(-t*.2,t*.13));
-  float lace=smoothstep(.30,.62,torn)*smoothstep(.25,.75,laceF(world.xz*6.-si.yz*t*.72));
-  float leading=shoreBand(si.x)*pulse*(1.-smoothstep(.055,.30,depth))*lace;
-  // The lip itself fades before it reaches the sand; this shared phase leaves
-  // a small broken-white touchdown in the base water rather than a hard seam.
-  float touchdown=shoreBreak(world.xz,t)*(1.-smoothstep(.12,.58,depth))*lace;
-  float touchdownClumps=smoothstep(.38,.68,n(world.xz*2.8+vec2(t*.14,-t*.19)))*
-    (1.-.52*smoothstep(.58,.84,n(world.xz*8.6+vec2(-t*.31,t*.23))));
-  float touchdownFoam=touchdown*(.38+.62*touchdownClumps);
-  float history=shoreBand(si.x)>.001?crestHistory(world.xz,t):0.;
-  float after=shoreBand(si.x)*history*(1.-smoothstep(.45,1.35,depth))*lace;
-  float lee=texture(shelterMap,map).g;
-  float retained=lee*shoreBand(si.x)*history*smoothstep(.02,.45,depth)*(.55+.45*lace);
+  float band=shoreBand(si.x)*marine;
+  float foam=0.,turbid=0.;
+  // A spilling section fans out down the face. Air entrained behind it
+  // stretches into torn sheets and then separates into islands of bubbles.
+  if(band>.001){
+    vec3 w=waveTrain(world.xz,si,t);
+    vec2 side=vec2(-si.z,si.y);
+    float surge=sin(w.x),front=cos(w.x);
+    // Carry white water inland with the crest, then pull it seaward in the trough.
+    vec2 flow=world.xz+si.yz*(.59*surge+.095*sin(w.x*2.))+.11*side*sin(w.x+world.z);
+    vec4 eddy=texture(frothTex,flow*.127+vec2(.038,-.017)*t);
+    vec2 warp=(eddy.rg-.5)*.20;
+    vec4 filaments=texture(frothTex,(flow+warp)*.46+vec2(-.042,.019)*t);
+    vec4 bubbles=texture(frothTex,(flow+warp*.7)*1.78+vec2(.053,.032)*t);
+    float torn=eddy.r*.46+filaments.r*.37+bubbles.g*.17;
+    float phase=w.x+(torn-.5)*1.38+(eddy.g-.5)*.81;
+    float spill=smoothstep(-1.2,.6,w.z+2.6*(torn-.5));
+    float impact=spill*(1.-smoothstep(.44,2.8,w.z));
+    float bore=smoothstep(-.2,1.65,w.z);
+    float head=smoothstep(.66,.956,cos(phase-.28))*impact;
+    float tongue=smoothstep(.25,.92,cos(phase-.28))*bore;
+    float wake=smoothstep(-.72,.90,cos(phase+1.10))*spill;
+    float shallows=1.-smoothstep(.06,.29,closeDepth);
+    float runup=shallows*smoothstep(-.045,.05,closeDepth)*bore*smoothstep(-.6,.1,front);
+    float lee=texture(shelterMap,map).g;
+    float air=head*.78+tongue*.49+wake*.31+runup*.34+lee*wake*.10;
+    float cell=filaments.b*.32+bubbles.b*.24+filaments.g*.44;
+    float flecks=texture(frothTex,flow*1.34+eddy.rg*.27+vec2(.036,-.074)*t).g;
+    air+=.29*(flecks-.56)+.51*(eddy.g-.51);
+    float coverage=smoothstep(.36,.94,air+2.75*(torn-.49)+.72*(cell-.43));
+    float lace=cell*smoothstep(.08,.66,air+.38*(torn-.5));
+    float rim=(1.-smoothstep(.013,.09,closeDepth))*bore*(.48+.5*front);
+    foam=band*spill*clamp(.085*air+.76*coverage+.45*lace+rim*(.47+cell),0.,1.);
+    // A thin, terrain-clinging lace survives the first retreat instead of a
+    // uniform white blanket; its sideways warp reads as backwash fingers.
+    float backwash=runup*(.42+.58*filaments.g)*smoothstep(.24,.78,filaments.b);
+    foam=max(foam,band*backwash*(.16+.24*flecks));
+    foam*=mix(.65,1.,smoothstep(.25,.79,w.y))*(.28+.29*bubbles.a+.27*bubbles.r+.25*filaments.g+.27*flecks);
+    turbid=band*spill*(.31+.58*wake+.23*eddy.g)*smoothstep(.01,.22,closeDepth);
+    vec3 sediment=mix(vec3(.068,.23,.215),vec3(.255,.265,.174),shallows*.7+eddy.r*.25);
+    body=mix(body,sediment*down,clamp(turbid*.63,0.,.8));
+    body+=vec3(.014,.092,.068)*down*max(0.,front)*band*(1.-spill);
+    NN=normalize(NN+vec3(filaments.g-.5,0.,bubbles.g-.5)*(.35+1.10*foam)*band);
+    fres=.034+.82*pow(1.-clamp(dot(V,NN),0.,1.),4.);
+  }
   float rimA=atan(world.z/124.,world.x/164.);
   float rimR=length(world.xz/vec2(164.,124.))/(1.+.052*sin(rimA*3.+.45)+.025*sin(rimA*7.-1.2));
-  float margin=smoothstep(.965,.990,rimR)*(1.-smoothstep(1.002,1.027,rimR))*(1.-reefGaps(rimA,rimR));
-  float foamPatch=.48+.52*smoothstep(.35,.69,n(world.xz*.31+vec2(t*.012,-t*.009)))*smoothstep(.12,.60,n(world.xz*.87+vec2(4.2,-1.7)));
-  float sandy=1.-.48*smoothstep(.62,.83,n(world.xz*.55+vec2(8.1,2.3)));
-  float outer=margin*foamPatch*sandy*(.58+.42*lace)*marine;
-  float foam=marine*clamp(leading*.76+touchdownFoam*.48+after*.34+retained*.48+outer*.86,0.,.88);
-  // Broken waves stir carbonate sand into the water column and roll ashore as
-  // a white bore; behind it the inner surf zone stays milky and sand-green.
-  float inner=marine*smoothstep(-6.6,-4.4,si.x)*(1.-smoothstep(-.3,1.,si.x));
-  float surfZ=marine*smoothstep(-10.,-6.2,si.x)*(1.-smoothstep(.8,2.6,si.x));
-  float churn=max(smoothstep(.15,.85,sin(phase+.9)),history);
-  float plume=.55+.45*smoothstep(.28,.72,n(world.xz*.19+si.yz*t*.22+vec2(t*.031,-t*.017)));
-  float turbid=clamp((surfZ*(.42+.58*churn)*plume+inner*.30)*(1.-exp(-max(closeDepth,.02)*4.)),0.,1.);
-  float plumeTone=n(world.xz*.47+vec2(-t*.05,t*.04));
-  vec3 murk=mix(vec3(.060,.090,.068),vec3(.115,.118,.080),smoothstep(.25,.75,plumeTone))*down*(.85+.30*n(world.xz*1.6+vec2(t*.22,-t*.13)));
-  body=mix(body,murk,turbid*.92);
-  // Bubble lacework stretched by the backwash and the next bore.
-  vec2 lp=mat2(.9,.44,-.44,.9)*world.xz*vec2(1.6,3.2)+si.yz*t*.55;lp+=vec2(n(world.xz*.9+t*.1),n(world.xz*.9-3.))*1.3;
-  float streak=smoothstep(.62,.90,laceF(lp))*smoothstep(.45,.8,n(world.xz*.7+vec2(t*.1,0.)));
-  foam=max(foam,streak*surfZ*churn*.42);
-  float boreFront=smoothstep(.42,.93,sin(phase))*inner,boreTrail=smoothstep(.30,.95,sin(phase+.8))*inner;
-  float bore=clamp(boreFront*(.80+.20*torn)+boreTrail*(.35+.45*lace),0.,1.);
-  foam=max(foam,bore*.97);
+  if(rimR>.94&&rimR<1.07){
+    float margin=smoothstep(.965,.990,rimR)*(1.-smoothstep(1.002,1.027,rimR))*(1.-reefGaps(rimA,rimR));
+    vec4 outerFoam=texture(frothTex,world.xz*.051+vec2(.018,-.025)*t);
+    foam=max(foam,margin*smoothstep(.27,.68,outerFoam.r+.23*outerFoam.b)*marine*.88);
+  }
 
   vec3 R=reflect(-V,NN);R.y=abs(R.y);vec3 env=skyRad(R);
   if(reflOn>.5){vec4 rf=texture(reflTex,gl_FragCoord.xy*screenInv+NN.xz*.035/(1.+length(world-eye)*.02));env=mix(env,rf.rgb,rf.a);}
   vec3 c=body*(1.-fres)+env*fres;
   float backlit=pow(max(dot(-V,sunDir),0.),3.);c+=vec3(.03,.36,.28)*sunColor*waterSh*clamp(crest,0.,1.)*(.25+1.4*backlit)*marine*.35;
-  vec3 Nf=normalize(NN+vec3(0.,.6,0.));vec3 foamRad=vec3(.80,.84,.84)*(sunColor*max(dot(Nf,sunDir),0.)*waterSh+shAmbient(Nf));
+  vec3 Nf=normalize(NN+vec3(0.,.6,0.));vec3 foamRad=vec3(.78,.82,.82)*(sunColor*mix(.17,.73,max(dot(Nf,sunDir),0.))*waterSh+shAmbient(Nf));
   float cats=marine*pow(max(0.,sin(dot(world.xz,vec2(.63,-.34))*2.8-t*4.4+fb(world.xz*.34)*4.)),18.)*(.18+.82*stormBlend);c=mix(c,foamRad,cats*(.10+.30*stormBlend));
   c+=sunColor*3.14159*ggxSpec(NN,V,sunDir,.085+.05*gust+.08*stormBlend,.02)*waterSh*(1.-foam);
   c=mix(c,foamRad,foam);
   c=applyFog(c,world,eye);
-  c=mix(c,farSea(-V),smoothstep(210.,470.,length(world.xz)));
-  float seaA=mix(.95,smoothstep(.045,.18,closeDepth),shoreBand(si.x));seaA=max(seaA,max(turbid*.9,foam*.95)*smoothstep(.0,.05,closeDepth));
+  if(length(world.xz)>210.)c=mix(c,farSea(-V),smoothstep(210.,470.,length(world.xz)));
+  float seaA=mix(.98,smoothstep(.002,.052,closeDepth),shoreBand(si.x));
+  seaA=max(seaA,foam*smoothstep(-.003,.028,closeDepth));
   emit(c,seaA,0.,0.);
-}`;
-    // Connected crest slots turn the steepening surface into forward-curving
-    // geometry.  Each slot advances across a coast contour as one train while
-    // a small station phase offset lets the break peel around bays and reefs.
-    const breakerV = `#version 300 es
-precision highp float;
-layout(location=0) in vec4 a;       // coast x/z, global slot, curled profile
-layout(location=1) in float coastArc;
-uniform mat4 m;
-uniform float t;
-out vec3 world, N;
-out vec2 frothUV;                   // metres: cumulative coast arc, face travel
-out float foam, breakAmt, crestProfile, collapseAmt;
-${shoreGLSL}
-void main(){
-  const float TAU=6.283185;
-  vec2 coast=a.xy;
-  vec3 coastInfo=shoreInfo(coast);
-  // Neighbouring stations retain a global cycle identity; only the solved
-  // zero-contour moves shoreward, so the coast cannot tear on a slot wrap.
-  float cycle=floor(t*2.48/TAU);
-  float j=a.z-2.-cycle;
-  float target=1.570796+TAU*j;
-  float desired=-5.7;
-  vec3 s=coastInfo;
-  for(int k=0;k<3;k++){
-    vec2 probe=coast+coastInfo.yz*desired;
-    s=shoreInfo(probe);
-    float phase=shorePhase(probe,s,t);
-    vec2 stepProbe=probe+s.yz*.22;
-    float slope=(shorePhase(stepProbe,shoreInfo(stepProbe),t)-phase)/.22;
-    desired+=clamp((target-phase)/max(.38,slope),-3.1,3.1);
-  }
-  vec2 center=coast+coastInfo.yz*desired;
-  s=shoreInfo(center);
-  center+=s.yz*(desired-s.x);
-  s=shoreInfo(center);
-  float q=a.w;
-  float set=shoreSet(center,t);
-  float pulse=smoothstep(.17,.72,max(0.,sin(shorePhase(center,s,t))));
-  float peel=.5+.5*sin(dot(coast,vec2(.15,-.10))+t*.20+.4*sin(dot(coast,vec2(.041,.083))));
-  float peelGate=smoothstep(.18,.72,peel);
-  float energy=marineAt(coast)*smoothstep(-7.0,-5.65,desired)*(1.-smoothstep(-1.15,-.35,desired))*pulse*peelGate;
-  // The rising shoal first rounds up, then throws forward and finally loses
-  // its overhang into a low collapsing nose as it reaches shallow water.
-  float roll=smoothstep(-6.5,-3.6,desired)*(.62+.38*peel);
-  float collapse=smoothstep(-2.25,-.55,desired);
-  float bend=smoothstep(.54,1.,q);
-  float throwAmount=mix(.72,1.72,roll)*(1.-.70*collapse);
-  float forward=-.80+2.14*q-throwAmount*bend+collapse*(.26+.36*q);
-  vec2 p=center+s.yz*forward;
-  float curl=sin(q*3.14159)*(.25+.92*smoothstep(.06,.70,q));
-  float lip=smoothstep(.47,.92,q);
-  float height=curl*(.29+.42*set)*energy*(1.-.48*collapse);
-  world=vec3(p.x,surfWave(p,t)+height,p.y);
-  float u=clamp((q-.54)/.46,0.,1.);
-  float bendD=6.*u*(1.-u)/.46;
-  float forwardD=2.14-throwAmount*bendD+collapse*.36;
-  float curlD=3.14159*cos(q*3.14159)*(.25+.92*smoothstep(.06,.70,q));
-  vec3 along=vec3(-s.z,0.,s.y);
-  vec3 across=vec3(s.y*forwardD,curlD*(.38+.34*set)*energy,s.z*forwardD);
-  N=normalize(cross(along,across));
-  frothUV=vec2(coastArc,q*1.45+height*.18);
-  foam=lip*energy*(.42+.58*smoothstep(.48,.82,sin(shorePhase(center,s,t))));
-  breakAmt=energy;
-  crestProfile=q;
-  collapseAmt=collapse;
-  gl_Position=m*vec4(world,1.);
-}`;
-    const breakerF = `#version 300 es
-precision highp float;
-in vec3 world, N;
-in vec2 frothUV;
-in float foam, breakAmt, crestProfile, collapseAmt;
-uniform vec3 eye;
-uniform float t, coastPerimeter;
-uniform highp sampler2DShadow nearShadowMap;uniform mat4 nearLightM;
-${commonGLSL}
-float brkShadow(vec3 p){vec4 q=nearLightM*vec4(p,1.);q.xyz=q.xyz/q.w*.5+.5;if(q.x<.002||q.x>.998||q.y<.002||q.y>.998||q.z>1.)return 1.;return texture(nearShadowMap,vec3(q.xy,q.z-.0009));}
-float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
-float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
-vec2 h2(vec2 p){return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453);}
-// Derivative-filtered centimetric air voids sit inside already-white foam.
-// They never add a bright ring on otherwise clear water.
-float bubblePit(vec2 p){
-  vec2 cell=floor(p),f=fract(p);
-  float nearest=9.,radius=.25;
-  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
-    vec2 g=vec2(float(x),float(y)),seed=h2(cell+g);
-    vec2 center=g+vec2(.13)+seed*.74-f;
-    float d=length(center),r=.12+.22*h(cell+g+vec2(8.7,3.1));
-    if(d<nearest){nearest=d;radius=r;}
-  }
-  float aa=max(fwidth(p.x),fwidth(p.y))*1.35;
-  return 1.-smoothstep(radius*.25,radius*.76+aa,nearest);
-}
-// Crossfade only the closing twelve metres of the baked coast arc.  It makes
-// procedural froth periodic without corrupting the true metric coordinate.
-float seamNoise(vec2 p,float staticArc,float scale){
-  float core=n(p*scale);
-  float wrapped=n(vec2((p.x-coastPerimeter)*scale,p.y*scale));
-  float coreWeight=1.-smoothstep(coastPerimeter-12.,coastPerimeter,staticArc);
-  return mix(wrapped,core,coreWeight);
-}
-void main(){
-  if(breakAmt<.018)discard;
-  vec3 V=normalize(eye-world);
-  vec3 sun=normalize(vec3(-.64,.48,.55));
-  float sparkle=pow(max(dot(reflect(-sun,normalize(N)),V),0.),32.);
-  float face=smoothstep(.09,.27,crestProfile)*(1.-smoothstep(.73,.98,crestProfile));
-  float falling=smoothstep(.36,.86,crestProfile);
-  vec2 froth=frothUV+vec2(t*.21,-t*.43);
-  float broad=seamNoise(froth,frothUV.x,.42);
-  float torn=seamNoise(froth+vec2(13.2,-5.7),frothUV.x,1.22);
-  float clumps=smoothstep(.36,.64,broad)*(.55+.45*smoothstep(.37,.70,torn));
-  float lace=clumps*(.70+.30*laceF(froth*7.3+vec2(5.4,-3.1)));
-  // Real shore break is not glass: the face carries sand sucked off the bottom,
-  // the throwing lip and everything after the collapse is aerated white water.
-  float sandLoad=clamp((1.-smoothstep(.12,.62,crestProfile))*.75+collapseAmt*.45,0.,1.);
-  float white=max(foam*(.55+.45*lace),falling*(.78+.22*lace)*breakAmt);
-  white=max(white,collapseAmt*(.62+.38*lace)*smoothstep(.18,.55,crestProfile));
-  float edge=smoothstep(.035,.16,crestProfile)*(1.-smoothstep(.90,1.,crestProfile));
-  float alpha=breakAmt*(face*(.36+.26*sandLoad)+white*.96)*edge;
-  if(alpha<.022)discard;
-  vec3 Nn=normalize(N);if(dot(Nn,V)<0.)Nn=-Nn;
-  vec3 down=sunColor*sunDir.y+shAmbient(vec3(0.,1.,0.));
-  vec3 waterRad=mix(vec3(.004,.030,.030),vec3(.012,.075,.062),max(0.,Nn.y)*.58+.16)*lumOf(down);
-  waterRad=mix(waterRad,mix(vec3(.040,.070,.050),vec3(.095,.100,.068),sandLoad)*lumOf(down),.45+.5*sandLoad);
-  vec3 R=reflect(-V,Nn);R.y=abs(R.y);float fr=.02+.98*pow(1.-max(dot(Nn,V),0.),5.);waterRad=waterRad*(1.-fr)+skyRad(R)*fr;
-  float bsh=brkShadow(world);
-  float thin=face*(1.-white)*smoothstep(.15,.65,crestProfile),back=pow(max(dot(-V,sunDir),0.),3.);waterRad+=vec3(.05,.34,.27)*sunColor*bsh*thin*(.20+1.6*back)*breakAmt*(1.-.65*sandLoad);
-  vec3 Nf=normalize(Nn+vec3(0.,.5,0.));vec3 foamRad=vec3(.84,.88,.88)*(sunColor*max(dot(Nf,sunDir),0.)*bsh+shAmbient(Nf))+vec3(.9)*sunColor*bsh*back*.12;
-  vec3 c=mix(waterRad,foamRad,clamp(white*1.18,0.,1.));
-  c+=sunColor*3.14159*ggxSpec(Nn,V,sunDir,.14,.02)*(1.-white)*bsh;
-  c=applyFog(c,world,eye);
-  emit(c,alpha,0.,0.);
 }`;
     const meshV = `#version 300 es
 precision highp float;
@@ -701,7 +681,24 @@ void main(){if(world.y<clipY)discard;if(leafFlag>.5||twigFlag>.5){float df=abs(d
   float soil=smoothstep(.26,.52,steep)*(1.-smoothstep(.62,.85,steep))*smoothstep(5.,11.,world.y)*(1.-smoothstep(44.,58.,world.y))*smoothstep(.55,.95,flowW*1.25+.30*hn);
   base=mix(base,vec3(.43,.22,.12)*(.82+.30*n(world.xz*.9)),soil*.80);
   float moss=smoothstep(.45,.85,flowW)*(1.-smoothstep(.55,.85,steep))*smoothstep(5.,12.,world.y);base=mix(base,vec3(.10,.19,.06)*(.75+.5*n(world.xz*1.7)),moss*.70);wetM=max(wetM,moss*.25);
-  float cinder=smoothstep(57.,69.,world.y+5.*hn);base=mix(base,mix(vec3(.30,.15,.10),vec3(.18,.12,.10),n(world.xz*1.3))*(.8+.3*n(world.xz*4.1)),cinder*.75*(1.-moss));
+  // Broken basalt faces, smaller drainage cuts and reddish scree. Use the
+  // baked flow and normals here without disturbing any walkable surfaces.
+  float mountain=smoothstep(18.,42.,world.y);
+  if(mountain>.001){
+    vec2 p=world.xz+vec2(10.,4.), downhill=p/max(1.,length(p));
+    vec2 across=vec2(-downhill.y,downhill.x);
+    vec2 cutUV=(p-.68*downhill*length(p))*.76;
+    float block=fb(cutUV+vec2(.11*world.y,-.05*world.y));
+    float fissure=abs(fb(cutUV*2.07+block*.65)-.84);
+    float groove=(1.-smoothstep(.012,.11,fissure))*(.45+.55*hn);
+    float cinder=smoothstep(49.,67.,world.y+6.*hn-3.*block);
+    float faceTone=smoothstep(.38,1.23,block+.3*hn-.13*flowW);
+    vec3 scoria=mix(vec3(.136,.109,.092),vec3(.415,.251,.173),faceTone);
+    base=mix(base,scoria,cinder*.69*(1.-moss));
+    base*=1.+mountain*(.28*(block-.87)+.18*(hn-.68)-.26*groove);
+    vec2 ledge=across*(block-.84)*.71+downhill*(hn-.65)*.33;
+    N=normalize(N+vec3(ledge.x,-groove*.16,ledge.y)*mountain);
+  }
   float fresh=smoothstep(.10,.55,lavaNear+.15*(n(world.xz*.6)-.5));base=mix(base,vec3(.060,.056,.052)*(.8+.4*n(world.xz*2.3)),fresh*.92);roughM=mix(roughM,.55,fresh);}float wallMat=step(albedo.g,-.5),palmMat=step(albedo.b,-.65),lavaMat=step(albedo.b,-.1)*(1.-palmMat),lavaGlow=0.;if(wallMat>.5){float face=world.x*.7071-world.z*.7071;vec2 wu=vec2(face,world.y);float coarse=fb(wu*vec2(.32,.44));float strata=.55*fb(wu*vec2(1.1,1.7))+.28*fb(wu*vec2(3.2,4.7))+.17*n(wu*vec2(8.4,11.));float pits=smoothstep(.72,.96,n(wu*vec2(5.1,7.3)+vec2(coarse*3.)));float joint=smoothstep(.78,.96,abs(sin(face*1.65+world.y*.42+coarse*5.)));float moss=smoothstep(.61,.84,fb(wu*.62+vec2(3.,-2.)))*smoothstep(.35,.94,N.y+.34);base=mix(vec3(.20,.22,.23),vec3(.43,.38,.31),strata*.62+.18*coarse);base*=1.-joint*.28-pits*.13;base=mix(base,base*vec3(.46,.68,.43),moss*.38);float wet=pow(max(dot(normalize(eye-world),reflect(normalize(sun),N)),0.),28.);base+=vec3(.035,.046,.05)*wet*(1.-moss*.7);roughM=.58;wetM=.25*(1.-moss);}if(palmMat>.5){float fibre=.5+.5*sin(world.y*38.+world.x*3.1+world.z*2.7);float scar=smoothstep(.82,.96,n(vec2(world.y*1.9,world.x*3.+world.z)));base=mix(vec3(.31,.29,.23),vec3(.58,.53,.40),fibre*.52);base*=1.-scar*.28;roughM=.78;}if(lavaMat>.5){
   vec2 lp=world.xz;float flow=routeS,fragment=max(length(dFdx(lp)),length(dFdy(lp)));
   float grain=n(lp*38.)*.59+n(lp*83.)*.41,coarse=fb(lp*1.26+vec2(.23*world.y));
@@ -759,9 +756,18 @@ void main(){if(world.y<clipY)discard;if(leafFlag>.5||twigFlag>.5){float df=abs(d
   float detritus=smoothstep(.38,.81,fb(uv*.71+fb(uv*.17))*.74+grit2.g*.21);vec3 litter=vec3(.19,.127,.065)*(.64+.64*grit.r);
   base=mix(base,litter,green*detritus*.40);
   base*=1.+green*((grit.r-.52)*.44+(grit2.b-.53)*.26);
-  if(world.y<.43){float wet=0.;
-    for(int i=0;i<7;i++){float age=float(i)*.46;wet=max(wet,smoothstep(-.055,.018,surfWave(uv,time-age)-world.y)*exp(-age*.42));}
-    wet*=smoothstep(.01,.70,beach);vec3 shoreWet=shoreInfo(uv);float marine=marineAt(uv),polish=smoothstep(-1.2,2.7,shoreWet.x)*(1.-smoothstep(-1.,8.,shoreWet.x));float head=surfWave(uv,shoreWet,time)-world.y,film=smoothstep(-.014,.010,head)*shoreBand(shoreWet.x)*smoothstep(.01,.70,beach),runFoam=marine*film*smoothstep(.72,.96,sin(shorePhase(uv,shoreWet,time)))*smoothstep(.35,.85,laceF(uv*5.5-shoreWet.yz*time*.72)*(.55+.45*n(mat2(.8,.6,-.6,.8)*uv*1.3)));base=mix(base,base*vec3(.54,.64,.68),max(max(wet,film*.64),polish*.18));base=mix(base,vec3(.91,.94,.86),runFoam*.42);wetM=max(wetM,max(max(wet,film),polish*.45)*(1.-runFoam));
+  if(world.y<.43&&world.y>-.65&&beach>.01){
+    vec3 coast=shoreLocal;float sea=marineAt(uv),wet=0.;
+    float head=coastalHeight(uv,coast,time,sea)-world.y;
+    // A receding wave leaves a dark, glossy strandline that dries gradually.
+    for(int i=1;i<=6;i++){
+      float age=float(i)*.62;
+      float past=coastalHeight(uv,coast,time-age,sea)-world.y;
+      wet=max(wet,smoothstep(-.04,.025,past)*exp(-age*.33));
+    }
+    float film=smoothstep(-.035,.016,head),damp=max(wet,film)*beach;
+    base*=mix(vec3(1.),vec3(.77,.82,.85),damp);
+    wetM=max(wetM,damp);
   }
 }
 if(landPass){
@@ -799,7 +805,11 @@ vec3 cpj=world+sunDir*((300.-world.y)/sunDir.y);float cloudShade=cloudCover(cpj.
   float ndl=dot(Nl,sunDir),sunVis=sunShadow(.00025+.00065*(1.-max(N.y,0.)));
   vec3 Esun=sunColor*mix(1.,.36,cloudShade)*sunVis*(landPass?mix(.80,1.,canopy):1.);
   float skyOcc=landPass?mix(.40,1.,canopy)*mix(.50,1.,contact)*mix(.22,1.,routeS):(foliage>.5?.72:mix(.82,1.,max(N.y,0.)));
-  vec3 amb=shAmbient(Nl)*skyOcc;
+  // Lift downward-facing leaves and the shaded sides of trunks with light
+  // bounced from the forest floor. Preserve occlusion at ground contacts.
+  vec3 skyFill=shAmbient(vec3(0.,1.,0.));
+  vec3 bounce=(skyFill*vec3(.54,.49,.36)+sunColor*vec3(.093,.087,.054))*(1.-.52*max(0.,Nl.y));
+  vec3 amb=(shAmbient(Nl)*1.16+bounce)*sqrt(skyOcc);
   vec3 lit=alb*(Esun*max(ndl,0.)+amb);
   if(foliage>.5)lit+=alb*vec3(.95,1.12,.42)*sunColor*mix(1.,.36,cloudShade)*mix(.30,1.,sunVis)*max(-ndl,0.)*.70;
   float rough=foliage>.5?mix(.42,.16,wetG):mix(landPass?mix(roughM,.64,rock):roughM,.10,wetM);
@@ -814,7 +824,7 @@ vec3 cpj=world+sunDir*((300.-world.y)/sunDir.y);float cloudShade=cloudCover(cpj.
     const markV = `#version 300 es
 precision highp float;layout(location=0)in vec3 p;layout(location=1)in vec3 foot;layout(location=2)in vec3 c;uniform mat4 m;out vec3 world,col,localFoot;void main(){world=p;col=c;localFoot=foot;gl_Position=m*vec4(p,1.);}`;
     const markF = `#version 300 es
-precision highp float;in vec3 world,col,localFoot;uniform sampler2D ground;uniform float t;uniform sampler2D fallDensity;uniform highp sampler2DShadow nearShadowMap;uniform mat4 nearLightM;uniform vec3 eye;${shoreGLSL}${commonGLSL}
+precision highp float;in vec3 world,col,localFoot;uniform highp sampler2D ground;uniform float t;uniform sampler2D fallDensity;uniform highp sampler2DShadow nearShadowMap;uniform mat4 nearLightM;uniform vec3 eye;${shoreGLSL}${commonGLSL}
 float markShadow(vec3 p){vec4 q=nearLightM*vec4(p,1.);q.xyz=q.xyz/q.w*.5+.5;if(q.x<.002||q.x>.998||q.y<.002||q.y>.998||q.z>1.)return 1.;return texture(nearShadowMap,vec3(q.xy,q.z-.0007));}
 float pad(vec2 p,vec2 c,vec2 r){return (length((p-c)/r)-1.)*min(r.x,r.y);}
 float unionRound(float a,float b,float k){float h=max(0.,k-abs(a-b));return min(a,b)-h*h/(4.*k);}
@@ -828,7 +838,7 @@ float footBed(vec2 p){
  return min(s,pad(p,vec2(.099,.046),vec2(.010,.007)));
 }
 float grit(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
-void main(){float bed=texture(ground,world.xz/vec2(300.,200.)+.5).r*4.-2.;if(surfWave(world.xz,t)-bed>-.003)discard;
+void main(){float bed=beachFloor(ground,world.xz);if(surfWave(world.xz,t)-bed>-.003)discard;
  float fade=abs(localFoot.z),wet=step(localFoot.z,0.);vec2 q=localFoot.xy/max(.08,fade);
  float d=footBed(q),aa=clamp(fwidth(d),.0007,.004),s=1.-smoothstep(-aa,aa,d);
  float rim=1.-smoothstep(.0007,.0048,abs(d-.0021));if(s+rim<.008)discard;
@@ -861,7 +871,7 @@ float cover=.69+.19*uv.y+.105*sin(wp.y*1.25+.8*sin(wp.z*1.8)+wp.x*.53);
 vec3 alb=linearOf(a.rgb*.41*(.37+.77*col)*1.18)*mix(vec3(1.),eco,.55);float l=lumOf(alb);alb=mix(vec3(l),alb,.74)*vec3(1.08,1.,.86);
 float dist=length(wp.xz-eye.xz),sunVis=mix(cardShadow(shadowMap,lightM,.0016),cardShadow(nearShadowMap,nearLightM,.0045),1.-smoothstep(20.,26.,dist));
 vec3 V=normalize(eye-wp),E=sunColor*sunVis;float ndl=dot(roundN,sunDir);
-vec3 amb=shAmbient(roundN)*cover*.80;
+vec3 amb=(shAmbient(roundN)+shAmbient(vec3(0.,1.,0.))*.44+sunColor*vec3(.061,.063,.037))*sqrt(cover);
 vec3 lit=alb*(E*max(ndl,0.)*mix(.70,1.,cover)+amb);
 lit+=alb*vec3(.95,1.12,.42)*E*pow(max(dot(-V,sunDir),0.),2.)*.55*(1.-.6*max(ndl,0.));
 lit*=windLight;lit=applyFog(lit,wp,eye);
@@ -939,7 +949,7 @@ vec3 down=sunColor*sunDir.y*.6+shAmbient(vec3(0.,1.,0.));vec3 Rp=reflect(normali
 else{float a=n(world.xz*.55),b=n(world.xz*1.35+3.);float ropes=.55+.45*sin(world.x*4.2+world.z*1.8+6.*a)+.22*sin(world.z*8.-world.x*2.+b*5.);float crest=smoothstep(.64,.88,ropes);float crack=smoothstep(.90,.975,n(world.xz*1.7+vec2(t*.03,0.))+.18*ropes);vec3 rock=mix(vec3(.10,.105,.10),vec3(.34,.33,.30),crest*.63);rock+=vec3(.055)*pow(max(ropes,0.),9.);vec3 c=linearOf(rock)*(sunColor*sunDir.y+shAmbient(vec3(0.,1.,0.)))+vec3(3.,.4,.03)*crack*.22;emit(applyFog(c,world,eye),1.,.2,crack*.22);}}`;
     const spriteV = `#version 300 es
 precision highp float;layout(location=0)in vec4 p;layout(location=1)in vec4 tint;uniform mat4 m;uniform vec2 viewport;uniform float tanHalfFov;out vec4 col;out vec3 spw;out float variant,rainMark;
-void main(){col=tint;spw=p.xyz;rainMark=step(1.2,tint.a);variant=fract(float(gl_VertexID)*.618034)*19.7;gl_Position=m*vec4(p.xyz,1.);gl_PointSize=p.w*viewport.y*(1.+rainMark*.7)/(2.*tanHalfFov*max(.01,gl_Position.w));}`;
+void main(){col=tint;spw=p.xyz;rainMark=step(1.2,tint.a);variant=(tint.g>1.06?fract(tint.r*167.9):fract(float(gl_VertexID)*.618034))*19.7;gl_Position=m*vec4(p.xyz,1.);gl_PointSize=p.w*viewport.y*(1.+rainMark*.7)/(2.*tanHalfFov*max(.01,gl_Position.w));}`;
     const spriteF = `#version 300 es
 precision highp float;in vec4 col;in vec3 spw;in float variant,rainMark;uniform vec3 eye;${commonGLSL}
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
@@ -955,11 +965,11 @@ precision highp float;layout(location=0)in vec4 a;uniform mat4 m;uniform vec3 ey
 float hash(vec2 p){return fract(sin(dot(p,vec2(81.17,41.31)))*43758.5453);}
 void main(){float nearLayer=step(a.z,.65),heightSeed=hash(a.xy+17.3),speedSeed=hash(a.xy+41.7);vec3 span=mix(vec3(68.,36.,64.),vec3(32.,18.,30.),nearLayer);vec3 velocity=vec3(.87*(4.4+speedSeed*3.2),-(12.2+speedSeed*6.6),.49*(4.4+speedSeed*3.2));vec3 seed=vec3(a.x*span.x,a.z*span.y,heightSeed*span.z);vec3 torus=mod(seed+velocity*time-eye+span*.5,span)-span*.5;vec3 head=eye+torus;float exposure=.009+.016*speedSeed;vec3 tail=head-velocity*exposure;vec3 point=mix(tail,head,a.w);rainXZ=point.xz;rainY=point.y;taper=mix(.14,1.,a.w);edgeFade=1.-smoothstep(.72,.98,max(abs(torus.x)/(span.x*.5),max(abs(torus.y)/(span.y*.5),abs(torus.z)/(span.z*.5))));gl_Position=m*vec4(point,1.);}`;
     const rainF = `#version 300 es
-precision highp float;in vec2 rainXZ;in float rainY,taper,edgeFade;uniform float time,stormBlend;uniform sampler2D ground;${shoreGLSL}${commonGLSL}
-void main(){float floor=texture(ground,rainXZ/vec2(300.,200.)+.5).r*4.-2.;float surface=max(floor,surfWave(rainXZ,time))+.10;if(rainY<=surface)discard;emit(linearOf(vec3(.58,.72,.82))*(shAmbient(vec3(0.,1.,0.))*1.7+sunColor*.15),.34*stormBlend*taper*edgeFade,0.,0.);}`;
+precision highp float;in vec2 rainXZ;in float rainY,taper,edgeFade;uniform float time,stormBlend;uniform highp sampler2D ground;${shoreGLSL}${commonGLSL}
+void main(){float floor=beachFloor(ground,rainXZ);float surface=max(floor,surfWave(rainXZ,time))+.10;if(rainY<=surface)discard;emit(linearOf(vec3(.58,.72,.82))*(shAmbient(vec3(0.,1.,0.))*1.7+sunColor*.15),.34*stormBlend*taper*edgeFade,0.,0.);}`;
     const rainRingV = `#version 300 es
-precision highp float;layout(location=0)in vec4 a;uniform mat4 m;uniform vec3 eye;uniform float time,stormBlend;uniform sampler2D ground;out float wet;${shoreGLSL}
-float ringHash(vec2 p){return fract(sin(dot(p,vec2(71.13,29.47)))*43758.5453);}void main(){vec2 span=vec2(58.,52.);float cycle=floor(time*2.18+a.z),age=fract(time*2.18+a.z);vec2 anchor=vec2(a.x*span.x,a.y*span.y)+vec2(ringHash(vec2(a.z,cycle)),ringHash(vec2(a.z+11.7,cycle)))*span;vec2 torus=mod(anchor-eye.xz+span*.5,span)-span*.5;vec2 center=eye.xz+torus;float grow=smoothstep(.015,.32,age)*(1.-smoothstep(.54,.92,age)),radius=(.035+.32*age)*grow;vec2 p=center+vec2(cos(a.w),sin(a.w))*radius;float floor=texture(ground,p/vec2(300.,200.)+.5).r*4.-2.,surface=surfWave(p,time);wet=step(floor+.035,surface)*grow*(1.-smoothstep(.74,.98,max(abs(torus.x)/(span.x*.5),abs(torus.y)/(span.y*.5))));gl_Position=m*vec4(p.x,surface+.012,p.y,1.);}`;
+precision highp float;layout(location=0)in vec4 a;uniform mat4 m;uniform vec3 eye;uniform float time,stormBlend;uniform highp sampler2D ground;out float wet;${shoreGLSL}
+float ringHash(vec2 p){return fract(sin(dot(p,vec2(71.13,29.47)))*43758.5453);}void main(){vec2 span=vec2(58.,52.);float cycle=floor(time*2.18+a.z),age=fract(time*2.18+a.z);vec2 anchor=vec2(a.x*span.x,a.y*span.y)+vec2(ringHash(vec2(a.z,cycle)),ringHash(vec2(a.z+11.7,cycle)))*span;vec2 torus=mod(anchor-eye.xz+span*.5,span)-span*.5;vec2 center=eye.xz+torus;float grow=smoothstep(.015,.32,age)*(1.-smoothstep(.54,.92,age)),radius=(.035+.32*age)*grow;vec2 p=center+vec2(cos(a.w),sin(a.w))*radius;float floor=beachFloor(ground,p),surface=surfWave(p,time);wet=step(floor+.035,surface)*grow*(1.-smoothstep(.74,.98,max(abs(torus.x)/(span.x*.5),abs(torus.y)/(span.y*.5))));gl_Position=m*vec4(p.x,surface+.012,p.y,1.);}`;
     const rainRingF = `#version 300 es
 precision highp float;in float wet;uniform float stormBlend;${commonGLSL}void main(){if(wet<.004)discard;emit(linearOf(vec3(.72,.84,.88))*shAmbient(vec3(0.,1.,0.))*1.6,.24*stormBlend*wet,0.,0.);}`;
     const fallAccumV = `#version 300 es
@@ -1017,11 +1027,24 @@ precision highp float;precision highp sampler3D;in vec2 uv;uniform vec3 eye,forw
 ${commonGLSL}
 const float CB=220.,CT=430.;
 float hgp(float mu,float g){float g2=g*g;return (1.-g2)/(12.566*pow(1.+g2-2.*g*mu,1.5));}
-float cdens(vec3 p,float lod,bool detail){float h=(p.y-CB)/(CT-CB);if(h<0.||h>1.)return 0.;float cov=cloudCover(p.xz,time);if(cov<.02)return 0.;
- float prof=smoothstep(0.,.09,h)*smoothstep(1.,.35+.45*cov,h);vec3 q=p*.0031+vec3(time*.010,-time*.002,time*.006);float sh=textureLod(noise3,q,lod).r;
- float d=clamp((sh*prof-(1.-cov)*.9)/max(cov,.05),0.,1.);
- if(detail&&d>0.){float de=textureLod(noise3,q*3.7+vec3(0.,time*.004,0.),lod).g;d=clamp(d-(1.-de)*.30*(1.-.6*h),0.,1.);}
- return d;}
+float cdens(vec3 p,float lod,bool detail){
+  float h=(p.y-CB)/(CT-CB);
+  if(h<0.||h>1.)return 0.;
+  // Rotate the noise volume away from the axes of the weather map.
+  vec3 q=p*.00205+vec3(time*.00094,-time*.00021,time*.00054);
+  q.xz=mat2(.8,.6,-.6,.8)*q.xz;
+  vec3 shape=textureLod(noise3,q,lod).rgb;
+  float cov=cloudCover(p.xz+vec2(shape.z-.5,shape.g-.4)*102.,time);
+  if(cov<.035)return 0.;
+  float base=.05+.12*(shape.z-.45);
+  float prof=smoothstep(base,base+.15,h)*(1.-smoothstep(.18+.36*cov,.60+.40*cov,h));
+  float d=clamp((shape.r*prof-(1.-cov)*.64)/max(cov,.1),0.,1.);
+  if(detail&&d>0.){
+    float de=textureLod(noise3,q*3.7+vec3(0.,time*.001,0.),lod).g;
+    d=max(0.,d-(1.-de)*.27*(1.-.6*h));
+  }
+  return d;
+}
 void outC(vec3 L,float T){o=vec4(L,T);
 #if HDR
 o1=vec4(0.);
@@ -1036,7 +1059,7 @@ void main(){vec2 sc=uv*2.-1.;vec3 rd=normalize(forward+right*sc.x*aspect*tanHalf
    float sig=.030,h=(p.y-CB)/(CT-CB),ms=0.,a=1.,b=1.,c=1.;for(int k=0;k<3;k++){ms+=a*exp(-od*sig*b)*hgp(mu,.62*c);a*=.55;b*=.45;c*=.5;}
    float powder=1.-exp(-d*sig*dt*2.2);vec3 S=sunColor*3.14159*ms*mix(.55,1.,powder)+sunColor*.42*exp(-od*sig*.22)+mix(ambB,ambT,h);
    float Ts=exp(-d*sig*dt);L+=T*S*(1.-Ts);T*=Ts;if(T<.015)break;}}
- float far=exp(-(t0+.3*(t1-t0))*.00016);L=L*far+fogColor(rd)*(1.-T)*(1.-far);outC(L,T);}`;
+ float far=exp(-(t0+.3*(t1-t0))*.00027)*smoothstep(.038,.155,rd.y);L=L*far+fogColor(rd)*(1.-T)*(1.-far);outC(L,T);}`;
     const capF = `#version 300 es
 precision highp float;precision highp sampler3D;in vec2 uv;uniform sampler2D depth;uniform sampler3D noise3;uniform vec3 eye,forward,right,up,capC,capR;uniform float aspect,tanHalfFov,time;uniform vec4 proj;
 ${commonGLSL}
@@ -1072,17 +1095,19 @@ void main(){float heat=0.;for(int k=1;k<=6;k++)heat=max(heat,texture(aux,uv-vec2
  if(useVol>.5){vec4 v=texture(vol,uv);c=c*v.a+v.rgb;}
  c=mix(c,texture(bloom,uv).rgb,bloomStrength);
  float avg=exp(texture(adapt,vec2(.5)).r),ex=fixedExposure>0.?fixedExposure:exposureBase*clamp(pow(.60/avg,.6),.6,3.);
- c=acesFit(c*ex);c=max(mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.08),0.);c=mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));
- vec2 q=uv-.5;c*=1.-.30*dot(q,q);
+ c=acesFit(c*ex);
+ c=max(mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.035),0.);
+ c+=.032*sqrt(c)*(1.-clamp(c,0.,1.));
+ c=mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));
+ vec2 q=uv-.5;c*=1.-.17*dot(q,q);
  c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
  o=vec4(c,1.);}`;
     const copyF = `#version 300 es
 precision highp float;in vec2 uv;uniform sampler2D src;out vec4 o;void main(){o=texture(src,uv);}`;
-    let S, W, B, M, K, Q, G, F, PZ, FA, SD, SDL, RN, RR, POST = null, COPY = null, WAVES = null;
+    let S, W, M, K, Q, G, F, PZ, FA, SD, SDL, RN, RR, POST = null, COPY = null, WAVES = null;
     try {
       S = program(skyV, skyF);
       W = program(waterV, waterF);
-      B = program(breakerV, breakerF);
       M = program(meshV, meshF);
       K = program(markV, markF);
       Q = program(leafV, leafF);
@@ -1468,9 +1493,7 @@ precision highp float;in vec2 uv;uniform sampler2D src;out vec4 o;void main(){o=
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    const groundTex=gl.createTexture(),groundPixels=new Uint8Array(256*256);
-    for(let j=0;j<256;j++)for(let i=0;i<256;i++){let x=-150+300*i/255,z=-100+200*j/255;groundPixels[j*256+i]=Math.round((Math.max(-2,Math.min(2,H(x,z)))+2)*63.75);}
-    gl.bindTexture(gl.TEXTURE_2D,groundTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,256,256,0,gl.RED,gl.UNSIGNED_BYTE,groundPixels);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    const groundTex=gl.createTexture();
     // Compact coast distance/normal field.  Sources are every zero-height
     // crossing in the same generated terrain used by the collision mesh.
     const shoreW=160,shoreH=112,shoreStepX=300/(shoreW-1),shoreStepZ=200/(shoreH-1),shoreDistance=new Float32Array(shoreW*shoreH),shoreNormal=new Float32Array(shoreW*shoreH*2),shorePixels=new Uint8Array(shoreW*shoreH*4);
@@ -1522,16 +1545,63 @@ precision highp float;in vec2 uv;uniform sampler2D src;out vec4 o;void main(){o=
     for(let pass=0;pass<3;pass++){relax(true);relax(false);}
     for(let q=0;q<shoreDistance.length;q++)shoreDistance[q]*=waterCell[q]?-1:1;
     for(let j=0;j<shoreH;j++)for(let i=0;i<shoreW;i++){const q=j*shoreW+i,dl=shoreDistance[j*shoreW+Math.max(0,i-1)],dr=shoreDistance[j*shoreW+Math.min(shoreW-1,i+1)],du=shoreDistance[Math.max(0,j-1)*shoreW+i],dd=shoreDistance[Math.min(shoreH-1,j+1)*shoreW+i];let nx=(dr-dl)/(2*shoreStepX),nz=(dd-du)/(2*shoreStepZ),len=Math.hypot(nx,nz)||1;nx/=len;nz/=len;shoreNormal[q*2]=nx;shoreNormal[q*2+1]=nz;const p=q*4;shorePixels[p]=Math.round(Math.max(0,Math.min(255,(shoreDistance[q]/48*.5+.5)*255)));shorePixels[p+1]=Math.round((nx*.5+.5)*255);shorePixels[p+2]=Math.round((nz*.5+.5)*255);shorePixels[p+3]=bankMarine[q]?255:0;}
-    const shoreTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,shoreTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,shoreW,shoreH,0,gl.RGBA,gl.UNSIGNED_BYTE,shorePixels);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    // Preserve the historical scatter mask. For surf, seed *sub-cell* coast
+    // crossings instead of treating both banks of an entire cell as d = 0.
+    const surfField=new Float32Array(shorePixels.length);
+    {
+      const level=new Float32Array(waterCell.length), dist=new Float32Array(level.length).fill(1e4);
+      for(let k=0;k<level.length;k++)level[k]=shoreAt(k%shoreW,Math.floor(k/shoreW));
+      function crossing(k,q,step){
+        if(waterCell[q]===waterCell[k])return;
+        const f=level[k]/(level[k]-level[q]);
+        dist[k]=Math.min(dist[k],step*f);dist[q]=Math.min(dist[q],step*(1-f));
+      }
+      for(let k=0;k<level.length;k++){
+        if(k%shoreW)crossing(k,k-1,shoreStepX);
+        if(k>=shoreW)crossing(k,k-shoreW,shoreStepZ);
+      }
+      const diag=Math.hypot(shoreStepX,shoreStepZ);
+      for(const dir of [1,-1,1,-1]){
+        for(let k=dir>0?0:dist.length-1;k>=0&&k<dist.length;k+=dir){
+          const x=k%shoreW, prev=k-dir*shoreW;
+          if(x-dir>=0&&x-dir<shoreW)dist[k]=Math.min(dist[k],dist[k-dir]+shoreStepX);
+          if(prev<0||prev>=dist.length)continue;
+          dist[k]=Math.min(dist[k],dist[prev]+shoreStepZ,
+            x?dist[prev-1]+diag:1e4,x<shoreW-1?dist[prev+1]+diag:1e4);
+        }
+      }
+      for(let k=0;k<dist.length;k++)if(waterCell[k])dist[k]*=-1;
+      // Filter out grid-scale kinks before taking gradients. Breaks follow
+      // the larger shelf contour rather than wrapping around individual rocks.
+      const tmp=new Float32Array(dist.length);
+      for(let r=0;r<2;r++){
+        for(let k=0;k<dist.length;k++)tmp[k]=(2*dist[k]+dist[k%shoreW?k-1:k]+dist[k%shoreW<shoreW-1?k+1:k])*.25;
+        for(let k=0;k<dist.length;k++)dist[k]=(2*tmp[k]+(tmp[k-shoreW]??tmp[k])+(tmp[k+shoreW]??tmp[k]))*.25;
+      }
+      for(let k=0;k<dist.length;k++){
+        const x=k%shoreW,dx=(dist[x<shoreW-1?k+1:k]-dist[x?k-1:k])/shoreStepX,
+          dz=((dist[k+shoreW]??dist[k])-(dist[k-shoreW]??dist[k]))/shoreStepZ,len=Math.hypot(dx,dz)||1;
+        surfField.set([dist[k],dx/len,dz/len,bankMarine[k]],k*4);
+      }
+    }
+    const shoreTex=gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D,shoreTex);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,shoreW,shoreH,0,gl.RGBA,gl.FLOAT,surfField);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     // Bake actual upwind terrain shelter once. The sea-facing map edge is
     // deliberately open; ridges reduce the common travelling gust inland.
     const shelterPixels=new Uint8Array(shoreW*shoreH*4);
     for(let j=0;j<shoreH;j++)for(let i=0;i<shoreW;i++){const x=-150+i*shoreStepX,z=-100+j*shoreStepZ,here=H(x,z),w=.87,v=.49;let wall=0;for(let k=1;k<=11;k++){const d=k*4.2,up=H(x-w*d,z-v*d);wall=Math.max(wall,(up-here)/(3.5+d*.075));}const shelter=Math.max(.22,Math.min(1,1-wall*.72)),p=(j*shoreW+i)*4;shelterPixels[p]=Math.round(shelter*255);shelterPixels[p+1]=shelterPixels[p+2]=shelterPixels[p+3]=255;}
     const shelterTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,shelterTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,shoreW,shoreH,0,gl.RGBA,gl.UNSIGNED_BYTE,shelterPixels);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-    function shoreline(x,z){
+    function shoreline(x,z,fieldData=shorePixels){
       const u=Math.max(0,Math.min(shoreW-1,(x+150)/300*(shoreW-1))),v=Math.max(0,Math.min(shoreH-1,(z+100)/200*(shoreH-1))),i=Math.floor(u),j=Math.floor(v),fx=u-i,fz=v-j;
       const at=(a,b)=>(Math.max(0,Math.min(shoreH-1,b))*shoreW+Math.max(0,Math.min(shoreW-1,a)))*4,mix=(a,b,t)=>a+(b-a)*t;
-      const field=k=>mix(mix(shorePixels[at(i,j)+k],shorePixels[at(i+1,j)+k],fx),mix(shorePixels[at(i,j+1)+k],shorePixels[at(i+1,j+1)+k],fx),fz);
+      const field=k=>mix(mix(fieldData[at(i,j)+k],fieldData[at(i+1,j)+k],fx),mix(fieldData[at(i,j+1)+k],fieldData[at(i+1,j+1)+k],fx),fz);
+      if(fieldData===surfField){
+        const nx=field(1),nz=field(2),l=Math.max(.001,Math.hypot(nx,nz));
+        return {d:field(0),nx:nx/l,nz:nz/l,marine:field(3)};
+      }
       let d=(field(0)/255*2-1)*48,nx=field(1)/255*2-1,nz=field(2)/255*2-1,l=Math.hypot(nx,nz)||1;
       return {d,nx:nx/l,nz:nz/l,marine:field(3)/255};
     }
@@ -1788,6 +1858,12 @@ precision highp float;in vec2 uv;uniform sampler2D src;out vec4 o;void main(){o=
     // Fine 0.83 m terrain.  The same height cache serves gridHeight, so the
     // walker, footprints and every placed object sit on exactly this surface.
     { const grid = new Float32Array(nx * nz); for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) grid[z * nx + x] = H(-150 + (300 * x) / (nx - 1), -100 + (200 * z) / (nz - 1)); heightGrid = grid; }
+    // Reuse the actual walkable mesh, including erosion. This removes
+    // 65,536 extra terrain evaluations and keeps wash and footprints aligned.
+    gl.bindTexture(gl.TEXTURE_2D,groundTex);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.R32F,nx,nz,0,gl.RED,gl.FLOAT,heightGrid);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
     const gh = (x, z) => heightGrid[Math.max(0, Math.min(nz - 1, z)) * nx + Math.max(0, Math.min(nx - 1, x))], cellX = 300 / (nx - 1);
     for (let z = 0; z < nz; z++)
       for (let x = 0; x < nx; x++) {
@@ -1803,11 +1879,14 @@ precision highp float;in vec2 uv;uniform sampler2D src;out vec4 o;void main(){o=
             0,
             Math.min(1, (Math.hypot(a / 150, b / 100) - 0.54) / 0.43),
           ),
+          // Continue the strand material into the shallows. At low ebb
+          // the old hard switch at y = 0 exposed a dark seabed stripe.
+          submerge = Math.min(1, Math.max(0, -y / .86)),
           c = submerged
             ? [
-                0.42 * (1 - fade) + 0.025 * fade,
-                0.49 * (1 - fade) + 0.18 * fade,
-                0.34 * (1 - fade) + 0.3 * fade,
+                (.78 + .12 * g) * (1 - submerge) + (.42 - .395 * fade) * submerge,
+                (.66 + .11 * g) * (1 - submerge) + (.49 - .31 * fade) * submerge,
+                (.39 + .07 * g) * (1 - submerge) + (.34 - .04 * fade) * submerge,
               ]
             : beach
               ? [0.78 + 0.12 * g, 0.66 + 0.11 * g, 0.39 + 0.07 * g]
@@ -1877,7 +1956,7 @@ precision highp float;in vec2 uv;uniform sampler2D src;out vec4 o;void main(){o=
     // scene (the shader linearises them).
     const plantCanvas = document.createElement("canvas"); plantCanvas.width = 2048; plantCanvas.height = 1024;
     const pa = plantCanvas.getContext("2d");
-    const PCELL = { leaflet: 0, pandanus: 1, banana: 2, heliconia: 3, bract: 4, scaevola: 5, glory: 6, fern: 7, hau: 8, shrub: 9, deadLeaflet: 10, litter: 11 };
+    const PCELL = { leaflet: 0, pandanus: 1, banana: 2, heliconia: 3, bract: 4, scaevola: 5, glory: 6, fern: 7, hau: 8, shrub: 9, deadLeaflet: 10, litter: 11, breadfruit: 12 };
     let paSeed = 90211; const prnd = () => (paSeed = (paSeed * 48271) % 2147483647) / 2147483647;
     const rgb = (r, g, b, a = 1) => `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${a})`;
     function paintCell(k, fn) { const col = k % 8, row = (k / 8) | 0; pa.save(); pa.translate(col * 256, row * 512); pa.beginPath(); pa.rect(0, 0, 256, 512); pa.clip(); fn(pa); pa.restore(); }
@@ -1953,6 +2032,33 @@ precision highp float;in vec2 uv;uniform sampler2D src;out vec4 o;void main(){o=
     });
     paintCell(PCELL.shrub, (c) => { for (let i = 0; i < 60; i++) { const a = prnd() * Math.PI * 2, r = Math.sqrt(prnd()), cx = 128 + Math.cos(a) * r * 110, cy = 320 + Math.sin(a) * r * 150 - r * 60; const sh = .75 + .4 * prnd(); blade(c, cx, cy + 50, 46 + prnd() * 34, 15 + prnd() * 7, a + Math.PI / 2 + (prnd() - .5) * .8, [.16 * sh, .34 * sh, .10 * sh], true); } });
     paintCell(PCELL.litter, (c) => { for (let i = 0; i < 40; i++) { const sh = .7 + .5 * prnd(), dead = prnd(); blade(c, 20 + prnd() * 216, 40 + prnd() * 450, 40 + prnd() * 40, 14 + prnd() * 8, prnd() * 6.28, dead > .3 ? [.38 * sh, .25 * sh, .11 * sh] : [.62 * sh, .22 * sh, .08 * sh], true); } });
+    // Five pairs of lobes and secondary veins on a breadfruit blade.
+    paintCell(PCELL.breadfruit, (c) => {
+      for (const side of [-1, 1]) {
+        c.save(); c.translate(128, 0); c.scale(side, 1);
+        const wash = c.createLinearGradient(0, 0, 115, 25);
+        wash.addColorStop(0, "#8aad46"); wash.addColorStop(.33, side > 0 ? "#507d27" : "#608f2f"); wash.addColorStop(1, "#33602b");
+        c.fillStyle = wash; c.beginPath(); c.moveTo(0, 7); c.quadraticCurveTo(29, 52, 22, 123);
+        for (let i = 0; i < 5; i++) {
+          const y = 121 + i * 71, w = 75 + 39 * Math.sin(i * .77);
+          c.quadraticCurveTo(w * .67, y - 43, w, y - 55);
+          c.bezierCurveTo(w * 1.14, y + 1, w * .73, y + 29, 28, y + 72);
+        }
+        c.quadraticCurveTo(12, 481, 0, 505); c.closePath(); c.fill(); c.clip();
+        for (let i = 0; i < 5; i++) {
+          const y = 121 + i * 71, w = 75 + 39 * Math.sin(i * .77);
+          c.strokeStyle = "#cada7eaa"; c.lineWidth = 3; c.beginPath();
+          c.moveTo(0, y + 64); c.quadraticCurveTo(w * .61, y + 10, w, y - 55); c.stroke();
+          c.strokeStyle = "#c8dd7955"; c.lineWidth = 1.3;
+          for (let j = 0; j < 7; j++) {
+            const u = .18 + .102 * j;
+            c.beginPath(); c.moveTo(w * u, y + 64 - 113 * u); c.lineTo(w * (u + .48), y + 45 - 108 * u); c.stroke();
+          }
+        }
+        c.restore();
+      }
+      c.strokeStyle = "#c4d374"; c.lineWidth = 6; c.beginPath(); c.moveTo(128, 505); c.lineTo(128, 24); c.stroke();
+    });
     const plantAtlas = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, plantAtlas); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, plantCanvas); gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -1999,10 +2105,11 @@ precision highp float;in vec2 uv;uniform sampler2D src;out vec4 o;void main(){o=
     function plantRng(x, z, salt) { let s = (Math.floor(Math.abs(x * 7919.13 + z * 104729.7 + salt * 1299709)) % 2147483646) + 1; return () => (s = (s * 48271) % 2147483647) / 2147483647; }
     // Coconut palm: a sea-leaning bowed trunk, fibrous boot, ~25 fronds in a
     // golden-angle spiral by age (spear, arching, drooping, dead), leaflets
-    // hanging in an inverted V, and a coconut cluster.
-    function palm(x, z, y, h) {
-      for (let k = 0; k < 76; k++) R(); // keep the historical draws so later scatter is unchanged
-      const lr = plantRng(x, z, 3), sh = shoreline(x, z), off = norm([-sh.nx + (lr() - .5) * .7, 0, -sh.nz + (lr() - .5) * .7]), lean = .07 + .13 * lr(), sides = 11, sections = Math.ceil(h * 5);
+    // hanging in an inverted V, and a coconut cluster.  Its seeded curves are
+    // native to this island so the scattered grove remains deterministic.
+    function palm(x, z, y, h, accent = false) {
+      if (!accent) for (let k = 0; k < 76; k++) R(); // preserve the historical scatter
+      const lr = plantRng(x, z, 3), sh = shoreline(x, z), off = norm([-sh.nx + (lr() - .5) * .7, 0, -sh.nz + (lr() - .5) * .7]), lean = accent ? (h > 8 ? .36 : .085) : .08 + .18 * lr(), sides = 11, sections = Math.ceil(h * 5);
       const bow = (t) => lean * (1.25 * t - .5 * t * t), trunkPoint = (t) => [x + off[0] * h * bow(t) + (noise(x * .13, z * .17) - .5) * .5 * t * t, y + h * t * (1 - lean * .35), z + off[2] * h * bow(t) + (noise(x * .19 + 7, z * .11) - .5) * .5 * t * t];
       let q = trunkPoint(0);
       for (let s = 1; s <= sections; s++) {
@@ -2017,18 +2124,42 @@ precision highp float;in vec2 uv;uniform sampler2D src;out vec4 o;void main(){o=
       const top = q;
       for (let s = 0; s < 2; s++) { const a = [top[0], top[1] + s * .2, top[2]], b = [top[0], top[1] + (s + 1) * .2, top[2]], first = pP.length / 3; for (let ring = 0; ring < 2; ring++) for (let i = 0; i < sides; i++) { const k0 = i * Math.PI * 2 / sides, r = (ring ? .27 + .03 * s : .21 + .05 * s) * (.9 + .2 * noise(i * 1.7, s + ring)), p = ring ? b : a; pv([p[0] + Math.cos(k0) * r, p[1], p[2] + Math.sin(k0) * r], [Math.cos(k0), .3, Math.sin(k0)], [.27, .22, -.82]); } for (let i = 0; i < sides; i++) { const j = (i + 1) % sides; tri(first + i, first + sides + i, first + j); tri(first + j, first + sides + i, first + sides + j); } }
       windMode = 1; windRootY = top[1]; windSpan = Math.max(1, h * .5); windPhase = ((Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1 + 1) % 1 * Math.PI * 2;
-      const crown = [top[0], top[1] + .36, top[2]], N = QUALITY === 0 ? 17 : 25, leaflets = QUALITY === 0 ? 12 : 20;
+      const spin = lr() * Math.PI * 2, N = QUALITY === 0 ? 17 : 25;
+      const leaflets = QUALITY === 0 ? 12 : 19;
       for (let k = 0; k < N; k++) {
-        const age = k / (N - 1), az = k * 2.39996 + lr() * .35, dead = k >= N - 2 && lr() > .3, len = h * (.40 + .11 * lr()) * (age < .1 ? .55 + age * 4.5 : 1), pitch = dead ? -1.35 : 1.30 - 1.55 * Math.pow(age, .85), droop = dead ? .1 : .25 + .95 * age, phase = windPhase + k * .47;
-        const dirH = [Math.cos(az), 0, Math.sin(az)], side = [-Math.sin(az), 0, Math.cos(az)], segs = 10, pts = [crown], dirs = []; let p = crown;
-        for (let i = 1; i <= segs; i++) { const t = i / segs, ang = pitch - droop * Math.pow(t, 1.4), d = [dirH[0] * Math.cos(ang), Math.sin(ang), dirH[2] * Math.cos(ang)]; p = padd(p, pmul(d, len / segs)); pts.push(p); dirs.push(d); }
-        dirs.unshift(dirs[0]);
-        strapLeaf(pts, pts.map((_, i) => .040 * (1 - i / segs * .75)), pts.map(() => side), dead ? PCELL.deadLeaflet : PCELL.leaflet, [1, .98, .9], pts.map((_, i) => i / segs), phase);
+        const age = k / (N - 1), az = spin + k * 2.39996 + (lr() - .5) * .17;
+        const dead = k >= N - 2 && lr() > .4, phase = windPhase + k * .47;
+        const open = Math.max(0, Math.min(1, age / .36)), reach = .55 + .45 * open * open * (3 - 2 * open);
+        const len = h * (.34 + .15 * Math.sin(Math.PI * Math.min(1, age * 1.17))) * (.90 + .16 * lr()), side = [-Math.sin(az), 0, Math.cos(az)];
+        const segs = 9, pts = [], dirs = [], twist = (lr() - .5) * len * .14;
+        const origin = padd(top, [0, .30 - age * .17, 0]);
+        // A young upright spear opens into a long drooping leaf. The golden
+        // angle avoids a regular comb without relying on external tree data.
+        for (let i = 0; i <= segs; i++) {
+          const t = i / segs, arc = 4 * t * (1 - t);
+          const r = len * (t + .10 * arc) * reach * (dead ? .61 : 1);
+          const lift = dead ? -len * 1.12 * t : len * ((.84 - 1.31 * age) * t + (.12 + .17 * age) * arc - (.14 + .22 * age) * t * t);
+          const pos = padd(origin, [Math.cos(az) * r, lift, Math.sin(az) * r]);
+          pts.push(padd(pos, pmul(side, twist * arc)));
+          if (i) dirs.push(norm(vsub(pts[i], pts[i - 1])));
+        }
+        dirs.push(dirs[dirs.length - 1]);
+        strapLeaf(pts, pts.map((_, i) => .048 * (1 - i / segs * .8)), pts.map(() => side), dead ? PCELL.deadLeaflet : PCELL.leaflet, [1.2, 1.09, .9], pts.map((_, i) => i / segs), phase);
         for (let j = 0; j < leaflets; j++) {
-          const t = .10 + .88 * (j + .5) / leaflets, fi = t * segs, i0 = Math.min(segs - 1, Math.floor(fi)), fr = fi - i0, base = vmix(pts[i0], pts[i0 + 1], fr), d = norm(vmix(dirs[i0], dirs[i0 + 1], fr)), across = norm(cross(d, [0, 1, 0])), L = len * (.13 + .17 * Math.sin(Math.PI * Math.min(1, t * 1.08))) * (dead ? .85 : 1), W = .040 * len / 4.2;
+          const t = .075 + .90 * (j + .24 + .52 * lr()) / leaflets, fi = t * segs, i0 = Math.floor(fi);
+          const fr = fi - i0, base = vmix(pts[i0], pts[i0 + 1], fr), d = norm(vmix(dirs[i0], dirs[i0 + 1], fr));
+          const width = Math.sin(Math.PI * t), W = (.039 + .024 * width) * len / 4.2;
           for (const sgn of [-1, 1]) {
-            const hang = (dead ? 1.0 : .38 + .55 * t) + (lr() - .5) * .15, outv = norm([across[0] * sgn * Math.cos(hang) + d[0] * .32, -Math.sin(hang), across[2] * sgn * Math.cos(hang) + d[2] * .32]), mid = padd(padd(base, pmul(outv, L * .5)), [0, -L * .05, 0]), tip = padd(padd(base, pmul(outv, L)), [0, -L * (.10 + .22 * t), 0]), sideL = norm(cross(outv, [0, 1, 0])), tint = dead ? [1, .95, .9] : [1 + (lr() - .5) * .14, 1 + (lr() - .5) * .10, 1];
-            strapLeaf([base, mid, tip], [W * .55, W, W * .35], [sideL, sideL, sideL], dead ? PCELL.deadLeaflet : PCELL.leaflet, tint, [t, Math.min(1, t + .1), Math.min(1, t + .2)], phase);
+            if (lr() < (dead ? .32 : .055 * age)) continue;
+            const L = len * (.085 + .165 * width) * (.76 + .40 * lr());
+            const hang = (dead ? 1.22 : .08 + .40 * age + .22 * t) + .31 * (lr() - .5);
+            const outv = norm(padd(pmul(side, sgn * Math.cos(hang)), padd(pmul(d, .31 + lr() * .28), [0, -Math.sin(hang), 0])));
+            const mid = padd(padd(base, pmul(outv, L * .55)), [0, -L * .04, 0]);
+            const tip = padd(padd(base, pmul(outv, L)), [0, -L * (.15 + .21 * lr()), 0]);
+            const tilt = (1 - age) * (.19 + .16 * (t - .5)) + (lr() - .5) * .12;
+            const sideL = norm(padd(cross(outv, [0, 1, 0]), [0, tilt, 0])), hue = .89 + lr() * .24;
+            const tint = dead ? [1.08, .91, .70] : [.72 + .12 * hue - .12 * age, .94 + .08 * hue - .18 * age, .66 + .08 * hue];
+            strapLeaf([base, mid, tip], [W * .72, W, W * .48], [sideL, sideL, sideL], dead ? PCELL.deadLeaflet : PCELL.leaflet, tint, [t, Math.min(1, t + .1), Math.min(1, t + .2)], phase);
           }
         }
       }
@@ -2792,7 +2923,7 @@ precision highp float;in vec2 uv;uniform sampler2D src;out vec4 o;void main(){o=
     function shellChip(x,z,a,s,seed){const dx=Math.cos(a),dz=Math.sin(a),sx=-dz,sz=dx,f=pP.length/3,c=seed>.63?[.16,.14,.11]:seed>.31?[.47,.39,.25]:[.69,.61,.42];for(let k=0;k<5;k++){const q=a+k*1.257,rad=s*(.72+.28*noise(seed,k)),px=x+Math.cos(q)*rad,pz=z+Math.sin(q)*rad;pv([px,gridHeight(px,pz)+.008+(k%2)*.003,pz],[0,1,0],c.map(v=>v*(.82+.20*noise(seed,k+9))),0,0);}const top=pP.length/3;pv([x,gridHeight(x,z)+s*.18,z],[0,1,0],c.map(v=>v*1.15),0,0);for(let k=0;k<5;k++)tri(top,f+k,f+(k+1)%5);}
     function weedRibbon(x,z,a,len,seed){let last=null;for(let k=0;k<8;k++){const u=k/7,turn=.46*Math.sin(seed+k*1.7)+.13*Math.sin(seed*2+k*.9),dx=Math.cos(a+turn),dz=Math.sin(a+turn),cx=x+dx*len*u,cz=z+dz*len*u,w=(1-u)*.038+.006,row=[];for(const side of [-1,1]){const px=cx-dz*side*w,pz=cz+dx*side*w;row.push(pv([px,gridHeight(px,pz)+.014+.015*Math.sin(u*Math.PI),pz],[0,1,0],[.075+.035*u,.145-.055*u,.025],0,0));}if(last){tri(last[0],row[0],last[1]);tri(last[1],row[0],row[1]);}last=row;}}
     function wrackClump(x,z,a,seed){const strands=3+Math.floor(noise(seed,15)*3);for(let k=0;k<strands;k++){const off=(k-(strands-1)*.5)*.042,px=x-Math.sin(a)*off,pz=z+Math.cos(a)*off;weedRibbon(px,pz,a+(noise(seed,k)-.5)*.9,.22+.38*noise(seed,k+31),seed+k*2.17);seaweedRibbonCount++;}}
-    for(let q=0;q<shoreW*shoreH;q+=3){if(Math.abs(shoreDistance[q])>shoreStepX*1.8)continue;const i=q%shoreW,j=(q/shoreW)|0,bx=-150+i*shoreStepX,bz=-100+j*shoreStepZ,s=shoreline(bx,bz);let best=null;for(let step=0;step<=13;step++){const x=bx+s.nx*step*.38,z=bz+s.nz*step*.38,y=gridHeight(x,z);let peak=-9;for(let k=0;k<76;k++)peak=Math.max(peak,waterSurface(x,z,35+k/75*25));if(y<=peak+.09)best={x,z};}if(!best||normal(best.x,best.z)[1]<.75)continue;const seed=q*1.731,a=noise(seed,83)*6.283;if(noise(seed,91)<.58){if(noise(seed,103)>.34){const chips=7+Math.floor(noise(seed,107)*11);for(let k=0;k<chips;k++){const r=.02+.16*noise(seed,k+41),large=noise(seed,k+71)>.91,s=(large?.035+.025*noise(seed,k+19):.010+.020*noise(seed,k+19));shellChip(best.x+Math.cos(a+k*2.39)*r,best.z+Math.sin(a+k*2.39)*r,a+k*.91,s,noise(seed,k+3));}shellGritCount+=chips;}else wrackClump(best.x,best.z,a,seed);}}
+    for(let q=0;q<shoreW*shoreH;q+=3){if(Math.abs(shoreDistance[q])>shoreStepX*1.8)continue;const i=q%shoreW,j=(q/shoreW)|0,bx=-150+i*shoreStepX,bz=-100+j*shoreStepZ,s=shoreline(bx,bz);let best=null;for(let step=0;step<=13;step++){const x=bx+s.nx*step*.38,z=bz+s.nz*step*.38,y=gridHeight(x,z);let peak=-9;for(let k=0;k<76 && y>peak+.09;k++)peak=Math.max(peak,waterSurface(x,z,35+k/75*25));if(y<=peak+.09)best={x,z};}if(!best||normal(best.x,best.z)[1]<.75)continue;const seed=q*1.731,a=noise(seed,83)*6.283;if(noise(seed,91)<.58){if(noise(seed,103)>.34){const chips=7+Math.floor(noise(seed,107)*11);for(let k=0;k<chips;k++){const r=.02+.16*noise(seed,k+41),large=noise(seed,k+71)>.91,s=(large?.035+.025*noise(seed,k+19):.010+.020*noise(seed,k+19));shellChip(best.x+Math.cos(a+k*2.39)*r,best.z+Math.sin(a+k*2.39)*r,a+k*.91,s,noise(seed,k+3));}shellGritCount+=chips;}else wrackClump(best.x,best.z,a,seed);}}
     function fernSpray(x,y,z,seed) {
       for(let i=0;i<9;i++){let a=seed+i*.698,len=.28+.12*Math.sin(seed+i*3),rise=.10+.10*(i%3),base=[x,y+.02,z],mid=[x+Math.cos(a)*len*.46,y+rise,z+Math.sin(a)*len*.46],tip=[x+Math.cos(a)*len,y+rise*.35,z+Math.sin(a)*len],sx=-Math.sin(a)*len*.13,sz=Math.cos(a)*len*.13;let a0=pv(base,[0,1,0],[.05,.22,.035]),a1=pv([mid[0]+sx,mid[1],mid[2]+sz],[0,.8,0],[.08,.35,.05]),a2=pv([mid[0]-sx,mid[1]-.025,mid[2]-sz],[0,.7,0],[.04,.18,.025]),a3=pv(tip,[0,.6,0],[.07,.31,.04]);tri(a0,a1,a2);tri(a1,a3,a2);}
     }
@@ -3101,6 +3232,75 @@ precision highp float;in vec2 uv;uniform sampler2D src;out vec4 o;void main(){o=
       for (let i = 0; i < treeRoots.length && lianaCount < 70 * scale; i += 7) { const root = treeRoots[i]; if (!root.arms || !root.arms.length || root.y < 3 || landmarkTrail(root.x, root.z)) continue; const r = plantRng(root.x, root.z, 77), arm = root.arms[Math.floor(r() * root.arms.length)], L = (.45 + .35 * r()) * 1.08 * arm.scale, from = [arm.x + Math.cos(arm.az) * L, arm.y + .24 * L - .1, arm.z + Math.sin(arm.az) * L], gx = from[0] + (r() - .5) * 1.6, gz = from[2] + (r() - .5) * 1.6, to = [gx, gridHeight(gx, gz) - .05, gz]; if (from[1] - to[1] < 2) continue; liana(from, to, r); lianaCount++; }
       plantCounts.lianas = lianaCount;
     }
+    // A pair of leaning palms above the wrack line, clear of the walking route.
+    for (const [x, z, h] of [[98.8, -48.7, 8.4], [95.6, -52.25, 6.4]]) {
+      palmRoots.push([x, z]);
+      palm(x, z, gridHeight(x, z) - .055, h, true);
+    }
+    for (const [x, z, spread] of [[97.6,-48.4,.81],[96.75,-49.8,.97],[95.85,-51.5,.68],[96.6,-48.1,.64]]) {
+      scaevola(x, z, gridHeight(x,z), spread, plantRng(x, z, 26));
+      plantCounts.scaevola++;
+    }
+    glory(98.1, -48.5, plantRng(98.1, -48.5, 53));
+    plantCounts.morningGlory++;
+    // One close specimen on the flank of the grove. Keep the forest's
+    // voxel simulation and the historical scatter sequence independent.
+    function breadfruit(x, z, h) {
+      const y = gridHeight(x, z), r = plantRng(x, z, 734), phase = 6.28 * r();
+      const bark = [.34, .29, .19];
+      const trunk = t => [x + .21 * Math.sin(t * 4.7), y + h * t, z - .34 * t * t];
+      const radius = t => .19 - .139 * t + .11 * Math.exp(-19 * t);
+      for (let k = 0; k < 8; k++) {
+        const a = k * 2.40 + (r() - .5) * .42, span = .58 + .42 * r();
+        const ax = x + span * Math.cos(a), az = z + span * Math.sin(a);
+        const start = trunk(.075), elbow = padd(start, [.18 * Math.cos(a + .32 * (r() - .5)), .025 + .09 * r(), .18 * Math.sin(a + .32 * (r() - .5))]);
+        woodSegment(start, elbow, .15, .102, bark);
+        woodSegment(elbow, [ax, gridHeight(ax, az) - .06, az], .102, .043, bark);
+      }
+      for (let i = 0; i < 14; i++) woodSegment(trunk(i / 14), trunk((i + 1) / 14), radius(i / 14), radius((i + 1) / 14), bark);
+      function rosette(point, az) {
+        const n = QUALITY ? 9 : 6, seed = phase + r() * 6;
+        for (let j = 0; j < n; j++) {
+          const a = az + j * 2.4 + .45 * r(), dx = Math.cos(a), dz = Math.sin(a);
+          const L = .44 + .26 * r(), W = L * (.27 + .06 * r()), pitch = .87 - j / n + .30 * r();
+          const pos = t => padd(point, [dx * L * t, L * t * (pitch - .65 * t), dz * L * t]);
+          const sides = [0, .33, .67, 1].map(t => norm([-dz, .24 * Math.sin(a + 1.8 * t), dx]));
+          const leaf = .84 + .14 * r();
+          strapLeaf([pos(0), pos(.33), pos(.67), pos(1)], [W, W, W, W], sides, PCELL.breadfruit,
+            [.46 * leaf, .83 * leaf, .42 * leaf], [0, .13, .27, .45], seed);
+        }
+      }
+      // Mature limbs fork at irregular heights rather than replaying a stored
+      // profile. This keeps the specimen full without importing library forms.
+      for (let i = 0; i < 11; i++) {
+        const root = trunk(.36 + i * .055), a = phase + i * 2.39996 + (r() - .5) * .24;
+        const offset = (base, az, d, rise) => padd(base, [d * Math.cos(az), rise, d * Math.sin(az)]);
+        const reach = h * (.28 + .13 * r()) * (1 - i * .025);
+        const elbow = offset(root, a, reach * (.39 + .08 * r()), reach * (.18 + .08 * r()));
+        const tip = offset(root, a + .27 * (r() - .5), reach, reach * (.28 + .16 * r()));
+        const joint = vmix(elbow, tip, .60);
+        woodSegment(root, elbow, .076, .06, bark);
+        woodSegment(elbow, joint, .063, .038, bark);
+        woodSegment(joint, tip, .04, .015, bark);
+        rosette(tip, a);
+        for (const side of [-1, 1]) {
+          const fork = a + side * (1.05 + r() * .55);
+          const start = vmix(elbow, tip, side < 0 ? .31 : .6);
+          const end = offset(start, fork, .44 + .45 * r(), .24 + .37 * r());
+          woodSegment(start, end, .033, .014, bark);
+          rosette(end, fork);
+          if (r() < .23) {
+            const fruit = padd(end, [0, -.25, 0]);
+            woodSegment(end, fruit, .016, .012, [.28, .37, .12]);
+            nut(fruit, .102 + .028 * r(), [.29 + .07 * r(), .45 + .06 * r(), .12]);
+          }
+        }
+      }
+      leafRoots.push([x, z, 1.25, h]);
+      plantCounts.breadfruit = 1;
+      plantSamples.breadfruit = [[x, z]];
+    }
+    breadfruit(57.85, -41.25, 5.55);
     const dappleCanvas = document.createElement("canvas");
     dappleCanvas.width = dappleCanvas.height = 512;
     const dappleInk = dappleCanvas.getContext("2d");
@@ -3568,28 +3768,101 @@ void main(){vec3 N=normalize(normal);if(!gl_FrontFacing)N=-N;vec3 V=normalize(ey
     gl.bindBuffer(gl.ARRAY_BUFFER,farFadeBuffer);gl.bufferData(gl.ARRAY_BUFFER,4,gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(6);gl.vertexAttribPointer(6,1,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(6,1);
     let farInstanceCount=0,canopySelectX=NaN,canopySelectZ=NaN,canopySelectFacing=null,canopySelectProjection=NaN;
     const canopyLod={detail:0,far:0,culledDetail:0,updates:0,prototypes:canopyModules.length,transition:"20-27m dithered leaf overlap; arm-card atlas from same socket module"};
-    function uploadCanopyInstances(mesh,roots){
-      const rootData=[],variation=[],fades=[],tilts=[];
-      for(const r of roots){const yaw=r.az===undefined?(r.seed*.61803398875)%6.283:r.az,scale=r.h/4;rootData.push(r.x,r.y,r.z,scale);variation.push(Math.sin(yaw),Math.cos(yaw),r.seed*.371,fractSeed(r.seed));fades.push(r.detailFade===undefined?1:r.detailFade);tilts.push(r.pitch||0,r.roll||0,r.stretch||1,r.taper||1);}
-      gl.bindBuffer(gl.ARRAY_BUFFER,mesh.rootBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(rootData),gl.DYNAMIC_DRAW);
-      gl.bindBuffer(gl.ARRAY_BUFFER,mesh.dataBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(variation),gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,mesh.fadeBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(fades),gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,mesh.tiltBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(tilts),gl.DYNAMIC_DRAW);mesh.instanceCount=roots.length;
+    // Reuse typed staging buffers across camera turns and upload only the
+    // occupied range. Large groves used to allocate four JS arrays plus four
+    // full typed copies per module on every visibility change.
+    function instanceStreams(owner, count) {
+      if (!owner.streams || owner.streams.fade.length < count) {
+        const capacity = Math.max(32, Math.ceil(count * 1.125));
+        owner.streams = {
+          root: new Float32Array(capacity * 4), data: new Float32Array(capacity * 4),
+          fade: new Float32Array(capacity), tilt: owner === farCards ? null : new Float32Array(capacity * 4),
+        };
+      }
+      return owner.streams;
     }
+    function sendStream(buffer, stream, count) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, stream, gl.DYNAMIC_DRAW, 0, count);
+    }
+    function uploadCanopyInstances(mesh, roots) {
+      const count = mesh.instanceCount = roots.length;
+      if (!count) return;
+      const {root, data, fade, tilt} = instanceStreams(mesh, count);
+      for (let i = 0; i < count; i++) {
+        const r = roots[i], j = i * 4, yaw = r.az === undefined ? (r.seed * .61803398875) % 6.283 : r.az;
+        root[j] = r.x; root[j+1] = r.y; root[j+2] = r.z; root[j+3] = r.h / 4;
+        data[j] = Math.sin(yaw); data[j+1] = Math.cos(yaw); data[j+2] = r.seed * .371; data[j+3] = fractSeed(r.seed);
+        fade[i] = r.detailFade ?? 1;
+        tilt[j] = r.pitch || 0; tilt[j+1] = r.roll || 0; tilt[j+2] = r.stretch || 1; tilt[j+3] = r.taper || 1;
+      }
+      sendStream(mesh.rootBuffer, root, 4 * count);
+      sendStream(mesh.dataBuffer, data, 4 * count);
+      sendStream(mesh.fadeBuffer, fade, count);
+      sendStream(mesh.tiltBuffer, tilt, 4 * count);
+    }
+    const farCards = {};
+    // Reuse selection buckets: camera-driven LOD refreshes should not create a
+    // fresh nest of arrays every few metres of walking.
+    const canopyBuckets = canopyModules.map(() => []);
+    const canopyArmCapacity = treeRoots.reduce((n, r) => n + r.arms.length, 0) + canopyFillers.reduce((n, f) => n + f.arms.length, 0);
+    let rearCull = 0;
     function fractSeed(seed){const q=Math.sin(seed*91.719+17.13)*43758.5453;return q-Math.floor(q);}
     function updateCanopyInstances(x,z,stamp=0,force=false,forward=null,tanHalfFov=.62,aspect=1){
       const flat=forward&&Math.hypot(forward[0],forward[2])>.001?[forward[0]/Math.hypot(forward[0],forward[2]),forward[2]/Math.hypot(forward[0],forward[2])]:null,projection=tanHalfFov*aspect;
-      if(!force&&Math.hypot(x-canopySelectX,z-canopySelectZ)<1.35&&(!flat||canopySelectFacing&&flat[0]*canopySelectFacing[0]+flat[1]*canopySelectFacing[1]>.996)&&Math.abs(projection-canopySelectProjection)<.001)return;
-      canopySelectX=x;canopySelectZ=z;canopySelectProjection=projection;if(flat)canopySelectFacing=flat;const buckets=Array.from({length:canopyModules.length},()=>[]),farRoots=[],farData=[],farFades=[],grown=treeMode==="grown";if(!grown)buckets[0].push(...treeRoots);let culledDetail=0;
-      for(const r of treeRoots){const dx=r.x-x,dz=r.z-z,d=Math.hypot(dx,dz),range=15+r.h*1.8,fade=Math.max(0,Math.min(1,(range+7-d)/7));let visible=true;
+      // Only reject distant rear cards at shallow camera pitches. Include
+      // every direction in the island-wide bake and keep nearby casters.
+      const cull = !flat || force || Math.abs(forward[1]) >= .58 || tanHalfFov >= 1 ? 0 : (Math.abs(forward[1]) < .32 && projection <= 1.25 ? 2 : 1);
+      if(!force && cull===rearCull && Math.hypot(x-canopySelectX,z-canopySelectZ)<1.35 &&
+          (!flat || canopySelectFacing && flat[0]*canopySelectFacing[0]+flat[1]*canopySelectFacing[1]>.996) &&
+          Math.abs(projection-canopySelectProjection)<.001) return;
+      canopySelectX=x; canopySelectZ=z; canopySelectProjection=projection; canopySelectFacing=flat; rearCull=cull;
+      const buckets=canopyBuckets, grown=treeMode==="grown";
+      for(const bucket of buckets)bucket.length=0;
+      if(!grown) buckets[0].push(...treeRoots);
+      let culledDetail=0, count=0;
+      const {root, data, fade: fades}=instanceStreams(farCards,canopyArmCapacity);
+      function behind(dx,dz,d) {
+        if(!cull||d<=72)return false;
+        const forwardDot=(dx*flat[0]+dz*flat[1])/d;
+        // At a shallow pitch, cards outside an 82-degree forward cone cannot
+        // contribute even with a generous crown margin. Wider or raised views
+        // retain the old conservative rear-only rule.
+        return forwardDot < (cull===2 ? .14 : -.36);
+      }
+      function writeCard(arm, opacity) {
+        const j=4*count, bearing=Math.atan2(z-arm.z,x-arm.x), yaw=bearing-Math.PI*.5;
+        const frame=Math.round((arm.az-yaw)/(Math.PI*.5)) & 3;
+        const spray=arm.kind>=2, K=spray?FAR_KIND[arm.kind]:null, scale=arm.scale*(spray?1.3:1);
+        const H=scale*128/(spray?K[1]:62);
+        root[j]=arm.x; root[j+1]=arm.y+(spray?scale*(K[2]-128)/K[1]:0)+.48*H;
+        root[j+2]=arm.z; root[j+3]=scale*64/(spray?K[0]:35);
+        data[j]=H; data[j+1]=yaw; data[j+2]=arm.kind*4+frame; data[j+3]=arm.seed;
+        fades[count++]=opacity;
+      }
+      for(const r of treeRoots){const dx=r.x-x,dz=r.z-z,d=Math.sqrt(dx*dx+dz*dz),range=15+r.h*1.8,fade=Math.max(0,Math.min(1,(range+7-d)/7));let visible=true;
         if(flat&&d>.01){const front=(dx*flat[0]+dz*flat[1])/d,side=Math.abs(dx*(-flat[1])+dz*flat[0]);visible=front>-.16&&side<Math.max(r.w*2,(d*front+3)*tanHalfFov*aspect*1.22);}
         r.distance=d;r.detailFade=fade;r.lod=fade>0&&visible?1:0;if(r.lod){const fullK=MAXQ?1:1-smooth01(6,8.5,d);for(const arm of r.arms){if(arm.kind<2||MAXQ){arm.detailFade=fade;buckets[1+arm.kind].push(arm);continue;}const k=arm.kind-2;if(fullK>0){arm.detailFade=Math.min(fade,fullK);buckets[3+k].push(arm);}if(fullK<1){const lt=arm.liteTwin||(arm.liteTwin={...arm});lt.detailFade=fullK>0?-(1-fullK):fade;buckets[6+k].push(lt);}const sh=arm.shadowTwin||(arm.shadowTwin={...arm});sh.detailFade=fade;buckets[8+k].push(sh);}if(grown)for(const w of r.wood)buckets[5].push(w);}else{if(fade>0)culledDetail++;if(grown)for(const w of r.woodFar)buckets[5].push(w);}
-        const cardFade=r.lod?1-fade:1;if(cardFade>.002)for(const arm of r.arms){if(arm.side)continue;const eyeBearing=Math.atan2(z-arm.z,x-arm.x),localBearing=Math.PI*.5-(eyeBearing-arm.az),viewFrame=((Math.round(localBearing/(Math.PI*.5))%4)+4)%4,billboardYaw=Math.atan2(-(x-arm.x),z-arm.z);if(arm.kind<2){farRoots.push(arm.x,arm.y+arm.scale*.48*128/62,arm.z,arm.scale*64/35);farData.push(arm.scale*128/62,billboardYaw,arm.kind*4+viewFrame,arm.seed);}else{const K=FAR_KIND[arm.kind],sc=arm.scale*1.3,H=sc*128/K[1];farRoots.push(arm.x,arm.y+sc*(K[2]-128)/K[1]+.48*H,arm.z,sc*64/K[0]);farData.push(H,billboardYaw,arm.kind*4+viewFrame,arm.seed);}farFades.push(cardFade);}}
-      for(const f of canopyFillers){const fd=Math.hypot(f.x-x,f.z-z);if(fd<24)continue;const ff=Math.min(1,(fd-24)/8);for(const arm of f.arms){const eyeBearing=Math.atan2(z-arm.z,x-arm.x),localBearing=Math.PI*.5-(eyeBearing-arm.az),viewFrame=((Math.round(localBearing/(Math.PI*.5))%4)+4)%4,billboardYaw=Math.atan2(-(x-arm.x),z-arm.z);farRoots.push(arm.x,arm.y+arm.scale*.48*128/62,arm.z,arm.scale*64/35);farData.push(arm.scale*128/62,billboardYaw,arm.kind*4+viewFrame,arm.seed);farFades.push(ff);}}
+        const cardFade=r.lod?1-fade:1;
+        if(cardFade>.002&&!behind(dx,dz,d)) for(const arm of r.arms) if(!arm.side) writeCard(arm,cardFade);
+      }
+      for(const f of canopyFillers){
+        const dx=f.x-x,dz=f.z-z,fd=Math.sqrt(dx*dx+dz*dz);
+        if(fd<24||behind(dx,dz,fd))continue;
+        const ff=Math.min(1,(fd-24)/8);
+        for(const arm of f.arms)writeCard(arm,ff);
+      }
       for(let i=0;i<canopyModules.length;i++)uploadCanopyInstances(canopyModules[i],buckets[i]);
-      gl.bindBuffer(gl.ARRAY_BUFFER,farRootBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(farRoots),gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,farDataBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(farData),gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,farFadeBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(farFades),gl.DYNAMIC_DRAW);farInstanceCount=farRoots.length/4;
+      farInstanceCount=count;
+      if(count){
+        sendStream(farRootBuffer,root,4*count);
+        sendStream(farDataBuffer,data,4*count);
+        sendStream(farFadeBuffer,fades,count);
+      }
       canopyLod.detail=buckets.reduce((n,b)=>n+b.length,0);canopyLod.far=farInstanceCount;canopyLod.culledDetail=culledDetail;canopyLod.updates++;
     }
     // Establish a valid stream before the once-only broad sun map is baked.
-    updateCanopyInstances(101,-40,0,true);
+    updateCanopyInstances(116,-33,0,true);
     // A one-time 2048px orthographic sun map gives actual palm/branch silhouettes on the sand.
     const SUN = [-.64, .48, .55], shadowSize = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)),
       shadowDepth = gl.createTexture(), shadowFbo = gl.createFramebuffer(),
@@ -3772,39 +4045,102 @@ void main(){vec3 N=normalize(normal);if(!gl_FrontFacing)N=-N;vec3 V=normalize(ey
       gl.vertexAttribPointer(0, size, gl.FLOAT, false, 0, 0);
       return v;
     }
-    const waterP=[],waterI=[],waterNX=480,waterNZ=360;
-    // Preserve metre-scale shoreline cells, then stretch the outer fourteen
-    // percent to a calm far-ocean apron so no rectangular grid edge is seen.
+    // Coarse offshore cells and stitched detail along the surf zone. Only
+    // the intertidal band needs enough samples to resolve the folding lip.
+    const waterP=[],waterI=[],waterNX=232,waterNZ=182;
+    function surfSample(x,z){return shoreline(x,z,surfField);}
+    const surfDivisions=QUALITY===0?4:QUALITY===1?6:8;
+    const sprayStations=[];
+    let activeSpray=[], sprayX=Infinity, sprayZ=Infinity;
+    // Reuse a conservative neighbourhood until the camera has moved 6 m.
+    function nearbySpray(x,z){
+      if(Math.abs(x-sprayX)>6||Math.abs(z-sprayZ)>6){
+        sprayX=x;sprayZ=z;
+        activeSpray=sprayStations.filter(st=>Math.abs(st.x-x)<=49&&Math.abs(st.z-z)<=49);
+      }
+      return activeSpray;
+    }
     function seaAxis(i, count, inner, outer) {
       const q = i / count * 2 - 1, a = Math.abs(q), knee = .86;
       return Math.sign(q) * (a < knee ? a / knee * inner : inner + (a - knee) / (1 - knee) * (outer - inner));
     }
-    for(let z=0;z<=waterNZ;z++)for(let x=0;x<=waterNX;x++)waterP.push(seaAxis(x,waterNX,200,600),seaAxis(z,waterNZ,160,480));
-    for(let z=0;z<waterNZ;z++)for(let x=0;x<waterNX;x++){let a=z*(waterNX+1)+x,b=a+1,c=a+waterNX+1,d=c+1;waterI.push(a,c,b,b,c,d);}
-    const waterVAO=gl.createVertexArray();gl.bindVertexArray(waterVAO);let waterPB=gl.createBuffer(),waterIB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,waterPB);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(waterP),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,waterIB);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(waterI),gl.STATIC_DRAW);
-    // Trace one stable set of land-to-water crossings and connect their
-    // stations.  Slots are only phase labels.  The vertex shader moves each
-    // entire slot shoreward together and applies its small local peel.
-    // A duplicated closing station carries the exact cumulative perimeter so
-    // cap froth has a stable metric alongshore coordinate at the seam.
-    const breakerP=[],breakerArc=[],breakerI=[],breakerSegments=640,breakerStations=breakerSegments+1,breakerSlots=3,breakerProfiles=10,breakerCoast=[];
-    for(let i=0;i<=breakerSegments;i++){
-      const angle=i*Math.PI*2/breakerSegments,dx=Math.cos(angle),dz=Math.sin(angle);let previous=shoreline(-10+dx*8,-4+dz*8),lastR=8,hit=null;
-      // A radial can cross the enclosed lagoon before it reaches the sea.
-      // Continue until it finds the perimeter-connected water body.
-      for(let radius=10;radius<=178;radius+=2){const sample=shoreline(-10+dx*radius,-4+dz*radius);if(previous.d>=0&&sample.d<0){const f=previous.d/(previous.d-sample.d),r=lastR+(radius-lastR)*f,candidate=[-10+dx*r,-4+dz*r];if(marineAtCPU(candidate[0]+dx*.8,candidate[1]+dz*.8)>.5){hit=candidate;break;}}previous=sample;lastR=radius;}
-      breakerCoast.push(hit||[-10+dx*138,-4+dz*92]);
+    {
+      const levels=new Uint8Array(waterNX*waterNZ);
+      for(let z=0;z<waterNZ;z++)for(let x=0;x<waterNX;x++){
+        const px=seaAxis(x+.5,waterNX,200,600),pz=seaAxis(z+.5,waterNZ,160,480);
+        const inside=Math.abs(px)<149&&Math.abs(pz)<99,s=surfSample(px,pz);
+        let level=1;
+        if(inside&&s.d>7)level=0;
+        else if(inside&&s.marine>.1&&s.d>-10&&s.d<2.6)level=surfDivisions;
+        else if(inside&&s.d>-17&&s.d<5)level=2;
+        if(inside&&s.marine>.98&&s.d>-7.7&&s.d< -2.3) {
+          const lr=plantRng(px,pz,51);
+          for(let k=0;k<6;k++){
+            const x=px+(lr()-.5)*2,z=pz+(lr()-.5)*2;
+            sprayStations.push({x,z,s:surfSample(x,z),seed:lr()});
+          }
+        }
+        levels[z*waterNX+x]=level;
+      }
+      // Collapse surplus edge samples onto the coarse neighbour. All cell
+      // sizes divide the fine grid, so common edges remain watertight.
+      const ids=new Int32Array((surfDivisions*waterNX+1)*(surfDivisions*waterNZ+1));
+      const cell=new Uint32Array((surfDivisions+1)**2);
+      for(let z=0;z<waterNZ;z++)for(let x=0;x<waterNX;x++){
+        const k=z*waterNX+x, L=levels[k];if(!L)continue;
+        for(let j=0;j<=L;j++)for(let i=0;i<=L;i++){
+          const sx=(j===0?levels[k-waterNX]:j===L?levels[k+waterNX]:L)||L;
+          const sz=(i===0?levels[k-1]:i===L?levels[k+1]:L)||L;
+          const u=x+Math.round(i*sx/L)/sx,v=z+Math.round(j*sz/L)/sz;
+          const key=Math.round(v*surfDivisions)*(surfDivisions*waterNX+1)+Math.round(u*surfDivisions);
+          if(!ids[key]){
+            ids[key]=1+waterP.length/2;
+            waterP.push(seaAxis(u,waterNX,200,600),seaAxis(v,waterNZ,160,480));
+          }
+          cell[j*(L+1)+i]=ids[key]-1;
+          if(i&&j){
+            const a=cell[(j-1)*(L+1)+i-1],b=cell[(j-1)*(L+1)+i],c=cell[j*(L+1)+i-1],d=cell[j*(L+1)+i];
+            if(a!==b&&a!==c&&b!==c)waterI.push(a,c,b);
+            if(b!==d&&c!==d&&b!==c)waterI.push(b,c,d);
+          }
+        }
+      }
     }
-    const breakerArcLength=[0];
-    for(let i=1;i<breakerStations;i++)breakerArcLength.push(breakerArcLength[i-1]+Math.hypot(breakerCoast[i][0]-breakerCoast[i-1][0],breakerCoast[i][1]-breakerCoast[i-1][1]));
-    const breakerPerimeter=breakerArcLength[breakerArcLength.length-1];
-    for(let slot=0;slot<breakerSlots;slot++)for(let station=0;station<breakerStations;station++)for(let profile=0;profile<breakerProfiles;profile++){const p=breakerCoast[station];breakerP.push(p[0],p[1],slot,profile/(breakerProfiles-1));breakerArc.push(breakerArcLength[station]);}
-    // Spray emitters ride ~5 m offshore of each coast station, where the lip throws.
-    const sprayStations=breakerCoast.map((c,i)=>{const q=shoreline(c[0],c[1]);return {x:c[0]-q.nx*5.2,z:c[1]-q.nz*5.2,seed:i};});
+    const waterVAO=gl.createVertexArray();gl.bindVertexArray(waterVAO);let waterPB=gl.createBuffer(),waterIB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,waterPB);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(waterP),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,waterIB);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(waterI),gl.STATIC_DRAW);
+    // A single periodic noise tile. The two noise channels deform travelling
+    // foam, the last two hold cellular edges and pits at bubble scale.
+    const frothTex=gl.createTexture();
+    {
+      const size=512,data=new Uint8Array(size*size*4),rng=plantRng(1,9,85);
+      const noise=Float32Array.from({length:256*256},()=>rng());
+      function sample(x,y,n){
+        const i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j,mask=n-1;
+        const a=(j&mask)*256,b=((j+1)&mask)*256,l=i&mask,r=(i+1)&mask;
+        const s=u*u*(3-2*u),t=v*v*(3-2*v);
+        return (1-t)*(noise[a+l]*(1-s)+noise[a+r]*s)+t*(noise[b+l]*(1-s)+noise[b+r]*s);
+      }
+      for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+        const p=(y*size+x)*4,u=x/size,v=y/size;
+        let a=0,b=0,weight=.45;
+        for(let n=8;n<=256;n*=2){
+          a+=weight*(sample(u*n,v*n,n)-.5);b+=weight*(sample(u*n+4.5,v*n+2.3,n)-.5);weight*=.57;
+        }
+        const X=u*32+a*1.32,Y=v*32+b*1.32;
+        let d1=9,d2=9;
+        for(let j=Math.floor(Y)-1;j<=Y+1;j++)for(let i=Math.floor(X)-1;i<=X+1;i++){
+          const k=(i&31)+256*(j&31),dx=X-i-.08-noise[k]*.84,dy=Y-j-.08-noise[k+96]*.84,dd=dx*dx+dy*dy;
+          if(dd<d1){d2=d1;d1=dd;}else if(dd<d2)d2=dd;
+        }
+        data[p]=Math.max(0,Math.min(255,128+337*a));
+        data[p+1]=Math.max(0,Math.min(255,128+337*b));
+        data[p+2]=255*Math.max(0,1-4*(Math.sqrt(d2)-Math.sqrt(d1)));
+        data[p+3]=255*Math.min(1,17*d1);
+      }
+      gl.bindTexture(gl.TEXTURE_2D,frothTex);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,data);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.generateMipmap(gl.TEXTURE_2D);
+    }
     const mistDir=normalize2(riverNodes[2][0]-WATERFALL_POOL[0],riverNodes[2][1]-WATERFALL_POOL[2]);
-    const breakerRow=breakerProfiles,breakerSlotSize=breakerStations*breakerRow;
-    for(let slot=0;slot<breakerSlots;slot++)for(let station=0;station<breakerSegments;station++){const next=station+1,base=slot*breakerSlotSize+station*breakerRow,other=slot*breakerSlotSize+next*breakerRow;for(let profile=0;profile<breakerProfiles-1;profile++){const a=base+profile,b=a+1,c=other+profile,d=c+1;breakerI.push(a,c,b,b,c,d);}}
-    const breakerVAO=gl.createVertexArray();gl.bindVertexArray(breakerVAO);const breakerPB=gl.createBuffer(),breakerArcB=gl.createBuffer(),breakerIB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,breakerPB);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(breakerP),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,breakerArcB);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(breakerArc),gl.STATIC_DRAW);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,1,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,breakerIB);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(breakerI),gl.STATIC_DRAW);
     const screen = arrayVAO([-1, -1, 3, -1, -1, 3], 2),
       U = (p, n) => gl.getUniformLocation(p, n),
       mU = {
@@ -3833,7 +4169,6 @@ void main(){vec3 N=normalize(normal);if(!gl_FrontFacing)N=-N;vec3 V=normalize(ey
         bathy: U(S, "bathy"), stormBlend: U(S,"stormBlend"), lightning: U(S,"lightning"), boltDir: U(S,"boltDir"), boltJitter: U(S,"boltJitter"),
       },
       wU = { m: U(W,"m"), t: U(W,"t"), eye: U(W,"eye"), ground: U(W,"ground"), bathy: U(W,"bathy"), contactMap: U(W,"contactMap"), reefMap: U(W,"reefMap"), shore: U(W,"shore"), shelterMap: U(W,"shelterMap"), stormBlend: U(W,"stormBlend"), nearShadowMap: U(W,"nearShadowMap"), nearLightM: U(W,"nearLightM") },
-      bU = { m: U(B,"m"), t: U(B,"t"), eye: U(B,"eye"), shore: U(B,"shore"), coastPerimeter: U(B,"coastPerimeter") },
       kU = { m: U(K,"m"), t: U(K,"t"), ground: U(K,"ground"), shore: U(K,"shore"), eye: U(K,"eye"), nearShadowMap: U(K,"nearShadowMap"), nearLightM: U(K,"nearLightM") },
       qU = { m: U(Q, "m"), atlas: U(Q, "atlas"), time: U(Q,"time"), eye: U(Q,"eye"), lightning: U(Q,"lightning"), instancedFar: U(Q,"instancedFar"), shelterMap: U(Q,"shelterMap"), stormBlend: U(Q,"stormBlend"), shadowMap: U(Q,"shadowMap"), nearShadowMap: U(Q,"nearShadowMap"), lightM: U(Q,"lightM"), nearLightM: U(Q,"nearLightM") },
       gU = { m: U(G,"m"), time: U(G,"time"), eye: U(G,"eye"), sun: U(G,"sun"), shadowMap: U(G,"shadowMap"), nearShadowMap: U(G,"nearShadowMap"), lightM: U(G,"lightM"), nearLightM: U(G,"nearLightM"), shelterMap: U(G,"shelterMap"), stormBlend: U(G,"stormBlend"), lightning: U(G,"lightning") },
@@ -3857,7 +4192,7 @@ void main(){vec3 N=normalize(normal);if(!gl_FrontFacing)N=-N;vec3 V=normalize(ey
       last,
       mode = rawView !== null && Number.isInteger(query) && query >= 0 && query < 3 ? "orbit" : "walk",
       keys = new Set(),
-      player = { x: 101, z: -40, y: 0, yaw: -2.25, pitch: 0.035 },
+      player = { x: 116, z: -33, y: 0, yaw: -1.34, pitch: .126 },
       medium = "sand",
       lastFrame = 0,
       walkTime = 0,
@@ -3925,7 +4260,12 @@ void main(){vec3 N=normalize(normal);if(!gl_FrontFacing)N=-N;vec3 V=normalize(ey
       for(const w of audio.wind)w.amp.gain.setTargetAtTime(w.gain*(.45+.8*gust+weather.blend*.95),audio.ctx.currentTime,.18);
       if(audio.rustle) audio.rustle.amp.gain.setTargetAtTime(.10*forest*(.12+.88*burst)*(gust+weather.blend*.8),audio.ctx.currentTime,.055);
       for(const r of audio.rain)r.amp.gain.setTargetAtTime(.085*weather.blend,audio.ctx.currentTime,.16);
-      let coast=shoreline(player.x,player.z),marine=coast.marine,near=Math.exp(-Math.abs(coast.d)*.055)*marine,phase=shorePhaseCPU(player.x,player.z,waterClock,coast),crest=Math.max(0,Math.sin(phase))*(.35+.65*near)*marine,swash=Math.max(0,Math.sin(phase))*marine;
+      // The crash comes from the offshore bar. Beach hiss arrives later.
+      const coast=surfSample(player.x,player.z),marine=coast.marine,near=Math.exp(-Math.abs(coast.d)*.055)*marine;
+      const cx=player.x-coast.d*coast.nx,cz=player.z-coast.d*coast.nz;
+      const bar=waveTrainCPU(cx-5*coast.nx,cz-5*coast.nz,waterClock,{...coast,d:-5});
+      const crest=smoothCPU(.03,.99,Math.cos(bar.phase))*bar.energy;
+      const swash=smoothCPU(-.6,.93,Math.cos(waveTrainCPU(cx,cz,waterClock,{...coast,d:0}).phase));
       if(audio.surf[0])audio.surf[0].amp.gain.setTargetAtTime(audio.surf[0].gain*near*(.12+1.18*crest),audio.ctx.currentTime,.12);
       if(audio.surf[1])audio.surf[1].amp.gain.setTargetAtTime(audio.surf[1].gain*near*(.05+.68*swash*(.35+crest)),audio.ctx.currentTime,.07);
       for (const s of audio.spatial) {
@@ -3955,9 +4295,9 @@ void main(){vec3 N=normalize(normal);if(!gl_FrontFacing)N=-N;vec3 V=normalize(ey
       hint.textContent = "WASD to walk · drag or arrows to look · Shift to move faster";
     }
     function landmark(kind) {
-      let p = kind === "grove" ? { x: 53.6, z: -35.6, yaw: 1.047, pitch: .075 } : kind === "falls" ? { x: -73.6, z: -53.5, yaw: Math.atan2(-65.3 + 73.6, -(-47.3 + 53.5)), pitch: .08 } : kind === "stream" ? streamPose : kind === "vent" ? lavaSourcePose : lavaCoastPose;
+      let p = kind === "surf" ? { x: 107.81, z: -48.34, yaw: -.71, pitch: -.115 } : kind === "grove" ? { x: 53.6, z: -35.6, yaw: .83, pitch: .19 } : kind === "falls" ? { x: -73.6, z: -53.5, yaw: Math.atan2(-65.3 + 73.6, -(-47.3 + 53.5)), pitch: .08 } : kind === "stream" ? streamPose : kind === "vent" ? lavaSourcePose : lavaCoastPose;
       player.x = p.x; player.z = p.z; player.yaw = p.yaw; player.pitch = p.pitch;
-      setWalk(); hint.textContent = kind === "grove" ? "Grove clearing · follow the grassy lowland among the trees" : kind === "falls" ? "Falls trail · follow the bright stream downhill" : kind === "stream" ? "Headwater bank · follow the creek to the falls and sea" : kind === "vent" ? "Vent trail · the fissure feeds the downhill flow" : "Lava trail · follow the warm flow toward the sea";
+      setWalk(); hint.textContent = kind === "surf" ? "Surf · walk along the waterline or wade out to the breakers" : kind === "grove" ? "Grove clearing · follow the grassy lowland among the trees" : kind === "falls" ? "Falls trail · follow the bright stream downhill" : kind === "stream" ? "Headwater bank · follow the creek to the falls and sea" : kind === "vent" ? "Vent trail · the fissure feeds the downhill flow" : "Lava trail · follow the warm flow toward the sea";
     }
     function setView(i) {
       view = i;
@@ -4001,19 +4341,29 @@ void main(){vec3 N=normalize(normal);if(!gl_FrontFacing)N=-N;vec3 V=normalize(ey
     }
     // CPU counterpart of windGLSL: sound samples the same bounded gust train.
     function gustPulseCPU(x,z,time=waterClock){const q=x*.87+z*.49-time*8.4+110,a=Math.abs(((q/148)%1+1)%1-.5)*148,b=Math.abs((((q+47)/241)%1+1)%1-.5)*241,head=Math.max(Math.exp(-(a*a)/420),.72*Math.exp(-(b*b)/260)),cross=x*(-.49)+z*.87+7*Math.sin(q*.035),ribbon=Math.exp(-(cross*cross)/5200),teeth=.18+.82*Math.max(0,Math.sin(q*.10+.4*Math.sin(q*.027)));return Math.max(0,Math.min(1,head*ribbon*teeth*shelterAtCPU(x,z)));}
-    function shoreSetCPU(x,z,time){
-      return .68+.32*Math.sin(x*.009+z*.014-time*.17);
-    }
-    function shorePhaseCPU(x,z,time,s=shoreline(x,z)){
-      const sea=Math.max(-s.d,0),phaseDist=-sea*(.79+.11*sea/(1+sea));
-      const group=.56+.44*Math.sin(x*.018-z*.027-time*.22+.7*Math.sin(x*.006+z*.013));
-      const cx=x-s.nx*s.d,cz=z-s.nz*s.d;
-      return phaseDist*(1.27+.23*shoreSetCPU(x,z,time))-time*2.48+.82*Math.sin(cx*.071-cz*.046)+.46*group;
-    }
+    // CPU twin of waveTrain / waveProfile for the walker, wet footprints,
+    // sound and ballistic spray. No random samples are taken during playback.
     function smoothCPU(a,b,v){v=Math.max(0,Math.min(1,(v-a)/(b-a)));return v*v*(3-2*v);}
-    function breakerPulseCPU(x,z,time,s=shoreline(x,z)){
-      const phase=shorePhaseCPU(x,z,time,s),crest=smoothCPU(.18,.76,Math.max(0,Math.sin(phase))),peel=.60+.40*Math.sin((x-s.nx*s.d)*.19-(z-s.nz*s.d)*.13+time*.24+.8*Math.sin(x*.047+z*.063));
-      return crest*smoothCPU(.12,.88,peel);
+    function waveTrainCPU(x,z,time,s=surfSample(x,z)){
+      const cx=x-s.nx*s.d,cz=z-s.nz*s.d,off=Math.max(0,Math.min(14,-s.d));
+      const bend=cx*.084-cz*.065+.68*Math.sin(cx*.037+cz*.041);
+      const travel=s.d*.96+.016*off*off;
+      const group=.5+.5*Math.sin(cx*.014-cz*.021-.115*time+.67*Math.sin(cx*.006+cz*.009+.043*time));
+      const pulse=smoothCPU(.11,.46,group);
+      const phase=travel-time*1.56+.68*Math.sin(bend)+.37*Math.sin(bend*2.31+time*.29)+.32*Math.sin(travel*.38-time*.54)
+        +.115*Math.sin(cx*1.18+cz*.72-.77*time)+.045*Math.sin(cx*3.11-cz*1.9+1.45*time)+.16*group;
+      const energy=(.57+.23*Math.sin(.39*travel-time*.47+bend*.83)+.11*Math.sin(bend*2.58-time*.71))*(.52+.61*pulse);
+      const stage=s.d+4.15+1.36*Math.sin(bend*1.74+time*.32)+.64*Math.sin(cx*.45+cz*.23-.46*time)+1.65*energy+(group-.5)*.74;
+      return {phase,energy,stage};
+    }
+    function waveProfileCPU({phase,energy,stage},d){
+      const spill=smoothCPU(-1.6,.58,stage),collapse=smoothCPU(.05,2.25,stage);
+      const steep=.23+.46*spill-.18*collapse,f=Math.cos(phase+steep*(1-Math.cos(phase)));
+      const peak=Math.max(0,f),hump=.56*f+.44*peak**3;
+      const crest=(.22+.41*energy)*(.70+.30*smoothCPU(-8,-1,stage));
+      const bore=smoothCPU(-.59,.87,f)*(.19+.21*energy);
+      const swash=bore*(1-.66*smoothCPU(-1.8,2.6,d))-.021*(1-peak);
+      return crest*hump*(1-collapse)+swash*collapse;
     }
     function freshwaterSurface(x,z){
       const fallS=-((x-WATERFALL_LIP[0])+(z-WATERFALL_LIP[1]))*.7071,fallK=((x-WATERFALL_LIP[0])-(z-WATERFALL_LIP[1]))*.7071,poolDistance=Math.hypot(x-WATERFALL_POOL[0],z-WATERFALL_POOL[2]);
@@ -4026,20 +4376,20 @@ void main(){vec3 N=normalize(normal);if(!gl_FrontFacing)N=-N;vec3 V=normalize(ey
     }
     function waterSurface(x, z, time = waterClock) {
       const fresh=freshwaterSurface(x,z);if(fresh!==null)return fresh;
-      const s=shoreline(x,z),marine=s.marine,sm=(a,b,v)=>{v=Math.max(0,Math.min(1,(v-a)/(b-a)));return v*v*(3-2*v);};
+      const s=surfSample(x,z),marine=s.marine,sm=smoothCPU;
       let lagoon=0;
       if(marine<.999){
         lagoon=.012*Math.sin(x*1.48-z*.93+time*1.74)+.007*Math.sin(-x*2.37-z*1.82-time*2.28+.7*Math.sin(x*.12+z*.17));
         if(marine<.001)return lagoon;
       }
-      const band=sm(-16,-6,s.d)*(1-sm(2.2,6.2,s.d)),off=sm(8,28,-s.d),set=shoreSetCPU(x,z,time);
+      const band=sm(-18,-9,s.d)*(1-sm(2.1,5.4,s.d)),off=sm(8,28,-s.d);
       const swell=.20*Math.sin(x*.115+z*.065-time*1.12+.19*Math.sin(x*.021-z*.037))+.075*Math.sin(x*.38-z*.22+time*1.9)+.035*Math.sin(x*1.3+z*.9-time*3.2);
-      const phase=shorePhaseCPU(x,z,time,s),pulse=breakerPulseCPU(x,z,time,s),zone=sm(-9,-5.6,s.d)*(1-sm(.35,2.5,s.d)),run=.040*Math.sin(phase)+(.10+.16*set)*Math.max(0,Math.sin(phase))**2,roll=zone*pulse*(.13+.12*set);
+      const run=band>0?waveProfileCPU(waveTrainCPU(x,z,time,s),s.d):0;
       const a=Math.atan2(z/124,x/164),r=Math.hypot(x/164,z/124)/(1+.052*Math.sin(a*3+.45)+.025*Math.sin(a*7-1.2));
       const reefGap=1-sm(.10,.37,Math.abs(Math.sin(a*3.1+r*11+.65*Math.sin(a*5)))),rock=1-reefGap;
       const rim=sm(.955,.982,r)*(1-sm(1.012,1.040,r))*rock,ridgePhase=Math.sin(r*31-time*2.05+a*2.7+.55*Math.sin(a*9));
       const ridge=rim*(.22+.18*Math.max(0,ridgePhase)**2)*sm(.24,.72,.5+.5*Math.sin(a*17+r*11));
-      const ocean=swell*(.24+.76*off)+band*run+roll+ridge;
+      const ocean=swell*(.19+.81*off)+band*run+ridge;
       return marine<.999?lagoon+(ocean-lagoon)*marine:ocean;
     }
     function updatePlayer(dt) {
@@ -4207,7 +4557,7 @@ void main(){vec3 N=normalize(normal);if(!gl_FrontFacing)N=-N;vec3 V=normalize(ey
       gl.uniform4f(L.envA, waterClock, LIGHT.wet, 0, 0); gl.uniform3fv(L.sunDir, SUN_DIR); gl.uniform3fv(L.sunColor, LIGHT.sunColor); gl.uniform3fv(L.overcastC, LIGHT.overcast); gl.uniform3fv(L.shA, LIGHT.sh); gl.uniform4fv(L.fogA, LIGHT.fog); gl.uniform1f(L.exposureLDR, RENDER.exposureLDR);
       gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, SKY.tex); gl.uniform1i(L.skyLUT, 13);
     }
-    RENDER.exposureBase = .86; RENDER.exposureLDR = .86; RENDER.bloomStrength = .045;
+    RENDER.exposureBase = 1.05; RENDER.exposureLDR = 1.04; RENDER.bloomStrength = .042;
     const postLoc = new Map(), pu = (p, n) => { let m = postLoc.get(p); if (!m) postLoc.set(p, m = {}); return n in m ? m[n] : (m[n] = gl.getUniformLocation(p, n)); };
     function fullscreen(p) { gl.useProgram(p); gl.bindVertexArray(screen); gl.drawArrays(gl.TRIANGLES, 0, 3); }
     function postProcess(dt) {
@@ -4438,12 +4788,11 @@ void main(){vec3 N=normalize(normal);if(!gl_FrontFacing)N=-N;vec3 V=normalize(ey
       gl.disable(gl.POLYGON_OFFSET_FILL);
       updateLife(dt, t * .001); buildLife(lifeFreeze !== null ? lifeFreeze : t * .001, eye);
       if (critterMesh.n) { gl.useProgram(CR); setCommon(CR); gl.uniformMatrix4fv(pu(CR, "m"), false, m); gl.uniform3fv(pu(CR, "eye"), eye); gl.uniformMatrix4fv(pu(CR, "nearLightM"), false, nearLightM); gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, nearShadowDepth); gl.uniform1i(pu(CR, "nearShadowMap"), 6); gl.bindVertexArray(critterMesh.vao); gl.drawArrays(gl.TRIANGLES, 0, critterMesh.n); }
-      gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.useProgram(W);setCommon(W);gl.uniform1f(pu(W,"reflOn"),targets.reflTex?1:0);gl.uniform2f(pu(W,"screenInv"),1/canvas.width,1/canvas.height);gl.activeTexture(gl.TEXTURE14);gl.bindTexture(gl.TEXTURE_2D,targets.reflTex||SKY.tex);gl.uniform1i(pu(W,"reflTex"),14);gl.activeTexture(gl.TEXTURE12);gl.bindTexture(gl.TEXTURE_2D,waveTex);gl.uniform1i(pu(W,"waveTex"),12);gl.uniformMatrix4fv(wU.nearLightM,false,nearLightM);gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,nearShadowDepth);gl.uniform1i(wU.nearShadowMap,6); gl.uniformMatrix4fv(wU.m,false,m); gl.uniform1f(wU.t,t*.001);gl.uniform1f(wU.stormBlend,weather.blend); gl.uniform3fv(wU.eye,eye); gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,groundTex);gl.uniform1i(wU.ground,2);gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,bathy);gl.uniform1i(wU.bathy,4);gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,contactTexture);gl.uniform1i(wU.contactMap,7);gl.activeTexture(gl.TEXTURE10);gl.bindTexture(gl.TEXTURE_2D,reefTex);gl.uniform1i(wU.reefMap,10);gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,shoreTex);gl.uniform1i(wU.shore,9);gl.activeTexture(gl.TEXTURE11);gl.bindTexture(gl.TEXTURE_2D,shelterTex);gl.uniform1i(wU.shelterMap,11); gl.bindVertexArray(waterVAO); gl.drawElements(gl.TRIANGLES,waterI.length,gl.UNSIGNED_INT,0);
+      gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.useProgram(W);setCommon(W);
+      gl.activeTexture(gl.TEXTURE8);gl.bindTexture(gl.TEXTURE_2D,frothTex);gl.uniform1i(pu(W,"frothTex"),8);
+      gl.uniform1f(pu(W,"reflOn"),targets.reflTex?1:0);gl.uniform2f(pu(W,"screenInv"),1/canvas.width,1/canvas.height);gl.activeTexture(gl.TEXTURE14);gl.bindTexture(gl.TEXTURE_2D,targets.reflTex||SKY.tex);gl.uniform1i(pu(W,"reflTex"),14);gl.activeTexture(gl.TEXTURE12);gl.bindTexture(gl.TEXTURE_2D,waveTex);gl.uniform1i(pu(W,"waveTex"),12);gl.uniformMatrix4fv(wU.nearLightM,false,nearLightM);gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,nearShadowDepth);gl.uniform1i(wU.nearShadowMap,6); gl.uniformMatrix4fv(wU.m,false,m); gl.uniform1f(wU.t,t*.001);gl.uniform1f(wU.stormBlend,weather.blend); gl.uniform3fv(wU.eye,eye); gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,groundTex);gl.uniform1i(wU.ground,2);gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,bathy);gl.uniform1i(wU.bathy,4);gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,contactTexture);gl.uniform1i(wU.contactMap,7);gl.activeTexture(gl.TEXTURE10);gl.bindTexture(gl.TEXTURE_2D,reefTex);gl.uniform1i(wU.reefMap,10);gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,shoreTex);gl.uniform1i(wU.shore,9);gl.activeTexture(gl.TEXTURE11);gl.bindTexture(gl.TEXTURE_2D,shelterTex);gl.uniform1i(wU.shelterMap,11); gl.bindVertexArray(waterVAO); gl.drawElements(gl.TRIANGLES,waterI.length,gl.UNSIGNED_INT,0);
       updateSeaLife(dt, t * .001, eye); drawSeaLife(m, eye, t * .001); gl.useProgram(W);
-      // The translucent ribbon comes after the displaced surface.  Terrain
-      // depth still hides its back half, so a crest disappears naturally when
-      // it crosses the beach rather than painting over sand or footprints.
-      gl.useProgram(B);setCommon(B);gl.uniformMatrix4fv(pu(B,"nearLightM"),false,nearLightM);gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,nearShadowDepth);gl.uniform1i(pu(B,"nearShadowMap"),6);gl.uniformMatrix4fv(bU.m,false,m);gl.uniform1f(bU.t,t*.001);gl.uniform3fv(bU.eye,eye);gl.uniform1f(bU.coastPerimeter,breakerPerimeter);gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,shoreTex);gl.uniform1i(bU.shore,9);gl.bindVertexArray(breakerVAO);gl.drawElements(gl.TRIANGLES,breakerI.length,gl.UNSIGNED_INT,0);gl.depthMask(true);gl.disable(gl.BLEND);
+      gl.depthMask(true);gl.disable(gl.BLEND);
       // Rain composites after far canopy so foreground streaks remain readable.
       if (rippleMesh.n) { gl.useProgram(M);bindShadowRaw(true);gl.uniformMatrix4fv(mU.m,false,m);gl.uniform1f(mU.time,t*.001);gl.uniform1i(mU.landPass,0);gl.bindVertexArray(rippleMesh.v);gl.drawArrays(gl.TRIANGLES,0,rippleMesh.n);bindShadowRaw(false); }
       // Accumulate parcel thickness in local fall coordinates before compositing sheets.
@@ -4479,8 +4828,33 @@ void main(){vec3 N=normalize(normal);if(!gl_FrontFacing)N=-N;vec3 V=normalize(ey
       for(const mc of chuteMist){if(Math.abs(mc.x-eye[0])>45||Math.abs(mc.z-eye[2])>45)continue;for(let k=0;k<5;k++){const age=(time*.5+k*.2+mc.x*.37)%1,j=Math.sin(k*12.9+mc.z);sp.push(mc.x+j*.3,mc.y+.1+age*(.5+.4*mc.drop),mc.z+Math.cos(k*7.1)*.3,.25+age*(.6+.3*mc.drop));sc.push(.88,.93,.95,.16*(1-age)*Math.min(1,age*5));}}
       // Waterfall mist: large, faint parcels drifting downstream and rising.
       for(let i=0;i<24;i++){const age=(time*.055+i*.618034)%1,side=Math.sin(i*12.9898)*.5,x=-65.768+mistDir[0]*age*6.5-mistDir[1]*side*age*2.4,z=-47.768+mistDir[1]*age*6.5+mistDir[0]*side*age*2.4,y=poolNow[1]+.25+age*(1.6+.8*Math.sin(i*3.1));sp.push(x,y,z,.9+age*2.8);sc.push(.88,.93,.95,.17*(1-age)*Math.min(1,age*6));}
-      // Breaker spray thrown off the lip where the CPU twin of the surf phase says it is breaking.
-      if(weather.blend<.98){let sprays=0;for(const st of sprayStations){if(Math.abs(st.x-eye[0])>75||Math.abs(st.z-eye[2])>75)continue;const pulse=breakerPulseCPU(st.x,st.z,time);if(pulse<.45)continue;for(let k=0;k<3;k++){const age=(time*.95+st.seed*.371+k*.333)%1,j=Math.sin(st.seed*7.13+k*3.7);sp.push(st.x+.87*age*1.6+j*.8,.25+age*(1.0+.5*j)-age*age*.6,st.z+.49*age*1.6-j*.6,.10+.38*age);sc.push(.92,.95,.96,(1-age)*.55*pulse);}if(++sprays>90)break;}}
+      // Emit at the instant the moving crest reaches each patch of shelf.
+      // Reconstruct the launch state at birth so spray follows a stable arc.
+      if(medium!=="swim"||eye[1]>0){
+        for(const st of nearbySpray(eye[0],eye[2])){
+          const {x,z,s,seed}=st;
+          if(Math.abs(x-eye[0])>43||Math.abs(z-eye[2])>43)continue;
+          const phi=waveTrainCPU(x,z,time,s).phase,turn=2*Math.PI;
+          const delta=((.22+seed*.53-phi)%turn+turn)%turn;
+          if(delta>1.46)continue;
+          // The phase speed varies a little across a set. Correct the
+          // estimated birth time once before evaluating the launch height.
+          const guess=delta/1.56, span=waveTrainCPU(x,z,time-guess,s).phase-phi;
+          const age=span>.001?guess*delta/span:guess;
+          if(age>.66)continue;
+          const w=waveTrainCPU(x,z,time-age,s),burst=smoothCPU(-1.8,-.3,w.stage)*(1-smoothCPU(.4,1.96,w.stage))*w.energy;
+          if(burst<.08)continue;
+          const base=waveProfileCPU(w,s.d),speed=1.62+seed*1.19;
+          const fade=smoothCPU(0,.09,age)*(1-smoothCPU(.21,.66,age))*burst;
+          for(let i=0;i<9;i++){
+            const j=Math.sin(seed*104+i*49),across=age*j,reach=.23+age*(speed+.32*j);
+            const py=base+age*(1.95+seed+.99*j)-4.9*age*age;
+            if(py<.02)continue;
+            sp.push(x+s.nx*reach-s.nz*across+age*.41,py,z+s.nz*reach+s.nx*across+age*.24,i===0?.50+age*.92:.044+.094*seed);
+            sc.push(.94+.1*seed,1.07,1.08,Math.min(1.18,fade*(i===0?1.15:1.52)));
+          }
+        }
+      }
       gl.bindVertexArray(spriteVAO);gl.bindBuffer(gl.ARRAY_BUFFER,spritePos);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(sp),gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,spriteCol);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(sc),gl.DYNAMIC_DRAW);gl.useProgram(PZ);setCommon(PZ);gl.uniform3fv(zU.eye,eye);gl.uniformMatrix4fv(zU.m,false,m);gl.uniform2f(zU.viewport,canvas.width,canvas.height);gl.uniform1f(zU.tanHalfFov,tanHalfFov);gl.drawArrays(gl.POINTS,0,sp.length/4);
       gl.depthMask(true);gl.disable(gl.BLEND);
       if(weather.blend>.015){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.useProgram(RN);setCommon(RN);gl.uniformMatrix4fv(rU.m,false,m);gl.uniform3fv(rU.eye,eye);gl.uniform1f(rU.time,t*.001);gl.uniform1f(rU.stormBlend,weather.blend);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,groundTex);gl.uniform1i(rU.ground,2);gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,shoreTex);gl.uniform1i(rU.shore,9);gl.bindVertexArray(rainVAO);gl.drawArrays(gl.LINES,0,rainField.length/4);gl.useProgram(RR);setCommon(RR);gl.uniformMatrix4fv(rrU.m,false,m);gl.uniform3fv(rrU.eye,eye);gl.uniform1f(rrU.time,t*.001);gl.uniform1f(rrU.stormBlend,weather.blend);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,groundTex);gl.uniform1i(rrU.ground,2);gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,shoreTex);gl.uniform1i(rrU.shore,9);gl.bindVertexArray(rainRingVAO);gl.drawArrays(gl.LINES,0,rainRingField.length/4);weather.rainCount=rainField.length/8;gl.depthMask(true);gl.disable(gl.BLEND);}else weather.rainCount=0;
@@ -4544,7 +4918,7 @@ void main(){vec3 N=normalize(normal);if(!gl_FrontFacing)N=-N;vec3 V=normalize(ey
     );
     document
       .querySelectorAll("button")
-      .forEach((b) => (b.onclick = () => b.dataset.view === "walk" ? setWalk() : b.dataset.view === "mute" ? toggleSound() : b.dataset.view === "storm" ? toggleStorm() : b.dataset.view === "trees" ? toggleTrees() : b.dataset.view === "quality" ? cycleQuality() : b.dataset.view === "grove" || b.dataset.view === "falls" || b.dataset.view === "stream" || b.dataset.view === "lava" || b.dataset.view === "vent" ? landmark(b.dataset.view) : setView(+b.dataset.view)));
+      .forEach((b) => (b.onclick = () => b.dataset.view === "walk" ? setWalk() : b.dataset.view === "mute" ? toggleSound() : b.dataset.view === "storm" ? toggleStorm() : b.dataset.view === "trees" ? toggleTrees() : b.dataset.view === "quality" ? cycleQuality() : b.dataset.view === "surf" || b.dataset.view === "grove" || b.dataset.view === "falls" || b.dataset.view === "stream" || b.dataset.view === "lava" || b.dataset.view === "vent" ? landmark(b.dataset.view) : setView(+b.dataset.view)));
     addEventListener("keydown", (x) => {
       enableSound();
       if ("123".includes(x.key)) setView(+x.key - 1);
@@ -4585,7 +4959,9 @@ void main(){vec3 N=normalize(normal);if(!gl_FrontFacing)N=-N;vec3 V=normalize(ey
         reefMargin: reefMargin(player.x, player.z),
         waterSurface: waterSurface(player.x, player.z),
         marineExposure: marineAtCPU(player.x, player.z),
-        surf: { connectedCrestSlots: breakerSlots, stations: breakerStations, profileVertices: breakerProfiles, triangles: breakerI.length / 3, phasePeriodSeconds: Math.PI * 2 / 2.48, lipBandMetres: [-7, -.35] },
+        surf: { continuousSheet:true, coastalSubdivisions:surfDivisions, triangles:waterI.length/3,
+          spraySites:sprayStations.length, phasePeriodSeconds:Math.PI*2/1.56,
+          local:waveTrainCPU(player.x,player.z,waterClock) },
         prevailingWindXZ: [.87,.49],
         islandSystems: { gust:gustPulseCPU(player.x,player.z), shelter:shelterAtCPU(player.x,player.z), light:canopyLightAt(player.x,player.z), intertidalOutcrops, shellGritCount, seaweedRibbonCount, seedlings:seedlingCount, fallenLeafClusters:fallenLeafCount },
         sound: { enabled: !!audio.ctx, muted: audio.muted, events: audio.events },
