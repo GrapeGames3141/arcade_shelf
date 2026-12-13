@@ -95,6 +95,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Sunwake | `sunwake/sunwake.html` | `http://127.0.0.1:8000/sunwake/sunwake.html` |
 | Astra 6.3 Test | `experiments/astra-6-3-test/astra-6-3-test.html` | `http://127.0.0.1:8000/experiments/astra-6-3-test/astra-6-3-test.html` |
 | Moonbound | `moonbound/moonbound.html` | `http://127.0.0.1:8000/moonbound/moonbound.html` |
+| Yeti, Set, Roll! | `yetiroll/yetiroll.html` | `http://127.0.0.1:8000/yetiroll/yetiroll.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 

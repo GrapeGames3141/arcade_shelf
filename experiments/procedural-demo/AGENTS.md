@@ -1,6 +1,6 @@
 # Volcanic Island Walk: notes for agents
 
-`procedural-demo.html` is the whole demo: one file, no build step, no assets. Everything is generated at load, which takes about 9 to 10 seconds in a headless browser (growing the trees is about 1.5 s of that). It is an experiment, kept out of the lobby and the Pages build.
+`procedural-demo.html` is the whole demo: one file, no build step, no assets. Everything is generated at load, which takes about 9 to 10 seconds in a headless browser (growing the trees is about 1.5 s of that). It is a curated live Pages experiment.
 
 ## Testing
 
@@ -47,3 +47,10 @@ Search for the comment banners. In order: capabilities and quality (`PARAMS`, `Q
 - Lianas hang from whichever arms the default tree mode has at load, so they belong to the grown trees.
 - Canopy modules carry pass flags: `inMain` and `inShadow`, where shadow covers the near and sun shadow maps and the reflection. Modules 6 and 7 are light sprays for the main pass and 8 and 9 their shadow twins. Full sprays (3 and 4) cast shadows only on MAX. A light-spray instance in the 6 to 8.5 m band carries a negative fade, which the mesh shader reads as the inverted dither pattern, so it complements the full spray. Light modules are built with `liteFoliage` (four-station leaves, no petiole tubes, three-sided twigs under 8 mm).
 - Render scale: `resize()` multiplies the device pixel ratio by `renderScale`, capped by the tier's pixel budget. `perfFrame()` keeps a frame-time average and steps the scale by 12% at most every 1.6 s. Every change recreates the render targets.
+
+## Surf and native tree forms
+
+- Keep the wave travel and bore equations in `waveTrain` and `waveProfile` paired with their CPU versions. The renderer adds small crest offsets and choppy detail. The gameplay surface uses the underlying wave. Test open water with SURF, sheltered water with `?test=lagoon`, and footprints through a full cycle. Unit 8 holds the foam tile during water rendering and grain during terrain rendering.
+- `surfField` stores signed metres and a normalized landward gradient in RGBA16F. Keep the earlier byte field for seeded scatter. `beachFloor` samples the R32F walk grid with the same triangle diagonal as `gridHeight`.
+- Palms and breadfruit use local seeded curves, golden-angle phyllotaxis and fork variation. Keep palm `R()` burn stride unchanged; use `plantRng(x, z, salt)` for per-plant variation. Young coconut fronds lift and open before older fronds droop, and breadfruit roots should meet the ground with uneven flares rather than radial spikes.
+- Keep the full canopy for shadow bakes and steep views. For regression checks turn in the grove, switch between grown and classic trees, and check both canopy and reflection.
