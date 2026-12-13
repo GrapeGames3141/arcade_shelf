@@ -336,4 +336,24 @@ class PagesTests(unittest.TestCase):
         self.assertNotEqual(version, json.loads(re.search(r'/\*OFFLINE-VERSION\*/(.*?)/\*END-OFFLINE-VERSION\*/', revised, re.S).group(1)))
         self.assertNotIn('littles/sprite.png', revised)
 
+    def test_kid_mode_offline_lists_and_guard(self):
+        game = self.root / 'littles'
+        game.mkdir()
+        (game / 'littles.html').write_text('<!doctype html><html><head><meta charset="utf-8"><title>Littles</title><link href="https://fonts.googleapis.com/css2?family=Nunito&amp;display=swap" rel="stylesheet"></head><body></body></html>', encoding='utf-8')
+        (game / 'art').mkdir()
+        (game / 'art/sprite.png').write_bytes(b'png')
+        out = builder.build(self.root)
+        # Each game lists only its own files, for a parent's "save for offline" in kid mode.
+        listing = json.loads((out / 'littles/offline-files.json').read_text(encoding='utf-8'))
+        self.assertEqual(listing['files'], ['art/sprite.png'])
+        self.assertEqual(listing['external'], ['https://fonts.googleapis.com/css2?family=Nunito&display=swap'])
+        # Every page but the lobby checks the kid-mode allow list right after its charset.
+        page = (out / 'littles/littles.html').read_text(encoding='utf-8')
+        self.assertEqual(page.count('id="arcade-kids"'), 1)
+        self.assertLess(page.index('<meta charset'), page.index('id="arcade-kids"'))
+        self.assertIn("location.replace('../')", page)
+        self.assertNotIn('id="arcade-kids"', (out / 'index.html').read_text(encoding='utf-8'))
+        for destination, payload in self.byte_exact_payloads.items():
+            self.assertEqual((out / destination).read_bytes(), payload)
+
 if __name__ == '__main__': unittest.main()

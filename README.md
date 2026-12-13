@@ -114,7 +114,7 @@ Keep this source repository private. On GitHub Free, private repositories need a
 
 The build publishes one HTML entry per game, generated legacy redirects, and runtime assets. `tools/game-guard.mjs` becomes the server-side Pages Function `_worker.js`. The generated `_routes.json` scopes it to game URLs. The function lets people follow links directly and rejects programmatic requests that do not ask for a document. It slows bursts of more than 24 distinct games per network per minute. Replays are free within the window. The limit is approximate across Cloudflare locations and concurrent requests. Pages Functions consume the account's Workers request quota. Use Cloudflare's fail-open setting if games should stay available when that quota runs out.
 
-The installed app caches its shell and games as people visit them. Existing local saves and previously cached games are kept. The browser receives playable code, so a determined visitor can still copy a game. The server checks, embedding restrictions and watermarks limit casual copying and reuse.
+The installed app caches its shell and games as people visit them. Parents can also save the games they allow in the lobby's Kid mode panel; the build writes a per-game `offline-files.json` for this, and the lobby paces downloads under the launch limit. Existing local saves and previously cached games are kept. The browser receives playable code, so a determined visitor can still copy a game. The server checks, embedding restrictions and watermarks limit casual copying and reuse.
 
 After packaging, run `node --test tools/test-protection.mjs` to check the deployed worker and offline behavior locally.
 

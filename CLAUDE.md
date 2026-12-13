@@ -100,13 +100,15 @@ Drive releases belong in `H:\My Drive\AI Projects\Prism Swarm`. Do not publish o
 
 ## Offline play
 
-The packaged site is an installable app that works offline. Root `sw.js` is the service worker. `tools/build-pages.py` writes every packaged file, with a short content hash, into the packaged `work/pages/sw.js`. The build also adds the registration snippet and the manifest link to every page except the byte-exact experiments. The service worker:
+The packaged site is an installable app that works offline. Root `sw.js` is the service worker; the build stamps it with one opaque content hash (never a list of files) and adds the registration snippet and manifest link to every page except the byte-exact experiments. The service worker saves the app shell on install and every page or file a visitor loads, network first. It never downloads the whole shelf on its own.
 
-- saves every page a visitor opens, using network first;
-- downloads the whole shelf once the site is installed, or when the player taps "Play offline" in the lobby footer;
-- re-downloads only changed files after a deploy.
+Parents can save chosen games on purpose from the lobby's Kid mode panel (`arcade.js`). For that, the build writes `<game>/offline-files.json` listing only that game's own packaged files and any allowlisted CDN URLs in its HTML. The lobby fetches each ticked game, its card image and those files into the same cache, about 20 games a minute to stay under the server's 24-games-a-minute limit, retries after a 429, and calls `navigator.storage.persist()`.
 
-Cache keys drop `.html` and the query string, because Cloudflare redirects `x.html` to `x`. A new game is covered automatically when it loads only files packaged with it. If it loads from a CDN, add the host to `OFFLINE_CDNS` in the build and `EXTERNAL_HOSTS` in `sw.js`. Avoid assets fetched from other origins at runtime.
+Cache keys drop `.html` and the query string, because Cloudflare redirects `x.html` to `x`. A new game is covered automatically when it loads only files packaged with it. If it loads from a CDN, add the host to `EXTERNAL_HOSTS` in both the build and `sw.js`. Avoid assets fetched from other origins at runtime.
+
+## Kid mode
+
+A parent sets a 4-8 digit PIN and an allow list in the lobby (`🔒 Kid mode` in the header). The state lives in `localStorage['arcade-kids']` as `{on, allow:[game paths without .html], pin:{salt, hash}}`, with the PIN stored only as a salted SHA-256. In kid mode the lobby shows only allowed games, without the hero, guides, footer links or ads. The build injects `KIDS_GUARD` right after `<meta charset>` on every stamped page except the lobby, and it sends anything not allowed back to the lobby. This is a parental convenience lock, not security: clearing site data removes it, and the byte-exact experiments are not guarded.
 
 ## Copy protection
 

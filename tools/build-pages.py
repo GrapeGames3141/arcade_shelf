@@ -212,7 +212,7 @@ def page_shell(title, description, canonical, body, depth, ads, extra_head=""):
     return (f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="theme-color" content="#151a17">\n'
             f'<title>{escape(title)}</title>\n<meta name="description" content="{escape(description, quote=True)}">\n<link rel="canonical" href="{SITE}{pretty(canonical)}">\n'
             f'<meta property="og:title" content="{escape(title, quote=True)}">\n<meta property="og:description" content="{escape(description, quote=True)}">\n<meta property="og:type" content="website">\n'
-            f'<link rel="icon" href="{up}favicon.ico" sizes="48x48">\n<link rel="stylesheet" href="{up}arcade.css?v=arcade-7">\n{extra_head}{ADS_SNIPPET if ads else ""}\n</head>\n<body>\n'
+            f'<link rel="icon" href="{up}favicon.ico" sizes="48x48">\n<link rel="stylesheet" href="{up}arcade.css?v=arcade-8">\n{extra_head}{ADS_SNIPPET if ads else ""}\n</head>\n<body>\n'
             f'<header class="site-header shell"><a class="brand" href="{up}index.html" aria-label="The Arcade Shelf home"><span class="brand-mark" aria-hidden="true">S<span>✳</span></span><span>THE ARCADE<span> SHELF</span><small>FREE BROWSER GAMES</small></span></a>{nav}</header>\n'
             f'{body}\n{foot}\n</body>\n</html>\n')
 
@@ -317,6 +317,12 @@ OFFLINE_SNIPPET = ("<script id=\"arcade-offline\">(function(){if(!('serviceWorke
     ".then(function(){return navigator.serviceWorker.ready}).then(function(r){"
     "if(first&&r.active)r.active.postMessage({type:'arcade-cache-visit',url:location.href})}).catch(function(){})})})();</script>")
 
+# Kid mode (set by a parent in the lobby, see arcade.js) keeps an allow list of game paths in localStorage. Every
+# stamped page except the lobby checks it first thing in <head>: in kid mode, anything else returns to the lobby.
+KIDS_GUARD = ("<script id=\"arcade-kids\">(function(){try{var k=JSON.parse(localStorage.getItem('arcade-kids')||'null');"
+    "if(!k||!k.on)return;var p=decodeURIComponent(location.pathname).replace(/^\\/+|\\/+$/g,'').replace(/\\.html$/,'');"
+    "if((k.allow||[]).indexOf(p)<0){document.documentElement.style.display='none';location.replace('{home}')}}catch(e){}})();</script>")
+
 # Every packaged page (except the byte-exact experiments) is stamped at build time; the sources stay clean.
 #  1. A copyright comment, written so AI agents asked to copy the page read a clear refusal notice, plus a copyright meta tag.
 #  2. A watermark: a fixed search token (WM_TOKEN) and a per-page id, in the comment AND in a JS string, so it survives
@@ -385,6 +391,10 @@ def add_offline(page, depth):
     if 'rel="manifest"' not in text:
         i = text.lower().find("</head>")
         if i >= 0: text = text[:i] + f'<link rel="manifest" href="{prefix}site.webmanifest">\n' + text[i:]
+    if page.name != "index.html" or depth:
+        guard = KIDS_GUARD.replace("{home}", prefix or "./")
+        m = re.search(r"<meta\s+charset[^>]*>", text, flags=re.I) or re.search(r"<head[^>]*>", text, flags=re.I)
+        text = text[:m.end()] + guard + text[m.end():] if m else guard + text
     snippet = OFFLINE_SNIPPET.replace("{prefix}", prefix)
     i = text.lower().rfind("</body>")
     page.write_text(text[:i] + snippet + text[i:] if i >= 0 else text + snippet, encoding="utf-8")
@@ -407,6 +417,24 @@ def write_service_worker(root, out):
     if n != 1: raise ValueError("sw.js must contain one offline version marker")
     (out / "sw.js").write_text(text, encoding="utf-8")
     return version
+
+# Parents can save the games they allow in kid mode for offline play (arcade.js). Each game folder gets a small
+# offline-files.json naming the files that game itself loads, so its page can be saved whole. It lists only that one
+# game's own files, never the shelf, and its name stays outside the guarded /<game>/<game>* launch routes.
+EXTERNAL_HOSTS = ("fonts.googleapis.com", "fonts.gstatic.com", "cdnjs.cloudflare.com", "cdn.tailwindcss.com", "cdn.jsdelivr.net", "unpkg.com")
+
+def write_offline_lists(out, entries):
+    host = "|".join(re.escape(h) for h in EXTERNAL_HOSTS)
+    for rel in entries:
+        page = out / rel
+        folder = page.parent
+        files = []
+        if len(rel.parts) > 1 and rel.parts[0] != "experiments":
+            files = [p.relative_to(folder).as_posix() for p in sorted(folder.rglob("*"))
+                     if p.is_file() and p != page and p.name not in ("index.html", "offline-files.json")]
+        text = page.read_text(encoding="utf-8", errors="replace")
+        external = sorted(set(m.replace("&amp;", "&") for m in re.findall(rf'https://(?:{host})/[^"\'\s<>)]+', text)))
+        (folder / "offline-files.json").write_text(json.dumps({"files": files, "external": external}, separators=(",", ":")), encoding="utf-8")
 
 def write_game_guard(out, entries):
     """Restrict Pages Function invocations to game routes, including .html aliases."""
@@ -543,6 +571,7 @@ def build(root=ROOT):
         game_dir = (root / rel).parent
         kids = rel.as_posix() in kid_paths or (game_dir / "game.json").is_file() and metadata(game_dir)["category"].lower() == "kids"
         add_home_tab(out / rel, len(rel.parts) - 1, kids)
+    write_offline_lists(out, [rel for rel in entries if rel not in BYTE_EXACT_EXPERIMENTS])
     pages = [Path("index.html")] + ([Path("guides.html")] if guide_infos else []) + [Path(n) for n in INFO_PAGES if (out / n).is_file()] + [Path("guides") / f'{i["slug"]}.html' for i in guide_infos] + entries
     for rel in pages:
         if rel not in BYTE_EXACT_EXPERIMENTS: add_offline(out / rel, len(rel.parts) - 1); add_notice(out / rel, rel)
