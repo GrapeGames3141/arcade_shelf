@@ -15,6 +15,7 @@ EXTENSIONS = {".html", ".htm", ".js", ".mjs", ".css", ".json", ".png", ".jpg", "
 CURATED = {"prism-swarm": "prism", "appalachian-eagle": "eagle", "splat": "splat", "ashgrove": "ashgrove", "castle-defense": "castle", "broadside": "broadside", "splatcraft": "splatcraft", "dustdevil": "dustdevil", "merlin": "merlin"}
 SOURCE_ONLY_DIRS = {
     "saltaquarium": {"parts", "test"},
+    "catdistribution": {"parts", "test"},
     "yetiroll": {"parts", "test"},
     "cartastrophe": {"parts", "test"},
     "lawnchairaces": {"parts", "test"},

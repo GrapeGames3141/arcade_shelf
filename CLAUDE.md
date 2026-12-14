@@ -56,6 +56,7 @@ The root repository uses branch `main` and has origin `https://github.com/GrapeG
 | Shadow Cabinet | `shadowcabinet\shadowcabinet.html` | none yet |
 | Ghost Shift | `ghostshift\ghostshift.html` | none yet |
 | Staff Training | `stafftraining\stafftraining.html` | none yet |
+| Cat Distribution System | `catdistribution\catdistribution.html` | none yet |
 | Deep Rail | `deeprail\deeprail.html` | none yet |
 | Tranq Safari | `tranqsafari\tranqsafari.html` | none yet |
 | Salvage Run | `salvagerun\salvagerun.html` | none yet |
