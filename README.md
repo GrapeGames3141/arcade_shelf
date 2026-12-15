@@ -98,6 +98,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Moonbound | `moonbound/moonbound.html` | `http://127.0.0.1:8000/moonbound/moonbound.html` |
 | Yeti, Set, Roll! | `yetiroll/yetiroll.html` | `http://127.0.0.1:8000/yetiroll/yetiroll.html` |
 | Pump & Chomp | `pumpchomp/pumpchomp.html` | `http://127.0.0.1:8000/pumpchomp/pumpchomp.html` |
+| Mochi’s Way Home | `mochi/mochi.html` | `http://127.0.0.1:8000/mochi/mochi.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 
