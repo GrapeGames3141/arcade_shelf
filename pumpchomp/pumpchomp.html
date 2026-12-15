@@ -5,14 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#16210f">
 <title>Pump &amp; Chomp</title>
-<meta name="description" content="Play an alligator with an endless pump shotgun against waves of dinosaurs. Sprint, blast, and bite their heads off for a healing finisher.">
+<meta name="description" content="A first-person swamp shooter: play an alligator with an endless pump shotgun against waves of realistic dinosaurs. Sprint, blast, and bite their heads off for a healing finisher.">
 <style>
 :root{--ink:#f4f0dc;--lime:#d8f56b;--hp:#ff5a4e;--st:#ffd35a;--bg:#16210f}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{pointer-events:none;z-index:1}
 .hidden{display:none!important}
-#hud{position:fixed;inset:0;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 12px max(14px,env(safe-area-inset-left))}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:2}
 .bars{position:absolute;left:max(14px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));display:grid;gap:6px;width:min(250px,42vw)}
 .bar{height:16px;border-radius:99px;background:#0009;box-shadow:0 0 0 2px #0006 inset;overflow:hidden;position:relative}
 .bar i{position:absolute;inset:0;width:100%;border-radius:inherit;transform-origin:left;transition:transform .12s}
@@ -29,23 +30,26 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crossh
 #banner{position:absolute;left:50%;top:22%;transform:translate(-50%,-50%);text-align:center;font-weight:900;font-size:clamp(34px,7vw,64px);letter-spacing:-.02em;text-shadow:0 4px 0 #0007,0 0 30px #000a;opacity:0;transition:opacity .3s;white-space:nowrap}
 #banner small{display:block;font-size:.32em;letter-spacing:.14em;color:var(--lime);margin-top:6px}
 #banner.show{opacity:1}
-.overlay{position:fixed;inset:0;display:flex;overflow:auto;padding:20px;background:radial-gradient(circle at 50% 40%,#16210f99,#0b1208e6);z-index:5}
+.overlay{position:fixed;inset:0;display:flex;overflow:auto;padding:20px;background:radial-gradient(circle at 50% 45%,#0b120830,#0b1208d8);z-index:5}
 .panel{width:min(560px,100%);text-align:center;margin:auto}
-.panel h1{margin:0;font-size:clamp(44px,10vw,84px);line-height:.9;letter-spacing:-.04em;font-weight:900;text-shadow:0 5px 0 #0008}
+.panel h1{margin:0;font-size:clamp(44px,10vw,84px);line-height:.9;letter-spacing:-.04em;font-weight:900;text-shadow:0 5px 0 #0008,0 0 40px #000c}
 .panel h1 em{font-style:normal;color:var(--lime)}
-.panel p{margin:14px auto;max-width:440px;line-height:1.5;color:#dfe6cf;font-size:16px}
-.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;text-align:left;margin:18px auto;max-width:400px;font-size:14px;color:#dfe6cf}
+.panel p{margin:14px auto;max-width:440px;line-height:1.5;color:#e6ecd8;font-size:16px;text-shadow:0 1px 3px #000}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;text-align:left;margin:18px auto;max-width:420px;font-size:14px;color:#e6ecd8;background:#0b120899;border-radius:14px;padding:12px 14px}
 .keys b{color:var(--ink);background:#ffffff14;border:1px solid #ffffff26;border-radius:7px;padding:2px 8px;font-size:12px;text-align:center;align-self:start}
 .btn{display:inline-block;margin:10px 6px 0;padding:15px 30px;border:0;border-radius:99px;background:linear-gradient(#e6ff86,#c4e552);color:#1a240f;font:900 16px system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;box-shadow:0 8px 24px -8px #d8f56bb0;pointer-events:auto}
 .btn.quiet{background:#ffffff14;color:var(--ink);box-shadow:none;border:1px solid #ffffff2e}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}
-.stats div{background:#ffffff0f;border-radius:14px;padding:12px 6px}.stats b{display:block;font-size:26px}.stats span{font-size:11px;letter-spacing:.12em;color:#b8c3a8}
+.stats div{background:#0b1208aa;border-radius:14px;padding:12px 6px}.stats b{display:block;font-size:26px}.stats span{font-size:11px;letter-spacing:.12em;color:#b8c3a8}
 .best{color:var(--lime);font-weight:800;font-size:13px;letter-spacing:.1em}
+.note{font-size:13px!important;color:#c8d2b8!important}
 #touch{position:fixed;inset:0;pointer-events:none;z-index:3}
 .tbtn{position:absolute;pointer-events:auto;border-radius:50%;display:grid;place-items:center;font:900 13px system-ui,sans-serif;letter-spacing:.06em;color:#fff;background:#0007;border:2px solid #ffffff55;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
-#bBite{width:88px;height:88px;right:max(22px,env(safe-area-inset-right));bottom:calc(max(18px,env(safe-area-inset-bottom)) + 52px);font-size:14px}
+#bFire{width:92px;height:92px;right:max(20px,env(safe-area-inset-right));bottom:calc(max(18px,env(safe-area-inset-bottom)) + 40px);font-size:14px}
+#bFire.on{background:#ff5a4ecc;border-color:#fff}
+#bBite{width:74px;height:74px;right:calc(max(20px,env(safe-area-inset-right)) + 104px);bottom:calc(max(18px,env(safe-area-inset-bottom)) + 92px);font-size:12px}
 #bBite.ready{background:#d8f56bcc;color:#1a240f;border-color:#fff;box-shadow:0 0 24px #d8f56b}
-#bSprint{width:66px;height:66px;right:calc(max(22px,env(safe-area-inset-right)) + 104px);bottom:calc(max(18px,env(safe-area-inset-bottom)) + 30px);font-size:11px}
+#bSprint{width:62px;height:62px;right:calc(max(20px,env(safe-area-inset-right)) + 112px);bottom:calc(max(18px,env(safe-area-inset-bottom)) + 14px);font-size:10px}
 #bSprint.on{background:#ffd35acc;color:#2a1f05;border-color:#fff}
 #bPause{width:44px;height:44px;right:max(14px,env(safe-area-inset-right));top:calc(max(12px,env(safe-area-inset-top)) + 58px);font-size:16px;border-radius:12px}
 .stick{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid #ffffff40;background:#0003;pointer-events:none}
@@ -53,12 +57,14 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crossh
 body.touch #ammo{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 150px)}
 #mute{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));z-index:6;background:#0006;border:1px solid #ffffff30;color:var(--ink);border-radius:10px;padding:8px 10px;font:700 12px system-ui;cursor:pointer}
 body.playing #mute{display:none}
-body.shot #hud,body.shot #touch,body.shot #mute,body.shot .overlay{display:none!important}
-@media(max-height:520px){.panel h1{font-size:40px}.panel h1 br{display:none}.panel p{margin:8px auto;font-size:14px}.keys{grid-template-columns:auto 1fr auto 1fr;max-width:640px;font-size:12px;margin:8px auto}.panel{width:min(720px,100%)}.btn{padding:11px 26px;margin-top:4px}.stats{margin:8px 0}}
+body.playing:not(.touch) #gl{cursor:none}
+body.shot #hud,body.shot #touch,body.shot #mute,body.shot .overlay,body.shot #ui{display:none!important}
+@media(max-height:520px){.panel h1{font-size:40px}.panel h1 br{display:none}.panel p{margin:8px auto;font-size:14px}.keys{grid-template-columns:auto 1fr auto 1fr;max-width:680px;font-size:12px;margin:8px auto}.panel{width:min(720px,100%)}.btn{padding:11px 26px;margin-top:4px}.stats{margin:8px 0}}
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
+<canvas id="gl"></canvas>
+<canvas id="ui"></canvas>
 <div id="hud" class="hidden">
   <div class="bars"><div class="bar" id="hpbar"><i></i><b>GATOR</b></div><div class="bar" id="stbar"><i></i></div></div>
   <div id="wave">WAVE 1<small>0 LEFT</small></div>
@@ -67,7 +73,8 @@ body.shot #hud,body.shot #touch,body.shot #mute,body.shot .overlay{display:none!
   <div id="banner"></div>
 </div>
 <div id="touch" class="hidden">
-  <div class="stick hidden" id="sL"><i></i></div><div class="stick hidden" id="sR"><i></i></div>
+  <div class="stick hidden" id="sL"><i></i></div>
+  <button class="tbtn" id="bFire" aria-label="Fire">FIRE</button>
   <button class="tbtn" id="bBite" aria-label="Chomp">CHOMP</button>
   <button class="tbtn" id="bSprint" aria-label="Sprint">SPRINT</button>
   <button class="tbtn" id="bPause" aria-label="Pause">II</button>
@@ -75,10 +82,10 @@ body.shot #hud,body.shot #touch,body.shot #mute,body.shot .overlay{display:none!
 <div class="overlay" id="menu">
   <div class="panel">
     <h1>PUMP <em>&amp;</em> <br>CHOMP</h1>
-    <p>You're an alligator with a pump shotgun that never runs dry. The dinosaurs want the swamp. Blast them until they're dazed, then bite their heads clean off.</p>
+    <p>You're an alligator with a pump shotgun that never runs dry. The dinosaurs want your swamp. Blast them until they're dazed, then bite their heads clean off.</p>
     <div class="keys" id="keys">
       <b>WASD</b><span>Move. Ponds are fast for a gator.</span>
-      <b>Mouse</b><span>Aim. Click or hold to fire.</span>
+      <b>Mouse</b><span>Look. Click or hold to fire.</span>
       <b>Shift</b><span>Sprint while your stamina lasts.</span>
       <b>E / Right click</b><span>Chomp. Finish a dazed dinosaur to heal, or swallow a compy whole.</span>
     </div>
@@ -86,7 +93,7 @@ body.shot #hud,body.shot #touch,body.shot #mute,body.shot .overlay{display:none!
     <p class="best" id="bestMenu"></p>
   </div>
 </div>
-<div class="overlay hidden" id="paused"><div class="panel"><h1>PAUSED</h1><button class="btn" id="resume">Resume</button><button class="btn quiet" id="quit">Quit</button></div></div>
+<div class="overlay hidden" id="paused"><div class="panel"><h1>PAUSED</h1><p class="note" id="pauseNote"></p><button class="btn" id="resume">Resume</button><button class="btn quiet" id="quit">Quit</button></div></div>
 <div class="overlay hidden" id="over">
   <div class="panel">
     <h1 id="overTitle">CHOMPED</h1>
@@ -95,35 +102,306 @@ body.shot #hud,body.shot #touch,body.shot #mute,body.shot .overlay{display:none!
     <button class="btn" id="again">Play again</button>
   </div>
 </div>
+<div class="overlay hidden" id="nogl"><div class="panel"><h1>NO 3D</h1><p>Pump &amp; Chomp needs WebGL2, which this browser has switched off. Try an up-to-date Chrome, Edge, Firefox or Safari.</p></div></div>
 <button id="mute" type="button">Sound: on</button>
 <script>
 'use strict';
-// ---------------------------------------------------------------- setup
-const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+// ================================================================ helpers
 const $ = id => document.getElementById(id);
-const QS = new URLSearchParams(location.search);
-const SHOT = QS.has('shot');
-const WORLD = 2400, GS = 0.5;               // world size in px, ground texture scale
+const QS = new URLSearchParams(location.search), SHOT = QS.has('shot');
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
-const dist2 = (ax, ay, bx, by) => (ax - bx) ** 2 + (ay - by) ** 2;
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const angDiff = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 let seed = 7;
 const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const R = (a, b) => a + Math.random() * (b - a);
-let W = 0, H = 0, DPR = 1, zoom = 1;
-function resize() {
-  DPR = Math.min(2, window.devicePixelRatio || 1);
-  W = cv.width = Math.round(innerWidth * DPR); H = cv.height = Math.round(innerHeight * DPR);
-  zoom = clamp(Math.min(innerWidth, innerHeight) / 740, 0.55, 1.3);
-}
-addEventListener('resize', resize); resize();
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const scl = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const mad = (a, b, s) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = a => Math.hypot(a[0], a[1], a[2]);
+const nrm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+function rot(v, k, t) { const c = Math.cos(t), s = Math.sin(t), d = dot(k, v) * (1 - c);
+  return [v[0] * c + (k[1] * v[2] - k[2] * v[1]) * s + k[0] * d, v[1] * c + (k[2] * v[0] - k[0] * v[2]) * s + k[1] * d, v[2] * c + (k[0] * v[1] - k[1] * v[0]) * s + k[2] * d]; }
+// a frame is {o, X, Y, Z}: an origin and three axes
+const fpt = (F, x, y, z) => [F.o[0] + F.X[0] * x + F.Y[0] * y + F.Z[0] * z, F.o[1] + F.X[1] * x + F.Y[1] * y + F.Z[1] * z, F.o[2] + F.X[2] * x + F.Y[2] * y + F.Z[2] * z];
+const fdir = (F, x, y, z) => [F.X[0] * x + F.Y[0] * y + F.Z[0] * z, F.X[1] * x + F.Y[1] * y + F.Z[1] * z, F.X[2] * x + F.Y[2] * y + F.Z[2] * z];
+function frot(F, ax, t) { const k = F[ax]; return { o: F.o, X: ax === 'X' ? F.X : rot(F.X, k, t), Y: ax === 'Y' ? F.Y : rot(F.Y, k, t), Z: ax === 'Z' ? F.Z : rot(F.Z, k, t) }; }
+const WF = { o: [0, 0, 0], X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] };
+function hash2(x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function vnoise(x, y) { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  return lerp(lerp(hash2(xi, yi), hash2(xi + 1, yi), u), lerp(hash2(xi, yi + 1), hash2(xi + 1, yi + 1), u), v); }
+function fbm(x, y) { let s = 0, a = .5; for (let i = 0; i < 4; i++) { s += a * vnoise(x, y); x = x * 2.03 + 17; y = y * 2.03 + 9; a *= .5; } return s / .9375; }
+// mat4, column-major
+function persp(fy, asp, n, f) { const t = 1 / Math.tan(fy / 2), m = new Float32Array(16); m[0] = t / asp; m[5] = t; m[10] = (f + n) / (n - f); m[11] = -1; m[14] = 2 * f * n / (n - f); return m; }
+function ortho(l, r, b, t, n, f) { const m = new Float32Array(16); m[0] = 2 / (r - l); m[5] = 2 / (t - b); m[10] = -2 / (f - n); m[12] = -(r + l) / (r - l); m[13] = -(t + b) / (t - b); m[14] = -(f + n) / (f - n); m[15] = 1; return m; }
+function lookAt(e, c, up) { const z = nrm(sub(e, c)), x = nrm(cross(up, z)), y = cross(z, x), m = new Float32Array(16);
+  m[0] = x[0]; m[4] = x[1]; m[8] = x[2]; m[1] = y[0]; m[5] = y[1]; m[9] = y[2]; m[2] = z[0]; m[6] = z[1]; m[10] = z[2];
+  m[12] = -dot(x, e); m[13] = -dot(y, e); m[14] = -dot(z, e); m[15] = 1; return m; }
+function mmul(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; }
 const store = { get(k, d) { try { const v = localStorage.getItem('pumpchomp-' + k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
   set(k, v) { try { localStorage.setItem('pumpchomp-' + k, JSON.stringify(v)); } catch (_) {} } };
 
-// ---------------------------------------------------------------- audio
-let AC = null, master = null, noiseBuf = null, muted = store.get('muted', false);
+// ================================================================ GL boot
+const cv = $('gl'), ui = $('ui'), ux = ui.getContext('2d');
+const gl = cv.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: SHOT, powerPreference: 'high-performance' });
+if (!gl) { $('nogl').classList.remove('hidden'); $('menu').classList.add('hidden'); throw new Error('WebGL2 unavailable'); }
+const LOW = matchMedia('(pointer:coarse)').matches || Math.min(screen.width, screen.height) < 600;
+const Q = LOW ? { dpr: 1.5, px: 1.7e6, shadow: 1024, shadowR: 30, grass: 22000, sides: 10, ring: 70, cap: 18, corpses: 6 }
+              : { dpr: 2, px: 3.6e6, shadow: 2048, shadowR: 42, grass: 64000, sides: 12, ring: 140, cap: 26, corpses: 10 };
+let UID = 1;
+function resize() {
+  const w = innerWidth, h = innerHeight; let d = Math.min(Q.dpr, devicePixelRatio || 1);
+  if (w * h * d * d > Q.px) d = Math.sqrt(Q.px / (w * h));
+  cv.width = Math.round(w * d); cv.height = Math.round(h * d);
+  UID = Math.min(2, devicePixelRatio || 1); ui.width = Math.round(w * UID); ui.height = Math.round(h * UID);
+}
+addEventListener('resize', resize); resize();
+
+const HDR = '#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2DShadow;\n';
+const COMMON = `
+uniform vec3 uSun, uSunCol, uSky, uGround, uFogCol, uZen, uEye;
+uniform float uFogD, uTime;
+vec3 tone(vec3 c){ c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14); return sqrt(clamp(c,0.,1.)); }
+vec3 skyc(vec3 d){ float y=d.y; vec3 c=mix(uFogCol,uZen,smoothstep(0.,.55,y)); float s=max(dot(d,uSun),0.); c+=uSunCol*(pow(s,900.)*7.+pow(s,14.)*.22+pow(s,3.)*.06); if(y<0.) c=mix(uFogCol,uGround*1.6,smoothstep(0.,-.4,y)); return c; }
+vec3 fogit(vec3 c, vec3 p){ vec3 v=p-uEye; float d=length(v); v/=d; float f=1.-exp(-d*uFogD); f*=1.-.35*smoothstep(4.,30.,p.y); vec3 fc=uFogCol+uSunCol*.2*pow(max(dot(v,uSun),0.),6.); return mix(c,fc,f); }
+float h21(vec2 p){ vec3 p3=fract(vec3(p.xyx)*.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
+float fbm(vec2 p){ float s=0., a=.5; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.03+vec2(17.,9.); a*=.5; } return s/.9375; }
+vec2 cell(vec2 p){ vec2 i=floor(p), f=fract(p); float d=8., id=0.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y); vec2 o=vec2(h21(i+g),h21(i+g+17.3)); vec2 r=g+o*.8+.1-f; float q=dot(r,r); if(q<d){ d=q; id=h21(i+g+3.7); } } return vec2(sqrt(d),id); }
+float shadowAt(sampler2DShadow sm, vec4 lp, float tx, float bias){ vec3 p=lp.xyz/lp.w*.5+.5; if(p.x<0.||p.x>1.||p.y<0.||p.y>1.||p.z>1.) return 1.; p.z-=bias; float s=0.;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) s+=texture(sm,vec3(p.xy+vec2(x,y)*tx,p.z)); s/=9.; vec2 e=min(p.xy,1.-p.xy); return mix(1.,s,smoothstep(0.,.06,min(e.x,e.y))); }
+`;
+const LIT_VS = `
+layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec2 aUV; layout(location=3) in vec3 aC; layout(location=4) in vec2 aM;
+uniform mat4 uVP, uLVP;
+out vec3 vW; out vec3 vN; out vec2 vUV; out vec3 vC; flat out float vPat; out float vAux; out vec4 vL;
+void main(){ vW=aP; vN=aN; vUV=aUV; vC=aC; vPat=aM.x; vAux=aM.y; vL=uLVP*vec4(aP,1.); gl_Position=uVP*vec4(aP,1.); }`;
+const LIT_FS = COMMON + `
+in vec3 vW; in vec3 vN; in vec2 vUV; in vec3 vC; flat in float vPat; in float vAux; in vec4 vL;
+uniform sampler2DShadow uShadow; uniform float uTexel; uniform vec4 uFlash; uniform float uFog;
+out vec4 o;
+void main(){
+  vec3 N=normalize(vN); int pat=int(vPat+.5); bool dbl=pat>=20; if(dbl) pat-=20;
+  vec3 V=normalize(uEye-vW); if(dbl&&dot(N,V)<0.) N=-N;
+  vec3 col=vC*vC; float spec=.05, gloss=12., bump=0., h=0., sss=0., rim=0.; float dist=length(uEye-vW);
+  if(pat>=2&&pat<=7){
+    vec2 uv=vUV/9.; float cf=pat==7?9.:12.;
+    float near=1.-smoothstep(.1,.32,length(fwidth(uv*cf)));
+    vec2 c=cell(uv*cf);
+    h=1.-smoothstep(.12,.62,c.x);
+    float big=fbm(uv*1.6);
+    float dors=vAux;
+    vec3 dark=col*.4, belly=mix(col,vec3(.62,.55,.38),.6);
+    vec3 b=mix(belly,col,smoothstep(-.65,.05,dors));
+    b=mix(b,dark,smoothstep(.35,1.,dors)*.5);
+    float m=smoothstep(-.35,.25,dors);
+    if(pat==3){ float s=sin(uv.x*6.5+big*5.+uv.y*.9); b=mix(b,dark*.75,smoothstep(.3,.75,s)*m); }
+    else if(pat==4){ vec2 sp=cell(uv*2.4+7.); b=mix(b,dark*.6,(1.-smoothstep(.18,.34,sp.x))*m); }
+    else if(pat==5){ b=mix(b,dark*.85,smoothstep(.46,.7,fbm(uv*2.3+3.))*.85*m); }
+    else if(pat==6){ float s=sin(uv.x*2.6+big*3.5); b=mix(b,dark*.8,smoothstep(.4,.85,s)*m); }
+    else if(pat==7){ b*=.75+.35*c.y; }
+    b*=mix(.82,(.8+.36*c.y)*(.62+.38*h),near);
+    h*=near;
+    b*=.85+.3*big;
+    col=b; spec=.08; gloss=22.; bump=.011; rim=.35;
+    if(pat==7){ bump=.0035; spec=.1; rim=.12; }
+  } else if(pat==1){ float n=fbm(vUV*22.); col*=.55+.8*n; spec=.7; gloss=70.; sss=.35; h=n; bump=.003; }
+  else if(pat==8){ float n=fbm(vW.xz*.29), n2=fbm(vW.xz*2.3+n*2.); col*=.6+.55*n2+.3*n; h=n2; bump=.06; }
+  else if(pat==9){ float n=vn(vec2(vUV.y*7.,vUV.x*.8))*.65+vn(vec2(vUV.y*26.,vUV.x*3.))*.35; col*=.5+.8*n; h=n; bump=.035; }
+  else if(pat==10){ float n=fbm(vW.xz*1.6+vW.y*1.8); col*=.55+.8*n; sss=.55; h=n; bump=.05; }
+  else if(pat==11){ float n=fbm(vW.xz*1.3+vW.y*1.6); h=fbm(vW.xz*5.+vW.y*4.); col*=.62+.6*n; col=mix(col,vec3(.05,.08,.025),smoothstep(.5,.85,N.y+n*.35)); bump=.05; }
+  else if(pat==0){ spec=vAux*.3; gloss=40.; rim=.1; }
+  if(bump>0.){ float f=1.-smoothstep(5.,30.,dist); if(f>0.){ float hh=h*bump*f; vec3 dpx=dFdx(vW), dpy=dFdy(vW); float hx=dFdx(hh), hy=dFdy(hh); vec3 r1=cross(dpy,N), r2=cross(N,dpx); float det=dot(dpx,r1); vec3 g=sign(det)*(hx*r1+hy*r2); N=normalize(abs(det)*N-g); } }
+  float sh=shadowAt(uShadow,vL,uTexel,.0006);
+  float nl=max(dot(N,uSun),0.);
+  vec3 amb=mix(uGround,uSky,N.y*.5+.5);
+  vec3 Hh=normalize(uSun+V);
+  float sp=pow(max(dot(N,Hh),0.),gloss)*spec*(gloss+2.)/8.;
+  vec3 c=col*(amb+uSunCol*(nl*sh+sss*max(dot(-N,uSun),0.)*.6*(.35+.65*sh)))+uSunCol*sp*sh*step(0.,dot(N,uSun));
+  c+=amb*col*pow(1.-max(dot(N,V),0.),3.)*rim*2.2;
+  if(uFlash.w>0.){ vec3 d=uFlash.xyz-vW; float dl=length(d); c+=col*vec3(1.,.72,.38)*uFlash.w*max(dot(N,d/dl),.0)*5./(1.+dl*dl*.7); }
+  if(uFog>.5) c=fogit(c,vW);
+  o=vec4(tone(c),1.);
+}`;
+const DEPTH_VS = `layout(location=0) in vec3 aP; uniform mat4 uLVP; void main(){ gl_Position=uLVP*vec4(aP,1.); }`;
+const DEPTH_FS = `out vec4 o; void main(){ o=vec4(1.); }`;
+const GRASS_VS = `
+layout(location=0) in vec2 aB; layout(location=1) in vec4 aI; layout(location=2) in vec4 aJ;
+uniform mat4 uVP, uLVP; uniform vec3 uEye; uniform float uTime, uFar; uniform vec3 uPush;
+out vec3 vW; out vec3 vC; out float vH; out vec4 vL; out vec3 vN;
+void main(){
+  float d=length(aI.xz-uEye.xz); float s=1.-smoothstep(uFar*.6,uFar,d);
+  float c=cos(aI.w), sn=sin(aI.w);
+  vec3 across=vec3(c,0.,sn), lean=vec3(-sn,0.,c);
+  float y=aB.y, hgt=aJ.y*s, bend=y*y;
+  vec2 w=vec2(sin(uTime*1.6+aI.x*.35+aI.z*.21),sin(uTime*1.25+aI.z*.37-aI.x*.1))*.22+.12;
+  vec3 p=aI.xyz+across*aB.x*aJ.x*(1.-y*.85)*s+vec3(0.,y*hgt,0.)+(lean*.3+vec3(w.x,0.,w.y)*.6)*bend*hgt;
+  vec2 pd=p.xz-uPush.xz; float pl=length(pd); p.xz+=pd/max(pl,.01)*bend*hgt*.7*(1.-smoothstep(.3,1.1,pl));
+  vW=p; vH=y;
+  vC=aJ.w>.5?mix(vec3(.3,.36,.14),vec3(.5,.48,.24),aJ.z):mix(vec3(.24,.36,.1),vec3(.46,.5,.2),aJ.z);
+  vN=normalize(lean*.5+vec3(0.,1.,0.)); vL=uLVP*vec4(p,1.); gl_Position=uVP*vec4(p,1.);
+}`;
+const GRASS_FS = COMMON + `
+in vec3 vW; in vec3 vC; in float vH; in vec4 vL; in vec3 vN; out vec4 o;
+uniform sampler2DShadow uShadow;
+void main(){ vec3 col=vC*vC*(.3+.85*vH); vec3 p=vL.xyz/vL.w*.5+.5; float sh=1.; if(p.x>0.&&p.x<1.&&p.y>0.&&p.y<1.) sh=texture(uShadow,vec3(p.xy,p.z-.0015));
+  vec3 c=col*(mix(uGround,uSky,.75)*1.1+uSunCol*(.3+.5*max(dot(vN,uSun),0.))*sh)+col*uSunCol*.3*vH*sh;
+  o=vec4(tone(fogit(c,vW)),1.); }`;
+const WATER_VS = `layout(location=0) in vec2 aQ; uniform mat4 uVP, uLVP; uniform float uOut; out vec3 vW; out vec4 vL;
+void main(){ vec3 w=vec3(aQ.x*uOut,0.,aQ.y*uOut); vW=w; vL=uLVP*vec4(w,1.); gl_Position=uVP*vec4(w,1.); }`;
+const WATER_FS = COMMON + `
+in vec3 vW; in vec4 vL; out vec4 o; uniform sampler2D uHgt; uniform sampler2DShadow uShadow; uniform float uTexel, uOut;
+float wv(vec2 q){ return vn(q*1.1+vec2(uTime*.25,uTime*.18))+.5*vn(q*2.9-vec2(uTime*.35,-uTime*.22))+.25*vn(q*7.3+vec2(-uTime*.5,uTime*.4)); }
+void main(){
+  float hgt=texture(uHgt,vW.xz/(2.*uOut)+.5).r*8.-3.; float depth=-hgt; if(depth<0.) discard;
+  vec2 q=vW.xz; float e=.06, n0=wv(q);
+  vec3 N=normalize(vec3(-(wv(q+vec2(e,0.))-n0)/e*.05,1.,-(wv(q+vec2(0.,e))-n0)/e*.05));
+  vec3 V=normalize(uEye-vW); float fr=.025+.975*pow(1.-max(dot(N,V),0.),5.);
+  vec3 Rr=reflect(-V,N); vec3 refl=skyc(Rr)*.75;
+  float sh=shadowAt(uShadow,vL,uTexel,.0006);
+  refl*=.55+.45*sh;
+  vec3 body=vec3(.02,.034,.016)*(uSky*1.2+uSunCol*.3*sh);
+  vec3 c=mix(body,refl,fr)+uSunCol*pow(max(dot(Rr,uSun),0.),260.)*3.*sh;
+  float edge=1.-smoothstep(0.,.12,depth);
+  c=mix(c,vec3(.12,.12,.08)*(uSky+uSunCol*.4*sh),edge*.5);
+  float a=clamp(smoothstep(0.,.7,depth)*.88+fr*.5,0.,.97);
+  o=vec4(tone(fogit(c,vW)),a);
+}`;
+const SKY_VS = `uniform vec3 uCF, uCR, uCU; uniform vec2 uTan; out vec3 vD;
+void main(){ vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.); vD=uCF+uCR*p.x*uTan.x+uCU*p.y*uTan.y; gl_Position=vec4(p,.99999,1.); }`;
+const SKY_FS = COMMON + `in vec3 vD; out vec4 o; void main(){ vec3 d=normalize(vD); vec3 c=skyc(d);
+  float cl=fbm(d.xz/max(d.y,.08)*1.3+uTime*.01); c=mix(c,mix(uFogCol*1.15,uSunCol*.45,.3),smoothstep(.55,.85,cl)*smoothstep(.02,.25,d.y)*.55); o=vec4(tone(c),1.); }`;
+const PART_VS = `layout(location=0) in vec4 aP; layout(location=1) in vec4 aC; uniform mat4 uVP; uniform float uPx;
+out vec4 vC; out float vAdd; out vec3 vW;
+void main(){ vec4 c=uVP*vec4(aP.xyz,1.); gl_Position=c; gl_PointSize=clamp(abs(aP.w)*uPx/max(c.w,.05),1.,300.); vC=aC; vAdd=aP.w<0.?1.:0.; vW=aP.xyz; }`;
+const PART_FS = COMMON + `in vec4 vC; in float vAdd; in vec3 vW; out vec4 o;
+void main(){ vec2 q=gl_PointCoord*2.-1.; float r=dot(q,q); if(r>1.) discard; float a=vC.a*(1.-r); vec3 c=vC.rgb;
+  if(vAdd<.5){ c*=mix(uGround,uSky,.8)+uSunCol*.55; c=fogit(c,vW); } else a*=1.-r; o=vec4(tone(c)*a,vAdd>.5?0.:a); }`;
+const DECAL_VS = `layout(location=0) in vec2 aQ; layout(location=1) in vec4 aI; layout(location=2) in vec4 aC;
+uniform mat4 uVP, uLVP; uniform sampler2D uHgt; uniform float uOut;
+out vec2 vQ; out vec4 vC; out vec3 vW; out vec4 vL; flat out float vS;
+void main(){ float c=cos(aI.w), s=sin(aI.w); vec2 p=aI.xy+vec2(c*aQ.x-s*aQ.y,s*aQ.x+c*aQ.y)*aI.z;
+  float h=texture(uHgt,p/(2.*uOut)+.5).r*8.-3.; vec3 w=vec3(p.x,max(h,0.)+.07,p.y);
+  vW=w; vQ=aQ; vC=aC; vS=aI.x*1.7+aI.y*3.1; vL=uLVP*vec4(w,1.); gl_Position=uVP*vec4(w,1.); }`;
+const DECAL_FS = COMMON + `in vec2 vQ; in vec4 vC; in vec3 vW; in vec4 vL; flat in float vS; out vec4 o; uniform sampler2DShadow uShadow; uniform float uTexel;
+void main(){ float r=length(vQ); float n=fbm(vQ*2.2+vS); float a=smoothstep(1.,.55,r+n*.55-.22)*vC.a; if(a<.01) discard;
+  vec3 col=vC.rgb*vC.rgb*(.75+.5*fbm(vQ*7.+vS)); float sh=shadowAt(uShadow,vL,uTexel,.0006);
+  vec3 c=col*(mix(uGround,uSky,.9)+uSunCol*.8*sh)+uSunCol*pow(max(dot(normalize(uSun+normalize(uEye-vW)),vec3(0,1,0)),0.),60.)*.25*sh; o=vec4(tone(fogit(c,vW)),a); }`;
+
+function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+function program(vs, fs) {
+  const p = gl.createProgram(); gl.attachShader(p, shader(gl.VERTEX_SHADER, HDR + vs)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, HDR + fs)); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i); u[info.name] = gl.getUniformLocation(p, info.name); }
+  return { p, u };
+}
+const PR = { lit: program(LIT_VS, LIT_FS), depth: program(DEPTH_VS, DEPTH_FS), grass: program(GRASS_VS, GRASS_FS), water: program(WATER_VS, WATER_FS),
+  sky: program(SKY_VS, SKY_FS), part: program(PART_VS, PART_FS), decal: program(DECAL_VS, DECAL_FS) };
+
+// ================================================================ mesh builder
+const STRIDE = 13; // pos3 nrm3 uv2 col3 pattern aux
+class MB {
+  constructor(nv, ni) { this.v = new Float32Array(nv * STRIDE); this.i = new Uint32Array(ni); this.nv = 0; this.ni = 0; }
+  reset() { this.nv = 0; this.ni = 0; }
+  ensure(nv, ni) {
+    if ((this.nv + nv) * STRIDE > this.v.length) { const a = new Float32Array(Math.max(this.v.length * 2, (this.nv + nv) * STRIDE)); a.set(this.v); this.v = a; }
+    if (this.ni + ni > this.i.length) { const a = new Uint32Array(Math.max(this.i.length * 2, this.ni + ni)); a.set(this.i); this.i = a; }
+  }
+}
+let M = null;
+function vtx(px, py, pz, nx, ny, nz, u, w, c, pat, aux) {
+  const o = M.nv * STRIDE, v = M.v;
+  v[o] = px; v[o + 1] = py; v[o + 2] = pz; v[o + 3] = nx; v[o + 4] = ny; v[o + 5] = nz; v[o + 6] = u; v[o + 7] = w;
+  v[o + 8] = c[0]; v[o + 9] = c[1]; v[o + 10] = c[2]; v[o + 11] = pat; v[o + 12] = aux; return M.nv++;
+}
+function tri(a, b, c) { const i = M.i, n = M.ni; i[n] = a; i[n + 1] = b; i[n + 2] = c; M.ni += 3; }
+// a ring: {c, S, U, w, ht, hb, u, col, colB, colT, fn, ridge}; S is the side axis, U the up axis
+const RP = [0, 0, 0];
+function ringPt(r, th) {
+  const cs = Math.cos(th), sn = Math.sin(th); let h = sn > 0 ? r.ht : r.hb;
+  if (r.ridge && sn > 0) h += r.ridge * Math.pow(sn, 14);
+  const m = r.fn ? r.fn(th) : 1, a = cs * r.w * m, b = sn * h * m;
+  RP[0] = r.c[0] + r.S[0] * a + r.U[0] * b; RP[1] = r.c[1] + r.S[1] * a + r.U[1] * b; RP[2] = r.c[2] + r.S[2] * a + r.U[2] * b;
+  return h;
+}
+function loft(rings, sides, pat, o = {}) {
+  const n = rings.length, base = M.nv, uvk = o.uvk || 1;
+  M.ensure(n * (sides + 1) + 2 * (sides + 2), (n - 1) * sides * 6 + 2 * sides * 3);
+  for (let i = 0; i < n; i++) {
+    const r = rings[i], per = (r.w + r.ht) * .5 * uvk;
+    for (let k = 0; k <= sides; k++) {
+      const th = -Math.PI / 2 + k / sides * TAU, cs = Math.cos(th), sn = Math.sin(th);
+      const h = Math.max(ringPt(r, th), 1e-4), w = Math.max(r.w, 1e-4);
+      let nx = r.S[0] * cs / w + r.U[0] * sn / h, ny = r.S[1] * cs / w + r.U[1] * sn / h, nz = r.S[2] * cs / w + r.U[2] * sn / h;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      const col = (sn < -.35 && r.colB) ? r.colB : (sn > .35 && r.colT) ? r.colT : r.col;
+      vtx(RP[0], RP[1], RP[2], nx / l, ny / l, nz / l, r.u, (th + Math.PI / 2) * per, col, pat, o.aux ?? sn);
+    }
+  }
+  for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) { const a = base + i * (sides + 1) + k, b = a + sides + 1; tri(a, b, a + 1); tri(a + 1, b, b + 1); }
+  if (o.capA && n > 1) cap(rings[0], nrm(sub(rings[0].c, rings[1].c)), sides, o.capCol, o.capPat ?? 1);
+  if (o.capB && n > 1) cap(rings[n - 1], nrm(sub(rings[n - 1].c, rings[n - 2].c)), sides, o.capCol, o.capPat ?? 1);
+}
+function cap(r, nv, sides, col, pat) {
+  const c = vtx(r.c[0], r.c[1], r.c[2], nv[0], nv[1], nv[2], 0, 0, col, pat, 0), st = M.nv;
+  for (let k = 0; k <= sides; k++) { const th = -Math.PI / 2 + k / sides * TAU; ringPt(r, th); vtx(RP[0], RP[1], RP[2], nv[0], nv[1], nv[2], Math.cos(th) * r.w * 9, Math.sin(th) * r.ht * 9, col, pat, 0); }
+  for (let k = 0; k < sides; k++) tri(c, st + k, st + k + 1);
+}
+function ellip(F, cx, cy, cz, rx, ry, rz, col, pat, lat = 6, lon = 10, jit = 0, aux = null) {
+  M.ensure((lat + 1) * (lon + 1), lat * lon * 6); const b = M.nv, js = jit ? rnd() * 50 : 0;
+  for (let i = 0; i <= lat; i++) {
+    const ph = i / lat * Math.PI, sp = Math.sin(ph), cp = Math.cos(ph);
+    for (let k = 0; k <= lon; k++) {
+      const th = k / lon * TAU, nx = sp * Math.cos(th), ny = cp, nz = sp * Math.sin(th);
+      const m = jit ? 1 + jit * (vnoise(nx * 2.3 + js, ny * 2.1 + nz * 1.7 + js) * 2 - 1) : 1;
+      const lx = cx + nx * rx * m, ly = cy + ny * ry * m, lz = cz + nz * rz * m;
+      let gx = nx / rx, gy = ny / ry, gz = nz / rz; const gl_ = Math.hypot(gx, gy, gz) || 1; gx /= gl_; gy /= gl_; gz /= gl_;
+      vtx(F.o[0] + F.X[0] * lx + F.Y[0] * ly + F.Z[0] * lz, F.o[1] + F.X[1] * lx + F.Y[1] * ly + F.Z[1] * lz, F.o[2] + F.X[2] * lx + F.Y[2] * ly + F.Z[2] * lz,
+        F.X[0] * gx + F.Y[0] * gy + F.Z[0] * gz, F.X[1] * gx + F.Y[1] * gy + F.Z[1] * gz, F.X[2] * gx + F.Y[2] * gy + F.Z[2] * gz,
+        th * (rx + rz) * .5 * 9, ph * ry * 9, col, pat, aux == null ? gy : aux);
+    }
+  }
+  for (let i = 0; i < lat; i++) for (let k = 0; k < lon; k++) { const a = b + i * (lon + 1) + k, c = a + lon + 1; tri(a, c, a + 1); tri(a + 1, c, c + 1); }
+}
+const sphere = (p, r, col, pat, lat = 4, lon = 7, aux = null) => ellip(WF, p[0], p[1], p[2], r, r, r, col, pat, lat, lon, 0, aux);
+function cone(b, d, r, l, col, pat, sides = 4, aux = .3) {
+  const ref = Math.abs(d[1]) < .9 ? [0, 1, 0] : [1, 0, 0], S = nrm(cross(d, ref)), U = cross(S, d);
+  M.ensure(sides * 2 + 2, sides * 3); const base = M.nv, k = r / l;
+  for (let i = 0; i <= sides; i++) {
+    const t = i / sides * TAU, c = Math.cos(t), s = Math.sin(t), rd = [S[0] * c + U[0] * s, S[1] * c + U[1] * s, S[2] * c + U[2] * s], n = nrm(mad(rd, d, k));
+    vtx(b[0] + rd[0] * r, b[1] + rd[1] * r, b[2] + rd[2] * r, n[0], n[1], n[2], 0, t, col, pat, aux);
+    vtx(b[0] + d[0] * l, b[1] + d[1] * l, b[2] + d[2] * l, n[0], n[1], n[2], l * 9, t, col, pat, aux);
+  }
+  for (let i = 0; i < sides; i++) { const a = base + i * 2; tri(a, a + 1, a + 2); }
+}
+function tubeAB(a, b, ra, rb, col, pat, sides, aux = -.2, mid = 0, u0 = 0, uvs = 9) {
+  const T = nrm(sub(b, a)), ref = Math.abs(T[1]) < .9 ? [0, 1, 0] : [1, 0, 0], S = nrm(cross(T, ref)), U = cross(S, T), L = len(sub(b, a));
+  const rings = [{ c: a, S, U, w: ra, ht: ra, hb: ra, u: u0, col }];
+  if (mid) rings.push({ c: mix3(a, b, .42), S, U, w: mid, ht: mid, hb: mid, u: u0 + L * .42 * uvs, col });
+  rings.push({ c: b, S, U, w: rb, ht: rb, hb: rb, u: u0 + L * uvs, col });
+  loft(rings, sides, pat, { aux, uvk: uvs });
+}
+function box(F, cx, cy, cz, hx, hy, hz, col, pat, aux) {
+  const h = [hx, hy, hz]; M.ensure(24, 36);
+  for (let a = 0; a < 3; a++) for (const s of [1, -1]) {
+    const b = M.nv, n = [0, 0, 0]; n[a] = s; const nw = fdir(F, n[0], n[1], n[2]);
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const l = [0, 0, 0]; l[a] = s * h[a]; l[(a + 1) % 3] = u * h[(a + 1) % 3]; l[(a + 2) % 3] = v * h[(a + 2) % 3];
+      const p = fpt(F, cx + l[0], cy + l[1], cz + l[2]); vtx(p[0], p[1], p[2], nw[0], nw[1], nw[2], u, v, col, pat, aux);
+    }
+    tri(b, b + 1, b + 2); tri(b, b + 2, b + 3);
+  }
+}
+
+// ================================================================ audio
+let AC = null, master = null, noiseBuf = null, muted = store.get('muted', false), SV = 1;
 function audio() {
   if (!AC) {
     try {
@@ -135,7 +413,7 @@ function audio() {
   }
   if (AC && AC.state === 'suspended') AC.resume();
 }
-function env(g, t, a, peak, dur) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
+function env(g, t, a, peak, dur) { peak = Math.max(.0002, peak * SV); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
 function noise(dur, f0, f1, gain, type = 'lowpass', delay = 0, q = 0.8) {
   if (!AC) return; const t = AC.currentTime + delay;
   const s = AC.createBufferSource(); s.buffer = noiseBuf; s.playbackRate.value = R(0.8, 1.2);
@@ -170,136 +448,394 @@ const sfx = {
   splash() { noise(0.3, 1500, 400, 0.25, 'bandpass', 0, 1.5); },
   wave() { tone(330, 330, 0.12, 'square', 0.1); tone(495, 495, 0.2, 'square', 0.1, 0.13); },
 };
+function sfxAt(name, x, z, arg) { const d = Math.hypot(x - P.x, z - P.z); SV = clamp(1.6 / (1 + d * .09), .05, 1); sfx[name](arg); SV = 1; }
 function setMute(m) { muted = m; store.set('muted', m); if (master) master.gain.value = m ? 0 : 0.5; $('mute').textContent = 'Sound: ' + (m ? 'off' : 'on'); }
 $('mute').addEventListener('click', () => { audio(); setMute(!muted); }); setMute(muted);
 
-// ---------------------------------------------------------------- world
-const ground = document.createElement('canvas'); ground.width = ground.height = WORLD * GS;
-const gx = ground.getContext('2d');
-let trees = [], rocks = [], ponds = [];
-function inWater(x, y) { for (const p of ponds) { const dx = (x - p.x) / p.rx, dy = (y - p.y) / p.ry; if (dx * dx + dy * dy < 0.82) return true; } return false; }
-function blob(c, x, y, r, col, a) { c.globalAlpha = a; c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.globalAlpha = 1; }
-function makeWorld() {
-  seed = 4242; trees = []; rocks = []; ponds = [];
-  const g = gx; g.setTransform(GS, 0, 0, GS, 0, 0);
-  g.fillStyle = '#41612b'; g.fillRect(0, 0, WORLD, WORLD);
-  const greens = ['#4b6d2f', '#36552a', '#557a34', '#3c5a26', '#5e7c38', '#4a5a2c'];
-  for (let i = 0; i < 900; i++) blob(g, rnd() * WORLD, rnd() * WORLD, 30 + rnd() * 120, greens[i % greens.length], 0.18 + rnd() * 0.2);
-  // mud trails
-  g.lineCap = 'round';
-  for (let i = 0; i < 7; i++) {
-    let x = rnd() * WORLD, y = rnd() * WORLD, a = rnd() * TAU;
-    g.strokeStyle = '#6a5a34'; g.globalAlpha = 0.28; g.lineWidth = 50 + rnd() * 40; g.beginPath(); g.moveTo(x, y);
-    for (let k = 0; k < 14; k++) { a += (rnd() - 0.5) * 0.9; x += Math.cos(a) * 90; y += Math.sin(a) * 90; g.lineTo(x, y); }
-    g.stroke(); g.globalAlpha = 1;
+// ================================================================ world
+const HALF = 64, OUT = 130, GN = 261;
+const HG = new Float32Array(GN * GN);
+const PONDS = [[-32, -28, 15, 11, .3], [30, -36, 13, 10, 1.1], [9, 19, 12, 8.5, 2], [-38, 34, 14, 12, 2.6], [39, 32, 13, 11, 3.9], [-6, -47, 9, 7, 4.4]];
+function rawH(x, z) {
+  let h = .62 + (fbm(x * .03 + 3, z * .03 + 5) - .5) * 1.1 + (vnoise(x * .15, z * .15) - .5) * .25;
+  for (const [px, pz, rx, rz, ph] of PONDS) {
+    const dx = (x - px) / rx, dz = (z - pz) / rz; let d = Math.sqrt(dx * dx + dz * dz); if (d > 1.7) continue;
+    const a = Math.atan2(dz, dx); d *= 1 + .13 * Math.sin(a * 3 + ph) + .06 * Math.sin(a * 7 + ph * 2);
+    h -= 2.4 * smooth(1.35, .45, d);
   }
-  for (let i = 0; i < 260; i++) blob(g, rnd() * WORLD, rnd() * WORLD, 8 + rnd() * 26, '#6d5b33', 0.18);
-  // ponds
-  const pondSpots = [[620, 700], [1720, 560], [1180, 1320], [520, 1820], [1900, 1780]];
-  for (const [px, py] of pondSpots) {
-    const p = { x: px + (rnd() - 0.5) * 120, y: py + (rnd() - 0.5) * 120, rx: 150 + rnd() * 90, ry: 110 + rnd() * 70 };
-    ponds.push(p);
-    g.save(); g.translate(p.x, p.y);
-    g.fillStyle = '#2c3d1f'; g.beginPath(); g.ellipse(0, 0, p.rx + 22, p.ry + 20, 0, 0, TAU); g.fill();
-    g.fillStyle = '#5a4b2a'; g.beginPath(); g.ellipse(0, 0, p.rx + 8, p.ry + 8, 0, 0, TAU); g.fill();
-    const wg = g.createRadialGradient(-p.rx * 0.2, -p.ry * 0.3, 10, 0, 0, Math.max(p.rx, p.ry));
-    wg.addColorStop(0, '#3f7a73'); wg.addColorStop(0.7, '#2b5a58'); wg.addColorStop(1, '#1f4142');
-    g.fillStyle = wg; g.beginPath(); g.ellipse(0, 0, p.rx, p.ry, 0, 0, TAU); g.fill();
-    for (let k = 0; k < 9; k++) {
-      const a = rnd() * TAU, d = 0.35 + rnd() * 0.5, lx = Math.cos(a) * p.rx * d, ly = Math.sin(a) * p.ry * d, lr = 9 + rnd() * 9;
-      g.fillStyle = '#5f8f3a'; g.beginPath(); g.moveTo(lx, ly); g.arc(lx, ly, lr, a + 0.4, a + TAU - 0.1); g.closePath(); g.fill();
-      if (rnd() < 0.3) blob(g, lx + 3, ly - 2, 3, '#f4c6e0', 1);
-    }
-    g.restore();
-    for (let k = 0; k < 26; k++) { // reeds at the bank
-      const a = rnd() * TAU, bx = p.x + Math.cos(a) * (p.rx + 14), by = p.y + Math.sin(a) * (p.ry + 12);
-      g.strokeStyle = '#7d8f3a'; g.lineWidth = 2.5;
-      for (let r = 0; r < 4; r++) { g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + (rnd() - 0.5) * 18, by - 14 - rnd() * 14); g.stroke(); }
-    }
-  }
-  // grass tufts and flowers
-  for (let i = 0; i < 5200; i++) {
-    const x = rnd() * WORLD, y = rnd() * WORLD; if (inWater(x, y)) continue;
-    g.strokeStyle = rnd() < 0.5 ? '#6f9a3e' : '#5a8434'; g.lineWidth = 1.6; g.globalAlpha = 0.7;
-    g.beginPath(); for (let k = 0; k < 3; k++) { g.moveTo(x + k * 3, y); g.lineTo(x + k * 3 + (rnd() - 0.5) * 6, y - 5 - rnd() * 7); } g.stroke();
-  }
-  g.globalAlpha = 1;
-  for (let i = 0; i < 160; i++) { const x = rnd() * WORLD, y = rnd() * WORLD; if (!inWater(x, y)) blob(g, x, y, 3, ['#f2e36b', '#f39ac0', '#ffffff'][i % 3], 0.9); }
-  // obstacles: trees and rocks (keep the centre clear)
-  const free = (x, y, r) => !inWater(x, y) && !trees.concat(rocks).some(o => dist2(x, y, o.x, o.y) < (r + o.r + 70) ** 2) && dist2(x, y, WORLD / 2, WORLD / 2) > 260 ** 2;
-  for (let i = 0; i < 400 && trees.length < 24; i++) {
-    const x = 140 + rnd() * (WORLD - 280), y = 140 + rnd() * (WORLD - 280), r = 18 + rnd() * 8;
-    if (free(x, y, r)) trees.push({ x, y, r, cr: 62 + rnd() * 26, hue: rnd(), alpha: 1 });
-  }
-  for (let i = 0; i < 300 && rocks.length < 18; i++) {
-    const x = 140 + rnd() * (WORLD - 280), y = 140 + rnd() * (WORLD - 280), r = 22 + rnd() * 22;
-    if (free(x, y, r)) rocks.push({ x, y, r });
-  }
-  for (const t of trees) { // canopy shadow + trunk on the ground layer
-    blob(g, t.x + 26, t.y + 30, t.cr * 0.95, '#14200c', 0.32);
-    for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + rnd(); g.strokeStyle = '#4a3420'; g.lineWidth = 7; g.beginPath(); g.moveTo(t.x, t.y); g.lineTo(t.x + Math.cos(a) * (t.r + 14), t.y + Math.sin(a) * (t.r + 14)); g.stroke(); }
-    blob(g, t.x, t.y, t.r, '#5b4027', 1); blob(g, t.x - 4, t.y - 4, t.r * 0.6, '#6e5034', 1);
-  }
-  for (const r of rocks) {
-    blob(g, r.x + 8, r.y + 10, r.r, '#11190b', 0.4);
-    g.fillStyle = '#7b7d72'; g.beginPath();
-    for (let k = 0; k < 9; k++) { const a = k / 9 * TAU, rr = r.r * (0.85 + rnd() * 0.25); g[k ? 'lineTo' : 'moveTo'](r.x + Math.cos(a) * rr, r.y + Math.sin(a) * rr); }
-    g.closePath(); g.fill();
-    blob(g, r.x - r.r * 0.25, r.y - r.r * 0.3, r.r * 0.55, '#9a9c90', 0.8);
-    blob(g, r.x + r.r * 0.3, r.y + r.r * 0.2, r.r * 0.35, '#5f6157', 0.6);
-    for (let k = 0; k < 4; k++) blob(g, r.x + (rnd() - 0.5) * r.r, r.y + (rnd() - 0.5) * r.r, 5 + rnd() * 6, '#6a8a3a', 0.7);
-  }
-  // jungle wall around the edge
-  for (let i = 0; i < 520; i++) {
-    const side = i % 4, k = rnd() * WORLD, d = rnd() * 90;
-    const x = side === 0 ? k : side === 1 ? k : side === 2 ? d : WORLD - d, y = side === 0 ? d : side === 1 ? WORLD - d : k;
-    blob(g, x, y, 40 + rnd() * 50, ['#1f3317', '#29401c', '#1a2b13'][i % 3], 0.9);
-  }
-  g.setTransform(1, 0, 0, 1, 0, 0);
+  const e = Math.max(Math.abs(x), Math.abs(z)) - (HALF + 2); if (e > 0) h += e * .1 + e * e * .005;
+  return h;
 }
-function stamp(x, y, r, col, a) { blob(gx, x * GS, y * GS, r * GS, col, a); }
-function splat(x, y, size, col = '#8e1d1d') {
-  for (let i = 0; i < 7; i++) stamp(x + R(-1, 1) * size, y + R(-1, 1) * size, R(0.25, 0.6) * size, col, 0.5);
-  stamp(x, y, size * 0.7, col, 0.6);
+function H(x, z) {
+  const fx = clamp(x + OUT, 0, GN - 1.001), fz = clamp(z + OUT, 0, GN - 1.001), ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz, i = iz * GN + ix;
+  return lerp(lerp(HG[i], HG[i + 1], tx), lerp(HG[i + GN], HG[i + GN + 1], tx), tz);
+}
+const inWater = (x, z) => H(x, z) < -.15;
+const SUN = nrm([-.5, .58, .45]);
+const LIGHT = { sun: SUN, sunCol: [2.5, 2.08, 1.45], sky: [.36, .44, .46], ground: [.13, .12, .07], fog: [.46, .5, .4], zen: [.24, .37, .52], fogD: .0145 };
+const COL = { flesh: [.66, .1, .08], mouth: [.66, .34, .32], tooth: [.92, .88, .74], claw: [.16, .13, .1], eye: [.86, .62, .1], pupil: [.02, .02, .02],
+  bone: [.92, .88, .78], horn: [.76, .7, .56], beak: [.2, .19, .17], edge: [.5, .2, .12], crest: [.66, .24, .14], gator: [.3, .34, .17] };
+let OBS = [], LILY = [];
+let staticVAO, staticCount = 0, grassVAO, grassCount = 0, hgtTex;
+
+function buildWorld() {
+  seed = 4242;
+  for (let iz = 0; iz < GN; iz++) for (let ix = 0; ix < GN; ix++) HG[iz * GN + ix] = rawH(ix - OUT, iz - OUT);
+  const MS = new MB(1 << 18, 1 << 20); M = MS;
+  // ---- terrain
+  const step = LOW ? 2 : 1, N = Math.floor((GN - 1) / step) + 1, tb = M.nv;
+  M.ensure(N * N, (N - 1) * (N - 1) * 6);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const ix = Math.min(GN - 1, i * step), iz = Math.min(GN - 1, j * step), x = ix - OUT, z = iz - OUT, h = HG[iz * GN + ix];
+    const hx = H(x + 1, z) - H(x - 1, z), hz = H(x, z + 1) - H(x, z - 1), n = nrm([-hx, 2, -hz]);
+    const g = fbm(x * .06 + 40, z * .06), wet = smooth(.5, .02, h), under = smooth(0, -.5, h), slope = 1 - n[1];
+    let c = mix3([.27, .35, .14], [.42, .42, .2], g);
+    c = mix3(c, [.2, .25, .11], smooth(.4, .75, fbm(x * .2, z * .2 + 9)) * .7);
+    c = mix3(c, [.36, .31, .2], smooth(.55, .8, fbm(x * .05 + 11, z * .05)) * .6);
+    c = mix3(c, [.32, .27, .17], wet * .85); c = mix3(c, [.2, .17, .11], under); c = mix3(c, [.35, .3, .2], clamp(slope * 4, 0, .6));
+    vtx(x, h, z, n[0], n[1], n[2], x, z, c, 8, 0);
+  }
+  for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const a = tb + j * N + i, b = a + N; tri(a, b, a + 1); tri(a + 1, b, b + 1); }
+  // ---- trees, rocks, logs, lilies
+  OBS = []; LILY = [];
+  const start = [0, -6];
+  const freeAt = (x, z, r) => !OBS.some(o => Math.hypot(x - o.x, z - o.z) < r + o.r) && Math.hypot(x - start[0], z - start[1]) > 13;
+  let tries = 0;
+  for (let n = 0; n < 26 && tries < 3000; tries++) {
+    const x = R2(HALF - 6), z = R2(HALF - 6); if (H(x, z) < -.8 || !freeAt(x, z, 7)) continue;
+    tree(x, z, .85 + rnd() * .35, true); n++;
+  }
+  for (let n = 0, t = 0; n < Q.ring && t < 5000; t++) {
+    const x = R2(HALF + 48), z = R2(HALF + 48), e = Math.max(Math.abs(x), Math.abs(z)); if (e < HALF + 3) continue;
+    if (OBS.some(o => Math.hypot(x - o.x, z - o.z) < 4.5)) continue;
+    tree(x, z, .9 + rnd() * .5, e < HALF + 16); n++;
+  }
+  for (let n = 0, t = 0; n < 16 && t < 2000; t++) {
+    const x = R2(HALF - 5), z = R2(HALF - 5); if (H(x, z) < .15 || !freeAt(x, z, 4)) continue;
+    const s = .7 + rnd() * 1.4; rock(x, z, s); n++;
+  }
+  for (let n = 0, t = 0; n < 5 && t < 2000; t++) {
+    const x = R2(HALF - 10), z = R2(HALF - 10), a = rnd() * TAU, L = 4 + rnd() * 3;
+    if (H(x, z) < .15 || !freeAt(x, z, L * .6 + 2)) continue;
+    log(x, z, a, L); n++;
+  }
+  for (const [px, pz, rx, rz] of PONDS) for (let k = 0, t = 0; k < 16 && t < 200; t++) {
+    const a = rnd() * TAU, d = rnd(), x = px + Math.cos(a) * rx * d, z = pz + Math.sin(a) * rz * d; if (H(x, z) > -.5) continue;
+    lily(x, z, .28 + rnd() * .3); k++;
+  }
+  staticVAO = upload(MS, gl.STATIC_DRAW); staticCount = MS.ni;
+  // ---- grass and reeds (instanced)
+  const inst = new Float32Array(Q.grass * 8); let gc = 0;
+  for (let t = 0; gc < Q.grass && t < Q.grass * 6; t++) {
+    const x = R2(HALF + 18), z = R2(HALF + 18), h = H(x, z); if (h < -.3) continue;
+    const reed = h < .22; if (!reed && fbm(x * .07, z * .07) < .42 && rnd() > .3) continue;
+    if (OBS.some(o => o.kind !== 'log' && Math.hypot(x - o.x, z - o.z) < o.r * .9)) continue;
+    const o = gc * 8; inst[o] = x; inst[o + 1] = Math.max(h, -.02) - .02; inst[o + 2] = z; inst[o + 3] = rnd() * TAU;
+    inst[o + 4] = reed ? .05 + rnd() * .03 : .07 + rnd() * .06; inst[o + 5] = reed ? .9 + rnd() * .9 : .25 + rnd() * .45; inst[o + 6] = rnd(); inst[o + 7] = reed ? 1 : 0; gc++;
+  }
+  grassCount = gc;
+  grassVAO = gl.createVertexArray(); gl.bindVertexArray(grassVAO);
+  const bb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-.5, 0, .5, 0, -.35, .45, .35, .45, 0, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, ib); gl.bufferData(gl.ARRAY_BUFFER, inst.subarray(0, gc * 8), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0); gl.vertexAttribDivisor(1, 1);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16); gl.vertexAttribDivisor(2, 1);
+  gl.bindVertexArray(null);
+  // ---- height texture for water depth and decals
+  const hb = new Uint8Array(GN * GN); for (let i = 0; i < GN * GN; i++) hb[i] = clamp(Math.round((HG[i] + 3) / 8 * 255), 0, 255);
+  hgtTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, hgtTex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, GN, GN, 0, gl.RED, gl.UNSIGNED_BYTE, hb);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+const R2 = m => (rnd() * 2 - 1) * m;
+function tree(x, z, s, near) {
+  const g = H(x, z), ht = (8 + rnd() * 5) * s, r0 = (.34 + rnd() * .12) * s, ph = rnd() * TAU, lx = Math.sin(ph) * .5 * s, lz = Math.cos(ph) * .5 * s;
+  const bark = [.36 + rnd() * .06, .3, .23], NR = near ? 9 : 5, rings = [];
+  const at = t => [x + lx * t * t, g - .6 + t * ht, z + lz * t * t];
+  for (let i = 0; i <= NR; i++) {
+    const t = i / NR, fl = Math.pow(1 - t, 7), r = r0 * (1 + 1.8 * fl) * (1 - .45 * t);
+    rings.push({ c: at(t), S: [1, 0, 0], U: [0, 0, 1], w: r, ht: r, hb: r, u: t * ht, col: bark, fn: th => 1 + .5 * fl * Math.max(0, Math.sin(th * 5 + ph)) });
+  }
+  loft(rings, near ? 12 : 7, 9);
+  OBS.push({ x, z, r: r0 * 1.5 + .15, top: g + ht, kind: 'tree' });
+  if (near) for (let k = 0; k < 5; k++) { const a = rnd() * TAU, d = r0 * (2.6 + rnd() * 1.5); cone([x + Math.cos(a) * d, H(x + Math.cos(a) * d, z + Math.sin(a) * d) - .1, z + Math.sin(a) * d], nrm([R(-.1, .1), 1, R(-.1, .1)]), .1 * s, (.35 + rnd() * .35) * s, bark, 9, 5); }
+  const foliage = () => [.15 + rnd() * .06, .25 + rnd() * .06, .08 + rnd() * .03], blobs = [];
+  const nb = 3 + Math.floor(rnd() * 3);
+  for (let k = 0; k < nb; k++) {
+    const t = .55 + rnd() * .35, p0 = at(t), a = rnd() * TAU, e = .6 + rnd() * .5, l = (2.4 + rnd() * 1.8) * s;
+    const p1 = add(p0, [Math.cos(a) * Math.sin(e) * l, Math.cos(e) * l, Math.sin(a) * Math.sin(e) * l]);
+    tubeAB(p0, p1, .16 * s, .08 * s, bark, 9, near ? 6 : 4);
+    blobs.push([p1, (2.1 + rnd() * 1.1) * s]);
+  }
+  blobs.push([at(1), (2.4 + rnd()) * s]);
+  for (const [p, r] of blobs) {
+    ellip(WF, p[0], p[1], p[2], r, r * .42, r, foliage(), 10, near ? 6 : 4, near ? 11 : 7, .3);
+    ellip(WF, p[0] + R(-.5, .5) * r, p[1] + r * .25, p[2] + R(-.5, .5) * r, r * .6, r * .32, r * .6, foliage(), 10, 4, 8, .3);
+    const nm = near ? 10 : 4;
+    for (let m = 0; m < nm; m++) { // Spanish moss
+      const a = rnd() * TAU, d = Math.sqrt(rnd()) * r * .85, mx = p[0] + Math.cos(a) * d, mz = p[2] + Math.sin(a) * d, my = p[1] - r * .25, ml = (.8 + rnd() * 1.6) * s, sa = rnd() * Math.PI;
+      const sx = Math.cos(sa) * .14, sz = Math.sin(sa) * .14, mc = [.48 + rnd() * .06, .52, .4], n = nrm([-sz, 0, sx]);
+      M.ensure(3, 3); const b = M.nv;
+      vtx(mx - sx, my, mz - sz, n[0], n[1], n[2], 0, 0, mc, 30, 0); vtx(mx + sx, my, mz + sz, n[0], n[1], n[2], 1, 0, mc, 30, 0); vtx(mx + R(-.1, .1), my - ml, mz + R(-.1, .1), n[0], n[1], n[2], .5, ml * 3, mc, 30, 0);
+      tri(b, b + 1, b + 2);
+    }
+  }
+}
+function rock(x, z, s) {
+  const g = H(x, z), c = .4 + rnd() * .08;
+  ellip(WF, x, g + s * .25, z, s * (1 + rnd() * .3), s * (.55 + rnd() * .25), s * (.9 + rnd() * .3), [c, c * .98, c * .9], 11, 7, 12, .25);
+  if (rnd() < .6) ellip(WF, x + s * .8, g + s * .05, z + R(-.5, .5) * s, s * .4, s * .3, s * .4, [c * .9, c * .88, c * .82], 11, 5, 8, .3);
+  OBS.push({ x, z, r: s * 1.05, top: g + s * .75, kind: 'rock' });
+}
+function log(x, z, a, L) {
+  const d = [Math.cos(a), 0, Math.sin(a)], r = .38 + rnd() * .12, bark = [.4, .33, .25], rings = [];
+  for (let i = 0; i <= 6; i++) { const t = i / 6 - .5, p = [x + d[0] * t * L, 0, z + d[2] * t * L]; p[1] = H(p[0], p[2]) + r * .75;
+    rings.push({ c: p, S: [0, 1, 0], U: cross(d, [0, 1, 0]), w: r * (1 + .08 * Math.sin(i * 2.3)), ht: r, hb: r, u: t * L * 3, col: bark }); }
+  for (const rr of rings) { const T = d; rr.S = nrm(cross(T, [0, 1, 0])); rr.U = cross(rr.S, T); }
+  loft(rings, 10, 9, { capA: true, capB: true, capCol: [.55, .42, .28], capPat: 9 });
+  for (let t = -.5; t <= .5; t += .9 / L) OBS.push({ x: x + d[0] * t * L, z: z + d[2] * t * L, r: r + .1, top: H(x, z) + r * 1.6, kind: 'log' });
+}
+function lily(x, z, r) {
+  const c = [.28 + rnd() * .08, .44, .14], b = M.nv, n0 = rnd() * TAU; M.ensure(14, 36);
+  vtx(x, .03, z, 0, 1, 0, 0, 0, c, 30, 0);
+  for (let k = 0; k <= 11; k++) { const a = n0 + .4 + k / 11 * (TAU - .5); vtx(x + Math.cos(a) * r, .03, z + Math.sin(a) * r, 0, 1, 0, Math.cos(a) * 3, Math.sin(a) * 3, c, 30, 0); }
+  for (let k = 0; k < 11; k++) tri(b, b + 1 + k, b + 2 + k);
+  if (rnd() < .25) ellip(WF, x + r * .3, .08, z, .08, .06, .08, [.96, .72, .84], 10, 3, 6);
+}
+function upload(mb, usage, old) {
+  const vao = old ? old.vao : gl.createVertexArray(), vbo = old ? old.vbo : gl.createBuffer(), ibo = old ? old.ibo : gl.createBuffer();
+  gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  const vb = mb.v.subarray(0, mb.nv * STRIDE), ib = mb.i.subarray(0, mb.ni);
+  if (old) {
+    if (old.vcap < vb.byteLength) { old.vcap = mb.v.byteLength; gl.bufferData(gl.ARRAY_BUFFER, old.vcap, usage); }
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, vb);
+  } else gl.bufferData(gl.ARRAY_BUFFER, vb, usage);
+  const s = STRIDE * 4;
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, s, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, s, 12);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, s, 24);
+  gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 3, gl.FLOAT, false, s, 32);
+  gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, s, 44);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+  if (old) { if (old.icap < ib.byteLength) { old.icap = mb.i.byteLength; gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, old.icap, usage); } gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, ib); }
+  else gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ib, usage);
+  gl.bindVertexArray(null);
+  return old || { vao, vbo, ibo, vcap: vb.byteLength, icap: ib.byteLength };
 }
 
-// ---------------------------------------------------------------- dinosaurs
-const TYPES = {
-  compy:   { r: 15, hp: 18,   speed: 185, dmg: 5,  score: 10,  heal: 6,  stagger: 0,    pal: ['#a8c443', '#6f8a22', '#ece59a'], gulp: true },
-  raptor:  { r: 25, hp: 60,   speed: 210, dmg: 12, score: 30,  heal: 18, stagger: 0.34, pal: ['#d07e34', '#87471b', '#f3d6a6'] },
-  spitter: { r: 26, hp: 70,   speed: 120, dmg: 9,  score: 40,  heal: 20, stagger: 0.34, pal: ['#45a393', '#256b60', '#dcf2cc'] },
-  trike:   { r: 46, hp: 240,  speed: 82,  dmg: 22, score: 90,  heal: 30, stagger: 0.3,  pal: ['#8572b2', '#544680', '#e8dac6'] },
-  rex:     { r: 72, hp: 1500, speed: 98,  dmg: 30, score: 600, heal: 60, stagger: 0.16, pal: ['#6a8a3e', '#3e5624', '#ddd29c'] },
+// ================================================================ dinosaurs
+// Bodies are lofted along a spine of [x, y, half width, half height] in metres, hips at x = 0, ground at y = 0, facing +x.
+const DEFS = {
+  raptor: { kind: 'thero', hip: .95, bodyW: .2, wade: .55, uvk: 1, ridge: .012, crouch: .18,
+    spine: [[-2.0, 1.0, .02, .025], [-1.6, .99, .04, .05], [-1.2, .99, .07, .085], [-.8, 1.0, .11, .13], [-.4, 1.01, .16, .19], [0, 1.02, .2, .24], [.35, 1.03, .21, .26], [.62, 1.06, .18, .22], [.82, 1.16, .12, .14], [.95, 1.3, .09, .1], [1.04, 1.43, .08, .085]],
+    neck: 7, head: { L: .44, w: .075, ht: .085, jaw: .05, pitch: -.3, open: .75, teeth: 9, tooth: .035, eye: [.2, .5, .78], er: .024 },
+    legs: [{ x: .02, z: .12, ph: 0 }, { x: .02, z: -.12, ph: .5 }], hipY: .98, thigh: .46, shin: .5, met: .3, toe: .13, thighR: .12, stride: .95, lift: .22, fo: .08, sickle: true,
+    arm: { x: .55, y: .97, z: .13, l1: .2, l2: .18, r: .04 } },
+  spitter: { kind: 'thero', hip: 1.15, bodyW: .22, wade: .6, uvk: .85, ridge: .015, crouch: .18,
+    spine: [[-2.5, 1.17, .025, .03], [-2.0, 1.17, .05, .06], [-1.5, 1.18, .09, .1], [-1.0, 1.19, .13, .15], [-.5, 1.2, .18, .21], [0, 1.22, .22, .26], [.4, 1.24, .23, .28], [.72, 1.29, .19, .23], [.95, 1.42, .12, .13], [1.1, 1.6, .09, .095], [1.2, 1.78, .08, .08], [1.27, 1.92, .075, .075]],
+    neck: 7, head: { L: .5, w: .075, ht: .08, jaw: .05, pitch: -.35, open: .8, teeth: 10, tooth: .03, eye: [.22, .45, .8], er: .025 },
+    legs: [{ x: .02, z: .14, ph: 0 }, { x: .02, z: -.14, ph: .5 }], hipY: 1.18, thigh: .56, shin: .6, met: .36, toe: .15, thighR: .13, stride: 1.1, lift: .25, fo: .08,
+    arm: { x: .62, y: 1.15, z: .15, l1: .24, l2: .22, r: .045 }, crest: true, frill: .55 },
+  rex: { kind: 'thero', hip: 3.2, bodyW: .95, wade: 1.6, uvk: .45, ridge: .03, crouch: .28,
+    spine: [[-6.4, 3.2, .07, .09], [-5.3, 3.25, .22, .27], [-4.1, 3.3, .42, .5], [-2.9, 3.33, .64, .76], [-1.6, 3.38, .86, .98], [-.4, 3.36, 1.0, 1.1], [.7, 3.3, 1.02, 1.16], [1.65, 3.38, .88, 1.0], [2.35, 3.55, .66, .82], [2.85, 3.9, .52, .6], [3.15, 4.15, .46, .52]],
+    neck: 7, head: { L: 1.5, w: .4, ht: .48, jaw: .32, pitch: -.2, open: .75, teeth: 11, tooth: .13, eye: [.24, .55, .72], er: .065 },
+    legs: [{ x: 0, z: .72, ph: 0 }, { x: 0, z: -.72, ph: .5 }], hipY: 3.2, thigh: 1.45, shin: 1.5, met: .75, toe: .45, thighR: .6, stride: 2.6, lift: .5, fo: .2,
+    arm: { x: 1.75, y: 2.95, z: .62, l1: .42, l2: .36, r: .09 } },
+  trike: { kind: 'quad', hip: 2.0, bodyW: .95, wade: 1.0, uvk: .5, ridge: .02, crouch: .2,
+    spine: [[-4.0, 1.75, .05, .06], [-3.3, 1.88, .14, .17], [-2.5, 2.0, .32, .38], [-1.5, 2.12, .66, .72], [-.4, 2.18, .92, .94], [.8, 2.14, .98, .95], [1.75, 2.0, .84, .8], [2.45, 1.8, .55, .55], [2.85, 1.62, .42, .42]],
+    neck: 6, head: { L: 1.55, w: .44, ht: .5, jaw: .2, pitch: -.42, open: .2, eye: [.38, .55, .78], er: .06 }, frillR: 1.2,
+    legs: [{ x: 1.55, y: 1.78, z: .62, ph: 0, front: true, up: .9, lo: .82, met: .28 }, { x: 1.55, y: 1.78, z: -.62, ph: .5, front: true, up: .9, lo: .82, met: .28 },
+      { x: -.45, y: 2.0, z: .66, ph: .5, up: 1.0, lo: .82, met: .42 }, { x: -.45, y: 2.0, z: -.66, ph: 0, up: 1.0, lo: .82, met: .42 }],
+    hipY: 1.95, thighR: .3, stride: 1.6, lift: .3, fo: .1 },
 };
-let dinos = [], corpses = [], heads = [], pellets = [], venom = [], parts = [], texts = [];
-function spawnDino(kind, x, y) {
-  const t = TYPES[kind];
-  const d = { kind, t, x, y, ang: Math.atan2(P.y - y, P.x - x), hp: t.hp, max: t.hp, state: 'walk', st: 0, kx: 0, ky: 0, cd: R(0.5, 1.5),
-    atk: 0, wp: R(0, 9), hitT: 0, wasDazed: false, dazedT: 0, lx: 0, ly: 0, strafe: Math.random() < 0.5 ? 1 : -1, roarT: 8, spd: t.speed * R(0.92, 1.08) };
-  dinos.push(d); return d;
+const TYPES = {
+  compy:   { def: 'raptor',  s: .38, r: .4,  hp: 18,   speed: 4.8, dmg: 5,  score: 10,  heal: 6,  stagger: 0,   col: [.5, .53, .24],  pat: 5, gulp: true },
+  raptor:  { def: 'raptor',  s: 1,   r: .75, hp: 60,   speed: 5.4, dmg: 12, score: 30,  heal: 18, stagger: .34, col: [.66, .46, .26], pat: 3 },
+  spitter: { def: 'spitter', s: 1,   r: .85, hp: 70,   speed: 3.2, dmg: 9,  score: 40,  heal: 20, stagger: .34, col: [.3, .46, .38],  pat: 4 },
+  trike:   { def: 'trike',   s: 1,   r: 2.0, hp: 240,  speed: 2.4, dmg: 22, score: 90,  heal: 30, stagger: .3,  col: [.47, .42, .33], pat: 6 },
+  rex:     { def: 'rex',     s: 1,   r: 2.6, hp: 1500, speed: 3.2, dmg: 30, score: 600, heal: 60, stagger: .16, col: [.38, .34, .24], pat: 5 },
+};
+let dinos = [], corpses = [], heads = [], venom = [], parts = [], texts = [], decals = [], shells = [];
+function spawnDino(kind, x, z) {
+  const t = TYPES[kind], v = R(.94, 1.06);
+  const d = { kind, t, def: DEFS[t.def], s: t.s * R(.95, 1.05), col: t.col.map(c => c * v), pat: t.pat, x, z, ang: Math.atan2(P.z - z, P.x - x),
+    hp: t.hp, max: t.hp, state: 'walk', st: 0, kx: 0, kz: 0, cd: R(.5, 1.5), atk: 0, wp: R(0, 1), seed: Math.random(), hitT: 0, wasDazed: false, dazedT: 0,
+    strafe: Math.random() < .5 ? 1 : -1, roarT: 8, roarJ: 0, spd: t.speed * R(.92, 1.08), gait: 0, ly: 0, lp: 0, jaw: 0, lift: 0, pitch: 0, roll: 0, daze: 0, frill: 0, frillT: 0, tb: 0, lastStep: 0 };
+  dinos.push(d); poseDino(d); return d;
 }
-function spawnPoint() {
-  for (let i = 0; i < 40; i++) {
-    const a = R(0, TAU), d = (Math.max(W, H) / DPR / zoom) * 0.6 + R(80, 260);
-    const x = clamp(P.x + Math.cos(a) * d, 110, WORLD - 110), y = clamp(P.y + Math.sin(a) * d, 110, WORLD - 110);
-    if (dist2(x, y, P.x, P.y) < 420 ** 2) continue;
-    if (trees.concat(rocks).some(o => dist2(x, y, o.x, o.y) < (o.r + 70) ** 2)) continue;
-    return [x, y];
+function ik(a, c, l1, l2, bend) {
+  let d = sub(c, a), dl = len(d); const mx = (l1 + l2) * .995; let cc = c;
+  if (dl > mx) { cc = mad(a, d, mx / dl); dl = mx; } dl = Math.max(dl, 1e-3);
+  const dir = scl(sub(cc, a), 1 / dl), x = (l1 * l1 - l2 * l2 + dl * dl) / (2 * dl), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+  const b = nrm(sub(bend, scl(dir, dot(bend, dir))));
+  return [add(mad(a, dir, x), scl(b, h)), cc];
+}
+function poseDino(d) {
+  const def = d.def, s = d.s, sp = def.spine, n = sp.length, alive = !d.dead, T = G.atime + d.seed * 10, g = alive ? d.gait : 0;
+  let X = [Math.cos(d.ang), 0, Math.sin(d.ang)], Y = [0, 1, 0], Z = [-Math.sin(d.ang), 0, Math.cos(d.ang)];
+  if (d.pitch) { X = rot(X, Z, d.pitch); Y = rot(Y, Z, d.pitch); }
+  const hc = def.hip * s, base = Math.max(H(d.x, d.z), -def.wade * s);
+  let cy = hc;
+  if (d.roll) { Y = rot(Y, X, d.roll); Z = rot(Z, X, d.roll); cy = lerp(hc, def.bodyW * s * 1.05, Math.sin(Math.min(Math.abs(d.roll), 1.5))); }
+  cy += d.lift * hc - d.daze * def.crouch * hc - (d.sink || 0);
+  const C = { o: [d.x - Y[0] * hc, base + cy - Y[1] * hc, d.z - Y[2] * hc], X, Y, Z };
+  const gl0 = d.roll ? 0 : hc - cy;
+  const W = p => fpt(C, p[0], p[1], p[2]);
+  const bob = alive ? Math.cos(d.wp * TAU * 2) * .022 * g * hc : 0, breath = alive ? 1 + .028 * Math.sin(T * 2.3) : 1;
+  const tailLen = -sp[0][0], nb = def.neck, pv = sp[nb], ly = alive ? d.ly : 0, lp = d.lp, loc = [];
+  for (let i = 0; i < n; i++) {
+    let x = sp[i][0], y = sp[i][1], w = sp[i][2], h = sp[i][3], z = 0;
+    if (x < 0) { const u = -x / tailLen; z = (alive ? Math.sin(T * 1.7 + d.wp * TAU - u * 2.6) * .1 + d.tb * .25 : .22 * (d.rollDir || 1)) * tailLen * u * u; }
+    if (i > nb) {
+      const f = (i - nb) / (n - 1 - nb), ddx = x - pv[0], ddy = y - pv[1], a = lp * f * .5, b = ly * f * .55;
+      const rx = ddx * Math.cos(a) - ddy * Math.sin(a), ry = ddx * Math.sin(a) + ddy * Math.cos(a);
+      x = pv[0] + rx * Math.cos(b); z += rx * Math.sin(b); y = pv[1] + ry;
+    }
+    if (i <= nb && x > -.25 * tailLen) { w *= breath; h *= breath; }
+    loc.push([x * s, y * s + bob, z * s, w * s, h * s, sp[i][0]]);
   }
-  return [R(150, WORLD - 150), 150];
+  const pt = def.head.pitch + lp, Xh = [Math.cos(pt) * Math.cos(ly), Math.sin(pt), Math.cos(pt) * Math.sin(ly)], Yh = [-Math.sin(pt) * Math.cos(ly), Math.cos(pt), -Math.sin(pt) * Math.sin(ly)];
+  const Zh = cross(Xh, Yh), Hf = { o: W(loc[n - 1]), X: fdir(C, ...Xh), Y: fdir(C, ...Yh), Z: fdir(C, ...Zh) };
+  const rings = [];
+  for (let i = 0; i < n; i++) {
+    const a = loc[Math.max(0, i - 1)], b = loc[Math.min(n - 1, i + 1)], t = nrm(fdir(C, b[0] - a[0], b[1] - a[1], b[2] - a[2]));
+    const U = nrm(sub(Y, scl(t, dot(Y, t)))), S = cross(t, U);
+    rings.push({ c: W(loc[i]), S, U, w: loc[i][3], ht: loc[i][4], hb: loc[i][4] * .9, u: loc[i][5] * def.uvk * 9, col: d.col, ridge: def.ridge * s * (i > nb ? .4 : 1) });
+  }
+  const legs = [];
+  for (const L of def.legs) {
+    const hip = [L.x * s, (L.y ?? def.hipY) * s + bob, L.z * s], ph = ((d.wp + L.ph) % 1 + 1) % 1, st = def.stride * s * g, lf = def.lift * s * Math.min(1, g * 1.4);
+    let fx, fy;
+    if (ph < .55) { fx = st * (.5 - ph / .55); fy = 0; } else { const q = (ph - .55) / .45; fx = st * (-.5 + q * q * (3 - 2 * q)); fy = Math.sin(Math.PI * q) * lf; }
+    if (d.lift > .05) fx += d.lift * hc * .5;
+    const up = (L.up ?? def.thigh) * s, lo = (L.lo ?? def.shin) * s, met = (L.met ?? def.met) * s;
+    const foot = [L.x * s + fx + def.fo * s, gl0 + fy, L.z * s * 1.08];
+    const ankle = L.front ? [foot[0], foot[1] + met, foot[2]] : [foot[0] - met * .32, foot[1] + met * .95, foot[2]];
+    const [knee, ank] = ik(hip, ankle, up, lo, L.front ? [-1, 0, 0] : [1, 0, 0]);
+    const ft = add(ank, sub(foot, ankle));
+    legs.push({ hip: W(hip), knee: W(knee), ankle: W(ank), foot: W(ft), front: !!L.front });
+  }
+  const arms = [];
+  if (def.arm) for (const sd of [1, -1]) {
+    const A = def.arm, sh = [A.x * s, A.y * s + bob, A.z * s * sd], sw = alive ? Math.sin(T * 1.3 + sd) * .1 : .3;
+    const el = mad(sh, nrm([-.35 + sw * .3, -1, .35 * sd]), A.l1 * s), wr = mad(el, nrm([1, -.35 + sw, .05 * sd]), A.l2 * s);
+    arms.push({ sh: W(sh), el: W(el), wr: W(wr), d: nrm(fdir(C, 1, -.7, 0)) });
+  }
+  const sph = [];
+  for (let i = 1; i < n; i++) { if (loc[i][5] < -tailLen * .7) continue; sph.push([...rings[i].c, Math.max(loc[i][3], loc[i][4]) * 1.1, 0]); }
+  const hd = def.head;
+  if (!d.headless) {
+    sph.push([...fpt(Hf, hd.L * s * .3, 0, 0), hd.ht * s * 1.35, 1], [...fpt(Hf, hd.L * s * .72, -hd.ht * s * .1, 0), hd.ht * s, 1]);
+    if (def.frillR) sph.push([...fpt(Hf, -def.frillR * s * .25, hd.ht * s * .4 + def.frillR * s * .45, 0), def.frillR * s * .72, 2]);
+  }
+  for (const l of legs) sph.push([...mix3(l.hip, l.knee, .5), def.thighR * s * 1.25, 0], [...mix3(l.knee, l.ankle, .5), def.thighR * s * .6, 0]);
+  const bc = rings[Math.floor(n * .55)].c; let br = 0; for (const q of sph) br = Math.max(br, Math.hypot(q[0] - bc[0], q[1] - bc[1], q[2] - bc[2]) + q[3]);
+  d.pose = { C, rings, H: Hf, legs, arms, sph, bc, br, neck: mix3(rings[n - 1].c, rings[n - 2].c, .35) };
+}
+const SK = [[-.12, .9, .9, 0], [.04, 1, 1, .03], [.22, .95, 1, .04], [.45, .76, .8, .02], [.68, .58, .62, -.01], [.86, .42, .45, -.03], [.97, .2, .22, -.04], [1.01, .04, .05, -.045]];
+const JW = [[-.06, .82, .9], [.12, .8, 1], [.4, .66, .85], [.66, .5, .65], [.86, .36, .45], [.97, .16, .2], [1.0, .04, .05]];
+const TSK = [[-.15, 1, 1, 1, 0], [.1, 1.03, 1.05, 1, 0], [.36, .9, .95, .9, -.05], [.6, .64, .72, .7, -.13], [.8, .42, .5, .5, -.2], [.93, .22, .3, .3, -.26], [1.0, .06, .08, .08, -.28]];
+function skAt(u) { for (let i = 1; i < SK.length; i++) if (u <= SK[i][0]) { const a = SK[i - 1], b = SK[i], t = (u - a[0]) / (b[0] - a[0]); return [lerp(a[1], b[1], t), lerp(a[3], b[3], t)]; } return [.04, -.045]; }
+function drawHead(o, F, jaw, lod, severed) {
+  const def = o.def, hd = def.head, s = o.s, L = hd.L * s, w = hd.w * s, ht = hd.ht * s, col = o.col, pat = o.pat, sides = lod ? 10 : 6, uvk = def.uvk * 9 / s;
+  const ring = (Fr, u, wk, top, bot, yo, cB, cT, cc) => ({ c: fpt(Fr, u * L, yo, 0), S: Fr.Z, U: Fr.Y, w: Math.max(wk * w, .003), ht: Math.max(top, .003), hb: Math.max(bot, .003), u: (u * hd.L + 5) * def.uvk * 9, col: cc || col, colB: cB, colT: cT });
+  if (def.kind === 'quad') {
+    loft(TSK.map(([u, wk, tk, bk, yo]) => ring(F, u, wk, tk * ht, bk * ht, yo * L, null, null, u > .78 ? COL.beak : null)), sides, pat, { capA: severed, capCol: COL.flesh, uvk });
+    // frill
+    const Rf = def.frillR * s, c0 = fpt(F, .02 * L, .45 * ht, 0), A = F.Z, B = nrm(add(scl(F.Y, .8), scl(F.X, -.6))), Nf = cross(A, B), segs = lod ? 16 : 9, rr = [0, .45, .8, 1];
+    const fc = [col, scl(col, .92), mix3(col, COL.edge, .55), COL.edge], b0 = M.nv; M.ensure(4 * (segs + 1), 3 * segs * 6);
+    for (let j = 0; j < 4; j++) for (let i = 0; i <= segs; i++) {
+      const th = -1.95 + 3.9 * i / segs, r = rr[j] * Rf * (1 + (j === 3 ? .05 * Math.sin(th * 12) : 0)), cup = -(rr[j] * rr[j]) * .2 * Rf;
+      const p = [c0[0] + (A[0] * Math.sin(th) + B[0] * Math.cos(th)) * r + Nf[0] * cup, c0[1] + (A[1] * Math.sin(th) + B[1] * Math.cos(th)) * r + Nf[1] * cup, c0[2] + (A[2] * Math.sin(th) + B[2] * Math.cos(th)) * r + Nf[2] * cup];
+      vtx(p[0], p[1], p[2], Nf[0], Nf[1], Nf[2], th * r * 9 * def.uvk / s, r * 9 * def.uvk / s, fc[j], pat + 20, .5);
+    }
+    for (let j = 0; j < 3; j++) for (let i = 0; i < segs; i++) { const a = b0 + j * (segs + 1) + i, b = a + segs + 1; tri(a, b, a + 1); tri(a + 1, b, b + 1); }
+    if (lod) for (let i = 0; i <= segs; i += 2) { const th = -1.95 + 3.9 * i / segs, dir = nrm(add(scl(A, Math.sin(th)), scl(B, Math.cos(th)))), cup = -.2 * Rf; cone(add(mad(c0, dir, Rf * .97), scl(Nf, cup)), dir, .05 * s, .15 * s, COL.horn, 0, 4, .2); }
+    for (const sd of [1, -1]) cone(fpt(F, .3 * L, .72 * ht, sd * .45 * w), nrm(fdir(F, 1, .62, sd * .16)), .1 * s, 1.0 * s, COL.horn, 0, lod ? 7 : 4, .25);
+    cone(fpt(F, .8 * L, .2 * ht, 0), nrm(fdir(F, .55, 1, 0)), .07 * s, .34 * s, COL.horn, 0, lod ? 6 : 4, .25);
+    eyes(o, F, L, w, ht, lod);
+    return;
+  }
+  const pal = .14 * ht;
+  loft(SK.map(([u, wk, hk, yo]) => ring(F, u, wk, hk * ht, pal, yo * L, COL.mouth, null)), sides, pat, { capA: severed, capCol: COL.flesh, uvk });
+  const J = frot({ o: fpt(F, -.02 * L, -pal, 0), X: F.X, Y: F.Y, Z: F.Z }, 'Z', -jaw * hd.open), jd = hd.jaw * s;
+  loft(JW.map(([u, wk, dk]) => ring(J, u, wk * .9, .12 * jd, dk * jd, 0, null, COL.mouth)), sides, pat, { capA: severed, capCol: COL.flesh, uvk });
+  if (lod) {
+    const nt = hd.teeth;
+    for (let i = 0; i < nt; i++) {
+      const u = .2 + .74 * i / (nt - 1), [wk, yo] = skAt(u), tl = hd.tooth * s * (1 - .45 * u);
+      for (const sd of [1, -1]) {
+        cone(fpt(F, u * L, yo * L - pal * .6, sd * wk * w * .8), nrm(fdir(F, .12, -1, sd * .05)), tl * .3, tl, COL.tooth, 0, 3, .45);
+        if (u < .93) cone(fpt(J, u * L * .97, .1 * jd, sd * wk * w * .7), nrm(fdir(J, .12, 1, 0)), tl * .26, tl * .8, COL.tooth, 0, 3, .45);
+      }
+    }
+    eyes(o, F, L, w, ht, lod);
+  }
+  if (def.crest) for (const sd of [1, -1]) ellip(F, .48 * L, ht * 1.0, sd * w * .3, L * .36, ht * .55, .012 * s, COL.crest, 22, 4, 10, 0, .6);
+  if (def.frill && o.frill > .03) {
+    const fr = def.frill * s * o.frill, c0 = fpt(F, -.05 * L, 0, 0), wedges = 12;
+    for (let i = 0; i < wedges; i++) {
+      const a0 = -2.4 + 4.8 * i / wedges, a1 = -2.4 + 4.8 * (i + 1) / wedges, c = i % 2 ? [.95, .76, .2] : [.78, .18, .12];
+      const p0 = add(add(c0, scl(F.Y, Math.cos(a0) * fr)), add(scl(F.Z, Math.sin(a0) * fr), scl(F.X, -.2 * fr)));
+      const p1 = add(add(c0, scl(F.Y, Math.cos(a1) * fr)), add(scl(F.Z, Math.sin(a1) * fr), scl(F.X, -.2 * fr)));
+      M.ensure(3, 3); const b = M.nv, n = F.X;
+      vtx(c0[0], c0[1], c0[2], n[0], n[1], n[2], 0, 0, c, 22, .3); vtx(p0[0], p0[1], p0[2], n[0], n[1], n[2], 1, 0, c, 22, .3); vtx(p1[0], p1[1], p1[2], n[0], n[1], n[2], 0, 1, c, 22, .3);
+      tri(b, b + 1, b + 2);
+    }
+  }
+}
+function eyes(o, F, L, w, ht, lod) {
+  const hd = o.def.head, er = hd.er * o.s;
+  for (const sd of [1, -1]) {
+    const ex = hd.eye[0] * L, ey = hd.eye[1] * ht, ez = sd * hd.eye[2] * w;
+    ellip(F, ex, ey, ez, er, er, er, COL.eye, 0, 4, 8, 0, .8);
+    ellip(F, ex, ey, ez + sd * er * .72, er * .2, er * .66, er * .32, COL.pupil, 0, 3, 6, 0, .9);
+    ellip(F, ex + er * .3, ey + er * .95, ez * .97, er * 2, er * .55, er * .8, o.col, o.pat, 3, 6);
+  }
+}
+function drawDino(d, lod) {
+  const p = d.pose, def = d.def, s = d.s, sides = lod ? Q.sides : 7, col = d.col, pat = d.pat, tr = def.thighR * s, uvk = def.uvk * 9 / s;
+  loft(p.rings, sides, pat, { capB: d.headless, capCol: COL.flesh, uvk });
+  if (d.headless) { const r = p.rings[p.rings.length - 1]; sphere(r.c, Math.min(r.w, r.ht) * .32, COL.bone, 0, 3, 6, .3); }
+  else drawHead(d, p.H, d.jaw, lod, false);
+  const fwd = p.C.X, up = p.C.Y, ls = Math.max(5, sides - 4);
+  for (const l of p.legs) {
+    if (def.kind === 'quad') {
+      tubeAB(l.hip, l.knee, tr, tr * .72, col, pat, ls, -.3, tr * 1.12); sphere(l.knee, tr * .72, col, pat, 3, 6, -.3);
+      tubeAB(l.knee, l.ankle, tr * .7, tr * .55, col, pat, ls, -.3); tubeAB(l.ankle, l.foot, tr * .55, tr * .62, col, pat, ls, -.3);
+      ellip(WF, l.foot[0], l.foot[1] + tr * .15, l.foot[2], tr * .75, tr * .3, tr * .75, col, pat, 3, 7, 0, -.4);
+      if (lod) for (const k of [-.6, 0, .6]) cone(add(l.foot, scl(rot(fwd, up, k), tr * .55)), nrm(add(rot(fwd, up, k), scl(up, -.3))), tr * .16, tr * .3, COL.claw, 0, 4, .3);
+    } else {
+      tubeAB(l.hip, l.knee, tr, tr * .52, col, pat, ls, -.2, tr * 1.15); sphere(l.knee, tr * .52, col, pat, 3, 6, -.2);
+      tubeAB(l.knee, l.ankle, tr * .52, tr * .27, col, pat, ls, -.2, tr * .5); sphere(l.ankle, tr * .27, col, pat, 3, 5, -.2);
+      tubeAB(l.ankle, mad(l.foot, up, tr * .15), tr * .27, tr * .2, col, pat, ls, -.2);
+      for (const k of [-.38, 0, .38]) {
+        const dir = nrm(add(rot(fwd, up, k), scl(up, -.12))), tl = def.toe * s * (k ? .8 : 1), b = mad(l.foot, up, tr * .12);
+        cone(b, dir, tr * .2, tl, col, pat, 4, -.2);
+        if (lod) cone(mad(b, dir, tl * .92), nrm(add(dir, scl(up, -.7))), tr * .07, tr * .32, COL.claw, 0, 3, .3);
+      }
+      if (def.sickle && lod && s > .6) cone(mad(mad(l.foot, up, tr * .5), fwd, tr * .2), nrm(add(scl(fwd, .45), up)), tr * .09, tr * 1.0, COL.claw, 0, 4, .35);
+    }
+  }
+  if (def.arm) for (const a of p.arms) {
+    const r = def.arm.r * s;
+    tubeAB(a.sh, a.el, r, r * .75, col, pat, ls, -.2); tubeAB(a.el, a.wr, r * .72, r * .5, col, pat, ls, -.2);
+    if (lod) for (const k of [-.3, 0, .3]) cone(a.wr, nrm(add(a.d, scl(p.C.Z, k))), r * .25, r * 1.5, COL.claw, 0, 3, .3);
+  }
 }
 
-// ---------------------------------------------------------------- player + game state
-const P = { x: WORLD / 2, y: WORLD / 2, r: 24, vx: 0, vy: 0, aim: 0, hp: 100, st: 100, stLock: 0, pump: 0, kick: 0, biteCd: 0, snap: 0, fin: null,
-  inv: 0, slow: 0, wp: 0, sprint: false, swim: false, moving: false };
-const G = { state: 'menu', wave: 0, queue: [], spawnT: 0, breakT: 0, score: 0, combo: 0, comboT: 0, heads: 0, time: 0, shake: 0, timeScale: 1, slowT: 0, best: store.get('best', 0), paused: false };
-const cam = { x: WORLD / 2, y: WORLD / 2 };
-
+// ================================================================ player and game state
+const P = { x: 0, z: -6, yaw: Math.PI / 2, pitch: 0, vx: 0, vz: 0, hp: 100, st: 100, stLock: 0, pump: 0, kick: 0, biteCd: 0, snap: 0, fin: null, inv: 0, slow: 0,
+  sprint: false, swim: false, moving: false, eyeY: 1.5, wp: 0, gunDown: 0, sprintVis: 0, shellT: 0, dead: false, deadT: 0, r: .5 };
+const G = { state: 'menu', wave: 0, queue: [], spawnT: 0, breakT: 0, score: 0, combo: 0, comboT: 0, heads: 0, time: 0, atime: 0, shake: 0, timeScale: 1, slowT: 0,
+  best: store.get('best', 0), paused: false, flash: 0, hitT: 0, hitHead: false, hurtT: 0, venomT: 0, dmgDirs: [] };
+const CAM = { eye: [0, 1.5, 0], f: [1, 0, 0], r: [0, 0, 1], u: [0, 1, 0], fov: 1.2, asp: 1, tanX: 1, tanY: 1 };
 function waveList(n) {
-  const list = [], add = (k, c) => { for (let i = 0; i < c; i++) list.push(k); };
-  add('compy', 3 + n * 2); add('raptor', Math.floor(1 + n * 1.1));
-  if (n >= 2) add('spitter', Math.floor(n * 0.7));
-  if (n >= 3) add('trike', Math.floor((n - 1) / 2));
+  const list = [], add_ = (k, c) => { for (let i = 0; i < c; i++) list.push(k); };
+  add_('compy', 3 + n * 2); add_('raptor', Math.floor(1 + n * 1.1));
+  if (n >= 2) add_('spitter', Math.floor(n * 0.7));
+  if (n >= 3) add_('trike', Math.floor((n - 1) / 2));
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
   if (n % 5 === 0) list.splice(Math.floor(list.length * 0.3), 0, ...Array(n / 5).fill('rex'));
   return list;
@@ -309,340 +845,403 @@ function startWave() {
   banner(G.wave % 5 === 0 ? 'BOSS WAVE' : 'WAVE ' + G.wave, G.wave % 5 === 0 ? 'THE KING IS COMING' : G.wave === 1 ? 'BLAST THEM · BITE THEM' : '', 2.2);
   sfx.wave();
 }
+function spawnPoint() {
+  for (let i = 0; i < 50; i++) {
+    const a = R(0, TAU), dd = R(30, 48), x = clamp(P.x + Math.cos(a) * dd, -HALF + 5, HALF - 5), z = clamp(P.z + Math.sin(a) * dd, -HALF + 5, HALF - 5);
+    if (Math.hypot(x - P.x, z - P.z) < 24 || inWater(x, z)) continue;
+    if (OBS.some(o => Math.hypot(x - o.x, z - o.z) < o.r + 2.5)) continue;
+    const v = nrm([x - P.x, 0, z - P.z]); if (i < 30 && dot(v, [CAM.f[0], 0, CAM.f[2]]) > .55) continue; // prefer out of sight
+    return [x, z];
+  }
+  return [R(-HALF + 8, HALF - 8), HALF - 8];
+}
 function newGame() {
-  audio(); makeWorld();
-  Object.assign(P, { x: WORLD / 2, y: WORLD / 2, vx: 0, vy: 0, hp: 100, st: 100, stLock: 0, pump: 0, kick: 0, biteCd: 0, snap: 0, fin: null, inv: 1, slow: 0, sprint: false });
-  dinos = []; corpses = []; heads = []; pellets = []; venom = []; parts = []; texts = [];
-  Object.assign(G, { state: 'play', wave: 0, score: 0, combo: 0, comboT: 0, heads: 0, time: 0, shake: 0, timeScale: 1, slowT: 0, paused: false, breakT: 0 });
-  cam.x = P.x; cam.y = P.y;
+  audio();
+  Object.assign(P, { x: 0, z: -6, yaw: Math.PI / 2, pitch: 0, vx: 0, vz: 0, hp: 100, st: 100, stLock: 0, pump: 0, kick: 0, biteCd: 0, snap: 0, fin: null, inv: 1, slow: 0, sprint: false, dead: false, deadT: 0, gunDown: 1 });
+  P.eyeY = H(P.x, P.z) + 1.45;
+  dinos = []; corpses = []; heads = []; venom = []; parts = []; texts = []; decals = []; shells = []; decalDirty = true;
+  Object.assign(G, { state: 'play', wave: 0, score: 0, combo: 0, comboT: 0, heads: 0, shake: 0, timeScale: 1, slowT: 0, paused: false, breakT: 0, hurtT: 0, venomT: 0, dmgDirs: [] });
   ['menu', 'over', 'paused'].forEach(id => $(id).classList.add('hidden'));
   $('hud').classList.remove('hidden'); document.body.classList.add('playing');
   if (isTouch) $('touch').classList.remove('hidden');
+  lockPointer();
   startWave();
 }
 let bannerT = 0;
-function banner(text, sub, dur) { const b = $('banner'); b.innerHTML = text + (sub ? '<small>' + sub + '</small>' : ''); b.classList.add('show'); bannerT = dur; }
-function addScore(n, x, y, label) {
-  const mult = 1 + Math.min(3, Math.floor(G.combo / 5) * 0.5);
-  const pts = Math.round(n * mult); G.score += pts;
-  texts.push({ x, y, t: 0, text: (label ? label + ' ' : '') + '+' + pts, big: !!label });
+function banner(text, sub_, dur) { const b = $('banner'); b.innerHTML = text + (sub_ ? '<small>' + sub_ + '</small>' : ''); b.classList.add('show'); bannerT = dur; }
+function addScore(n, p, label) {
+  const mult = 1 + Math.min(3, Math.floor(G.combo / 5) * 0.5), pts = Math.round(n * mult); G.score += pts;
+  texts.push({ p, t: 0, text: (label ? label + ' ' : '') + '+' + pts, big: !!label });
 }
-function hurtPlayer(dmg, fx, fy, push) {
+function hurtPlayer(dmg, fx, fz, push) {
   if (P.inv > 0 || P.fin || G.state !== 'play') return;
-  P.hp -= dmg; P.inv = 0.35; G.shake = Math.min(1, G.shake + 0.35); sfx.hurt();
-  const a = Math.atan2(P.y - fy, P.x - fx); P.vx += Math.cos(a) * push; P.vy += Math.sin(a) * push;
-  for (let i = 0; i < 8; i++) burst(P.x, P.y, '#b02a2a', 160, 3);
+  P.hp -= dmg; P.inv = .35; G.shake = Math.min(1, G.shake + .35); G.hurtT = 1; sfx.hurt();
+  const a = Math.atan2(P.z - fz, P.x - fx); P.vx += Math.cos(a) * push; P.vz += Math.sin(a) * push;
+  G.dmgDirs.push({ x: fx, z: fz, t: 1 });
   if (P.hp <= 0) { P.hp = 0; gameOver(); }
 }
 function gameOver() {
-  G.state = 'over'; G.best = Math.max(G.best, G.score); store.set('best', G.best);
+  G.state = 'over'; P.dead = true; P.deadT = 0; G.best = Math.max(G.best, G.score); store.set('best', G.best);
+  if (document.pointerLockElement) document.exitPointerLock();
   setTimeout(() => {
     $('oScore').textContent = G.score; $('oWave').textContent = G.wave; $('oChomp').textContent = G.heads;
     $('oBest').textContent = G.score >= G.best && G.score > 0 ? 'NEW BEST!' : 'BEST ' + G.best;
     $('over').classList.remove('hidden'); $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); document.body.classList.remove('playing');
-  }, 1400);
+  }, 1600);
 }
 
-// ---------------------------------------------------------------- particles
-function burst(x, y, col, spd, size, z = 10) {
-  const a = R(0, TAU), s = R(0.3, 1) * spd;
-  parts.push({ x, y, z, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: R(80, 260), life: R(0.4, 0.9), t: 0, size: R(0.6, 1.3) * size, col, stain: col === '#8e1d1d' || col === '#b02a2a' });
+// ================================================================ particles and decals
+const BLOOD = [.42, .03, .02];
+function part(x, y, z, vx, vy, vz, life, size, c, a, k) { parts.push({ x, y, z, vx, vy, vz, t: 0, life, size, r: c[0], g: c[1], b: c[2], a, k }); }
+function blood(p, n, spd, size, dir) {
+  for (let i = 0; i < n; i++) { const v = [R(-1, 1), R(-.2, 1.2), R(-1, 1)], b = dir ? nrm(add(scl(nrm(v), .7), dir)) : nrm(v), sp = R(.3, 1) * spd;
+    part(p[0], p[1], p[2], b[0] * sp, b[1] * sp, b[2] * sp, R(.6, 1.4), R(.5, 1.2) * size, [R(.35, .5), .02, .02], 1, 0); }
 }
-function puff(x, y, col, n, spd, size, life = 0.6) {
-  for (let i = 0; i < n; i++) { const a = R(0, TAU), s = R(0.2, 1) * spd; parts.push({ x, y, z: 4, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: 0, life: R(0.6, 1) * life, t: 0, size: R(0.7, 1.3) * size, col, smoke: true }); }
-}
+function puff(p, c, n, spd, size, life = 1, rise = .4) { for (let i = 0; i < n; i++) part(p[0] + R(-.1, .1), p[1], p[2] + R(-.1, .1), R(-1, 1) * spd, R(0, 1) * spd * .5 + rise, R(-1, 1) * spd, R(.6, 1) * life, R(.7, 1.3) * size, c, .55, 1); }
+function sparks(p, n, spd) { for (let i = 0; i < n; i++) { const v = nrm([R(-1, 1), R(0, 1), R(-1, 1)]); part(p[0], p[1], p[2], v[0] * spd, v[1] * spd, v[2] * spd, R(.15, .35), R(.03, .06), [3, 2.2, 1], 1, 2); } }
+function decal(x, z, r, c, a = .85) { decals.push({ x, z, r, rot: R(0, TAU), c, a }); if (decals.length > 160) decals.shift(); decalDirty = true; }
+let decalDirty = true;
 
-// ---------------------------------------------------------------- input
-const keys = {}; let mouse = { x: 0, y: 0, down: false, seen: false }, aimStick = null, moveStick = null;
+// ================================================================ input
+const keys = {}; const mouse = { down: false }; let moveStick = null, lookTouch = null, locked = false, fireHeld = false;
 let isTouch = matchMedia('(pointer:coarse)').matches;
-if (isTouch) { document.body.classList.add('touch'); $('keys').innerHTML = '<b>Left thumb</b><span>Move.</span><b>Right thumb</b><span>Aim and fire.</span><b>SPRINT</b><span>Tap to sprint, tap again to stop.</span><b>CHOMP</b><span>Finish a dazed dinosaur to heal, or swallow a compy whole.</span>'; }
+const SENS = .0023;
+function touchUI() { isTouch = true; document.body.classList.add('touch'); $('keys').innerHTML = '<b>Left thumb</b><span>Move.</span><b>Right thumb</b><span>Drag to look.</span><b>FIRE</b><span>Hold to keep pumping shells.</span><b>SPRINT</b><span>Tap to sprint, tap again to stop.</span><b>CHOMP</b><span>Finish a dazed dinosaur to heal, or swallow a compy whole.</span>'; }
+if (isTouch) touchUI();
+function lockPointer() { if (isTouch || SHOT || !cv.requestPointerLock || document.pointerLockElement === cv) return; try { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) {} }
 addEventListener('keydown', e => {
   keys[e.code] = true; audio();
   if (e.code === 'KeyE' || e.code === 'KeyQ' || e.code === 'KeyF') bite();
-  if ((e.code === 'Escape' || e.code === 'KeyP') && G.state === 'play') togglePause();
+  if (e.code === 'KeyP' && G.state === 'play') togglePause();
   if (e.code === 'KeyM') setMute(!muted);
   if ((e.code === 'Enter' || e.code === 'Space') && G.state !== 'play' && !$('menu').classList.contains('hidden')) newGame();
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
-cv.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.seen = true; });
-cv.addEventListener('mousedown', e => { audio(); if (e.button === 2) bite(); else mouse.down = true; });
+cv.addEventListener('mousedown', e => {
+  audio(); if (G.state !== 'play' || G.paused) return;
+  if (!locked) lockPointer();
+  if (e.button === 2) bite(); else mouse.down = true;
+});
 addEventListener('mouseup', e => { if (e.button !== 2) mouse.down = false; });
+addEventListener('mousemove', e => {
+  if (G.state !== 'play' || G.paused || P.fin || isTouch) return;
+  if (locked || mouse.down) { P.yaw += e.movementX * SENS; P.pitch = clamp(P.pitch - e.movementY * SENS, -1.35, 1.35); }
+});
 cv.addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('blur', () => { mouse.down = false; for (const k in keys) keys[k] = false; if (G.state === 'play' && !G.paused) togglePause(); });
+document.addEventListener('pointerlockchange', () => {
+  const was = locked; locked = document.pointerLockElement === cv;
+  if (was && !locked && G.state === 'play' && !G.paused) togglePause();
+});
+addEventListener('blur', () => { mouse.down = false; fireHeld = false; for (const k in keys) keys[k] = false; if (G.state === 'play' && !G.paused) togglePause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'play' && !G.paused) togglePause(); });
-// touch: left half moves, right half aims and fires
 function stickEl(s, el) { el.classList.toggle('hidden', !s); if (!s) return; el.style.left = s.ox + 'px'; el.style.top = s.oy + 'px'; el.lastChild.style.transform = `translate(${s.dx * 42}px,${s.dy * 42}px)`; }
 cv.addEventListener('touchstart', e => {
-  isTouch = true; document.body.classList.add('touch'); audio();
+  if (!isTouch) touchUI(); audio();
   if (G.state === 'play') $('touch').classList.remove('hidden');
   for (const t of e.changedTouches) {
-    const s = { id: t.identifier, ox: t.clientX, oy: t.clientY, dx: 0, dy: 0 };
-    if (t.clientX < innerWidth / 2) { if (!moveStick) moveStick = s; } else if (!aimStick) aimStick = s;
+    if (t.clientX < innerWidth * .45) { if (!moveStick) moveStick = { id: t.identifier, ox: t.clientX, oy: t.clientY, dx: 0, dy: 0 }; }
+    else if (!lookTouch) lookTouch = { id: t.identifier, x: t.clientX, y: t.clientY };
   }
   e.preventDefault();
 }, { passive: false });
 cv.addEventListener('touchmove', e => {
-  for (const t of e.changedTouches) for (const s of [moveStick, aimStick]) if (s && s.id === t.identifier) {
-    let dx = (t.clientX - s.ox) / 50, dy = (t.clientY - s.oy) / 50; const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
-    s.dx = dx; s.dy = dy;
+  for (const t of e.changedTouches) {
+    if (moveStick && moveStick.id === t.identifier) { let dx = (t.clientX - moveStick.ox) / 50, dy = (t.clientY - moveStick.oy) / 50; const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; } moveStick.dx = dx; moveStick.dy = dy; }
+    if (lookTouch && lookTouch.id === t.identifier) {
+      if (G.state === 'play' && !G.paused && !P.fin) { P.yaw += (t.clientX - lookTouch.x) * .0058; P.pitch = clamp(P.pitch - (t.clientY - lookTouch.y) * .0058, -1.3, 1.3); }
+      lookTouch.x = t.clientX; lookTouch.y = t.clientY;
+    }
   }
   e.preventDefault();
 }, { passive: false });
-const endTouch = e => { for (const t of e.changedTouches) { if (moveStick && moveStick.id === t.identifier) moveStick = null; if (aimStick && aimStick.id === t.identifier) aimStick = null; } };
+const endTouch = e => { for (const t of e.changedTouches) { if (moveStick && moveStick.id === t.identifier) moveStick = null; if (lookTouch && lookTouch.id === t.identifier) lookTouch = null; } };
 cv.addEventListener('touchend', endTouch); cv.addEventListener('touchcancel', endTouch);
+$('bFire').addEventListener('pointerdown', e => { e.preventDefault(); audio(); fireHeld = true; });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('bFire').addEventListener(ev, () => { fireHeld = false; });
 $('bBite').addEventListener('pointerdown', e => { e.preventDefault(); audio(); bite(); });
 $('bSprint').addEventListener('pointerdown', e => { e.preventDefault(); P.sprint = !P.sprint; });
 $('bPause').addEventListener('pointerdown', e => { e.preventDefault(); togglePause(); });
 function togglePause() {
-  if (G.state !== 'play') return; G.paused = !G.paused;
+  if (G.state !== 'play') return; G.paused = !G.paused; mouse.down = false; fireHeld = false;
+  $('pauseNote').textContent = isTouch ? '' : 'Click Resume to grab the mouse again. Esc lets it go.';
   $('paused').classList.toggle('hidden', !G.paused); document.body.classList.toggle('playing', !G.paused);
+  if (!G.paused) lockPointer(); else if (document.pointerLockElement) document.exitPointerLock();
 }
 $('play').addEventListener('click', newGame); $('again').addEventListener('click', newGame);
 $('resume').addEventListener('click', togglePause);
-$('quit').addEventListener('click', () => { G.state = 'menu'; G.paused = false; $('paused').classList.add('hidden'); $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('menu').classList.remove('hidden'); document.body.classList.remove('playing'); showBest(); });
+$('quit').addEventListener('click', () => { G.state = 'menu'; G.paused = false; $('paused').classList.add('hidden'); $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('menu').classList.remove('hidden'); document.body.classList.remove('playing'); showBest(); attract(); });
 function showBest() { $('bestMenu').textContent = G.best ? 'BEST ' + G.best : ''; }
-let padBitePrev = false, padSprintPrev = false;
+let padBitePrev = false;
 function readPad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : []; const p = [...pads].find(Boolean); if (!p) return null;
   const dz = v => Math.abs(v) < 0.18 ? 0 : v;
   const out = { mx: dz(p.axes[0]), my: dz(p.axes[1]), ax: dz(p.axes[2] || 0), ay: dz(p.axes[3] || 0), fire: !!(p.buttons[7]?.pressed || p.buttons[5]?.pressed) };
-  const b = !!(p.buttons[1]?.pressed || p.buttons[2]?.pressed), s = !!(p.buttons[10]?.pressed || p.buttons[4]?.pressed || p.buttons[6]?.pressed);
-  if (b && !padBitePrev) bite(); padBitePrev = b; out.sprint = s; padSprintPrev = s;
+  const b = !!(p.buttons[1]?.pressed || p.buttons[2]?.pressed); out.sprint = !!(p.buttons[10]?.pressed || p.buttons[4]?.pressed || p.buttons[6]?.pressed);
+  if (b && !padBitePrev) bite(); padBitePrev = b;
   return out;
 }
 
-// ---------------------------------------------------------------- combat
-function muzzle() { const c = Math.cos(P.aim), s = Math.sin(P.aim); return [P.x + c * 76 - s * 17, P.y + s * 76 + c * 17]; }
+// ================================================================ combat
+function camBasis(yaw, pitch) { const cp = Math.cos(pitch), f = [Math.cos(yaw) * cp, Math.sin(pitch), Math.sin(yaw) * cp], r = nrm(cross(f, [0, 1, 0])); return { f, r, u: cross(r, f) }; }
 function fire() {
-  if (P.pump > 0 || P.fin) return;
-  P.pump = 0.62; P.kick = 1; G.shake = Math.min(1, G.shake + 0.22);
-  const [mx, my] = muzzle();
-  for (let i = 0; i < 9; i++) {
-    const a = P.aim + R(-0.2, 0.2), s = R(1350, 1650);
-    pellets.push({ x: mx, y: my, px: mx, py: my, vx: Math.cos(a) * s, vy: Math.sin(a) * s, d: 0, hit: new Set() });
-  }
-  P.vx -= Math.cos(P.aim) * 90; P.vy -= Math.sin(P.aim) * 90;
-  parts.push({ x: mx, y: my, z: 0, vx: 0, vy: 0, vz: 0, life: 0.07, t: 0, size: 1, flash: P.aim });
-  puff(mx + Math.cos(P.aim) * 20, my + Math.sin(P.aim) * 20, '#d9d3c0', 6, 120, 16, 0.7);
-  // eject a shell a moment later
-  setTimeout(() => { const c = Math.cos(P.aim), s = Math.sin(P.aim); parts.push({ x: P.x + c * 20 - s * 22, y: P.y + s * 20 + c * 22, z: 20, vx: -s * R(120, 200) + c * R(-40, 40), vy: c * R(120, 200) + s * R(-40, 40), vz: R(160, 240), life: 3, t: 0, size: 1, shell: R(0, TAU), spin: R(-20, 20) }); }, 180);
+  if (P.pump > 0 || P.fin || G.state !== 'play' || P.dead) return;
+  P.pump = .62; P.kick = 1; P.shellT = .2; G.shake = Math.min(1, G.shake + .14); G.flash = 1;
+  const o = [P.x, P.eyeY, P.z], { f, r, u } = camBasis(P.yaw, P.pitch);
+  for (let i = 0; i < 9; i++) { const a = R(0, TAU), m = Math.sqrt(Math.random()) * .058; shootRay(o, nrm(add(f, add(scl(r, Math.cos(a) * m), scl(u, Math.sin(a) * m))))); }
+  P.vx -= f[0] * 1.6; P.vz -= f[2] * 1.6;
   sfx.shot(); sfx.pump();
 }
-function damageDino(d, dmg, dirx, diry, isPellet) {
+function rayGround(o, d, maxT) {
+  for (let t = .4; t < maxT; t += .45) { const x = o[0] + d[0] * t, y = o[1] + d[1] * t, z = o[2] + d[2] * t;
+    if (y < H(x, z)) { let a = t - .45, b = t; for (let k = 0; k < 5; k++) { const m = (a + b) / 2; if (o[1] + d[1] * m < H(o[0] + d[0] * m, o[2] + d[2] * m)) b = m; else a = m; } return b; } }
+  return Infinity;
+}
+function shootRay(o, d) {
+  let best = 42, hit = null;
+  for (const dn of dinos) {
+    const p = dn.pose; if (!p || dn.state === 'held') continue;
+    const bc = sub(p.bc, o), tb = dot(bc, d); if (tb < -p.br) continue; if (dot(bc, bc) - tb * tb > p.br * p.br) continue;
+    for (const s of p.sph) { const c = [s[0] - o[0], s[1] - o[1], s[2] - o[2]], t = dot(c, d); if (t < 0) continue; const q = dot(c, c) - t * t; if (q > s[3] * s[3]) continue;
+      const th = t - Math.sqrt(s[3] * s[3] - q); if (th < best) { best = th; hit = { dn, part: s[4] }; } }
+  }
+  for (const ob of OBS) { // vertical cylinders
+    const ox = o[0] - ob.x, oz = o[2] - ob.z, a = d[0] * d[0] + d[2] * d[2], b = 2 * (ox * d[0] + oz * d[2]), c = ox * ox + oz * oz - ob.r * ob.r * .8, disc = b * b - 4 * a * c;
+    if (disc < 0 || a < 1e-6) continue; const t = (-b - Math.sqrt(disc)) / (2 * a); if (t < 0 || t > best) continue;
+    const y = o[1] + d[1] * t; if (y > ob.top || y < H(ob.x, ob.z) - 1) continue; best = t; hit = { ob };
+  }
+  const tg = rayGround(o, d, best); if (tg < best) { best = tg; hit = { ground: true }; }
+  if (d[1] < 0) { const tw = -o[1] / d[1]; if (tw > 0 && tw < best && H(o[0] + d[0] * tw, o[2] + d[2] * tw) < 0) { best = tw; hit = { water: true }; } }
+  if (!hit) return;
+  const p = mad(o, d, best);
+  if (hit.dn) {
+    const dmg = (best < 8 ? 11 : lerp(11, 3, clamp((best - 8) / 18, 0, 1))) * (hit.part === 1 ? 1.5 : 1);
+    damageDino(hit.dn, dmg, d, hit.part, p); sfx.hit();
+  } else if (hit.ob) { if (hit.ob.kind === 'rock') sparks(p, 4, 3); else puff(p, [.36, .27, .18], 2, .8, .12, .6, .2); }
+  else if (hit.water) { for (let i = 0; i < 4; i++) part(p[0], .05, p[2], R(-.5, .5), R(2, 3.5), R(-.5, .5), .6, R(.05, .1), [.7, .75, .7], .8, 4); }
+  else puff(p, [.32, .28, .18], 3, .6, .15, .7, .25);
+}
+function damageDino(d, dmg, dir, part_, p) {
   if (d.state === 'held' || d.dead) return;
-  if (d.kind === 'trike' && isPellet && Math.cos(d.ang) * -dirx + Math.sin(d.ang) * -diry > 0.55) { dmg *= 0.4; if (Math.random() < 0.3) sfx.ting(); burst(d.x + Math.cos(d.ang) * d.t.r, d.y + Math.sin(d.ang) * d.t.r, '#fff3b0', 140, 2.2, 20); }
-  d.hp -= dmg; d.hitT = 0.08;
-  const mass = d.t.r / 20; d.kx += dirx * dmg * 14 / mass; d.ky += diry * dmg * 14 / mass;
-  if (Math.random() < 0.5) burst(d.x, d.y, '#8e1d1d', 160, 3);
-  if (d.hp <= 0) { kill(d, false, dirx, diry); return; }
+  if (d.kind === 'trike' && part_ > 0 && dot(dir, d.pose.C.X) < -.5) { dmg *= .4; if (Math.random() < .3) sfx.ting(); sparks(p, 3, 4); }
+  d.hp -= dmg; d.hitT = .1; G.hitT = .14; G.hitHead = part_ === 1;
+  const mass = d.t.r * d.t.r * 2; d.kx += dir[0] * dmg * .9 / mass; d.kz += dir[2] * dmg * .9 / mass;
+  blood(p, 3, 2.5, .09 * Math.max(.6, d.s), scl(dir, -.5)); if (Math.random() < .25) decal(p[0] + R(-.5, .5), p[2] + R(-.5, .5), R(.2, .4) * Math.max(.6, d.s), BLOOD, .7);
+  if (d.hp <= 0) { kill(d, false, dir); return; }
   if (d.t.stagger && !d.wasDazed && d.hp <= d.max * d.t.stagger) {
-    d.state = 'dazed'; d.dazedT = d.kind === 'rex' ? 6 : 4.5; d.wasDazed = true; sfx.roar(d.kind === 'rex');
-    texts.push({ x: d.x, y: d.y - d.t.r - 30, t: 0, text: 'DAZED!', tip: true });
+    d.state = 'dazed'; d.dazedT = d.kind === 'rex' ? 6 : 4.5; d.wasDazed = true; sfxAt('roar', d.x, d.z, d.kind === 'rex');
+    texts.push({ p: d.pose.H.o.slice(), t: 0, text: 'DAZED!', tip: true });
   }
 }
-function kill(d, finisher, dx = 0, dy = 0) {
-  d.dead = true; dinos.splice(dinos.indexOf(d), 1);
+function kill(d, finisher, dir = [0, 0, 0]) {
+  dinos.splice(dinos.indexOf(d), 1); d.dead = true; d.ct = 0; d.rollDir = Math.random() < .5 ? 1 : -1;
   G.combo++; G.comboT = 3.5;
   if (!finisher) {
-    corpses.push({ d, t: 0, headless: false, rot: R(-0.4, 0.4) });
-    addScore(d.t.score, d.x, d.y - d.t.r);
-    splat(d.x, d.y, d.t.r * 0.9);
-    for (let i = 0; i < 10; i++) burst(d.x, d.y, '#8e1d1d', 220, 3.5);
+    addScore(d.t.score, mad(d.pose.bc, [0, 1, 0], d.pose.br * .5));
+    blood(d.pose.bc, 14, 4, .12 * Math.max(.6, d.s)); decal(d.x, d.z, d.def.bodyW * d.s * 3, BLOOD);
   }
-  if (corpses.length > 40) corpses.shift();
+  if (!(finisher && d.t.gulp)) { corpses.push(d); while (corpses.length > Q.corpses) corpses.shift(); }
 }
-function headPos(d) { const k = d.kind === 'rex' ? 2.05 : d.kind === 'trike' ? 1.55 : 1.85; return [d.x + Math.cos(d.ang) * d.t.r * k, d.y + Math.sin(d.ang) * d.t.r * k]; }
 function biteTarget() {
-  let best = null, bd = Infinity;
+  let best = null, bs = -9;
   for (const d of dinos) {
-    if (d.state !== 'dazed' && !d.t.gulp) continue;
-    const dd = Math.sqrt(dist2(P.x, P.y, d.x, d.y)) - d.t.r - P.r;
-    if (dd < 90 && dd < bd) { bd = dd; best = d; }
+    if (!(d.state === 'dazed' || d.t.gulp) || !d.pose) continue;
+    const nk = d.pose.neck, v = [nk[0] - P.x, nk[1] - P.eyeY, nk[2] - P.z], hd = Math.hypot(v[0], v[2]);
+    const reach = d.kind === 'rex' ? 4.6 : d.kind === 'trike' ? 3.8 : d.t.gulp ? 2.6 : 3.1;
+    if (hd > reach) continue;
+    const c = dot(nrm(v), CAM.f); if (c < .3 && hd > 1.3) continue;
+    const sc = c - hd * .05; if (sc > bs) { bs = sc; best = d; }
   }
   return best;
 }
 function bite() {
-  if (G.state !== 'play' || G.paused || P.fin || P.biteCd > 0) return;
+  if (G.state !== 'play' || G.paused || P.fin || P.biteCd > 0 || P.dead) return;
   const d = biteTarget();
-  if (d) {
-    P.fin = { d, t: 0, done: false, sx: P.x, sy: P.y }; d.state = 'held'; P.biteCd = 0.4;
-    P.aim = Math.atan2(d.y - P.y, d.x - P.x);
-    G.slowT = 0.75; sfx.snap();
-    return;
-  }
-  P.snap = 0.22; P.biteCd = 0.55; sfx.snap();
-  for (const o of dinos.slice()) {
-    const a = Math.atan2(o.y - P.y, o.x - P.x), dd = Math.sqrt(dist2(P.x, P.y, o.x, o.y));
-    if (dd < P.r + o.t.r + 46 && Math.abs(angDiff(P.aim, a)) < 0.8) { damageDino(o, 22, Math.cos(a), Math.sin(a), false); burst(o.x, o.y, '#8e1d1d', 200, 3); }
+  if (d) { P.fin = { d, t: 0, done: false, e0: CAM.eye.slice() }; d.state = 'held'; P.biteCd = .4; G.slowT = .75; sfx.snap(); return; }
+  P.snap = .22; P.biteCd = .55; sfx.snap();
+  const o = [P.x, P.eyeY - .5, P.z], f = CAM.f;
+  for (const dn of dinos.slice()) {
+    if (!dn.pose) continue; let hitp = null;
+    for (const s of dn.pose.sph) { const v = sub(s, o), l = len(v); if (l < s[3] + 1.6 && dot(v, f) > .2 * l) { hitp = s; break; } }
+    if (hitp) damageDino(dn, 22, nrm(sub(hitp, o)), 0, hitp.slice(0, 3));
   }
 }
-function updateFinisher(dt) {
-  const f = P.fin, d = f.d; f.t += dt;
-  const [hx, hy] = headPos(d);
-  const a = Math.atan2(hy - P.y, hx - P.x); P.aim = a;
-  if (f.t < 0.16) { // lunge at the neck
-    const reach = d.t.gulp ? 40 : 58, tx = hx - Math.cos(a) * reach, ty = hy - Math.sin(a) * reach;
-    P.x = lerp(f.sx, tx, f.t / 0.16); P.y = lerp(f.sy, ty, f.t / 0.16);
-  } else if (!f.done && f.t >= 0.24) {
+function updateFinisher(rdt) {
+  const f = P.fin, d = f.d; f.t += rdt;
+  const nk = d.pose.neck, dir = nrm(sub(nk, f.e0)), stand = d.t.gulp ? .55 : d.kind === 'rex' || d.kind === 'trike' ? 1.5 : 1.05;
+  f.tgt = f.tgt || mad(nk, dir, -stand);
+  if (f.t < .16) f.eye = mix3(f.e0, f.tgt, smooth(0, 1, f.t / .16));
+  else if (f.t < .32) f.eye = f.tgt;
+  else f.eye = mix3(f.tgt, [P.x, P.eyeY, P.z], smooth(.32, .62, f.t));
+  if (!f.done) { P.yaw = Math.atan2(dir[2], dir[0]); P.pitch = Math.asin(clamp(dir[1], -1, 1)); }
+  if (!f.done && f.t >= .24) {
     f.done = true; sfx.chomp(); G.shake = 1;
     const heal = d.t.heal; P.hp = Math.min(100, P.hp + heal); G.heads += d.t.gulp ? 0 : 1;
-    kill(d, true);
-    if (d.t.gulp) {
-      addScore(d.t.score * 2, d.x, d.y - 30, 'GULP!');
-      for (let i = 0; i < 6; i++) burst(hx, hy, '#a8c443', 120, 2.5);
-    } else {
-      corpses.push({ d, t: 0, headless: true, rot: R(-0.3, 0.3) });
-      const fa = a + R(-0.9, 0.9), sp = d.kind === 'rex' ? 260 : 420;
-      heads.push({ kind: d.kind, t: d.t, x: hx, y: hy, z: 30, vx: Math.cos(fa) * sp, vy: Math.sin(fa) * sp, vz: d.kind === 'rex' ? 380 : 520, rot: d.ang, vr: R(-14, 14), life: 9, bounces: 0 });
-      for (let i = 0; i < 26; i++) burst(hx, hy, '#8e1d1d', 320, d.kind === 'rex' ? 6 : 4, 30);
-      splat(hx, hy, d.t.r * 0.8);
-      addScore(d.t.score * 2, hx, hy - 40, d.kind === 'rex' ? 'KING CHOMP!' : 'CHOMP!');
-      texts.push({ x: P.x, y: P.y - 50, t: 0, text: '+' + heal + ' HP', heal: true });
+    P.x = f.tgt[0]; P.z = f.tgt[2]; collide(P, P.r); P.eyeY = Math.max(H(P.x, P.z), 0) + 1.45;
+    if (d.t.gulp) { kill(d, true); addScore(d.t.score * 2, nk.slice(), 'GULP!'); blood(nk, 8, 2, .05); }
+    else {
+      d.headless = true; kill(d, true);
+      const F = d.pose.H, up = [0, 1, 0], side = nrm(cross(dir, up)), big = d.kind === 'rex' || d.kind === 'trike';
+      heads.push({ kind: d.kind, def: d.def, s: d.s, col: d.col, pat: d.pat, frill: 0, F: { o: F.o.slice(), X: F.X.slice(), Y: F.Y.slice(), Z: F.Z.slice() },
+        v: add(add(scl(dir, big ? 2.5 : 4.5), scl(up, big ? 4 : 6)), scl(side, R(-2.5, 2.5))), w: scl(nrm([R(-1, 1), R(-1, 1), R(-1, 1)]), R(6, 12) * (big ? .5 : 1)), jaw: .9, life: 14, bounces: 0, t: 0 });
+      blood(nk, 60, big ? 6 : 4.5, big ? .1 : .06, scl(up, .6)); decal(nk[0], nk[2], d.def.bodyW * d.s * 3.5, BLOOD);
+      addScore(d.t.score * 2, add(nk, [0, .6, 0]), d.kind === 'rex' ? 'KING CHOMP!' : 'CHOMP!');
+      texts.push({ p: [P.x + CAM.f[0] * 2, P.eyeY - .3, P.z + CAM.f[2] * 2], t: 0, text: '+' + heal + ' HP', heal: true });
       sfx.roar(false);
     }
   }
-  if (f.t > 0.62) { P.fin = null; P.inv = 0.4; }
-}
-function dinoAI(d, dt) {
-  const t = d.t, dx = P.x - d.x, dy = P.y - d.y, dd = Math.hypot(dx, dy) || 1, toP = Math.atan2(dy, dx);
-  let mv = 0, ma = d.ang, turn = 6;
-  d.cd -= dt; d.st += dt; d.atk -= dt;
-  const water = inWater(d.x, d.y) ? 0.6 : 1;
-  const playing = G.state === 'play';
-  switch (d.state) {
-    case 'walk': {
-      ma = toP; mv = d.spd * water;
-      if (!playing) { ma = d.wander = (d.wander ?? R(0, TAU)) + R(-1, 1) * dt; mv = d.spd * 0.35; }
-      else if (d.kind === 'compy') { ma = toP + Math.sin(G.time * 6 + d.wp) * 0.5; if (Math.random() < dt * 0.4) sfx.squeak(); }
-      else if (d.kind === 'raptor' && dd < 240 && d.cd <= 0) { d.state = 'windup'; d.st = 0; }
-      else if (d.kind === 'spitter') {
-        if (dd < 260) ma = toP + Math.PI; else if (dd < 400) { ma = toP + d.strafe * Math.PI / 2; mv *= 0.7; }
-        if (dd < 520 && d.cd <= 0) { d.state = 'spit'; d.st = 0; }
-      }
-      else if (d.kind === 'trike' && dd < 520 && dd > 120 && d.cd <= 0) { d.state = 'windup'; d.st = 0; d.lock = toP; }
-      else if (d.kind === 'rex') {
-        if (dd < t.r + P.r + 80 && d.cd <= 0) { d.state = 'bite'; d.st = 0; }
-        d.roarT -= dt; if (d.roarT <= 0) { d.roarT = 13; sfx.roar(true); G.shake = 0.8; banner('ROAAAR', '', 1); for (let i = 0; i < 4; i++) { const [x, y] = spawnPoint(); spawnDino('compy', x, y); } }
-        const step = Math.floor(d.wp / 3.14); if (step !== d.lastStep) { d.lastStep = step; G.shake = Math.max(G.shake, 0.18); sfx.stomp(); puff(d.x, d.y, '#8d7d55', 4, 60, 14); }
-      }
-      break;
-    }
-    case 'windup': {
-      mv = 0; ma = d.kind === 'trike' ? d.lock : toP; turn = d.kind === 'trike' ? 2 : 12;
-      if (d.kind === 'trike' && Math.random() < dt * 20) puff(d.x - Math.cos(d.ang) * 30, d.y - Math.sin(d.ang) * 30, '#8d7d55', 1, 80, 10);
-      if (d.st > (d.kind === 'trike' ? 0.85 : 0.35)) {
-        d.state = d.kind === 'trike' ? 'charge' : 'pounce'; d.st = 0; d.lock = d.kind === 'trike' ? d.lock : toP; d.ang = d.lock; d.hitP = false;
-        if (d.kind === 'raptor') sfx.roar(false);
-      }
-      break;
-    }
-    case 'pounce': case 'charge': {
-      const sp = d.state === 'pounce' ? 640 : 560, dur = d.state === 'pounce' ? 0.32 : 1.15;
-      ma = d.lock; turn = d.state === 'charge' ? 0.6 : 0; mv = sp;
-      if (d.state === 'charge') { d.lock += angDiff(d.lock, toP) * Math.min(1, dt * 0.6); if (Math.random() < dt * 30) puff(d.x, d.y, '#8d7d55', 1, 60, 14); }
-      if (!d.hitP && dd < t.r + P.r + 6) { d.hitP = true; hurtPlayer(t.dmg, d.x, d.y, d.state === 'charge' ? 900 : 380); }
-      if (d.st > dur) { d.state = 'rest'; d.st = 0; d.cd = d.kind === 'trike' ? R(2.5, 3.5) : R(1.2, 2); }
-      break;
-    }
-    case 'rest': mv = d.spd * 0.25; ma = toP; if (d.st > 0.55) { d.state = 'walk'; } break;
-    case 'stun': mv = 0; if (d.st > 1.3) d.state = 'walk'; break;
-    case 'spit': {
-      mv = 0; ma = toP; turn = 10;
-      if (d.st > 0.5 && !d.spat) {
-        d.spat = true; sfx.spit();
-        const lead = dd / 430, tx = P.x + P.vx * lead * 0.5, ty = P.y + P.vy * lead * 0.5, a = Math.atan2(ty - d.y, tx - d.x);
-        const [hx, hy] = headPos(d); venom.push({ x: hx, y: hy, vx: Math.cos(a) * 430, vy: Math.sin(a) * 430, life: 1.6 });
-      }
-      if (d.st > 0.8) { d.state = 'walk'; d.spat = false; d.cd = R(2, 2.8); }
-      break;
-    }
-    case 'bite': { // rex
-      mv = 0; ma = toP; turn = 3;
-      if (d.st > 0.55 && !d.hitP) {
-        d.hitP = true; sfx.snap(); G.shake = Math.max(G.shake, 0.4);
-        const [hx, hy] = headPos(d); if (dist2(hx, hy, P.x, P.y) < (P.r + 70) ** 2) hurtPlayer(t.dmg, d.x, d.y, 700);
-      }
-      if (d.st > 0.9) { d.state = 'walk'; d.hitP = false; d.cd = R(1, 1.8); }
-      break;
-    }
-    case 'dazed': {
-      mv = 0; d.dazedT -= dt; d.ang += Math.sin(G.time * 9) * dt * 0.8;
-      if (d.dazedT <= 0) { d.state = 'walk'; d.hp = Math.max(d.hp, d.max * t.stagger * 1.6); d.wasDazed = false; }
-      break;
-    }
-    case 'held': mv = 0; break;
-  }
-  if (d.state !== 'dazed' && d.state !== 'held') d.ang += angDiff(d.ang, ma) * Math.min(1, dt * turn);
-  // separation from other dinos
-  let sx = 0, sy = 0;
-  for (const o of dinos) { if (o === d) continue; const r = o.t.r + d.t.r + 6, q = dist2(o.x, o.y, d.x, d.y); if (q < r * r && q > 0.01) { const qd = Math.sqrt(q); sx += (d.x - o.x) / qd * (r - qd); sy += (d.y - o.y) / qd * (r - qd); } }
-  const moveA = (d.state === 'pounce' || d.state === 'charge') ? d.lock : ma;
-  d.x += (Math.cos(moveA) * mv + d.kx) * dt + sx * 4 * dt; d.y += (Math.sin(moveA) * mv + d.ky) * dt + sy * 4 * dt;
-  d.kx *= Math.pow(0.002, dt); d.ky *= Math.pow(0.002, dt);
-  d.wp += (mv + Math.hypot(d.kx, d.ky) * 0.3) * dt * 0.055;
-  if (collide(d, t.r) && d.state === 'charge') { d.state = 'stun'; d.st = 0; d.cd = 3; G.shake = Math.max(G.shake, 0.5); sfx.stomp(); puff(d.x, d.y, '#cfc7a8', 10, 140, 12); texts.push({ x: d.x, y: d.y - 60, t: 0, text: 'BONK', tip: true }); }
-  // contact damage
-  if (playing && d.state === 'walk' && d.atk <= 0 && dist2(d.x, d.y, P.x, P.y) < (t.r + P.r + 4) ** 2) { d.atk = 0.8; hurtPlayer(t.dmg * 0.7, d.x, d.y, 260); }
-  d.hitT -= dt;
+  if (f.t > .62) { P.fin = null; P.inv = .4; }
 }
 function collide(o, r) {
   let hit = false;
-  for (const c of trees.length ? trees.concat(rocks) : rocks) {
-    const q = dist2(o.x, o.y, c.x, c.y), m = r + c.r;
-    if (q < m * m) { const qd = Math.sqrt(q) || 1; o.x = c.x + (o.x - c.x) / qd * m; o.y = c.y + (o.y - c.y) / qd * m; hit = true; }
-  }
-  const lo = 90 + r, hi = WORLD - 90 - r;
-  if (o.x < lo || o.x > hi || o.y < lo || o.y > hi) { o.x = clamp(o.x, lo, hi); o.y = clamp(o.y, lo, hi); hit = true; }
+  for (const c of OBS) { const dx = o.x - c.x, dz = o.z - c.z, m = r + c.r, q = dx * dx + dz * dz; if (q < m * m) { const qd = Math.sqrt(q) || 1; o.x = c.x + dx / qd * m; o.z = c.z + dz / qd * m; hit = true; } }
+  const lim = HALF - r; if (Math.abs(o.x) > lim || Math.abs(o.z) > lim) { o.x = clamp(o.x, -lim, lim); o.z = clamp(o.z, -lim, lim); hit = true; }
   return hit;
 }
+function steer(d, a, dd) { // turn aside from the nearest tree, rock or log ahead
+  const fx = Math.cos(a), fz = Math.sin(a); let lat0 = null, bt = 1e9;
+  for (const o of OBS) {
+    const ox = o.x - d.x, oz = o.z - d.z, t = ox * fx + oz * fz; if (t < 0 || t > Math.min(dd, 6 + o.r)) continue;
+    const lat = -ox * fz + oz * fx; if (Math.abs(lat) < o.r + d.t.r + .5 && t < bt) { bt = t; lat0 = lat; }
+  }
+  return lat0 === null ? a : a + (lat0 > 0 ? -1 : 1) * clamp(1.3 - bt / 8, .55, 1.3);
+}
+function dinoAI(d, dt) {
+  const t = d.t, dx = P.x - d.x, dz = P.z - d.z, dd = Math.hypot(dx, dz) || 1, toP = Math.atan2(dz, dx), playing = G.state === 'play' && !P.dead;
+  let mv = 0, ma = d.ang, turn = 5, jawT = .04 + .03 * Math.sin(G.atime * 2 + d.seed * 9), lift = 0, pitchT = 0, look = 1;
+  d.cd -= dt; d.st += dt; d.atk -= dt; d.roarJ = Math.max(0, d.roarJ - dt);
+  const water = inWater(d.x, d.z) ? .6 : 1;
+  switch (d.state) {
+    case 'walk': {
+      ma = toP; mv = d.spd * water;
+      if (!playing) { d.wander = (d.wander ?? R(0, TAU)) + R(-1, 1) * dt; if (Math.hypot(d.x, d.z) > HALF - 14) d.wander = Math.atan2(-d.z, -d.x); ma = d.wander; mv = d.spd * .3; look = 0; }
+      else if (d.kind === 'compy') { ma = toP + Math.sin(G.atime * 5 + d.seed * 9) * .5; if (Math.random() < dt * .35) sfxAt('squeak', d.x, d.z); }
+      else if (d.kind === 'raptor' && dd < 8 && d.cd <= 0) { d.state = 'windup'; d.st = 0; }
+      else if (d.kind === 'spitter') { if (dd < 9) ma = toP + Math.PI; else if (dd < 15) { ma = toP + d.strafe * Math.PI / 2; mv *= .7; } if (dd < 24 && d.cd <= 0) { d.state = 'spit'; d.st = 0; } }
+      else if (d.kind === 'trike' && dd < 22 && dd > 6 && d.cd <= 0) { d.state = 'windup'; d.st = 0; d.lock = toP; }
+      else if (d.kind === 'rex') {
+        const hp = d.pose.H.o, hdist = Math.hypot(P.x - hp[0], P.z - hp[2]);
+        if (hdist < 3.6 && d.cd <= 0) { d.state = 'bite'; d.st = 0; }
+        if (dd < 5.5) mv *= .2;
+        d.roarT -= dt; if (d.roarT <= 0) { d.roarT = 13; d.roarJ = 1.3; sfxAt('roar', d.x, d.z, true); G.shake = Math.max(G.shake, .6); banner('ROAAAR', '', 1); for (let i = 0; i < 4; i++) { const [x, z] = spawnPoint(); spawnDino('compy', x, z); } }
+      }
+      break;
+    }
+    case 'windup':
+      mv = 0; ma = d.kind === 'trike' ? d.lock : toP; turn = d.kind === 'trike' ? 2 : 12; jawT = d.kind === 'raptor' ? .9 : .3; pitchT = d.kind === 'trike' ? -.06 : .06;
+      if (d.kind === 'trike' && Math.random() < dt * 14) puff(mad([d.x, H(d.x, d.z), d.z], d.pose.C.X, -1), [.45, .4, .3], 1, 1, .6, .9, .3);
+      if (d.st > (d.kind === 'trike' ? .85 : .35)) { d.state = d.kind === 'trike' ? 'charge' : 'pounce'; d.st = 0; d.lock = d.kind === 'trike' ? d.lock : toP; d.ang = d.lock; d.hitP = false; if (d.kind === 'raptor') sfxAt('roar', d.x, d.z, false); }
+      break;
+    case 'pounce': case 'charge': {
+      const sp = d.state === 'pounce' ? 14 : 12.5, dur = d.state === 'pounce' ? .45 : 1.6;
+      ma = d.lock; turn = d.state === 'charge' ? .6 : 0; mv = sp;
+      if (d.state === 'pounce') { lift = Math.sin(Math.PI * clamp(d.st / dur, 0, 1)) * .55; jawT = 1; pitchT = .2 - .45 * d.st / dur; }
+      else { d.lock += angDiff(d.lock, toP) * Math.min(1, dt * .6); jawT = .2; pitchT = -.08; if (Math.random() < dt * 18) puff([d.x, H(d.x, d.z), d.z], [.45, .4, .3], 1, 1.4, .7, .9, .3); }
+      if (!d.hitP && dd < t.r + P.r + .6 && playing) { d.hitP = true; hurtPlayer(t.dmg, d.x, d.z, d.state === 'charge' ? 13 : 6); }
+      if (d.st > dur) { d.state = 'rest'; d.st = 0; d.cd = d.kind === 'trike' ? R(2.5, 3.5) : R(1.2, 2); }
+      break;
+    }
+    case 'rest': mv = d.spd * .25; ma = toP; if (d.st > .55) d.state = 'walk'; break;
+    case 'stun': mv = 0; jawT = .4; pitchT = -.12; if (d.st > 1.3) d.state = 'walk'; break;
+    case 'spit':
+      mv = 0; ma = toP; turn = 10; jawT = d.st < .5 ? .3 + d.st : 1; d.frillT = 1;
+      if (d.st > .5 && !d.spat) {
+        d.spat = true; sfxAt('spit', d.x, d.z);
+        const F = d.pose.H, tip = fpt(F, d.def.head.L * d.s, 0, 0), tgt = [P.x + P.vx * .35, P.eyeY - .35, P.z + P.vz * .35], dist = len(sub(tgt, tip)), T = dist / 17;
+        venom.push({ p: tip, v: [(tgt[0] - tip[0]) / T, (tgt[1] - tip[1]) / T + 3.5 * T, (tgt[2] - tip[2]) / T], life: 3 });
+      }
+      if (d.st > .8) { d.state = 'walk'; d.spat = false; d.cd = R(2, 2.8); }
+      break;
+    case 'bite':
+      mv = 0; ma = toP; turn = 3; jawT = d.st < .45 ? d.st / .45 : d.st < .62 ? 0 : .2; pitchT = d.st < .5 ? .05 : -.12;
+      if (d.st > .55 && !d.hitP) {
+        d.hitP = true; sfxAt('snap', d.x, d.z); G.shake = Math.max(G.shake, .4);
+        const tip = fpt(d.pose.H, d.def.head.L * d.s * .7, 0, 0);
+        if (Math.hypot(P.x - tip[0], P.z - tip[2]) < 3.8 && playing) hurtPlayer(t.dmg, d.x, d.z, 9);
+      }
+      if (d.st > .9) { d.state = 'walk'; d.hitP = false; d.cd = R(1, 1.8); }
+      break;
+    case 'dazed':
+      mv = 0; d.dazedT -= dt; jawT = .45; look = 0; d.ang += Math.sin(G.atime * 3 + d.seed * 5) * dt * .3;
+      if (Math.random() < dt * 14) { const h = d.pose.H.o, a = G.atime * 5 + Math.random() * TAU, rr = .35 * Math.max(1, d.s * 1.6); part(h[0] + Math.cos(a) * rr, h[1] + .35 * d.s + .25, h[2] + Math.sin(a) * rr, -Math.sin(a), .3, Math.cos(a), .5, .06 * Math.max(1, d.s), [2.6, 2.2, .6], 1, 6); }
+      if (d.dazedT <= 0) { d.state = 'walk'; d.hp = Math.max(d.hp, d.max * t.stagger * 1.6); d.wasDazed = false; }
+      break;
+    case 'held': mv = 0; jawT = .6; look = 0; break;
+  }
+  if (d.roarJ > 0) jawT = 1;
+  if (mv > 0 && d.state !== 'charge' && d.state !== 'pounce') ma = steer(d, ma, dd);
+  if (d.state !== 'dazed' && d.state !== 'held') { const da = angDiff(d.ang, ma) * Math.min(1, dt * turn); d.ang += da; d.tb = lerp(d.tb, clamp(-da / Math.max(dt, 1e-3) * .25, -.6, .6), Math.min(1, dt * 3)); }
+  let sx = 0, sz = 0;
+  for (const o of dinos) { if (o === d) continue; const r = o.t.r + d.t.r, qx = d.x - o.x, qz = d.z - o.z, q = qx * qx + qz * qz; if (q < r * r && q > 1e-4) { const qd = Math.sqrt(q); sx += qx / qd * (r - qd); sz += qz / qd * (r - qd); } }
+  const moveA = (d.state === 'pounce' || d.state === 'charge') ? d.lock : ma, ox = d.x, oz = d.z;
+  d.x += (Math.cos(moveA) * mv + d.kx) * dt + sx * 3 * dt; d.z += (Math.sin(moveA) * mv + d.kz) * dt + sz * 3 * dt;
+  d.kx *= Math.pow(.004, dt); d.kz *= Math.pow(.004, dt);
+  if (collide(d, t.r) && d.state === 'charge') { d.state = 'stun'; d.st = 0; d.cd = 3; G.shake = Math.max(G.shake, .4 * clamp(1 - dd / 30, 0, 1)); sfxAt('stomp', d.x, d.z); puff([d.x, H(d.x, d.z) + 1.5, d.z], [.6, .55, .45], 8, 1.5, .5); texts.push({ p: [d.x, H(d.x, d.z) + 3.5, d.z], t: 0, text: 'BONK', tip: true }); }
+  const spd = dt > 0 ? Math.hypot(d.x - ox, d.z - oz) / dt : 0;
+  d.gait = lerp(d.gait, clamp(spd / (d.spd * 1.05), 0, d.state === 'charge' || d.state === 'pounce' ? 1.5 : 1.15), Math.min(1, dt * 6));
+  d.wp += spd * dt * .55 / (d.def.stride * d.s * Math.max(d.gait, .35));
+  const step = Math.floor(d.wp * 2); if (step !== d.lastStep) { d.lastStep = step; if (d.kind === 'rex' || d.kind === 'trike') { const k = clamp(1 - dd / (d.kind === 'rex' ? 45 : 20), 0, 1); G.shake = Math.max(G.shake, (d.kind === 'rex' ? .32 : .1) * k); if (k > 0) sfxAt('stomp', d.x, d.z); } }
+  const hp = d.pose.H.o, lyT = look ? clamp(angDiff(d.ang, toP), -.85, .85) : Math.sin(G.atime * .7 + d.seed * 9) * .3;
+  let lpT = look ? clamp(Math.atan2(P.eyeY - hp[1], dd) * .7, -.5, .5) : 0;
+  if (d.state === 'dazed' || d.state === 'held') lpT = -.6;
+  if (d.kind === 'trike') lpT *= .4;
+  d.ly = lerp(d.ly, playing || !look ? lyT : 0, Math.min(1, dt * 4)); d.lp = lerp(d.lp, lpT, Math.min(1, dt * 4));
+  d.jaw = lerp(d.jaw, jawT, Math.min(1, dt * 12)); d.lift = lift; d.pitch = lerp(d.pitch, pitchT, Math.min(1, dt * 6));
+  d.daze = lerp(d.daze, d.state === 'dazed' || d.state === 'held' ? 1 : 0, Math.min(1, dt * 4));
+  d.frill = lerp(d.frill, d.frillT, Math.min(1, dt * 8)); d.frillT = Math.max(0, d.frillT - dt * 1.2);
+  if (playing && d.state === 'walk' && d.atk <= 0 && dd < t.r + P.r + .3) { d.atk = .8; d.roarJ = .25; hurtPlayer(t.dmg * .7, d.x, d.z, 4); }
+  d.hitT -= dt;
+}
 
-// ---------------------------------------------------------------- update
+// ================================================================ update
 function update(rdt) {
   G.time += rdt;
-  if (G.slowT > 0) { G.slowT -= rdt; G.timeScale = lerp(G.timeScale, 0.22, Math.min(1, rdt * 20)); } else G.timeScale = lerp(G.timeScale, 1, Math.min(1, rdt * 6));
-  const dt = rdt * G.timeScale;
+  if (G.slowT > 0) { G.slowT -= rdt; G.timeScale = lerp(G.timeScale, .22, Math.min(1, rdt * 20)); } else G.timeScale = lerp(G.timeScale, 1, Math.min(1, rdt * 6));
+  const dt = rdt * G.timeScale; G.atime += dt;
   const playing = G.state === 'play';
-  // ---- player
-  if (playing) {
+  if (playing && !P.dead) {
     const pad = readPad();
-    let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), my = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
-    if (moveStick) { mx = moveStick.dx; my = moveStick.dy; }
-    if (pad && (pad.mx || pad.my)) { mx = pad.mx; my = pad.my; }
+    let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), my = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+    if (moveStick) { mx = moveStick.dx; my = -moveStick.dy; }
+    if (pad && (pad.mx || pad.my)) { mx = pad.mx; my = -pad.my; }
+    if (pad && (pad.ax || pad.ay) && !P.fin) { P.yaw += pad.ax * 2.8 * rdt; P.pitch = clamp(P.pitch - pad.ay * 2.2 * rdt, -1.3, 1.3); }
     const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
     const wantSprint = keys.ShiftLeft || keys.ShiftRight || P.sprint || (pad && pad.sprint);
-    P.moving = m > 0.1;
-    const sprinting = wantSprint && P.moving && P.st > 0 && P.stLock <= 0;
-    if (sprinting) { P.st -= 30 * dt; if (P.st <= 0) { P.st = 0; P.stLock = 1.2; P.sprint = false; } if (Math.random() < dt * 25) puff(P.x, P.y, P.swim ? '#9fd3cf' : '#8d7d55', 1, 50, 10); }
+    P.moving = m > .1;
+    const sprinting = wantSprint && P.moving && my > -.2 && P.st > 0 && P.stLock <= 0;
+    if (sprinting) { P.st -= 30 * dt; if (P.st <= 0) { P.st = 0; P.stLock = 1.2; P.sprint = false; } }
     else { P.st = Math.min(100, P.st + (P.moving ? 16 : 26) * dt); P.stLock -= dt; }
-    P.swim = inWater(P.x, P.y);
-    const speed = 250 * (sprinting ? 1.7 : 1) * (P.swim ? 1.3 : 1) * (P.slow > 0 ? 0.6 : 1);
+    const hg = H(P.x, P.z); P.swim = hg < -.35;
+    const speed = 5.3 * (sprinting ? 1.7 : 1) * (P.swim ? 1.3 : 1) * (P.slow > 0 ? .6 : 1);
+    const fw = [Math.cos(P.yaw), Math.sin(P.yaw)], rt = [-Math.sin(P.yaw), Math.cos(P.yaw)];
     if (!P.fin) {
-      P.vx = lerp(P.vx, mx * speed, Math.min(1, dt * 12)); P.vy = lerp(P.vy, my * speed, Math.min(1, dt * 12));
-      P.x += P.vx * dt; P.y += P.vy * dt;
+      const tx = (fw[0] * my + rt[0] * mx) * speed, tz = (fw[1] * my + rt[1] * mx) * speed;
+      P.vx = lerp(P.vx, tx, Math.min(1, dt * 10)); P.vz = lerp(P.vz, tz, Math.min(1, dt * 10));
+      P.x += P.vx * dt; P.z += P.vz * dt;
+      for (const d of dinos) { const r = d.t.r + P.r, qx = P.x - d.x, qz = P.z - d.z, q = qx * qx + qz * qz; if (q < r * r && q > 1e-4) { const qd = Math.sqrt(q); P.x = d.x + qx / qd * r; P.z = d.z + qz / qd * r; } }
+      collide(P, P.r);
     }
-    collide(P, P.r);
-    P.wp += Math.hypot(P.vx, P.vy) * dt * 0.05;
-    if (P.swim && P.moving && Math.random() < dt * 8) parts.push({ x: P.x, y: P.y, z: 0, vx: 0, vy: 0, vz: 0, life: 0.9, t: 0, size: 1, ripple: true });
-    // aim
-    if (!P.fin) {
-      let fireWant = false;
-      if (aimStick && Math.hypot(aimStick.dx, aimStick.dy) > 0.25) { P.aim = Math.atan2(aimStick.dy, aimStick.dx); fireWant = Math.hypot(aimStick.dx, aimStick.dy) > 0.6; }
-      else if (pad && (pad.ax || pad.ay)) { P.aim = Math.atan2(pad.ay, pad.ax); fireWant = pad.fire; }
-      else if (mouse.seen && !isTouch) { const [wx, wy] = toWorld(mouse.x, mouse.y); P.aim = Math.atan2(wy - P.y, wx - P.x); fireWant = mouse.down; }
-      else if (isTouch && P.moving) P.aim += angDiff(P.aim, Math.atan2(my, mx)) * Math.min(1, dt * 8);
-      if (pad && pad.fire) fireWant = true;
-      if (fireWant) fire();
-    } else updateFinisher(rdt);
-    P.pump -= dt; P.kick = Math.max(0, P.kick - dt * 6); P.biteCd -= rdt; P.snap -= dt; P.inv -= dt; P.slow -= dt;
+    const sp = Math.hypot(P.vx, P.vz); P.wp += sp * dt * .32;
+    const eyeT = P.swim ? .34 : Math.max(hg, -.35) + 1.45;
+    P.eyeY = lerp(P.eyeY, eyeT, Math.min(1, dt * 7));
+    P.sprintVis = lerp(P.sprintVis, sprinting ? 1 : 0, Math.min(1, dt * 8));
+    if (P.swim && P.moving && Math.random() < dt * 10) part(P.x + R(-.6, .6) + fw[0], .04, P.z + R(-.6, .6) + fw[1], 0, .3, 0, .6, .25, [.6, .66, .6], .4, 1);
+    if (!P.fin) { if (fireHeld || mouse.down || (pad && pad.fire)) fire(); }
+    else updateFinisher(rdt);
+    P.pump -= dt; P.kick = Math.max(0, P.kick - dt * 5); P.biteCd -= rdt; P.snap -= dt; P.inv -= dt; P.slow -= dt;
+    P.gunDown = lerp(P.gunDown, P.fin ? 1 : 0, Math.min(1, rdt * (P.fin ? 18 : 6)));
+    P.jawVis = lerp(P.jawVis || 0, P.fin || P.snap > 0 ? 1 : 0, Math.min(1, rdt * (P.fin || P.snap > 0 ? 30 : 8)));
+    if (P.shellT > 0) { P.shellT -= dt; if (P.shellT <= 0) { const b = camBasis(P.yaw, P.pitch), o = add(add([P.x, P.eyeY, P.z], scl(b.r, .2)), add(scl(b.u, -.15), scl(b.f, .35)));
+      shells.push({ p: o, v: add(add(scl(b.r, R(2, 3)), scl(b.u, R(1.5, 2.5))), [P.vx, 0, P.vz]), a: R(0, TAU), w: R(-15, 15), t: 0 }); if (shells.length > 24) shells.shift(); } }
     // waves
     if (G.queue.length) {
       G.spawnT -= dt;
-      const cap = Math.min(36, 8 + G.wave * 2);
-      if (G.spawnT <= 0 && dinos.length < cap) {
-        const k = G.queue.shift(), [x, y] = spawnPoint();
-        if (k === 'compy') { spawnDino(k, x, y); for (let i = 0; i < 2 && G.queue[0] === 'compy'; i++) { G.queue.shift(); spawnDino('compy', x + R(-40, 40), y + R(-40, 40)); } }
-        else { const d = spawnDino(k, x, y); if (k === 'rex') { sfx.roar(true); G.shake = 0.9; banner('T. REX', 'DAZE IT · BITE IT', 2.2); } else if (k === 'trike' && Math.random() < 0.5) sfx.roar(true); }
-        G.spawnT = Math.max(0.3, 1.15 - G.wave * 0.06) * R(0.6, 1.4);
+      const capN = Math.min(Q.cap, 8 + G.wave * 2);
+      if (G.spawnT <= 0 && dinos.length < capN) {
+        const k = G.queue.shift(), [x, z] = spawnPoint();
+        if (k === 'compy') { spawnDino(k, x, z); for (let i = 0; i < 2 && G.queue[0] === 'compy'; i++) { G.queue.shift(); spawnDino('compy', x + R(-2, 2), z + R(-2, 2)); } }
+        else { spawnDino(k, x, z); if (k === 'rex') { sfx.roar(true); G.shake = .7; banner('T. REX', 'DAZE IT · BITE IT', 2.2); } else if (k === 'trike' && Math.random() < .5) sfxAt('roar', x, z, true); }
+        G.spawnT = Math.max(.3, 1.15 - G.wave * .06) * R(.6, 1.4);
       }
     } else if (!dinos.length) {
       if (G.breakT <= 0) { G.breakT = 3.2; banner('WAVE ' + G.wave + ' CLEAR', 'TAKE A BREATH', 2); P.hp = Math.min(100, P.hp + 10); }
@@ -650,389 +1249,362 @@ function update(rdt) {
     }
     if (G.comboT > 0) { G.comboT -= dt; if (G.comboT <= 0) G.combo = 0; }
   }
-  // ---- dinos
-  for (const d of dinos.slice()) dinoAI(d, dt);
-  // ---- pellets: swept against dinos
-  for (let i = pellets.length - 1; i >= 0; i--) {
-    const p = pellets[i]; p.px = p.x; p.py = p.y; p.x += p.vx * dt; p.y += p.vy * dt; const step = Math.hypot(p.vx, p.vy) * dt; p.d += step;
-    let dead = p.d > 720;
-    const dirx = p.vx / (Math.hypot(p.vx, p.vy) || 1), diry = p.vy / (Math.hypot(p.vx, p.vy) || 1);
-    for (const d of dinos) {
-      if (p.hit.has(d)) continue;
-      // closest point on the segment to the dino centre
-      const sx = p.x - p.px, sy = p.y - p.py, l2 = sx * sx + sy * sy || 1, u = clamp(((d.x - p.px) * sx + (d.y - p.py) * sy) / l2, 0, 1);
-      if (dist2(p.px + sx * u, p.py + sy * u, d.x, d.y) < (d.t.r + 4) ** 2) {
-        const dmg = p.d < 260 ? 11 : lerp(11, 3, (p.d - 260) / 460);
-        p.hit.add(d); damageDino(d, dmg, dirx, diry, true); sfx.hit(); dead = true; break;
-      }
-    }
-    for (const c of trees) if (dist2(p.x, p.y, c.x, c.y) < c.r * c.r) { dead = true; puff(p.x, p.y, '#a07a4c', 2, 80, 5, 0.4); break; }
-    for (const c of rocks) if (dist2(p.x, p.y, c.x, c.y) < c.r * c.r) { dead = true; burst(p.x, p.y, '#fff3b0', 120, 1.6, 6); break; }
-    if (dead) pellets.splice(i, 1);
-  }
-  // ---- venom
+  if (P.dead) P.deadT += rdt;
+  for (const d of dinos.slice()) { dinoAI(d, dt); poseDino(d); }
+  // venom
   for (let i = venom.length - 1; i >= 0; i--) {
-    const v = venom[i]; v.x += v.vx * dt; v.y += v.vy * dt; v.life -= dt;
-    if (Math.random() < dt * 30) parts.push({ x: v.x, y: v.y, z: 14, vx: 0, vy: 0, vz: 0, life: 0.35, t: 0, size: 5, col: '#9be04a', smoke: true });
-    let hit = false;
-    if (dist2(v.x, v.y, P.x, P.y) < (P.r + 8) ** 2 && G.state === 'play') { hurtPlayer(9, v.x, v.y, 120); P.slow = 1.4; hit = true; }
-    if (hit || v.life <= 0) { stamp(v.x, v.y, 18, '#7fb43a', 0.35); for (let k = 0; k < 6; k++) burst(v.x, v.y, '#9be04a', 120, 2.5, 6); venom.splice(i, 1); }
+    const v = venom[i]; v.v[1] -= 7 * dt; v.p = mad(v.p, v.v, dt); v.life -= dt;
+    if (Math.random() < dt * 40) part(v.p[0], v.p[1], v.p[2], R(-.2, .2), R(-.2, .2), R(-.2, .2), .35, .12, [.5, 1.2, .15], .6, 5);
+    let hit = false; const hy = H(v.p[0], v.p[2]);
+    if (G.state === 'play' && !P.dead && Math.hypot(v.p[0] - P.x, v.p[1] - (P.eyeY - .35), v.p[2] - P.z) < .8) { hurtPlayer(9, v.p[0], v.p[2], 1.5); P.slow = 1.4; G.venomT = 1.4; hit = true; }
+    if (hit || v.life <= 0 || v.p[1] < Math.max(hy, 0)) { decal(v.p[0], v.p[2], .5, [.4, .62, .14], .55); for (let k = 0; k < 8; k++) part(v.p[0], v.p[1], v.p[2], R(-2, 2), R(0, 3), R(-2, 2), .5, .07, [.5, 1.1, .15], 1, 0); venom.splice(i, 1); }
   }
-  // ---- heads flying off
+  // flying heads
   for (const h of heads) {
-    h.life -= dt;
-    if (h.z > 0 || h.vz > 0) {
-      h.x += h.vx * dt; h.y += h.vy * dt; h.z += h.vz * dt; h.vz -= 1400 * dt; h.rot += h.vr * dt;
-      if (Math.random() < dt * 40) burst(h.x, h.y, '#8e1d1d', 30, 2.2, h.z);
-      if (h.z <= 0) { h.z = 0; h.bounces++; stamp(h.x, h.y, h.t.r * 0.35, '#8e1d1d', 0.45); if (h.bounces < 3) { h.vz = Math.abs(h.vz) * 0.35; h.vx *= 0.5; h.vy *= 0.5; h.vr *= 0.5; sfx.stomp(); } else { h.vz = 0; h.vx = h.vy = 0; } }
+    h.life -= dt; h.t += dt;
+    if (h.bounces < 4) {
+      h.v[1] -= 16 * dt; h.F.o = mad(h.F.o, h.v, dt);
+      const wl = len(h.w); if (wl > .01) { const k = scl(h.w, 1 / wl), a = wl * dt; h.F.X = rot(h.F.X, k, a); h.F.Y = rot(h.F.Y, k, a); h.F.Z = rot(h.F.Z, k, a); }
+      if (h.t < 2 && Math.random() < dt * 50) blood(fpt(h.F, -.05, 0, 0), 1, 1, .07 * Math.max(.6, h.s));
+      const g = Math.max(H(h.F.o[0], h.F.o[2]), h.F.o[1] < 0 && H(h.F.o[0], h.F.o[2]) < -.3 ? -.25 : -9), rr = h.def.head.ht * h.s;
+      if (h.F.o[1] - rr < g && h.v[1] < 0) {
+        h.F.o[1] = g + rr; h.bounces++; decal(h.F.o[0], h.F.o[2], rr * 2.2, BLOOD, .7);
+        if (h.bounces < 4) { h.v = [h.v[0] * .55, -h.v[1] * .32, h.v[2] * .55]; h.w = scl(h.w, .5); sfxAt('stomp', h.F.o[0], h.F.o[2]); } else { h.v = [0, 0, 0]; h.w = [0, 0, 0]; }
+      }
     }
   }
   heads = heads.filter(h => h.life > 0);
-  for (const c of corpses) c.t += dt;
-  corpses = corpses.filter(c => c.t < 14);
-  // ---- particles
+  // corpses: topple, bleed, sink
+  for (const c of corpses) {
+    c.ct += dt; const k = c.headless ? clamp((c.ct - .45) / .7, 0, 1) : clamp(c.ct / .6, 0, 1);
+    c.roll = c.rollDir * 1.42 * k * k; c.gait = 0; c.lift = 0; c.pitch = lerp(c.pitch, 0, Math.min(1, dt * 4)); c.daze = lerp(c.daze, 0, Math.min(1, dt * 3)); c.jaw = .35;
+    c.sink = c.ct > 16 ? (c.ct - 16) * .6 * c.def.hip * c.s : 0;
+    if (c.headless && c.ct < 2.4 && Math.random() < dt * 40 && c.pose) { const r = c.pose.rings, e = r[r.length - 1], dir = nrm(sub(e.c, r[r.length - 2].c)); blood(e.c, 1, 3 * (1 - c.ct / 2.4) + 1, .08 * Math.max(.7, c.s), dir); }
+    if (c.ct < 3 || !c.pose) poseDino(c);
+  }
+  corpses = corpses.filter(c => c.ct < 18);
+  for (const s of shells) { s.t += dt; if (s.p[1] > H(s.p[0], s.p[2]) + .02) { s.v[1] -= 12 * dt; s.p = mad(s.p, s.v, dt); s.a += s.w * dt; } else { s.v = [0, 0, 0]; s.w = 0; } }
+  // particles
   for (let i = parts.length - 1; i >= 0; i--) {
     const p = parts[i]; p.t += dt;
-    if (p.shell != null) { if (p.z > 0) { p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vz -= 900 * dt; p.shell += p.spin * dt; if (p.z <= 0) { p.z = 0; p.vx *= 0.3; p.vy *= 0.3; p.spin *= 0.3; } } }
-    else if (p.smoke) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.92; p.vy *= 0.92; }
-    else if (!p.flash && !p.ripple) {
-      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vz -= 900 * dt;
-      if (p.z <= 0) { if (p.stain) stamp(p.x, p.y, p.size * 1.2, '#8e1d1d', 0.5); parts.splice(i, 1); continue; }
-    }
+    if (p.k === 0 || p.k === 2 || p.k === 4) { p.vy -= 9.8 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      const g = Math.max(H(p.x, p.z), p.k === 4 ? 0 : -99);
+      if (p.y < g) { if (p.k === 0 && Math.random() < .12) decal(p.x, p.z, p.size * 3, BLOOD, .6); parts.splice(i, 1); continue; } }
+    else if (p.k === 1) { p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vx *= .95; p.vz *= .95; p.vy *= .97; p.size *= 1 + dt * .7; }
+    else { p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; }
     if (p.t > p.life) parts.splice(i, 1);
   }
-  if (parts.length > 700) parts.splice(0, parts.length - 700);
+  if (parts.length > 2400) parts.splice(0, parts.length - 2400);
   for (const t of texts) t.t += rdt; texts = texts.filter(t => t.t < 1.3);
-  // ---- camera
-  const lead = 110 / zoom; const tx = P.x + Math.cos(P.aim) * lead * (isTouch ? 0.6 : 1), ty = P.y + Math.sin(P.aim) * lead * (isTouch ? 0.6 : 1);
-  if (G.state === 'menu') { cam.x = WORLD / 2 + Math.cos(G.time * 0.08) * 500; cam.y = WORLD / 2 + Math.sin(G.time * 0.06) * 400; }
-  else { cam.x = lerp(cam.x, tx, Math.min(1, rdt * 5)); cam.y = lerp(cam.y, ty, Math.min(1, rdt * 5)); }
-  { const hw = W / (zoom * DPR) / 2, hh = H / (zoom * DPR) / 2;
-    cam.x = hw * 2 >= WORLD ? WORLD / 2 : clamp(cam.x, hw, WORLD - hw); cam.y = hh * 2 >= WORLD ? WORLD / 2 : clamp(cam.y, hh, WORLD - hh); }
-  G.shake = Math.max(0, G.shake - rdt * 1.8);
+  for (const d of G.dmgDirs) d.t -= rdt * 1.2; G.dmgDirs = G.dmgDirs.filter(d => d.t > 0);
+  G.shake = Math.max(0, G.shake - rdt * 1.8); G.flash = Math.max(0, G.flash - rdt * 14); G.hitT -= rdt; G.hurtT = Math.max(0, G.hurtT - rdt * 2.2); G.venomT = Math.max(0, G.venomT - rdt);
   if (bannerT > 0) { bannerT -= rdt; if (bannerT <= 0) $('banner').classList.remove('show'); }
 }
-function toWorld(sx, sy) { return [(sx * DPR - W / 2) / (zoom * DPR) + cam.x, (sy * DPR - H / 2) / (zoom * DPR) + cam.y]; }
 
-// ---------------------------------------------------------------- drawing
-function shade(hex, k) { const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = n >> 8 & 255, b = n & 255; r = clamp(Math.round(r * k), 0, 255); g = clamp(Math.round(g * k), 0, 255); b = clamp(Math.round(b * k), 0, 255); return `rgb(${r},${g},${b})`; }
-function ell(x, y, rx, ry, rot, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), rot || 0, 0, TAU); ctx.fill(); }
-function tail(x0, len, w0, sway, col, segs = 8) {
-  ctx.fillStyle = col; ctx.beginPath();
-  const pts = [];
-  for (let i = 0; i <= segs; i++) { const u = i / segs; pts.push([x0 - len * u, Math.sin(sway + u * 2.4) * u * u * len * 0.22, w0 * (1 - u * 0.92)]); }
-  ctx.moveTo(pts[0][0], pts[0][1] - pts[0][2]);
-  for (const p of pts) ctx.lineTo(p[0], p[1] - p[2]);
-  for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i][0], pts[i][1] + pts[i][2]);
-  ctx.closePath(); ctx.fill();
-}
-// one dinosaur, drawn facing +x at the origin; s = scale
-function drawDinoBody(kind, pal, s, wp, opts) {
-  const [c0, c1, c2] = pal, step = Math.sin(wp), dead = opts.dead, headless = opts.headless;
-  ctx.save(); ctx.scale(s, s);
-  const sway = dead ? 0.6 : wp * 0.5;
-  if (kind === 'trike') {
-    tail(-24, 34, 11, sway, c1);
-    for (const [lx, ly] of [[14, 1], [-14, -1]]) for (const side of [-1, 1]) ell(lx + (dead ? 0 : step * 5 * side * ly), side * 20, 9, 6, 0, c1);
-    ell(0, 0, 32, 22, 0, c0); ell(-2, 0, 24, 13, 0, shade(c0, 1.12));
-    for (let i = -2; i <= 2; i++) ell(i * 9, 0, 3, 2.5, 0, c2);
-    if (!headless) {
-      ctx.fillStyle = c1; ctx.beginPath(); ctx.ellipse(30, 0, 14, 26, 0, -Math.PI / 2, Math.PI / 2, true); ctx.fill(); // frill
-      for (let i = -3; i <= 3; i++) ell(22, i * 7, 2.6, 2.6, 0, c2);
-      ell(40, 0, 14, 12, 0, c0); ell(53, 0, 6, 5, 0, '#5a4a3a'); // head + beak
-      ctx.fillStyle = c2;
-      for (const hy of [-7, 7]) { ctx.beginPath(); ctx.moveTo(42, hy - 2.5); ctx.lineTo(66, hy * 1.4); ctx.lineTo(42, hy + 2.5); ctx.fill(); }
-      ctx.beginPath(); ctx.moveTo(51, -2); ctx.lineTo(60, 0); ctx.lineTo(51, 2); ctx.fill();
-      eyes(41, 7, opts);
-    } else neck(24, 9);
+// ================================================================ camera and drawing
+let VP = new Float32Array(16), LVP = new Float32Array(16), dynBuf = null, vmBuf = null;
+const MD = new MB(1 << 16, 1 << 18), MV = new MB(1 << 13, 1 << 15);
+function computeCamera() {
+  const asp = cv.width / cv.height;
+  let fovY = 1.22; if (asp < 1.25) fovY = 2 * Math.atan(Math.tan(1.45 / 2) / asp * .82); fovY = clamp(fovY, 1.0, 1.75);
+  let eye, f;
+  if (G.state === 'menu' && !SHOT) {
+    const a = G.time * .05, cx = Math.cos(a) * 15, cz = Math.sin(a) * 15 - 3;
+    eye = [cx, Math.max(H(cx, cz), 0) + 2.1, cz]; f = nrm(sub([0, 1.6, -3], eye)); f = nrm([f[0], f[1] - .05, f[2]]);
+  } else if (P.fin && P.fin.eye) {
+    eye = P.fin.eye; f = P.fin.done ? camBasis(P.yaw, P.pitch).f : nrm(sub(P.fin.d.pose.neck, eye));
   } else {
-    const rex = kind === 'rex', rap = kind === 'raptor', spit = kind === 'spitter';
-    tail(-14, rex ? 56 : rap ? 54 : 46, rex ? 12 : 9.5, sway, shade(c1, 0.8));
-    tail(-14, rex ? 54 : rap ? 52 : 44, rex ? 10 : 8, sway, c1);
-    for (const side of [-1, 1]) {
-      const o = dead ? 0 : step * 6 * side;
-      ell(-1 + o, side * 12, rex ? 13 : 11, rex ? 8 : 6.5, 0, shade(c1, 0.8)); ell(-1 + o, side * 12, rex ? 11.5 : 9.5, rex ? 6.8 : 5.4, 0, c1);
-      ctx.strokeStyle = '#2a241c'; ctx.lineWidth = rex ? 2.4 : 1.7; ctx.lineCap = 'round'; ctx.beginPath();
-      for (const t of [-0.5, 0, 0.5]) { ctx.moveTo(8 + o, side * 14); ctx.lineTo(14 + o + Math.cos(t) * 4, side * 14 + Math.sin(t) * 5 * side); }
-      ctx.stroke();
-    }
-    ell(0, 0, 23, rex ? 17 : 14.5, 0, shade(c1, 0.75)); ell(0, 0, 21.5, rex ? 15.5 : 13, 0, c0);
-    ell(-1, 0, 17, rex ? 6 : 4.5, 0, shade(c0, 1.16));
-    if (rap) for (let i = -2; i <= 2; i++) for (const sy of [-1, 1]) ell(i * 6.5, sy * 8.5, 3, 1.6, sy * 0.5, c1);
-    else if (spit) for (let i = -2; i <= 2; i++) for (const sy of [-1, 1]) ell(i * 6.5 + (sy > 0 ? 3 : 0), sy * 7.5, 2, 2, 0, c2);
-    else for (let i = -2; i <= 2; i++) ell(i * 6.5, 0, 2.4, 2, 0, c1);
-    ell(13, -9, 4, 2, 0.6, c1); ell(13, 9, 4, 2, -0.6, c1); // arms
-    if (!headless) {
-      ell(19, 0, 7, rex ? 10 : 6, 0, c0); // neck
-      if (spit && (opts.frill || 0) > 0) {
-        const f = opts.frill; ctx.save(); ctx.translate(23, 0);
-        for (let i = -3; i <= 3; i++) { ctx.save(); ctx.rotate(Math.PI + i * 0.32); ell(10 * f, 0, 12 * f, 4, 0, i % 2 ? '#e2483d' : '#ffcf4a'); ctx.restore(); }
-        ctx.restore();
-      }
-      const hl = rex ? 20 : 12, hw = rex ? 13 : 7, hx = rex ? 36 : 29;
-      const open = opts.open || 0;
-      ctx.save(); ctx.translate(hx - hl * 0.4, 0); // jaws pivot
-      ctx.rotate(open * 0.5); ell(hl * 0.6, hw * 0.35, hl * 0.95, hw * 0.55, 0, shade(c0, 0.85)); ctx.restore();
-      ctx.save(); ctx.translate(hx - hl * 0.4, 0); ctx.rotate(-open * 0.5); ell(hl * 0.6, -hw * 0.25, hl, hw * 0.75, 0, c0);
-      if (open > 0.1) { ctx.fillStyle = '#fff'; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(hl * 0.3 + i * hl * 0.3, hw * 0.4); ctx.lineTo(hl * 0.42 + i * hl * 0.3, hw * 0.8); ctx.lineTo(hl * 0.54 + i * hl * 0.3, hw * 0.4); ctx.fill(); } }
-      ctx.restore();
-      ell(hx - hl * 0.3, 0, hl * 0.66, hw + 1.2, 0, shade(c1, 0.75)); ell(hx - hl * 0.3, 0, hl * 0.62, hw, 0, c0);
-      if (rap) { ctx.fillStyle = c2; ctx.beginPath(); ctx.moveTo(hx - 12, 0); ctx.lineTo(hx - 22, -6); ctx.lineTo(hx - 20, 0); ctx.lineTo(hx - 22, 6); ctx.fill(); }
-      if (spit) { ctx.strokeStyle = c2; ctx.lineWidth = 2; for (const sy of [-3, 3]) { ctx.beginPath(); ctx.moveTo(hx - 8, sy); ctx.lineTo(hx + 6, sy * 0.4); ctx.stroke(); } }
-      eyes(hx - hl * 0.2, hw * 0.72, opts);
-    } else neck(16, rex ? 10 : 6.5);
+    const bob = P.moving && !P.swim ? Math.sin(P.wp * TAU) * (.035 + P.sprintVis * .04) : P.swim ? Math.sin(G.time * 2) * .03 : 0;
+    const sh = G.shake * G.shake, sy = P.yaw + (Math.sin(G.time * 37) * .02 + Math.sin(G.time * 23) * .015) * sh, spc = P.pitch + P.kick * .05 + Math.sin(G.time * 31) * .025 * sh;
+    eye = [P.x, P.eyeY + bob, P.z]; f = camBasis(sy, clamp(spc, -1.45, 1.45)).f;
+    if (P.dead) { const k = smooth(0, 1.2, P.deadT); eye = [P.x, lerp(P.eyeY, Math.max(H(P.x, P.z), 0) + .35, k), P.z]; f = camBasis(P.yaw, lerp(P.pitch, .05, k)).f; }
   }
-  ctx.restore();
+  const r = nrm(cross(f, [0, 1, 0])); let u = cross(r, f), rr = r;
+  if (P.dead && G.state !== 'menu') { const k = smooth(0, 1.2, P.deadT) * 1.1; rr = rot(r, f, k); u = rot(u, f, k); }
+  if (P.fin && !P.fin.done) { const k = Math.sin(P.fin.t * 30) * .03; rr = rot(r, f, k); u = rot(u, f, k); }
+  Object.assign(CAM, { eye, f, r: rr, u, fov: fovY, asp, tanY: Math.tan(fovY / 2), tanX: Math.tan(fovY / 2) * asp });
+  const V = lookAt(eye, add(eye, f), u);
+  VP = mmul(persp(fovY, asp, .06, 400), V);
+  // light: an orthographic box around the view, snapped to texels
+  const R_ = Q.shadowR, cc = [eye[0] + f[0] * R_ * .5, 0, eye[2] + f[2] * R_ * .5]; cc[1] = H(cc[0], cc[2]);
+  const lz = SUN, lx = nrm(cross([0, 1, 0], lz)), ly = cross(lz, lx), tx = 2 * R_ / Q.shadow;
+  const ax = dot(cc, lx), ay = dot(cc, ly), sx = Math.round(ax / tx) * tx - ax, sy = Math.round(ay / tx) * tx - ay;
+  const c2 = add(cc, add(scl(lx, sx), scl(ly, sy)));
+  LVP = mmul(ortho(-R_, R_, -R_, R_, 1, 260), lookAt(mad(c2, SUN, 120), c2, [0, 1, 0]));
 }
-function eyes(x, y, opts) {
-  for (const s of [-1, 1]) {
-    if (opts.dead) { ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x - 2.5, s * y - 2.5); ctx.lineTo(x + 2.5, s * y + 2.5); ctx.moveTo(x + 2.5, s * y - 2.5); ctx.lineTo(x - 2.5, s * y + 2.5); ctx.stroke(); }
-    else { ell(x, s * y, 3.2, 3.2, 0, opts.dazed ? '#fff' : '#ffe14d'); ell(x + 0.6, s * y, opts.dazed ? 1.2 : 1, opts.dazed ? 1.2 : 2.4, 0, '#111'); }
+let shadowTex, shadowFB, waterVAO, quadVAO, decalVAO, decalBuf, partVAO, partBuf, partData = new Float32Array(2600 * 8), decalData = new Float32Array(160 * 8);
+function initGL() {
+  shadowTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, Q.shadow, Q.shadow);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+  shadowFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  const quad = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
+  waterVAO = gl.createVertexArray(); gl.bindVertexArray(waterVAO); let b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  decalVAO = gl.createVertexArray(); gl.bindVertexArray(decalVAO); b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  decalBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, decalBuf); gl.bufferData(gl.ARRAY_BUFFER, decalData.byteLength, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0); gl.vertexAttribDivisor(1, 1);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16); gl.vertexAttribDivisor(2, 1);
+  partVAO = gl.createVertexArray(); gl.bindVertexArray(partVAO); partBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, partBuf); gl.bufferData(gl.ARRAY_BUFFER, partData.byteLength, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 32, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 16);
+  gl.bindVertexArray(null);
+}
+function common(pr) {
+  const u = pr.u, s3 = (n, v) => { if (u[n]) gl.uniform3fv(u[n], v); }, s1 = (n, v) => { if (u[n]) gl.uniform1f(u[n], v); };
+  gl.useProgram(pr.p);
+  s3('uSun', LIGHT.sun); s3('uSunCol', LIGHT.sunCol); s3('uSky', LIGHT.sky); s3('uGround', LIGHT.ground); s3('uFogCol', LIGHT.fog); s3('uZen', LIGHT.zen); s3('uEye', CAM.eye);
+  s1('uFogD', LIGHT.fogD); s1('uTime', G.time); s1('uTexel', 1 / Q.shadow); s1('uOut', OUT); s1('uFog', 1);
+  if (u.uVP) gl.uniformMatrix4fv(u.uVP, false, VP); if (u.uLVP) gl.uniformMatrix4fv(u.uLVP, false, LVP);
+  if (u.uShadow) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shadowTex); gl.uniform1i(u.uShadow, 0); }
+  if (u.uHgt) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, hgtTex); gl.uniform1i(u.uHgt, 1); }
+  if (u.uFlash) gl.uniform4f(u.uFlash, 0, 0, 0, 0);
+}
+function buildDynamic() {
+  M = MD; MD.reset();
+  const e = CAM.eye, f = CAM.f;
+  const vis = (c, r) => { const v = sub(c, e), l = len(v); return l < r + 6 || dot(v, f) > -r; };
+  for (const d of dinos) if (d.pose && vis(d.pose.bc, d.pose.br)) drawDino(d, len(sub(d.pose.bc, e)) < 26 + d.pose.br);
+  for (const d of corpses) if (d.pose && vis(d.pose.bc, d.pose.br)) drawDino(d, len(sub(d.pose.bc, e)) < 18 + d.pose.br);
+  for (const h of heads) drawHead(h, h.F, h.jaw, len(sub(h.F.o, e)) < 30, true);
+  for (const s of shells) {
+    const F = frot(frot({ o: s.p, X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] }, 'Y', s.a), 'Z', s.t < 1 && s.w ? s.a * 2 : Math.PI / 2);
+    box(F, 0, 0, 0, .012, .03, .012, [.75, .12, .08], 0, .3); box(F, 0, -.034, 0, .013, .008, .013, [.85, .65, .25], 0, .7);
   }
+  dynBuf = upload(MD, gl.DYNAMIC_DRAW, dynBuf);
 }
-function neck(x, r) { ell(x, 0, r * 0.9, r, 0, '#7a1616'); ell(x + 1, 0, r * 0.55, r * 0.6, 0, '#c84a4a'); ell(x + 1.5, 0, r * 0.2, r * 0.22, 0, '#f2e6d0'); }
-function dinoScale(d) { return d.t.r / (d.kind === 'trike' ? 30 : 20); }
-function drawDino(d) {
-  const s = dinoScale(d), hit = d.hitT > 0;
-  ell(d.x + 6, d.y + 8, d.t.r * 1.5, d.t.r * 0.95, d.ang, 'rgba(0,0,0,.28)');
-  ctx.save(); ctx.translate(d.x, d.y);
-  let rot = d.ang, sx = 1;
-  if (d.state === 'windup' && d.kind === 'raptor') sx = 0.86;
-  if (d.state === 'held') { ctx.translate(R(-1.5, 1.5), R(-1.5, 1.5)); }
-  ctx.rotate(rot); ctx.scale(sx, 1);
-  if (inWater(d.x, d.y)) ctx.globalAlpha = 0.8;
-  const pal = hit ? ['#ffffff', '#ffe9e0', '#ffffff'] : d.t.pal;
-  const frill = d.kind === 'spitter' ? (d.state === 'spit' ? clamp(d.st / 0.3, 0, 1) : 0) : 0;
-  const open = d.state === 'bite' ? clamp(d.st / 0.5, 0, 1) : d.state === 'windup' ? 0.5 : d.state === 'pounce' ? 0.9 : d.state === 'held' ? 1 : d.state === 'dazed' ? 0.25 : 0.1;
-  drawDinoBody(d.kind, pal, s, d.wp, { frill, open, dazed: d.state === 'dazed' || d.state === 'held' });
-  ctx.restore(); ctx.globalAlpha = 1;
-  if (d.state === 'dazed') { // stars + bite prompt
-    const [hx, hy] = headPos(d);
-    for (let i = 0; i < 3; i++) { const a = G.time * 4 + i * TAU / 3; star(hx + Math.cos(a) * 18 * s, hy - 14 * s + Math.sin(a) * 7 * s, 5, '#ffe14d'); }
-    if (G.state === 'play' && biteTarget() === d) prompt(hx, hy - 34 - 16 * s);
-  }
-  if (G.state === 'play' && d.kind === 'compy' && biteTarget() === d && !dinos.some(o => o.state === 'dazed' && biteTarget() === o)) prompt(d.x, d.y - 30, 'GULP');
-  if (d.kind === 'rex' || d.kind === 'trike') { // health bar for big ones
-    const w = d.t.r * 1.6, y = d.y - d.t.r * 1.5;
-    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(d.x - w / 2, y, w, 6);
-    ctx.fillStyle = d.state === 'dazed' ? '#d8f56b' : '#ff5a4e'; ctx.fillRect(d.x - w / 2, y, w * Math.max(0, d.hp / d.max), 6);
-    ctx.fillStyle = '#fff'; ctx.fillRect(d.x - w / 2 + w * d.t.stagger, y - 2, 2, 10);
-  }
-}
-function star(x, y, r, col) { ctx.fillStyle = col; ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, rr = i % 2 ? r * 0.45 : r; ctx[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.fill(); }
-function prompt(x, y, word = 'CHOMP') {
-  const pulse = 1 + Math.sin(G.time * 10) * 0.08, label = isTouch ? word : 'E · ' + word;
-  ctx.save(); ctx.translate(x, y); ctx.scale(pulse / zoom * 0.9, pulse / zoom * 0.9);
-  ctx.font = '900 15px system-ui,sans-serif'; const w = ctx.measureText(label).width + 22;
-  ctx.fillStyle = '#d8f56b'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-w / 2, -15, w, 30, 15) : ctx.rect(-w / 2, -15, w, 30); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(-7, 14); ctx.lineTo(0, 22); ctx.lineTo(7, 14); ctx.fill();
-  ctx.fillStyle = '#1a240f'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, 0, 1);
-  ctx.restore();
-}
-function drawCorpse(c) {
-  const d = c.d, s = dinoScale(d), a = c.t > 10 ? 1 - (c.t - 10) / 4 : 1;
-  ctx.save(); ctx.globalAlpha = a; ctx.translate(d.x, d.y); ctx.rotate(d.ang + c.rot);
-  drawDinoBody(d.kind, d.t.pal.map(col => shade(col, 0.72)), s, 1.2, { dead: true, headless: c.headless });
-  ctx.restore(); ctx.globalAlpha = 1;
-}
-function drawHead(h) {
-  const s = h.t.r / (h.kind === 'trike' ? 30 : 20) * 1.6; // heads are drawn big: they are the payoff
-  ell(h.x + 4, h.y + 5, h.t.r * 0.85, h.t.r * 0.6, 0, 'rgba(0,0,0,.3)');
-  ctx.save(); ctx.translate(h.x, h.y - h.z); ctx.rotate(h.rot); ctx.scale(s, s);
-  if (h.life < 1.5) ctx.globalAlpha = h.life / 1.5;
-  const [c0, c1, c2] = h.t.pal;
-  // drawn around the neck cut at x = 0
-  if (h.kind === 'trike') {
-    ctx.fillStyle = c1; ctx.beginPath(); ctx.ellipse(6, 0, 14, 26, 0, -Math.PI / 2, Math.PI / 2, true); ctx.fill();
-    ell(16, 0, 14, 12, 0, c0); ell(29, 0, 6, 5, 0, '#5a4a3a'); ctx.fillStyle = c2;
-    for (const hy of [-7, 7]) { ctx.beginPath(); ctx.moveTo(18, hy - 2.5); ctx.lineTo(42, hy * 1.4); ctx.lineTo(18, hy + 2.5); ctx.fill(); }
-    eyes(17, 7, { dead: true });
-  } else {
-    const rex = h.kind === 'rex', hl = rex ? 20 : 12, hw = rex ? 13 : 7;
-    ell(2, 0, 6, hw * 0.8, 0, c0);
-    ctx.save(); ctx.rotate(0.55); ell(hl * 0.9, hw * 0.3, hl * 0.95, hw * 0.55, 0, shade(c0, 0.8)); ell(hl * 0.9, hw * 0.3, hl * 0.6, hw * 0.28, 0, '#d9647a'); ctx.restore();
-    ell(hl * 0.6, 0, hl * 0.94, hw + 1.2, 0, shade(c1, 0.75)); ell(hl * 0.6, 0, hl * 0.9, hw, 0, c0); ell(hl * 0.45, -hw * 0.2, hl * 0.5, hw * 0.35, 0, shade(c0, 1.15));
-    ctx.fillStyle = '#fff'; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(hl * 0.8 + i * hl * 0.3, hw * 0.5); ctx.lineTo(hl * 0.9 + i * hl * 0.3, hw * 0.9); ctx.lineTo(hl + i * hl * 0.3, hw * 0.5); ctx.fill(); }
-    eyes(hl * 0.5, hw * 0.7, { dead: true });
-  }
-  ell(-1, 0, 4, h.kind === 'rex' ? 11 : 6, 0, '#7a1616'); ell(-1, 0, 2.2, h.kind === 'rex' ? 6 : 3.5, 0, '#c84a4a');
-  ctx.restore(); ctx.globalAlpha = 1;
-}
-// the gator: facing +x, shotgun on its right side (+y)
-function drawGator() {
-  const swim = P.swim, step = Math.sin(P.wp), moving = Math.hypot(P.vx, P.vy) > 30;
-  ell(P.x + 6, P.y + 9, 46, 26, P.aim, 'rgba(0,0,0,.3)');
-  ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(P.aim);
-  if (P.inv > 0 && G.state === 'play' && !P.fin && Math.floor(G.time * 20) % 2) ctx.globalAlpha = 0.55;
-  const kick = P.kick * 6; ctx.translate(-kick, 0);
-  const body = '#4d7a33', dark = '#365a24', belly = '#a9b86a', scute = '#2c4a1c';
-  // tail
-  tail(-18, 78, 12, (moving ? P.wp * 0.6 : G.time * 2) , dark, 10);
-  for (let i = 0; i < 6; i++) { const u = i / 6, x = -24 - u * 62, y = Math.sin((moving ? P.wp * 0.6 : G.time * 2) + (u + 0.1) * 2.4) * (u + 0.1) ** 2 * 78 * 0.22; ell(x, y, 4, 3 * (1 - u * 0.6), 0, scute); }
-  // legs
-  if (!swim) for (const [lx, side, ph] of [[16, -1, 0], [16, 1, Math.PI], [-14, -1, Math.PI], [-14, 1, 0]]) {
-    const o = moving ? Math.sin(P.wp + ph) * 6 : 0;
-    ctx.save(); ctx.translate(lx + o, side * 18); ctx.rotate(side * (0.5 + (moving ? Math.cos(P.wp + ph) * 0.2 : 0)));
-    ell(5, 0, 9, 5, 0, body); for (const t of [-3, 0, 3]) ell(13, t, 2.5, 1.6, 0, '#e9e2c4'); ctx.restore();
-  }
-  // body
-  ell(0, 0, 30, 19, 0, body); ell(0, 0, 26, 14, 0, '#5a8a3c');
-  for (let i = -3; i <= 3; i++) for (const sy of [-5, 5]) ell(i * 7, sy, 3.2, 2.6, 0, scute);
-  // shotgun under the right arm
-  const pump = P.pump > 0.3 ? Math.sin((0.62 - P.pump) / 0.32 * Math.PI) * 7 : 0;
-  ctx.fillStyle = '#6b4225'; ctx.beginPath(); ctx.moveTo(-6, 14); ctx.lineTo(16, 14); ctx.lineTo(16, 21); ctx.lineTo(-2, 24); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#2b2d31'; ctx.fillRect(14, 14.5, 16, 6.5);
-  ctx.fillStyle = '#3c4046'; ctx.fillRect(28, 15.5, 48, 3.6); ctx.fillStyle = '#2b2d31'; ctx.fillRect(30, 18.8, 40, 2.8); ctx.fillStyle = '#9aa0a8'; ctx.fillRect(28, 15.5, 48, 1);
-  ctx.fillStyle = '#7d5230'; ctx.fillRect(36 - pump, 17, 13, 5.5);
-  ell(42 - pump, 12, 6, 4, 0.3, body); ell(18, 12, 5, 4, 0, body); // claws on the gun
-  // head with jaws
+function pumpOff() { if (P.pump <= 0) return 0; const t = .62 - P.pump; return -.1 * (t < .1 ? 0 : t < .28 ? smooth(.1, .28, t) : t < .46 ? 1 - smooth(.28, .46, t) : 0); }
+function buildViewmodel() {
+  M = MV; MV.reset();
+  if (!(G.state === 'play' || SHOT) || P.dead) return;
+  const Fc = { o: CAM.eye, X: CAM.r, Y: CAM.u, Z: CAM.f };
   let open = 0;
-  if (P.fin) { const t = P.fin.t; open = t < 0.16 ? t / 0.16 * 1.1 : t < 0.24 ? 1.1 * (1 - (t - 0.16) / 0.08) : 0; }
-  else if (P.snap > 0) open = Math.sin(P.snap / 0.22 * Math.PI) * 0.9;
-  ell(26, 0, 12, 13, 0, body);
-  ctx.save(); ctx.translate(30, 0); ctx.rotate(open * 0.45);
-  ctx.fillStyle = belly; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(36, 1); ctx.quadraticCurveTo(42, 4, 36, 8); ctx.lineTo(0, 10); ctx.fill();
-  ctx.fillStyle = '#fff'; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(6 + i * 5, 1); ctx.lineTo(8 + i * 5, -2.5); ctx.lineTo(10 + i * 5, 1); ctx.fill(); }
-  ctx.restore();
-  ctx.save(); ctx.translate(30, 0); ctx.rotate(-open * 0.45);
-  ctx.fillStyle = body; ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(36, -7); ctx.quadraticCurveTo(44, -3, 40, 2); ctx.lineTo(0, 4); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#fff'; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(7 + i * 5, 2); ctx.lineTo(9 + i * 5, 6); ctx.lineTo(11 + i * 5, 2); ctx.fill(); }
-  ell(37, -5, 1.5, 1.2, 0, '#1d2a14'); ell(37, -1, 1.5, 1.2, 0, '#1d2a14'); // nostrils
-  ctx.restore();
-  for (const s of [-1, 1]) { ell(28, s * 9, 5, 4.5, 0, dark); ell(29, s * 9, 3.4, 3.2, 0, '#f2d34a'); ell(29.5, s * 9, 0.9, 2.6, 0, '#111'); }
-  ctx.restore(); ctx.globalAlpha = 1;
-  if (swim) { ctx.strokeStyle = 'rgba(200,240,235,.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(P.x, P.y, 44, 28, P.aim, 0, TAU); ctx.stroke(); }
-}
-function drawCanopy(t) {
-  const near = dist2(P.x, P.y, t.x, t.y) < (t.cr + 10) ** 2 || dinos.some(d => (d.kind === 'rex' || d.kind === 'trike') && dist2(d.x, d.y, t.x, t.y) < t.cr ** 2);
-  t.alpha = lerp(t.alpha, near ? 0.3 : 0.94, 0.15);
-  ctx.globalAlpha = t.alpha; const sway = Math.sin(G.time * 0.9 + t.x) * 3;
-  const cols = t.hue < 0.5 ? ['#24421d', '#2f5524', '#3b6a2b', '#4f8236'] : ['#2b3f18', '#3b5520', '#4d6b28', '#64853a'];
-  for (let i = 0; i < 4; i++) {
-    const r = t.cr * (1 - i * 0.2);
-    for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + i + t.hue * 9; ell(t.x + Math.cos(a) * r * 0.45 + sway * i * 0.4 - i * 5, t.y + Math.sin(a) * r * 0.45 - i * 6, r * 0.55, r * 0.5, 0, cols[i]); }
-  }
-  ctx.globalAlpha = 1;
-}
-function draw() {
-  const Z = zoom * DPR;
-  const sh = G.shake * G.shake * 14;
-  const cx = cam.x + R(-sh, sh), cy = cam.y + R(-sh, sh);
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#16210f'; ctx.fillRect(0, 0, W, H);
-  ctx.setTransform(Z, 0, 0, Z, W / 2 - cx * Z, H / 2 - cy * Z);
-  // ground (only the visible part)
-  const vw = W / Z, vh = H / Z, x0 = clamp(cx - vw / 2, 0, WORLD), y0 = clamp(cy - vh / 2, 0, WORLD), x1 = clamp(cx + vw / 2, 0, WORLD), y1 = clamp(cy + vh / 2, 0, WORLD);
-  if (x1 > x0 && y1 > y0) ctx.drawImage(ground, x0 * GS, y0 * GS, (x1 - x0) * GS, (y1 - y0) * GS, x0, y0, x1 - x0, y1 - y0);
-  // water shimmer
-  ctx.strokeStyle = 'rgba(190,235,225,.18)'; ctx.lineWidth = 2;
-  for (const p of ponds) for (let i = 0; i < 5; i++) { const u = (G.time * 0.05 + i / 5) % 1, a = i * 2.3; ctx.beginPath(); ctx.ellipse(p.x + Math.cos(a) * p.rx * 0.4, p.y + Math.sin(a) * p.ry * 0.4, 10 + u * 40, 4 + u * 14, 0, 0, TAU); ctx.globalAlpha = 1 - u; ctx.stroke(); }
-  ctx.globalAlpha = 1;
-  for (const p of parts) if (p.ripple) { const u = p.t / p.life; ctx.strokeStyle = `rgba(200,240,235,${0.5 * (1 - u)})`; ctx.beginPath(); ctx.ellipse(p.x, p.y, 20 + u * 40, 12 + u * 24, P.aim, 0, TAU); ctx.stroke(); }
-  for (const p of parts) if (p.shell != null) { ctx.save(); ctx.translate(p.x, p.y - p.z); ctx.rotate(p.shell); ctx.fillStyle = '#d63a2e'; ctx.fillRect(-4, -2, 6, 4); ctx.fillStyle = '#d9a33e'; ctx.fillRect(2, -2, 3, 4); ctx.restore(); }
-  for (const c of corpses) drawCorpse(c);
-  for (const h of heads) if (h.z <= 0) drawHead(h);
-  const actors = dinos.slice().sort((a, b) => a.y - b.y);
-  for (const d of actors) drawDino(d);
-  if (G.state !== 'menu') drawGator();
-  for (const h of heads) if (h.z > 0) drawHead(h);
-  // pellets
-  ctx.strokeStyle = '#fff6c8'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
-  ctx.beginPath(); for (const p of pellets) { ctx.moveTo(p.px, p.py); ctx.lineTo(p.x, p.y); } ctx.stroke();
-  for (const v of venom) { ell(v.x, v.y, 8, 8, 0, '#9be04a'); ell(v.x - 2, v.y - 2, 3, 3, 0, '#e4ffc0'); }
-  // particles
-  for (const p of parts) {
-    if (p.flash != null) { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.flash); ctx.fillStyle = '#fff1a8'; ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(46, 0); ctx.lineTo(0, 9); ctx.fill(); ell(6, 0, 16, 12, 0, '#ffb53b'); ell(4, 0, 8, 7, 0, '#fff'); ctx.restore(); continue; }
-    if (p.shell != null || p.ripple) continue;
-    const u = p.t / p.life;
-    if (p.smoke) { ctx.globalAlpha = 0.45 * (1 - u); ell(p.x, p.y - p.z, p.size * (1 + u), p.size * (1 + u), 0, p.col); ctx.globalAlpha = 1; }
-    else ell(p.x, p.y - p.z, p.size, p.size, 0, p.col);
-  }
-  for (const t of trees) drawCanopy(t);
-  // floating texts
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  for (const t of texts) {
-    const u = t.t / 1.3; ctx.globalAlpha = u < 0.75 ? 1 : 1 - (u - 0.75) / 0.25;
-    const sc = (t.big ? 1.5 : 1) * (t.t < 0.12 ? t.t / 0.12 * 1.3 : 1) / zoom;
-    ctx.save(); ctx.translate(t.x, t.y - u * 50); ctx.scale(sc, sc);
-    ctx.font = `900 ${t.big ? 24 : 16}px system-ui,sans-serif`; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(t.text, 0, 0);
-    ctx.fillStyle = t.heal ? '#7dff8a' : t.tip ? '#ffe14d' : t.big ? '#d8f56b' : '#fff'; ctx.fillText(t.text, 0, 0); ctx.restore();
-  }
-  ctx.globalAlpha = 1;
-  // off-screen arrows for big dinos and the last few
-  if (G.state === 'play') {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    for (const d of dinos) {
-      if (!(d.kind === 'rex' || d.kind === 'trike' || (dinos.length <= 3 && !G.queue.length))) continue;
-      const sx = (d.x - cx) * Z + W / 2, sy = (d.y - cy) * Z + H / 2; if (sx > 0 && sx < W && sy > 0 && sy < H) continue;
-      const a = Math.atan2(sy - H / 2, sx - W / 2), m = 34 * DPR, ex = clamp(sx, m, W - m), ey = clamp(sy, m + 40 * DPR, H - m);
-      ctx.save(); ctx.translate(ex, ey); ctx.rotate(a); ctx.fillStyle = d.kind === 'rex' ? '#ff5a4e' : '#ffd35a';
-      ctx.beginPath(); ctx.moveTo(12 * DPR, 0); ctx.lineTo(-8 * DPR, -9 * DPR); ctx.lineTo(-8 * DPR, 9 * DPR); ctx.fill(); ctx.restore();
+  if (P.fin) { const t = P.fin.t; open = t < .16 ? smooth(0, 1, t / .16) : t < .24 ? 1 - (t - .16) / .08 : 0; }
+  else if (P.snap > 0) open = Math.sin(Math.PI * (1 - P.snap / .22));
+  // the gator's own jaws close in from the top and bottom of the view
+  const GT = COL.gator, jv = P.jawVis || 0, drop = (1 - jv) * .5;
+  if (jv > .02) {
+    const SN = [[0, .3, .1], [.18, .26, .085], [.38, .22, .07], [.58, .2, .062], [.78, .185, .058], [.95, .17, .055], [1.06, .15, .05], [1.12, .09, .03]];
+    const Ju = frot({ o: fpt(Fc, 0, .36 + drop, -.15), X: Fc.X, Y: Fc.Y, Z: Fc.Z }, 'X', -.3 + open * .7);
+    loft(SN.map(([z, w, h]) => ({ c: fpt(Ju, 0, 0, z), S: Ju.X, U: Ju.Y, w, ht: h, hb: .022, u: z * 30, col: GT, colB: COL.mouth })), 14, 7, { uvk: 30 });
+    const Jl = frot({ o: fpt(Fc, 0, -.42 - drop, -.15), X: Fc.X, Y: Fc.Y, Z: Fc.Z }, 'X', .26 - open * .7);
+    loft(SN.map(([z, w, h]) => ({ c: fpt(Jl, 0, 0, z * .97), S: Jl.X, U: Jl.Y, w: w * .94, ht: .022, hb: h * .9, u: z * 30, col: GT, colT: COL.mouth })), 14, 7, { uvk: 30 });
+    for (const sd of [1, -1]) for (let i = 0; i < 12; i++) {
+      const z = .1 + i * .085, w = lerp(.27, .15, z / 1.06), tl = .075 - z * .025;
+      cone(fpt(Ju, sd * w * .88, -.015, z), nrm(fdir(Ju, sd * .12, -1, .12)), tl * .26, tl, COL.tooth, 0, 4, .45);
+      if (i < 11) cone(fpt(Jl, sd * w * .82, .015, z * .97 + .04), nrm(fdir(Jl, sd * .1, 1, .12)), tl * .24, tl * .9, COL.tooth, 0, 4, .45);
     }
   }
-  // vignette, venom tint, low-health pulse
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
-  const low = G.state === 'play' && P.hp < 35 ? (0.35 + Math.sin(G.time * 6) * 0.15) * (1 - P.hp / 35) : 0;
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, low ? `rgba(120,0,0,${0.45 + low})` : 'rgba(0,0,0,.5)');
-  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
-  if (P.slow > 0 && G.state === 'play') { ctx.fillStyle = `rgba(130,220,60,${Math.min(0.18, P.slow * 0.15)})`; ctx.fillRect(0, 0, W, H); }
-  if (G.timeScale < 0.9) { ctx.fillStyle = `rgba(255,240,200,${(1 - G.timeScale) * 0.08})`; ctx.fillRect(0, 0, W, H); }
+  // the shotgun
+  const kick = P.kick, spr = P.sprintVis, po = pumpOff(), bob = P.moving ? Math.sin(P.wp * TAU) * .008 * (1 + spr) : 0, sway = P.moving ? Math.cos(P.wp * Math.PI) * .01 * (1 + spr) : 0;
+  let Gf = { o: fpt(Fc, .19 + spr * .05 + sway, -.235 - P.gunDown * .5 - spr * .06 + bob, .42 - kick * .08), X: Fc.X, Y: Fc.Y, Z: Fc.Z };
+  Gf = frot(Gf, 'X', kick * .17 - spr * .25 + .05); Gf = frot(Gf, 'Y', -.05 + spr * .45);
+  const MET = [.1, .1, .11], MET2 = [.17, .17, .18], WOOD = [.46, .25, .12];
+  box(Gf, 0, 0, 0, .022, .034, .1, MET, 0, .55);
+  box(Gf, 0, .036, .02, .006, .004, .075, MET2, 0, .5);
+  tubeAB(fpt(Gf, 0, .018, .08), fpt(Gf, 0, .018, .72), .015, .014, MET, 0, 10, .6);
+  tubeAB(fpt(Gf, 0, .018, .69), fpt(Gf, 0, .018, .72), .018, .018, MET2, 0, 10, .55);
+  tubeAB(fpt(Gf, 0, -.015, .08), fpt(Gf, 0, -.015, .6), .013, .013, MET, 0, 8, .6);
+  tubeAB(fpt(Gf, 0, -.013, .26 + po), fpt(Gf, 0, -.013, .47 + po), .028, .028, WOOD, 0, 10, .22, .03);
+  for (let k = 0; k < 5; k++) tubeAB(fpt(Gf, 0, -.013, .3 + po + k * .035), fpt(Gf, 0, -.013, .312 + po + k * .035), .0305, .0305, scl(WOOD, .7), 0, 10, .15);
+  ellip(Gf, 0, .036, .705, .004, .005, .004, [.9, .9, .8], 0, 3, 4, 0, .6);
+  box(Gf, 0, -.05, -.02, .005, .016, .032, MET, 0, .5);
+  const Gs = frot({ o: fpt(Gf, 0, -.02, -.1), X: Gf.X, Y: Gf.Y, Z: Gf.Z }, 'X', -.3);
+  box(Gs, 0, -.03, -.1, .02, .038, .14, WOOD, 0, .22);
+  // scaly arms and claws
+  const handR = fpt(Gf, .006, -.06, -.07), handL = fpt(Gf, -.004, -.045, .37 + po);
+  const shR = fpt(Fc, .42, -.62 - P.gunDown * .3, -.05), elR = fpt(Fc, .3, -.42 - P.gunDown * .35, .06);
+  const shL = fpt(Fc, -.34, -.66 - P.gunDown * .3, .1), elL = fpt(Fc, -.18, -.45 - P.gunDown * .35, .28);
+  for (const [sh, el, hd] of [[shR, elR, handR], [shL, elL, handL]]) {
+    tubeAB(sh, el, .07, .052, GT, 7, 12, .1, .074, 0, 45); sphere(el, .052, GT, 7, 5, 9, .1); tubeAB(el, hd, .052, .04, GT, 7, 12, .1, 0, 20, 45);
+    sphere(hd, .045, GT, 7, 4, 8, .1);
+  }
+  for (const k of [-1, 0, 1]) {
+    const bR = fpt(Gf, -.024, -.05 + k * .018, -.075), bL = fpt(Gf, -.03, -.02, .34 + po + k * .03);
+    cone(bR, nrm(fdir(Gf, .25, .1, .2)), .006, .03, COL.claw, 0, 3, .4);
+    tubeAB(fpt(Gf, .03, -.06 + k * .018, -.075), bR, .012, .01, GT, 7, 5, .1);
+    tubeAB(fpt(Gf, -.01, -.05, .34 + po + k * .03), bL, .012, .01, GT, 7, 5, .1); cone(bL, nrm(fdir(Gf, .6, .7, 0)), .006, .028, COL.claw, 0, 3, .4);
+  }
+  CAM.muzzle = fpt(Gf, 0, .018, .76);
+  vmBuf = upload(MV, gl.DYNAMIC_DRAW, vmBuf);
+}
+function drawLit(buf, count) { gl.bindVertexArray(buf.vao); gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0); }
+function draw() {
+  computeCamera();
+  buildDynamic(); buildViewmodel();
+  // ---- shadow map
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.viewport(0, 0, Q.shadow, Q.shadow);
+  gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.CULL_FACE);
+  gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.6, 3);
+  gl.useProgram(PR.depth.p); gl.uniformMatrix4fv(PR.depth.u.uLVP, false, LVP);
+  drawLit(staticVAO, staticCount); if (MD.ni) drawLit(dynBuf, MD.ni);
+  gl.disable(gl.POLYGON_OFFSET_FILL);
+  // ---- main pass
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
+  gl.clearColor(.4, .45, .38, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  common(PR.sky); gl.uniform3fv(PR.sky.u.uCF, CAM.f); gl.uniform3fv(PR.sky.u.uCR, CAM.r); gl.uniform3fv(PR.sky.u.uCU, CAM.u); gl.uniform2f(PR.sky.u.uTan, CAM.tanX, CAM.tanY);
+  gl.depthMask(false); gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true);
+  common(PR.lit); drawLit(staticVAO, staticCount);
+  if (G.flash > 0 && CAM.muzzle) gl.uniform4f(PR.lit.u.uFlash, CAM.muzzle[0], CAM.muzzle[1], CAM.muzzle[2], G.flash);
+  if (MD.ni) drawLit(dynBuf, MD.ni);
+  common(PR.grass); gl.uniform1f(PR.grass.u.uFar, LOW ? 30 : 44); gl.uniform3f(PR.grass.u.uPush, P.x, 0, P.z);
+  gl.bindVertexArray(grassVAO); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 5, grassCount);
+  // decals
+  if (decals.length) {
+    if (decalDirty) { decals.forEach((d, i) => decalData.set([d.x, d.z, d.r, d.rot, d.c[0], d.c[1], d.c[2], d.a], i * 8)); gl.bindBuffer(gl.ARRAY_BUFFER, decalBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, decalData.subarray(0, decals.length * 8)); decalDirty = false; }
+    common(PR.decal); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -4);
+    gl.bindVertexArray(decalVAO); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, decals.length);
+    gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true); gl.disable(gl.BLEND);
+  }
+  // water
+  common(PR.water); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  gl.bindVertexArray(waterVAO); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  // particles
+  let np = 0;
+  const pushP = (x, y, z, s, r, g, b, a) => { if (np >= 2600) return; partData.set([x, y, z, s, r, g, b, a], np * 8); np++; };
+  for (const p of parts) { const fade = p.k === 1 ? (1 - p.t / p.life) : p.k === 2 || p.k === 6 ? 1 - p.t / p.life : Math.min(1, (p.life - p.t) * 4); pushP(p.x, p.y, p.z, p.k === 2 || p.k === 6 ? -p.size : p.size, p.r, p.g, p.b, p.a * fade); }
+  for (const v of venom) pushP(v.p[0], v.p[1], v.p[2], .32, .5, 1.3, .15, .95);
+  const nWorld = np;
+  if (G.flash > 0 && CAM.muzzle && G.state === 'play') { const m = CAM.muzzle; pushP(m[0], m[1], m[2], -.2 * G.flash, 2.6, 1.5, .55, 1); const m2 = mad(m, CAM.f, .1); pushP(m2[0], m2[1], m2[2], -.14 * G.flash, 2.4, 1.1, .35, 1); }
+  if (np) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, partBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, partData.subarray(0, np * 8));
+    common(PR.part); gl.uniform1f(PR.part.u.uPx, cv.height / (2 * CAM.tanY)); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindVertexArray(partVAO); if (nWorld) gl.drawArrays(gl.POINTS, 0, nWorld);
+  }
+  gl.depthMask(true); gl.disable(gl.BLEND);
+  // viewmodel on top
+  if (MV.ni) {
+    gl.clear(gl.DEPTH_BUFFER_BIT); common(PR.lit); gl.uniform1f(PR.lit.u.uFog, 0);
+    if (G.flash > 0 && CAM.muzzle) gl.uniform4f(PR.lit.u.uFlash, CAM.muzzle[0], CAM.muzzle[1], CAM.muzzle[2], G.flash * .6);
+    drawLit(vmBuf, MV.ni);
+  }
+  if (np > nWorld) { gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); common(PR.part); gl.uniform1f(PR.part.u.uPx, cv.height / (2 * CAM.tanY)); gl.bindVertexArray(partVAO); gl.drawArrays(gl.POINTS, nWorld, np - nWorld); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); }
+  gl.bindVertexArray(null);
 }
 
-// ---------------------------------------------------------------- HUD
-let lastHud = '';
+// ================================================================ HUD and 2D overlay
+function project(p) {
+  const m = VP, x = p[0], y = p[1], z = p[2], cw = m[3] * x + m[7] * y + m[11] * z + m[15]; if (cw <= .05) return null;
+  return [((m[0] * x + m[4] * y + m[8] * z + m[12]) / cw * .5 + .5) * innerWidth, (1 - ((m[1] * x + m[5] * y + m[9] * z + m[13]) / cw * .5 + .5)) * innerHeight];
+}
+let lastHud = '', biteT = null;
+function drawUI() {
+  const w = innerWidth, h = innerHeight, c = ux; c.setTransform(UID, 0, 0, UID, 0, 0); c.clearRect(0, 0, w, h);
+  if (G.state !== 'play' && !P.dead) return;
+  const cx = w / 2, cy = h / 2;
+  // vignettes: hurt, low health, venom, slow motion
+  const low = P.hp < 35 ? (.3 + Math.sin(G.time * 6) * .12) * (1 - P.hp / 35) : 0, hurt = Math.max(G.hurtT * .55, low);
+  if (hurt > .01) { const g = c.createRadialGradient(cx, cy, Math.min(w, h) * .3, cx, cy, Math.max(w, h) * .72); g.addColorStop(0, 'rgba(120,0,0,0)'); g.addColorStop(1, `rgba(150,0,0,${Math.min(.75, hurt)})`); c.fillStyle = g; c.fillRect(0, 0, w, h); }
+  if (G.venomT > 0) { const g = c.createRadialGradient(cx, cy, Math.min(w, h) * .2, cx, cy, Math.max(w, h) * .7); g.addColorStop(0, 'rgba(120,220,40,0)'); g.addColorStop(1, `rgba(110,200,40,${Math.min(.45, G.venomT * .35)})`); c.fillStyle = g; c.fillRect(0, 0, w, h); }
+  if (G.timeScale < .9) { c.fillStyle = `rgba(255,236,190,${(1 - G.timeScale) * .07})`; c.fillRect(0, 0, w, h); }
+  if (P.dead) return;
+  // floating text
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const t of texts) {
+    const s = project(t.p); if (!s) continue; const k = t.t / 1.3, y = s[1] - k * 50;
+    c.globalAlpha = 1 - k * k; c.font = `900 ${t.big ? 26 : t.tip ? 17 : 18}px system-ui,sans-serif`; c.lineWidth = 4; c.strokeStyle = '#000a';
+    c.fillStyle = t.heal ? '#8dff8a' : t.tip ? '#ffe36a' : t.big ? '#d8f56b' : '#fff';
+    c.strokeText(t.text, s[0], y); c.fillText(t.text, s[0], y);
+  }
+  c.globalAlpha = 1;
+  // threat arrows around the crosshair
+  const fl = nrm([CAM.f[0], 0, CAM.f[2]]), rl = [-fl[2], 0, fl[0]];
+  for (const d of dinos) {
+    const v = [d.x - P.x, 0, d.z - P.z], dd = len(v); if (dd < .01) continue;
+    const big = d.kind === 'rex' || d.kind === 'trike', att = d.state === 'windup' || d.state === 'pounce' || d.state === 'charge' || d.state === 'spit' || d.state === 'bite';
+    if (!(big && dd < 40) && !(dd < 12) && !att) continue;
+    const fx = dot(v, fl) / dd, rx = dot(v, rl) / dd; if (fx > Math.cos(Math.atan(CAM.tanX) * .92)) continue;
+    const a = Math.atan2(rx, fx), R_ = Math.min(w, h) * .2, x = cx + Math.sin(a) * R_, y = cy - Math.cos(a) * R_;
+    c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = att ? '#ff5a4e' : big ? '#ffd35a' : '#ffffffaa';
+    c.beginPath(); c.moveTo(0, -11); c.lineTo(-8, 4); c.lineTo(8, 4); c.closePath(); c.fill(); c.restore();
+  }
+  for (const d of G.dmgDirs) {
+    const v = nrm([d.x - P.x, 0, d.z - P.z]), a = Math.atan2(dot(v, rl), dot(v, fl)), R_ = Math.min(w, h) * .26;
+    c.strokeStyle = `rgba(255,60,40,${d.t})`; c.lineWidth = 7; c.beginPath(); c.arc(cx, cy, R_, a - Math.PI / 2 - .3, a - Math.PI / 2 + .3); c.stroke();
+  }
+  if (P.fin) return;
+  // chomp prompt
+  biteT = biteTarget();
+  if (biteT) {
+    const s = project(biteT.pose.neck);
+    if (s) { const r = 26 + Math.sin(G.time * 10) * 3; c.strokeStyle = '#d8f56b'; c.lineWidth = 3;
+      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; c.beginPath(); c.arc(s[0], s[1], r, a - .35, a + .35); c.stroke(); } }
+    c.font = '900 16px system-ui,sans-serif'; c.fillStyle = '#d8f56b'; c.strokeStyle = '#000b'; c.lineWidth = 4;
+    const tx = (isTouch ? 'TAP CHOMP' : 'E · CHOMP') + (biteT.t.gulp ? '  (GULP)' : '  (HEAD OFF)');
+    c.strokeText(tx, cx, cy + 62); c.fillText(tx, cx, cy + 62);
+  }
+  // crosshair: the circle is the pellet spread
+  const spread = Math.tan(.058) / CAM.tanY * h / 2, pr = P.pump > 0 ? .55 : 1;
+  c.strokeStyle = `rgba(255,255,255,${.75 * pr})`; c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, spread, 0, TAU); c.stroke();
+  c.fillStyle = '#fff'; c.beginPath(); c.arc(cx, cy, 2, 0, TAU); c.fill();
+  if (G.hitT > 0) { c.strokeStyle = G.hitHead ? '#ff5a4e' : '#fff'; c.lineWidth = 3; const a = 8, b = 16; c.beginPath(); for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { c.moveTo(cx + sx * a, cy + sy * a); c.lineTo(cx + sx * b, cy + sy * b); } c.stroke(); }
+}
 function hud() {
   if (G.state !== 'play') return;
   $('hpbar').firstChild.style.transform = `scaleX(${P.hp / 100})`;
   $('stbar').firstChild.style.transform = `scaleX(${P.st / 100})`;
-  $('stbar').style.opacity = P.stLock > 0 ? 0.45 : 1;
-  const left = G.queue.length + dinos.length;
-  const mult = 1 + Math.min(3, Math.floor(G.combo / 5) * 0.5);
-  const key = [G.wave, left, G.score, G.combo, mult].join();
+  $('stbar').style.opacity = P.stLock > 0 ? .45 : 1;
+  const left = G.queue.length + dinos.length, mult = 1 + Math.min(3, Math.floor(G.combo / 5) * .5), key = [G.wave, left, G.score, G.combo, mult].join();
   if (key !== lastHud) {
     lastHud = key;
     $('wave').innerHTML = `WAVE ${G.wave}<small>${left} DINO${left === 1 ? '' : 'S'} LEFT</small>`;
     $('score').innerHTML = `${G.score}<small>${G.combo > 1 ? 'COMBO ' + G.combo + (mult > 1 ? ' · ×' + mult : '') : ''}</small>`;
   }
-  $('ammo').style.opacity = P.pump > 0 ? 0.5 : 1;
-  $('bBite').classList.toggle('ready', !!biteTarget());
+  $('ammo').style.opacity = P.pump > 0 ? .5 : 1;
+  $('bBite').classList.toggle('ready', !!biteT);
   $('bSprint').classList.toggle('on', P.sprint);
+  $('bFire').classList.toggle('on', fireHeld);
 }
 
-// ---------------------------------------------------------------- loop
+// ================================================================ loop
 let last = performance.now();
 function frame(now) {
-  const rdt = Math.min(0.033, (now - last) / 1000); last = now;
+  const rdt = Math.min(.033, (now - last) / 1000); last = now;
   if (!G.paused && !SHOT) update(rdt);
-  draw(); hud();
-  stickEl(moveStick, $('sL')); stickEl(aimStick, $('sR'));
+  draw(); drawUI(); hud();
+  stickEl(moveStick, $('sL'));
   requestAnimationFrame(frame);
 }
-// attract mode behind the title
-makeWorld(); showBest();
-for (let i = 0; i < 14; i++) { const k = ['compy', 'compy', 'raptor', 'spitter', 'trike', 'raptor'][i % 6]; spawnDino(k, R(300, WORLD - 300), R(300, WORLD - 300)); }
+function attract() {
+  dinos = []; corpses = []; heads = []; parts = []; venom = []; shells = []; P.dead = false; P.fin = null;
+  const kinds = ['raptor', 'compy', 'compy', 'spitter', 'trike', 'raptor', 'compy', 'raptor', 'trike', 'compy'];
+  kinds.forEach((k, i) => { const a = i / kinds.length * TAU, r = 6 + (i % 3) * 5; spawnDino(k, Math.cos(a) * r, Math.sin(a) * r - 3); });
+}
+initGL(); buildWorld(); showBest();
+G.state = 'menu'; attract();
 requestAnimationFrame(frame);
 
-// ---------------------------------------------------------------- test hooks (?shot stages the card picture)
-window.PC = { G, P, dinos: () => dinos, newGame, spawnDino, bite, fire, update, draw };
+// ================================================================ test hooks (?shot stages the card picture)
+window.PC = { G, P, dinos: () => dinos, heads: () => heads, corpses: () => corpses, newGame, spawnDino, bite, fire, update, draw, CAM, biteTarget, poseDino, buildDynamic, buildViewmodel, MD };
 if (SHOT) {
   document.body.classList.add('shot');
-  dinos = []; parts = []; G.state = 'play'; G.time = 1.3; zoom = Math.min(innerWidth / 560, innerHeight / 400);
-  const X = +(QS.get('x') || 1160), Y = +(QS.get('y') || 1110);
-  Object.assign(P, { x: X, y: Y, aim: 0.08, wp: 1 });
-  cam.x = X + 70; cam.y = Y - 10;
-  // a raptor that has just lost its head to the gator's jaws
-  const r = spawnDino('raptor', X + 150, Y + 22); r.ang = Math.PI + 0.75; dinos.splice(dinos.indexOf(r), 1);
-  corpses.push({ d: r, t: 0, headless: true, rot: 0 });
-  heads.push({ kind: 'raptor', t: TYPES.raptor, x: X + 100, y: Y - 14, z: 26, vx: 0, vy: 0, vz: 0, rot: -0.55, vr: 0, life: 9, bounces: 0 });
-  for (let i = 0; i < 18; i++) { const u = Math.random(); parts.push({ x: X + 112 + u * 26 + R(-6, 6), y: Y + 4 - u * 26 + R(-6, 6), z: 8 + u * 34, vx: 0, vy: 0, vz: 0, life: 99, t: 0, size: R(1.5, 3.2) * (1 - u * 0.5), col: '#9a1f1f' }); }
-  splat(X + 125, Y + 18, 26);
-  P.fin = { t: 0.205 };
-  // a triceratops lining up a charge, compys sneaking in behind
-  const t = spawnDino('trike', X + 250, Y + 115); t.ang = Math.atan2(Y - t.y, X - t.x); t.state = 'windup'; t.wp = 1;
-  const c1 = spawnDino('compy', X - 120, Y - 85); c1.ang = 0.5; c1.wp = 3;
-  const c2 = spawnDino('compy', X - 165, Y - 40); c2.ang = 0.25; c2.wp = 5;
-  for (let i = 0; i < 4; i++) parts.push({ x: X - 30 + i * 22, y: Y + 40 + (i % 2) * 14, z: 0, vx: 0, vy: 0, vz: 0, life: 99, t: 0, size: 1, shell: i * 1.7, spin: 0 });
+  dinos = []; parts = []; corpses = []; heads = []; shells = []; G.state = 'play'; G.time = 3.2; G.atime = 3.2;
+  const X = +(QS.get('x') || 0), Z = +(QS.get('z') || -6), yaw = +(QS.get('yaw') || 1.62);
+  Object.assign(P, { x: X, z: Z, yaw, pitch: -.03, gunDown: 0, kick: .45, pump: .55, eyeY: H(X, Z) + 1.45, jawVis: 0, moving: false });
+  G.flash = .85;
+  const at = (fwd, side) => [X + Math.cos(yaw) * fwd - Math.sin(yaw) * side, Z + Math.sin(yaw) * fwd + Math.cos(yaw) * side];
+  const face = (d, k = 0) => { d.ang = Math.atan2(Z - d.z, X - d.x) + k; };
+  // a raptor leaping in, jaws wide
+  let [x, z] = at(4.3, -1.25); const r = spawnDino('raptor', x, z); face(r, .35); Object.assign(r, { state: 'pounce', lift: .32, jaw: 1, gait: 1.2, wp: .62, pitch: .1, ly: -.25, lp: .15 });
+  // a headless raptor going down, its head spinning away
+  [x, z] = at(7, 2.7); const c = spawnDino('raptor', x, z); face(c, 2.3); dinos.splice(dinos.indexOf(c), 1);
+  Object.assign(c, { dead: true, headless: true, ct: .7, rollDir: -1, roll: -.3, gait: 0 }); poseDino(c); corpses.push(c);
+  const nk = c.pose.rings[c.pose.rings.length - 1].c;
+  const hp = at(5, 1.35), hF = { o: [hp[0], P.eyeY + .75, hp[1]], X: nrm([Math.cos(yaw + 2.6), .55, Math.sin(yaw + 2.6)]), Y: [0, 1, 0], Z: [0, 0, 1] }; hF.Z = nrm(cross(hF.X, [0, 1, 0])); hF.Y = cross(hF.Z, hF.X);
+  heads.push({ kind: 'raptor', def: c.def, s: c.s, col: c.col, pat: c.pat, frill: 0, F: hF, v: [0, 0, 0], w: [0, 0, 0], jaw: .9, life: 99, bounces: 9, t: 0 });
+  for (let i = 0; i < 90; i++) { const u = Math.random(), p = mix3(nk, hF.o, u); part(p[0] + R(-.25, .25), p[1] + R(-.2, .3), p[2] + R(-.25, .25), 0, 0, 0, 99, R(.04, .09) * (1.2 - u * .5), [R(.4, .55), .02, .02], 1, 0); }
+  for (let i = 0; i < 30; i++) { const p = mad(nk, nrm([R(-1, 1), R(.2, 1.5), R(-1, 1)]), R(0, .7)); part(p[0], p[1], p[2], 0, 0, 0, 99, R(.03, .07), [.45, .02, .02], 1, 0); }
+  decal(nk[0], nk[2], 1.4, BLOOD); decal(x + 1, z - .5, .9, BLOOD);
+  // a triceratops lining up a charge and the king in the fog
+  [x, z] = at(14, -8); const t = spawnDino('trike', x, z); face(t, -.25); Object.assign(t, { state: 'windup', gait: .4, wp: .3, pitch: -.06, ly: .2 });
+  [x, z] = at(25, 10); const k = spawnDino('rex', x, z); face(k, -.5); Object.assign(k, { roarJ: 1, jaw: 1, gait: .8, wp: .15, ly: .5, lp: .25 });
+  for (const [f, sd, a] of [[5, 4.2, .5], [8.5, -3.4, .2], [10, 6.5, .1]]) { [x, z] = at(f, sd); const cp = spawnDino('compy', x, z); face(cp, a); cp.gait = 1; cp.wp = Math.random(); cp.jaw = .4; }
+  for (const d of dinos) poseDino(d);
   window.PC.ready = true;
 }
 </script>
