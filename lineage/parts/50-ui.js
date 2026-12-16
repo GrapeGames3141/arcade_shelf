@@ -201,8 +201,8 @@ UI.mapDraw=function(){const cvs=$('mapC'),x=cvs.getContext('2d'),S=cvs.width/N,i
     for(let yy=0;yy<S;yy++)for(let xx=0;xx<S;xx++){const o=((j*S+yy)*cvs.width+i*S+xx)*4;d[o]=r;d[o+1]=g;d[o+2]=bl;d[o+3]=255}}
   x.putImageData(img,0,0);for(const c of G.cr){if(c.dead)continue;x.fillStyle=rgbs(G.clades[c.cl].col);x.fillRect(c.i*S,c.j*S,S,S)}
   if(G.sel&&!G.sel.dead){x.strokeStyle='#fff';x.lineWidth=1;x.strokeRect(G.sel.i*S-1.5,G.sel.j*S-1.5,S+3,S+3)}
-  const cx=CAM.tx/CS*S,cz=CAM.tz/CS*S,r=clamp(CAM.dist/CS*S*.42,4,44);x.strokeStyle='#ff0';x.lineWidth=1;x.strokeRect(cx-r+.5,cz-r*.7+.5,r*2,r*1.4)};
-(function(){const m=$('mapC');let down=false;const go=e=>{const r=m.getBoundingClientRect();CAM.tx=clamp((e.clientX-r.left)/r.width,0,1)*WS;CAM.tz=clamp((e.clientY-r.top)/r.height,0,1)*WS;G.focus=null;UI.mapDraw()};
+  const cx=CAM.tx/CS*S,cz=CAM.tz/CS*S,r=clamp(CAM.dist/CS*S*.42,8,88);x.strokeStyle='#ff0';x.lineWidth=2;x.strokeRect(cx-r+1,cz-r*.7+1,r*2,r*1.4)};
+(function(){const m=$('mapC');let down=false;const go=e=>{const r=m.getBoundingClientRect();manualCamera(clamp((e.clientX-r.left)/r.width,0,1)*WS,clamp((e.clientY-r.top)/r.height,0,1)*WS)};
   m.addEventListener('pointerdown',e=>{down=true;try{m.setPointerCapture(e.pointerId)}catch(_){}go(e)});m.addEventListener('pointermove',e=>{if(down)go(e)});m.addEventListener('pointerup',()=>{down=false});m.addEventListener('pointercancel',()=>{down=false});
   $('mapMode').onclick=()=>{UI.mapMode=1-UI.mapMode;$('mapMode').textContent=UI.mapMode?'Where it can live':'Terrain';sfx('tap');UI.mapDraw()}})();
 // ---- warning when one of your species is evolving toward nothing ----
@@ -219,7 +219,8 @@ UI.frame=function(){octx.clearRect(0,0,VIEW.w,VIEW.h);$('flash').style.opacity=G
     let ep=0;for(const k in me.sp)ep+=me.sp[k].rateS||0;const sc=sortedClades();
     $('cladeF').textContent=me.cnt+(me.cnt===1?' population, ':' populations, ')+Object.keys(aliveSpecies(me)).length+' species, '+(ep/MYA_PS).toFixed(1)+' EP/My, rank '+(sc.indexOf(me)+1)+'/'+sc.length;
     if(G.sel&&G.sel.dead)UI.select(null);UI.cmdUpdate();UI.spRender();UI.spTick();
-    if(now-(UI.lastSlow||0)>450){UI.lastSlow=now;if(UI.phone?UI.tab==='clades':UI.open.clades)UI.clRender();UI.mapDraw();UI.alertTick()}
+    if(now-(UI.lastSlow||0)>450){UI.lastSlow=now;if(UI.phone?UI.tab==='clades':UI.open.clades)UI.clRender();UI.alertTick()}
+    if(now-(UI.lastMap||0)>(CAM.mx!=null?80:450)){UI.lastMap=now;UI.mapDraw()}
     if(!UI.phone){const t=UI.tile,hc=UI.hover;$('tile').textContent=t?UI.tileText(t)+(hc&&!hc.dead?'  |  '+G.clades[hc.cl].name+': '+SP[hc.sp].name:''):'';
       const s=G.sel;$('hint').textContent=UI.order==='attack'?'Click the rival creature to attack':UI.order==='move'?'Click where it should go':s&&s.cl===0?'Click the ground to send it there. Click it again to let go':'Click a creature. Drag to scroll, right-drag to turn, wheel to zoom'}
     if(G.over&&!UI.endShown){UI.endShown=true;UI.show('end');sfx(G.over.winner===0?'win':'extinct')}}

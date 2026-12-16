@@ -11,10 +11,14 @@ function resize(){const el=cv.parentNode,vw=Math.max(1,el.clientWidth),vh=Math.m
   if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}if(ov.width!==Math.round(vw*od)||ov.height!==Math.round(vh*od)){ov.width=Math.round(vw*od);ov.height=Math.round(vh*od);octx.setTransform(od,0,0,od,0,0)}}
 addEventListener('resize',resize);
 // ---- camera: orbit around a point on the map ----
-const CAM={tx:WS/2,tz:WS/2,yaw:.6,pitch:.95,dist:120,x:0,y:0,z:0,V:new Float32Array(16),Pm:new Float32Array(16),VP:new Float32Array(16),IVP:new Float32Array(16),SV:new Float32Array(16),SP:new Float32Array(16),SVP:new Float32Array(16),fov:42,vx:0,vz:0};
+const CAM={tx:WS/2,tz:WS/2,mx:null,mz:null,yaw:.6,pitch:.95,dist:120,x:0,y:0,z:0,V:new Float32Array(16),Pm:new Float32Array(16),VP:new Float32Array(16),IVP:new Float32Array(16),SV:new Float32Array(16),SP:new Float32Array(16),SVP:new Float32Array(16),fov:42,vx:0,vz:0};
+function clearManualCamera(){CAM.mx=CAM.mz=null}
+function manualCamera(x,z){CAM.mx=clamp(x,0,WS);CAM.mz=clamp(z,0,WS);G.focus=null}
+function manualPan(dx,dz){manualCamera((CAM.mx==null?CAM.tx:CAM.mx)+dx,(CAM.mz==null?CAM.tz:CAM.mz)+dz)}
 function camPose(){const cp=Math.cos(CAM.pitch),ty=H(CAM.tx,CAM.tz);return{x:CAM.tx+Math.sin(CAM.yaw)*cp*CAM.dist,y:Math.max(ty,SEAL)+Math.sin(CAM.pitch)*CAM.dist,z:CAM.tz+Math.cos(CAM.yaw)*cp*CAM.dist,ty}}
 function camUpdate(dt){CAM.tx=clamp(CAM.tx+CAM.vx*dt,0,WS);CAM.tz=clamp(CAM.tz+CAM.vz*dt,0,WS);CAM.vx=CAM.vz=0;
-  if(G.focus){const k=1-Math.exp(-dt*3.5);CAM.tx+=(G.focus.x-CAM.tx)*k;CAM.tz+=(G.focus.z-CAM.tz)*k;if(Math.hypot(G.focus.x-CAM.tx,G.focus.z-CAM.tz)<.5)G.focus=null}
+  if(G.focus){clearManualCamera();const k=1-Math.exp(-dt*3.5);CAM.tx+=(G.focus.x-CAM.tx)*k;CAM.tz+=(G.focus.z-CAM.tz)*k;if(Math.hypot(G.focus.x-CAM.tx,G.focus.z-CAM.tz)<.5)G.focus=null}
+  else if(CAM.mx!=null){const k=1-Math.exp(-dt*11);CAM.tx+=(CAM.mx-CAM.tx)*k;CAM.tz+=(CAM.mz-CAM.tz)*k;if(Math.hypot(CAM.mx-CAM.tx,CAM.mz-CAM.tz)<.08){CAM.tx=CAM.mx;CAM.tz=CAM.mz;clearManualCamera()}}
   if(G.state==='menu')CAM.yaw+=dt*.05;CAM.dist=clamp(CAM.dist,14,250);CAM.pitch=clamp(CAM.pitch,.32,1.4);
   G.shake=Math.max(0,G.shake-dt*.9);G.flash=Math.max(0,G.flash-dt*.6)}
 // ---- light follows the climate: warm haze in hothouse eras, cold blue in ice ages, grey under ash ----

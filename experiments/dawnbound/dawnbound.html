@@ -2876,6 +2876,20 @@ function menu(){
 let way=0;
 const planOptions=()=>routes(g,squad().at,dest);
 const planPath=()=>{const paths=planOptions();return paths[way%paths.length]};
+// Keep the map and the order footer honest about the same blocked-road rule.
+function routeBlock(s,path=planPath()){
+ const siege=dest===goal(g)?siegeBlock(g):'';
+ if(siege)return siege;
+ return !path?.length?(beyond(s.at,dest)?'Take the bridge at '+spot(g,land(g).river)+' first.':'Take a site next to it first.'):'';
+}
+function sendRoute(review){
+ const s=squad(),path=planPath(),blocked=routeBlock(s,path);
+ if(blocked){notice(blocked);return}
+ if(s.rest||!total(s.m)||!captain(s)||g.siege===g.selected)return;
+ if(review&&(g.enemies[dest]||planOptions().length>1)){battlePlan();return}
+ if(modal)closeModal();
+ s.path=path;s.elapsed=0;dest=null;paused=false;chime('go');
+}
 const ready=s=>s.m.some(canGrow);
 function formationLine(m){
  return '<div class="lineup">'+[0,1,2].map(i=>'<div><div class="label">'+rows[i]+'</div>'+m.filter(u=>rank(u)===i&&u.hp>0).map(u=>'<span title="'+roles[u.role][0]+'"><canvas width="40" height="40" data-role="'+u.role+'"></canvas>'+roles[u.role][0]+'</span>').join('')+'</div>').join('')+'</div>';
@@ -2914,6 +2928,7 @@ function help(){
  <p><b class="gilt">Leaders.</b> A squad needs a leader of the third tier or higher: a specialist, an elder drake or one of the greater dead. If the leader falls and nobody else qualifies, the squad carries its wounded back to camp. More squads open as the campaign goes on, up to six.</p>
  <p><b class="gilt">Read the red trail.</b> Tap the raid banner for its route. Intercept on the road or wait at the next site. Idle squads defend automatically. Resting squads cannot fight. Bring the fallen back to your camp site within 45 seconds of map time to pay for resurrection.</p>
  <p><b class="gilt">Sites.</b> Villages, farms and mines pay gold. Shrines and abbeys heal the army once. A squad waiting in a tower or shrine supports attacks on the sites next to it.</p>
+ <p><b class="gilt">Orders.</b> In battle, tap a squad and then a destination. An open road starts the march; guarded sites and alternate routes open the battle plan first.</p>
  <p><b class="gilt">Change ranks.</b> Tap a soldier and a square to move or swap. The front acts first. The highlighted rank says which promotions it counts toward.</p>
  <p><b class="gilt">Service opens doors.</b> A recruit can only join a school that their record has earned. Every later class asks for a deed as well. Men ${sign('m')} and women ${sign('f')} follow different trees. Open Chart to see every road.</p>
  <p><b class="gilt">Win the clash.</b> Keep a greater share of your starting HP after three rounds. Ties favor the enemy. Garrisons recover between attacks. Marching squads keep their wounds. Rest for eight seconds to recover.</p>${btn('close','Understood','primary full')}`);
@@ -2998,7 +3013,7 @@ function mapMarkup(){
  $('map').innerHTML=top+pts.map(([x,y],i)=>{
   const o=owner(i);
   return `<button class="pin ${!camp&&g.foe&&threat(g)[0]===i?'threatened':''} ${o>0?'blue':o<0?'':'neutral'} ${dest===i?'chosen':''}" data-act="site:${i}" aria-label="${spot(g,i)} ${o>0?'held':o<0?'enemy':'unclaimed'}" style="left:${x/W*100}%;top:calc(${y/H*100}% + ${offset}px)"><span>${icon(i===end?'crown':o>0?'flag':o<0?'shield':'gem')}${spot(g,i)}</span></button>`;
- }).join('')+(camp?`<div class="float">${btn('march','March '+icon('arrow'),'primary')}</div>`:
+ }).join('')+(camp?`<div class="float">${btn('march','Begin battle '+icon('arrow'),'primary')}</div>`:
  `<div class="row float plate">${ib('play',paused?'Resume time':'Pause time',paused?'play':'pause')}<span class="flagtext">${paused?'Paused':'Marching'}</span><button class="icon" data-act="speed" aria-label="Change speed">${speed}×</button></div>`);
 }
 function orders(){
@@ -3022,8 +3037,9 @@ function orders(){
   const enemy=g.enemies[dest],path=planPath();
   title=spot(g,dest);desc=enemy?living(enemy).length+' foes · '+(total(enemy)+enemy.length*fortBonus(g,dest))+' HP':g.held[dest]?'Friendly territory':cap(perkLine(dest)||'unguarded');
   action=btn('go',enemy?'Plan attack':planOptions().length>1?'Route':'March','primary full');
+  const blocked=routeBlock(s,path);
   if(!total(s.m)){desc='Nobody can fight.';action=btn('fallen','Rites','full')}
-  else if(!path||dest===end&&siegeBlock(g)){desc=(dest===end&&siegeBlock(g))||(beyond(s.at,dest)?'Take the bridge at '+spot(g,land(g).river)+' first.':'Take a site next to it first.');action=btn('cancel','Cancel','full')}
+  else if(blocked){desc=blocked;action=btn('cancel','Cancel','full')}
  }else if(fallen(s).length){
   title=fallen(s)[0].name+' fell';desc=fate(fallen(s)[0]);action=btn('fallen','Rites','primary full');
   if(total(s.m)<livingCap(s))action=btn('rest','Rest','smallRest')+action;
@@ -3268,7 +3284,7 @@ function scout(i){
  (perkLine(i)?'<p class="gilt">'+cap(perkLine(i))+'.</p>':'')+
  (foes?formationLine(foes)+hint(foes):i?'<p>Unguarded.</p>':'')+
  (i===end&&L.relief?'<p class="bad">The '+L.relief.name+' ride out to cut the road at '+spot(g,L.relief.to)+' when you attack.</p>':'')+
- '<div class="actions">'+btn('close','Back')+'</div>');
+ '<div class="actions">'+btn('close','Back')+(g.phase==='camp'?btn('march','Begin battle','primary'):'')+'</div>');
 }
 function marchOut(sure){
  const idle=g.squads.filter(s=>!captain(s)),late=everyone(g).filter(u=>!u.hp&&clockLeft(g,u)>0),spare=g.reserve.filter(u=>u.hp).length;
@@ -3278,7 +3294,7 @@ function marchOut(sure){
    (idle.length?'<p class="bad">'+listed(idle.map(s=>'The '+s.name),'and')+' have no leader and will not fight.</p>':'')+
    (late.length?'<p class="bad">'+listed(late.map(u=>u.name),'and')+' can still be revived. Marching leaves them beyond help.</p>':'')+
    (spare?'<p>'+spare+' in the reserve stay behind.</p>':'')+
-   '<div class="actions">'+btn('close','Back to camp')+btn('march:go','March','primary')+'</div>');return}
+   '<div class="actions">'+btn('close','Back to camp')+btn('march:go','Begin battle','primary')+'</div>');return}
  if(modal)closeModal();
  deploy(g);paused=true;dest=null;way=0;setForm(false);resize();chime('go');
  notice(g.foe?'The '+g.foe.name+' are already on the road.':'Tap a site to march.');
@@ -3769,13 +3785,10 @@ function act(action){
   if(n===s.at&&n===0){dest=null;render();base();return}
   if(n===s.at){dest=null;notice('Already at '+spot(g,n)+'.');render();return}
   dest=dest===n?null:n;
+  if(dest!==null)sendRoute(true);
  }
  if(a==='go'||a==='confirm'){
-  const path=planPath();
-  if(!path?.length||s.rest||!total(s.m)||!captain(s)||g.siege===g.selected)return;
-  if(a==='go'&&(g.enemies[dest]||planOptions().length>1)){battlePlan();return}
-  if(modal)closeModal();
-  s.path=path;s.elapsed=0;dest=null;paused=false;chime('go');
+  sendRoute(a==='go');
  }
  if(a==='stop'&&g.siege!==g.selected){
   s.path=[];s.elapsed=0;dest=null;
