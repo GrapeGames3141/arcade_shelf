@@ -51,6 +51,9 @@ function step(dt){if(G.state!=='play')return;G.t+=dt;G.mya=Math.max(0,G.mya-dt*M
   aiStep(dt);worldEvents(dt);
   if(G.t-(G.lastScore||0)>1){G.lastScore=G.t;score();
     const human=G.clades[0];if(human.alive===false&&G.cr.every(c=>c.cl!==0)&&!G.over){G.over={winner:-1,mya:G.mya};G.state='end';narrate('Your clade has gone extinct. Evolution thanks you for your participation.','bad')}
+    // A zero-rival setup is a sandbox, not an instant victory. In a contest,
+    // the surviving clade wins if every rival has gone extinct.
+    if(!G.over&&G.clades.length>1&&human.alive&&G.clades.slice(1).every(c=>!c.alive)){G.over={winner:0,mya:G.mya,bySurvival:true};G.state='end';narrate('Every rival clade has died out. Your lineage is the last one standing.','good')}
     if(G.mya<=0&&!G.over){const s=sortedClades()[0];G.over={winner:s.id,mya:0,byScore:true};G.state='end';narrate('The present day. Nobody became sapient, so the points decide it. '+pickLine(NOONE),'')}}}
 function newGame(o){G.seed=o.seed||((Math.random()*9999)|0)+1;G.scen=o.scen|0;G.rivals=clamp(o.rivals==null?2:o.rivals,0,5);G.diff=o.diff==null?1:o.diff;
   const sc=SCENARIOS[G.scen];G.mya=G.mya0=sc.mya;G.t=0;G.cr.length=0;CMAP.clear();OCC.fill(-1);OWN.fill(-1);G.log=[];G.narr=[];G.over=null;G.sel=null;G.firstFight=false;G.msTaken={};G.evT=0;G.evW=0;G.impact=null;G.cats=null;G.nextVolc=40+Math.random()*40;G.lastScore=0;G.acc=0;G.focus=null;

@@ -17,7 +17,7 @@ A slow real-time evolution strategy game after *Evolution: The Game of Intellige
 | `00-util.js` | math, seeded RNG, noise, mat4, matrix stack (`mIdent mPush mPop mT mS mRX mRY mRZ mM3`) |
 | `10-gl.js` | shaders, primitive meshes (BOX SPH CONE CYL BALL TAP), instance batches (`P()`), shadow map, particles |
 | `15-terrain.js` | terrain, water and sky shaders; terrain and water buffers |
-| `20-world.js` | world grid (`N=48` tiles of `CS=4`), plates and time-sliced height recompute, water skirt |
+| `20-world.js` | 96 × 96 playable tiles at `CS=4`, regional landforms, phased terrain drift, water skirt |
 | `21-climate.js` | era climate keyframes, biomes, tile food, tile colours |
 | `22-species.js`, `23-species2.js`, `24-registry.js` | species data (`SP[]`), ancestors and kids, habitats, `speciesOk`, `speciesLate`, `eraFit`, scenarios. Load before the model parts |
 | `25-models.js` | drawing helpers (`limb`, `limbT`), plants (`Pl`, `plantFor`) |
@@ -43,7 +43,7 @@ A slow real-time evolution strategy game after *Evolution: The Game of Intellige
 - A species can be evolved up to 35 My before its era (`SLACK`), sapients not before their era. Past its era it feeds at down to 30% (`eraFit`).
 - A new species starts as two well-fed populations near the parent (best tile within 2, fit at least .2). If nowhere near suits it, the evolution is on hold: the Species window says where it would need to be.
 - Catastrophes never end a clade by themselves (two refuge populations). Famine cannot kill a clade's last two populations. AI predators attack only when hungry, less on Gentle, and leave clades of three or fewer alone below Fierce.
-- Winning: first clade to hold a sapient species. Score = milestones + living mass + species, x1.5 for a sapient.
+- The first clade to evolve a sapient species wins. In games with rivals, the player also wins by outlasting all of them. The score combines milestones, living mass, and species, with a 1.5× multiplier for sapience.
 
 ## Interface notes
 - Layout is chosen in `UI.layout`: `body.phone` under 720 px wide or 560 px tall (docked panel with tabs, map between), `body.phone.land` sideways (panel on the right), otherwise floating draggable windows. Touch devices get `body.touch` (16 px text, 44 px buttons).

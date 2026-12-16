@@ -19,7 +19,7 @@ function camPose(){const cp=Math.cos(CAM.pitch),ty=H(CAM.tx,CAM.tz);return{x:CAM
 function camUpdate(dt){CAM.tx=clamp(CAM.tx+CAM.vx*dt,0,WS);CAM.tz=clamp(CAM.tz+CAM.vz*dt,0,WS);CAM.vx=CAM.vz=0;
   if(G.focus){clearManualCamera();const k=1-Math.exp(-dt*3.5);CAM.tx+=(G.focus.x-CAM.tx)*k;CAM.tz+=(G.focus.z-CAM.tz)*k;if(Math.hypot(G.focus.x-CAM.tx,G.focus.z-CAM.tz)<.5)G.focus=null}
   else if(CAM.mx!=null){const k=1-Math.exp(-dt*11);CAM.tx+=(CAM.mx-CAM.tx)*k;CAM.tz+=(CAM.mz-CAM.tz)*k;if(Math.hypot(CAM.mx-CAM.tx,CAM.mz-CAM.tz)<.08){CAM.tx=CAM.mx;CAM.tz=CAM.mz;clearManualCamera()}}
-  if(G.state==='menu')CAM.yaw+=dt*.05;CAM.dist=clamp(CAM.dist,14,250);CAM.pitch=clamp(CAM.pitch,.32,1.4);
+  if(G.state==='menu')CAM.yaw+=dt*.05;CAM.dist=clamp(CAM.dist,14,340);CAM.pitch=clamp(CAM.pitch,.32,1.4);
   G.shake=Math.max(0,G.shake-dt*.9);G.flash=Math.max(0,G.flash-dt*.6)}
 // ---- light follows the climate: warm haze in hothouse eras, cold blue in ice ages, grey under ash ----
 const LIGHT={sun:[0,0,0],sunC:[1,1,1],amb:[.5,.5,.5],fog:[.6,.7,.8],fogD:.004,zen:[.3,.5,.85],hor:[.7,.82,.95],emis:1,night:0};
@@ -29,9 +29,9 @@ function lightNow(){const ash=clamp(ASH,0,1),hot=clamp((CLIM.dT-6)/8,0,1),ice=cl
   L.amb=gr([.44+hot*.04-ice*.05,.5-hot*.02,.62-hot*.08+ice*.08],ash*.7).map(v=>v*(1-ash*.2));
   L.hor=gr([.72+hot*.12-ice*.08,.82-hot*.04,.95-hot*.2+ice*.02],ash*.8);L.zen=gr([.28+hot*.1-ice*.02,.5-hot*.04,.86-hot*.2],ash*.75);L.fog=L.hor.map(v=>v*.92);L.fogD=.0036+ash*.004;return L}
 // ---- vegetation: one static batch, rebuilt when the era, the biomes or the ash change ----
-let vegAt=-9;
-function buildVeg(){for(let i=0;i<NPR;i++)SB[i].n=0;TB=SB;const mya=G.mya;
-  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i,b=CB[k];if(b===B.DEEP||b===B.SHAL||b===B.ICE)continue;const r=RNG(k*977+((mya/8)|0)*31+G.seed);
+let vegAt=-9,vegX=-999,vegZ=-999,vegRange=0;
+function buildVeg(){for(let i=0;i<NPR;i++)SB[i].n=0;TB=SB;const mya=G.mya,range=clamp(CAM.dist*.45+78,92,150),i0=Math.max(0,Math.floor((CAM.tx-range)/CS)),i1=Math.min(N-1,Math.ceil((CAM.tx+range)/CS)),j0=Math.max(0,Math.floor((CAM.tz-range)/CS)),j1=Math.min(N-1,Math.ceil((CAM.tz+range)/CS)),r2=range*range;
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const px=(i+.5)*CS-CAM.tx,pz=(j+.5)*CS-CAM.tz;if(px*px+pz*pz>r2)continue;const k=j*N+i,b=CB[k];if(b===B.DEEP||b===B.SHAL||b===B.ICE)continue;const r=RNG(k*977+G.seed);
     const dens=BIO[b].prod*(.4+.6*clamp(1-Math.abs(CT[k]-26)/30,.1,1)),n=Math.min(10,Math.floor((dens*8+(b===B.DESERT||b===B.MTN||b===B.TUNDRA?1.2:0))*Q.veg+r()));
     let trees=0;for(let q=0;q<n;q++){let u=r()*2-1,v=r()*2-1,pl=plantFor(b,mya,r,ASH);if(!pl)continue;let tree=pl[0]===2||pl[0]===3||pl[0]===5||pl[0]===10||pl[0]===4;
       // at most two trees a tile, small ones, out at the corners: the animal in the middle has to stay in view. The rest is undergrowth
@@ -39,7 +39,7 @@ function buildVeg(){for(let i=0;i<NPR;i++)SB[i].n=0;TB=SB;const mya=G.mya;
       if(tree){const l=Math.max(Math.abs(u),Math.abs(v));if(l<.72){const kk=(.72+r()*.26)/Math.max(l,.05);u*=kk;v*=kk}}
       const x=(i+.5+u*.48)*CS,z=(j+.5+v*.48)*CS,y=H(x,z);if(y<SEAL+.1||x<0||z<0||x>WS||z>WS)continue;PLSNOW=CT[k]<2;
       mIdent();mT(x,y-.05,z);const sc=pl[1]*(1+(b===B.TUNDRA?-.1:0)),lum=.82+.36*r(),c=pl[2].map(w=>w*lum*(.95+.1*r()));Pl(pl[0],sc*(tree?.66:1.2),r()*TAU,c)}}
-  uploadStat();TB=DB;G.vegDirty=false;vegAt=G.clock||0}
+  uploadStat();TB=DB;G.vegDirty=false;vegAt=G.clock||0;vegX=CAM.tx;vegZ=CAM.tz;vegRange=range}
 // ---- creatures ----
 function groundY(c,s,x,z){const h=H(x,z);if(s.fly)return Math.max(h,SEAL);if(s.water)return Math.max(h,SEAL-1.3)+.1;return Math.max(h,SEAL-.3)}
 const _n3=new Float32Array(9);
@@ -79,6 +79,7 @@ function statAll(){return SB.map(b=>[0,b.n])}
 function render(dt){resize();const T=lightNow(),w=cv.width,h=cv.height,t=G.clock||0;dt=dt||.016;
   const cp=camPose();CAM.x=cp.x;CAM.y=cp.y;CAM.z=cp.z;let sx=0,sy=0;if(G.shake>0){sx=(Math.random()-.5)*G.shake*.6;sy=(Math.random()-.5)*G.shake*.6}
   m4look(CAM.V,CAM.x+sx,CAM.y+sy,CAM.z,CAM.tx,cp.ty,CAM.tz);m4persp(CAM.Pm,CAM.fov*PI/180,w/h,2,3000);m4mul(CAM.VP,CAM.Pm,CAM.V);m4inv(CAM.IVP,CAM.VP);
+  if(!G.vegDirty&&Math.hypot(CAM.tx-vegX,CAM.tz-vegZ)>Math.max(CS*6,vegRange*.22))G.vegDirty=true;
   if(G.vegDirty&&((G.clock||0)-vegAt>1.2||vegAt<0))buildVeg();
   for(let i=0;i<NPR;i++)DB[i].n=0;TB=DB;PT.n=0;
   for(const c of G.cr)if(!c.dead){const dx=c.x-CAM.tx,dz=c.z-CAM.tz;if(dx*dx+dz*dz>(CAM.dist*1.5+30)**2)continue;drawCreature(c,t,dt)}

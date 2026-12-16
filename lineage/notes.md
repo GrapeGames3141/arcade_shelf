@@ -10,7 +10,7 @@ A real-time life simulation after *Evolution: The Game of Intelligent Life* (199
 - **Tree of life**: ~80 species, a polyphyletic tree (several routes to one species), each species owned by one clade at a time; extinct species can be claimed again.
 - **Environment**: each species has an ideal terrain and temperature (survival per terrain); temperature matters more than terrain. Ocean and unsuitable tiles give no food so crossing them drains the bar; fast creatures (birds) cross more ocean.
 - **Eras**: a species outside its era window gets a feeding penalty, softer for established populations. Plate tectonics move continents (mountains rise where they collide); climate shifts; mass extinctions and asteroid strikes arrive on a scripted-plus-random schedule; widely spread species recover.
-- **Winning**: the first clade to evolve a **sapient species** ends the game and wins. Score (milestones, biomass, diversity, +50% if sapient) is shown for everyone. Sapients are not just primates (Homo, Saurosapiens, Psittacisapiens, Elephasapiens, Corvisapiens).
+- **Winning**: the first clade to evolve a **sapient species** ends the game and wins; in a game with rivals, the last surviving clade also wins. Score (milestones, biomass, diversity, +50% if sapient) is shown for everyone. Sapients are not just primates (Homo, Saurosapiens, Psittacisapiens, Elephasapiens, Corvisapiens).
 - **Opponents**: 1 to 5 AI clades that expand fast, claim species and race you.
 
 ## Our adaptation (2026-12-15, user's picks)

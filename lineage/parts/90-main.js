@@ -1,6 +1,5 @@
 // ===== main loop, boot and the headless test API =====
 function advance(dt){if(G.state==='play'&&G.speed>0&&!UI.modal()){G.acc+=dt*G.speed*TS;let n=0;while(G.acc>=DT&&n<14){step(DT);G.acc-=DT;n++}if(G.acc>DT*3)G.acc=0}
-  if(TERRA.on){if(terraRows(G.state==='play'?6:14)){G.vegDirty=true;G.clim=-9}}
   if(G.recol){G.recol=false;recolor()}}
 let lastT=0,fpsA=60;
 function tick(now){requestAnimationFrame(tick);const dt=Math.min(.05,(now-lastT)/1000||.016);lastT=now;fpsA=fpsA*.95+(1/dt)*.05;G.clock=(G.clock||0)+dt;
@@ -15,5 +14,5 @@ window.LN={G,CAM,UI,SP,SPI,start(o){Object.assign(UI.mo,o||{});if(o&&o.scen!=nul
   frame(){render(.016);UI.frame();return gl.getError()},state:stateInfo,auto(on){G.auto=on},setQuality,pick:pickTile,
   flat(){HG.fill(1.5);commitHeights();SEAL=-6;G.vegDirty=false;for(let i=0;i<NPR;i++)SB[i].n=0;uploadStat();return 1},
   parade(ids,pop){G.cr.length=0;CMAP.clear();OCC.fill(-1);OWN.fill(-1);G.state='play';const cl=G.clades[0];let q=0;const j=(N/2)|0;for(const id of ids){const s=SPI[id],c=spawn(s.idx,cl,6+q*2,j,pop||.3);c.mp=0;c.hd=Math.PI/2;c.rh=Math.PI/2;q++}G.sel=null;CAM.tx=(6+(ids.length-1))*CS;CAM.tz=j*CS;return ids.length},
-  jump(mya){if(!G.cats)startCats();for(const c of G.cats)if(c.mya>mya+3)c.done=true;G.mya=mya;G.clim=-9;G.vegDirty=true;return stateInfo()},win(){victory(G.clades[0],SP.find(s=>s.sap));return stateInfo()},
+  jump(mya){if(!G.cats)startCats();for(const c of G.cats)if(c.mya>mya+3)c.done=true;G.mya=mya;terrainReset(mya);commitHeights();G.terra=mya;G.clim=-9;G.vegDirty=true;return stateInfo()},win(){victory(G.clades[0],SP.find(s=>s.sap));return stateInfo()},
   select(i){const c=G.cr.filter(x=>!x.dead&&x.cl===0)[i||0];UI.select(c);return c&&SP[c.sp].id},show(k){UI.show(k)},close(k){UI.close(k)},project,VIEW,crPos:c=>crPos(c),H:(x,z)=>H(x,z),sea:()=>SEAL};

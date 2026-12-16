@@ -37,4 +37,8 @@ function worldEvents(dt){
   // climate upkeep every 2 s, drift every 3 My
   if(G.t-G.clim>2){G.clim=G.t;const ch=updateClimate(G.mya,G.evT,G.evW);const g=smooth(66,25,G.mya);if(ch>0||Math.abs(g-FLORA_GRASS)>.05||ASH>0){FLORA_GRASS=g;G.recol=true}
     const e=eraAt(G.mya);if(e!==G.era){G.era=e;G.vegDirty=true;if(G.t>1)narrate(ERALINE[e]||e,'era');else G.eraFirst=e}}
-  if(!TERRA.on&&G.mya<G.terra-3&&G.mya>1){G.terra=G.mya;terraStart(G.mya)}}
+  // Build the next geography in short row batches, then reveal it as a soft
+  // regional wave.  This runs from simulation time, so pause freezes it and
+  // the Node harness exercises the same path as the browser.
+  if(!TERRA.on&&G.mya<G.terra-3&&G.mya>1){G.terra=G.mya;terraStart(G.mya)}
+  if(terraAdvance(dt)){G.vegDirty=true;G.clim=-9;G.terra=G.mya}}

@@ -81,7 +81,7 @@ body.touch .tt button{width:34px;height:28px}
 /* ---- clades, notes, map ---- */
 table.t{width:100%;border-collapse:collapse}table.t td,table.t th{padding:3px 5px;text-align:left;border-bottom:1px solid #999}table.t td:nth-child(n+3),table.t th:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}table.t tr.me td{font-weight:700}table.t tr.dead td{color:#777;text-decoration:line-through}
 #nBody{padding:2px 6px}#nBody div{padding:3px 0;border-bottom:1px dotted #aaa;font:italic 1em/1.3 Georgia,serif}#nBody b{font:700 .85em Tahoma,sans-serif;font-style:normal;margin-right:6px;color:#000080}#nBody .bad{color:#900}#nBody .good{color:#063}
-#wMap .wb{padding:4px;display:flex;flex-direction:column;gap:3px;overflow:hidden}#mapC{width:204px;height:204px;padding:0;image-rendering:pixelated;display:block;cursor:crosshair}#mapMode{min-height:22px;padding:2px}
+#wMap .wb{padding:4px;display:flex;flex-direction:column;gap:3px;overflow:hidden}#mapC{width:150px;height:150px;padding:0;image-rendering:pixelated;display:block;cursor:crosshair}#mapMode{min-height:22px;padding:2px}
 #nDot{display:none;width:8px;height:8px;background:#c00;border-radius:50%;margin-left:4px;vertical-align:middle}#nDot.on{display:inline-block}
 /* ---- tree of life ---- */
 #treeInfo{flex:none;min-height:66px;max-height:38%;overflow:auto;touch-action:pan-y}#treeScroll{flex:1;min-height:0;overflow:auto;padding:0;touch-action:pan-x pan-y;background:#fff}
@@ -112,10 +112,10 @@ body.phone #tabs{display:flex;position:fixed;left:0;right:0;bottom:0;height:var(
 body.phone #tabs button{flex:1;padding:0 2px;font-size:13.5px;min-width:0}
 body.phone .win:not(.big):not(.static):not(#wMap){left:0!important;right:0!important;top:auto!important;bottom:var(--tabh)!important;width:auto!important;height:var(--dockh)!important;max-height:none;min-height:0}
 body.phone .win:not(.big):not(.static) .tt{display:none}body.phone #cPic{width:104px;height:66px}body.phone .wb{padding:6px 8px}
-body.phone #wMap{right:4px!important;left:auto!important;top:calc(var(--barh) + 4px)!important;bottom:auto!important}body.phone #wMap .tt{display:none}body.phone #mapC{width:136px;height:136px}body.phone #mapMode{min-height:30px;font-size:13px;padding:0}
+body.phone #wMap{right:4px!important;left:auto!important;top:calc(var(--barh) + 4px)!important;bottom:auto!important}body.phone #wMap .tt{display:none}body.phone #mapC{width:96px;height:96px}body.phone #mapMode{min-height:30px;font-size:13px;padding:0}
 body.phone .win.big{left:0!important;top:0!important;right:0;bottom:0;width:auto;height:auto;transform:none}
 body.phone #wGame,body.phone #wEnd{top:auto!important;bottom:0;height:auto;max-height:100%}
-body.phone #ticker{top:calc(var(--barh) + 4px);left:4px;max-width:calc(100vw - 164px);font-size:14px}
+body.phone #ticker{top:calc(var(--barh) + 4px);left:4px;max-width:calc(100vw - 122px);font-size:14px}
 body.phone #alert{top:auto;bottom:calc(var(--tabh) + var(--dockh) + 4px);min-height:36px;padding:4px 10px;font-size:14px;width:max-content}
 body.phone h1{font-size:36px}
 /* phone held sideways: the panel docks on the right */
@@ -124,7 +124,6 @@ body.phone.land #view{right:var(--dockw);bottom:var(--tabh)}
 body.phone.land #bar{flex-wrap:nowrap}body.phone.land #eraF{flex:0 0 150px;height:38px}body.phone.land #cladeF{flex:1;height:38px;display:flex;align-items:center}
 body.phone.land .win:not(.big):not(.static):not(#wMap){left:auto!important;top:var(--barh)!important;bottom:var(--tabh)!important;width:var(--dockw)!important;height:auto!important}
 body.phone.land #wMap{right:calc(var(--dockw) + 4px)!important}
-body.phone.land #mapC{width:120px;height:120px}
 body.phone.land #alert{bottom:calc(var(--tabh) + 4px);left:calc((100vw - var(--dockw))/2)}
 body.phone.land #cPic{width:72px;height:46px}body.phone.land #cStats{display:none}body.phone.land .kv{margin:1px 0}body.phone.land .crow{margin-bottom:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -453,9 +452,11 @@ function updateWater(v){gl.bindBuffer(gl.ARRAY_BUFFER,WAT.vb);gl.bufferSubData(g
 
 // ===== 20-world.js =====
 // ===== world: drifting plates build the height field; tiles hold terrain, temperature and food =====
-const N=48,CS=4,WS=N*CS,VN=129,VST=WS/(VN-1);
+// Keep each tile at the old, readable four world-unit scale, but give the
+// populations four times as much world to inhabit.
+const N=96,CS=4,WS=N*CS,VN=193,VST=WS/(VN-1);
 let SEAL=0;                        // sea level in world units (rises in hothouse eras, falls in ice ages)
-const HG=new Float32Array(VN*VN),HN=new Float32Array(VN*VN),VBUF=new Float32Array(VN*VN*6),WBUF=new Float32Array(VN*VN*3);
+const HG=new Float32Array(VN*VN),HN=new Float32Array(VN*VN),HF=new Float32Array(VN*VN),VBUF=new Float32Array(VN*VN*6),WBUF=new Float32Array(VN*VN*3);
 const CE=new Float32Array(N*N),CBM=new Float32Array(N*N),CCO=new Uint8Array(N*N);
 const COLS=new Float32Array(VN*VN*3);
 let PLATES=[],WSEED=1;
@@ -463,25 +464,42 @@ function fbm(x,y,o){let a=.5,s=0,n=0;for(let i=0;i<o;i++){s+=a*vnoise(x,y);n+=a;
 function Hs(x,z){x=clamp(x/VST,0,VN-1.001);z=clamp(z/VST,0,VN-1.001);const i=x|0,j=z|0,fx=x-i,fz=z-j,k=j*VN+i;
   return lerp(lerp(HG[k],HG[k+1],fx),lerp(HG[k+VN],HG[k+VN+1],fx),fz)}
 const H=Hs,tileOf=(x,z)=>clamp((z/CS)|0,0,N-1)*N+clamp((x/CS)|0,0,N-1);
-function makePlates(seed){const r=RNG(seed*7919+13);PLATES=[];const n=6;
-  for(let i=0;i<n;i++){const a=i/n*TAU+(r()-.5)*.5,R0=.25+r()*.07,a1=a+1.1+r()*.6,R1=.03+r()*.09,a2=a+.55+(r()-.5)*.8,R2=.27+r()*.1;
-    PLATES.push({rad:.15+r()*.07,s1:r()*50,s2:r()*50,p:[[.5+Math.cos(a)*R0,.5+Math.sin(a)*R0],[.5+Math.cos(a1)*R1,.5+Math.sin(a1)*R1],[.5+Math.cos(a2)*R2,.5+Math.sin(a2)*R2]]})}}
-// plate centre at a given time: spread at 360 Mya, gathered into a supercontinent near 250, drifting apart after
-function platePos(pl,mya){const t1=smooth(360,250,mya),t2=smooth(250,0,mya);const a=pl.p[0],b=pl.p[1],c=pl.p[2];
-  return mya>250?[lerp(a[0],b[0],t1),lerp(a[1],b[1],t1)]:[lerp(b[0],c[0],1-t2),lerp(b[1],c[1],1-t2)]}
+function makePlates(seed){const r=RNG(seed*7919+13);PLATES=[];
+  // Four broad continents, two shelves and a small island chain.  The Permian
+  // brings neighbouring regions closer together, rather than crushing every
+  // continent into one central mountain island.
+  const base=[[.20,.25,.22,.18,.31,.34],[.72,.22,.21,.16,.65,.31],[.25,.70,.18,.22,.32,.66],[.76,.70,.20,.18,.68,.65],[.48,.43,.13,.11,.46,.44],[.51,.76,.13,.10,.49,.68],[.56,.12,.10,.08,.58,.23]];
+  for(let i=0;i<base.length;i++){const b=base[i],jx=(r()-.5)*.035,jy=(r()-.5)*.035,lateX=(r()-.5)*.055,lateY=(r()-.5)*.055;
+    const a=[b[0]+jx,b[1]+jy],hub=[b[4],b[5]],p=[b[0]+lateX,b[1]+lateY];
+    PLATES.push({rx:b[2]*(.9+r()*.18),ry:b[3]*(.9+r()*.18),rot:(r()-.5)*.65,s1:r()*50,s2:r()*50,
+      // modest regional convergence keeps several basins open at every era
+      p:[a,[lerp(a[0],hub[0],.52),lerp(a[1],hub[1],.52)],p]})}}
+// The three keyframes are continuous at 250 Mya.  The old lower branch used
+// 1-t and consequently jumped to its *present-day* position at the boundary.
+function platePos(pl,mya){const t1=smooth(360,250,mya),t2=smooth(250,0,mya),a=pl.p[0],b=pl.p[1],c=pl.p[2];
+  return mya>250?[lerp(a[0],b[0],t1),lerp(a[1],b[1],t1)]:[lerp(b[0],c[0],t2),lerp(b[1],c[1],t2)]}
 function heightAt(u,v,pp){let m1=0,m2=0;
-  for(let k=0;k<PLATES.length;k++){const pl=PLATES[k],c=pp[k],dx=u-c[0],dy=v-c[1];
-    const d=Math.hypot(dx,dy)/pl.rad+(fbm(dx*4.6+pl.s1,dy*4.6+pl.s2,3)-.5)*.75,f=clamp(1-d,0,1);
+  for(let k=0;k<PLATES.length;k++){const pl=PLATES[k],c=pp[k],dx=u-c[0],dy=v-c[1],ca=Math.cos(pl.rot),sa=Math.sin(pl.rot),x=(dx*ca-dy*sa)/pl.rx,y=(dx*sa+dy*ca)/pl.ry;
+    const coast=(fbm(x*2.8+pl.s1,y*2.8+pl.s2,3)-.5)*.23,d=Math.hypot(x,y)+coast,f=clamp(1-d,0,1);
     if(f>m1){m2=m1;m1=f}else if(f>m2)m2=f}
-  const land=m1-.3;let h=land>0?land*18:land*36;
-  h+=m2*m2*24*smooth(.1,.4,m1);
-  if(land>0){const rg=1-Math.abs(2*fbm(u*8+WSEED,v*8,3)-1);h+=rg*rg*3.2*smooth(.04,.4,land)}
-  const e=Math.max(Math.abs(u-.5),Math.abs(v-.5));return lerp(h,-7,smooth(.37,.5,e))}
-let TERRA={on:false,row:0,mya:0};
-function terraStart(mya){if(TERRA.on)return;TERRA.on=true;TERRA.row=0;TERRA.mya=mya;TERRA.pp=PLATES.map(p=>platePos(p,mya))}
-function terraRows(n){if(!TERRA.on)return false;
+  const land=m1-.23,low=fbm(u*4.1+WSEED,v*4.1+17,3)-.5;let h=land>0?land*15+low*1.5*smooth(.03,.32,land):land*27;
+  // Only plate contact zones grow high: most of each continent remains useful
+  // lowland instead of becoming a single impassable mountain mass.
+  const contact=smooth(.22,.52,m2)*smooth(.36,.72,m1),ridge=1-Math.abs(2*fbm(u*6.5+WSEED*1.7,v*6.5+9,3)-1);
+  h+=contact*(5+ridge*6);if(land>0)h+=ridge*ridge*1.6*smooth(.05,.42,land);
+  const e=Math.max(Math.abs(u-.5),Math.abs(v-.5));return lerp(h,-7,smooth(.47,.62,e))}
+let TERRA={on:false,phase:'idle',row:0,mya:0,blend:0,upload:0};
+function terrainReset(mya){TERRA={on:false,phase:'idle',row:0,mya,blend:0,upload:0};const pp=PLATES.map(p=>platePos(p,mya));
+  for(let j=0;j<VN;j++)for(let i=0;i<VN;i++)HG[j*VN+i]=heightAt(i/(VN-1),j/(VN-1),pp)}
+function terraStart(mya){if(TERRA.on)return;HF.set(HG);TERRA={on:true,phase:'build',row:0,mya,blend:0,upload:0,pp:PLATES.map(p=>platePos(p,mya))}}
+function terraRows(n){if(!TERRA.on||TERRA.phase!=='build')return false;
   for(let k=0;k<n&&TERRA.row<VN;k++,TERRA.row++){const j=TERRA.row,v=j/(VN-1);for(let i=0;i<VN;i++)HN[j*VN+i]=heightAt(i/(VN-1),v,TERRA.pp)}
-  if(TERRA.row<VN)return false;TERRA.on=false;HG.set(HN);commitHeights();return true}
+  if(TERRA.row<VN)return false;TERRA.phase='blend';TERRA.blend=0;TERRA.upload=0;return true}
+function terraAdvance(dt){if(!TERRA.on)return false;if(TERRA.phase==='build'){terraRows(4);return false}
+  TERRA.blend=Math.min(1,TERRA.blend+dt/12);TERRA.upload+=dt;
+  if(TERRA.upload>=.28||TERRA.blend>=1){TERRA.upload=0;for(let j=0;j<VN;j++)for(let i=0;i<VN;i++){const k=j*VN+i,delay=.42*(i/(VN-1)*.56+j/(VN-1)*.44),q=smooth(0,1,clamp((TERRA.blend-delay)/(1-delay),0,1));HG[k]=lerp(HF[k],HN[k],q)}
+    commitHeights();if(typeof G!=='undefined')G.clim=-9}
+  if(TERRA.blend<1)return false;HG.set(HN);TERRA.on=false;TERRA.phase='idle';return true}
 function commitHeights(){
   for(let j=0;j<VN;j++)for(let i=0;i<VN;i++){const k=j*VN+i,o=k*6,y=HG[k];
     const hl=HG[j*VN+Math.max(i-1,0)],hr=HG[j*VN+Math.min(i+1,VN-1)],hu=HG[Math.max(j-1,0)*VN+i],hd=HG[Math.min(j+1,VN-1)*VN+i];
@@ -491,11 +509,10 @@ function commitHeights(){
   updateTerrainGeometry(VBUF);updateWater(WBUF);
   for(let j=0;j<N;j++)for(let i=0;i<N;i++)CE[j*N+i]=H((i+.5)*CS,(j+.5)*CS);
   coastDist()}
-function coastDist(){CCO.fill(9);const q=[];for(let k=0;k<N*N;k++)if(CE[k]<=SEAL){CCO[k]=0;q.push(k)}
-  for(let h=0;h<q.length;h++){const k=q[h],i=k%N,j=(k/N)|0;for(const[di,dj]of[[1,0],[-1,0],[0,1],[0,-1]]){const a=i+di,b=j+dj;if(a<0||b<0||a>=N||b>=N)continue;const m=b*N+a;if(CCO[m]>CCO[k]+1){CCO[m]=CCO[k]+1;q.push(m)}}}}
-function genWorld(seed,mya){WSEED=seed*13.7;makePlates(seed);const pp=PLATES.map(p=>platePos(p,mya));
-  for(let j=0;j<VN;j++)for(let i=0;i<VN;i++)HG[j*VN+i]=heightAt(i/(VN-1),j/(VN-1),pp);
-  for(let j=0;j<N;j++)for(let i=0;i<N;i++)CBM[j*N+i]=(fbm(i/N*2.3+WSEED,j/N*2.3+40,3)-.5)*1.5;
+function coastDist(){CCO.fill(9);const q=new Int32Array(N*N);let tail=0;for(let k=0;k<N*N;k++)if(CE[k]<=SEAL){CCO[k]=0;q[tail++]=k}
+  for(let head=0;head<tail;head++){const k=q[head],i=k%N,j=(k/N)|0,d=CCO[k]+1;for(let n=0;n<4;n++){const a=i+(n===0?1:n===1?-1:0),b=j+(n===2?1:n===3?-1:0);if(a<0||b<0||a>=N||b>=N)continue;const m=b*N+a;if(CCO[m]>d){CCO[m]=d;q[tail++]=m}}}}
+function genWorld(seed,mya){WSEED=seed*13.7;makePlates(seed);terrainReset(mya);
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const broad=fbm(i/N*1.7+WSEED,j/N*1.7+40,2)-.5,fine=fbm(i/N*6.2+WSEED*1.9,j/N*6.2+73,2)-.5;CBM[j*N+i]=broad*1.25+fine*.7}
   const idx=new Uint32Array((VN-1)*(VN-1)*6);let t=0;
   for(let j=0;j<VN-1;j++)for(let i=0;i<VN-1;i++){const a=j*VN+i,b=a+VN,c=a+1,d=b+1;idx[t++]=a;idx[t++]=b;idx[t++]=c;idx[t++]=c;idx[t++]=b;idx[t++]=d}
   uploadTerrain(VBUF,COLS,idx);uploadWater(WBUF,idx);commitHeights();buildSkirt(900)}
@@ -947,6 +964,9 @@ function step(dt){if(G.state!=='play')return;G.t+=dt;G.mya=Math.max(0,G.mya-dt*M
   aiStep(dt);worldEvents(dt);
   if(G.t-(G.lastScore||0)>1){G.lastScore=G.t;score();
     const human=G.clades[0];if(human.alive===false&&G.cr.every(c=>c.cl!==0)&&!G.over){G.over={winner:-1,mya:G.mya};G.state='end';narrate('Your clade has gone extinct. Evolution thanks you for your participation.','bad')}
+    // A zero-rival setup is a sandbox, not an instant victory. In a contest,
+    // the surviving clade wins if every rival has gone extinct.
+    if(!G.over&&G.clades.length>1&&human.alive&&G.clades.slice(1).every(c=>!c.alive)){G.over={winner:0,mya:G.mya,bySurvival:true};G.state='end';narrate('Every rival clade has died out. Your lineage is the last one standing.','good')}
     if(G.mya<=0&&!G.over){const s=sortedClades()[0];G.over={winner:s.id,mya:0,byScore:true};G.state='end';narrate('The present day. Nobody became sapient, so the points decide it. '+pickLine(NOONE),'')}}}
 function newGame(o){G.seed=o.seed||((Math.random()*9999)|0)+1;G.scen=o.scen|0;G.rivals=clamp(o.rivals==null?2:o.rivals,0,5);G.diff=o.diff==null?1:o.diff;
   const sc=SCENARIOS[G.scen];G.mya=G.mya0=sc.mya;G.t=0;G.cr.length=0;CMAP.clear();OCC.fill(-1);OWN.fill(-1);G.log=[];G.narr=[];G.over=null;G.sel=null;G.firstFight=false;G.msTaken={};G.evT=0;G.evW=0;G.impact=null;G.cats=null;G.nextVolc=40+Math.random()*40;G.lastScore=0;G.acc=0;G.focus=null;
@@ -1009,7 +1029,11 @@ function worldEvents(dt){
   // climate upkeep every 2 s, drift every 3 My
   if(G.t-G.clim>2){G.clim=G.t;const ch=updateClimate(G.mya,G.evT,G.evW);const g=smooth(66,25,G.mya);if(ch>0||Math.abs(g-FLORA_GRASS)>.05||ASH>0){FLORA_GRASS=g;G.recol=true}
     const e=eraAt(G.mya);if(e!==G.era){G.era=e;G.vegDirty=true;if(G.t>1)narrate(ERALINE[e]||e,'era');else G.eraFirst=e}}
-  if(!TERRA.on&&G.mya<G.terra-3&&G.mya>1){G.terra=G.mya;terraStart(G.mya)}}
+  // Build the next geography in short row batches, then reveal it as a soft
+  // regional wave.  This runs from simulation time, so pause freezes it and
+  // the Node harness exercises the same path as the browser.
+  if(!TERRA.on&&G.mya<G.terra-3&&G.mya>1){G.terra=G.mya;terraStart(G.mya)}
+  if(terraAdvance(dt)){G.vegDirty=true;G.clim=-9;G.terra=G.mya}}
 
 // ===== 38-ai.js =====
 // ===== rival clades: choose speciation targets, spread out and pick fights =====
@@ -1088,7 +1112,7 @@ function camPose(){const cp=Math.cos(CAM.pitch),ty=H(CAM.tx,CAM.tz);return{x:CAM
 function camUpdate(dt){CAM.tx=clamp(CAM.tx+CAM.vx*dt,0,WS);CAM.tz=clamp(CAM.tz+CAM.vz*dt,0,WS);CAM.vx=CAM.vz=0;
   if(G.focus){clearManualCamera();const k=1-Math.exp(-dt*3.5);CAM.tx+=(G.focus.x-CAM.tx)*k;CAM.tz+=(G.focus.z-CAM.tz)*k;if(Math.hypot(G.focus.x-CAM.tx,G.focus.z-CAM.tz)<.5)G.focus=null}
   else if(CAM.mx!=null){const k=1-Math.exp(-dt*11);CAM.tx+=(CAM.mx-CAM.tx)*k;CAM.tz+=(CAM.mz-CAM.tz)*k;if(Math.hypot(CAM.mx-CAM.tx,CAM.mz-CAM.tz)<.08){CAM.tx=CAM.mx;CAM.tz=CAM.mz;clearManualCamera()}}
-  if(G.state==='menu')CAM.yaw+=dt*.05;CAM.dist=clamp(CAM.dist,14,250);CAM.pitch=clamp(CAM.pitch,.32,1.4);
+  if(G.state==='menu')CAM.yaw+=dt*.05;CAM.dist=clamp(CAM.dist,14,340);CAM.pitch=clamp(CAM.pitch,.32,1.4);
   G.shake=Math.max(0,G.shake-dt*.9);G.flash=Math.max(0,G.flash-dt*.6)}
 // ---- light follows the climate: warm haze in hothouse eras, cold blue in ice ages, grey under ash ----
 const LIGHT={sun:[0,0,0],sunC:[1,1,1],amb:[.5,.5,.5],fog:[.6,.7,.8],fogD:.004,zen:[.3,.5,.85],hor:[.7,.82,.95],emis:1,night:0};
@@ -1098,9 +1122,9 @@ function lightNow(){const ash=clamp(ASH,0,1),hot=clamp((CLIM.dT-6)/8,0,1),ice=cl
   L.amb=gr([.44+hot*.04-ice*.05,.5-hot*.02,.62-hot*.08+ice*.08],ash*.7).map(v=>v*(1-ash*.2));
   L.hor=gr([.72+hot*.12-ice*.08,.82-hot*.04,.95-hot*.2+ice*.02],ash*.8);L.zen=gr([.28+hot*.1-ice*.02,.5-hot*.04,.86-hot*.2],ash*.75);L.fog=L.hor.map(v=>v*.92);L.fogD=.0036+ash*.004;return L}
 // ---- vegetation: one static batch, rebuilt when the era, the biomes or the ash change ----
-let vegAt=-9;
-function buildVeg(){for(let i=0;i<NPR;i++)SB[i].n=0;TB=SB;const mya=G.mya;
-  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i,b=CB[k];if(b===B.DEEP||b===B.SHAL||b===B.ICE)continue;const r=RNG(k*977+((mya/8)|0)*31+G.seed);
+let vegAt=-9,vegX=-999,vegZ=-999,vegRange=0;
+function buildVeg(){for(let i=0;i<NPR;i++)SB[i].n=0;TB=SB;const mya=G.mya,range=clamp(CAM.dist*.45+78,92,150),i0=Math.max(0,Math.floor((CAM.tx-range)/CS)),i1=Math.min(N-1,Math.ceil((CAM.tx+range)/CS)),j0=Math.max(0,Math.floor((CAM.tz-range)/CS)),j1=Math.min(N-1,Math.ceil((CAM.tz+range)/CS)),r2=range*range;
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const px=(i+.5)*CS-CAM.tx,pz=(j+.5)*CS-CAM.tz;if(px*px+pz*pz>r2)continue;const k=j*N+i,b=CB[k];if(b===B.DEEP||b===B.SHAL||b===B.ICE)continue;const r=RNG(k*977+G.seed);
     const dens=BIO[b].prod*(.4+.6*clamp(1-Math.abs(CT[k]-26)/30,.1,1)),n=Math.min(10,Math.floor((dens*8+(b===B.DESERT||b===B.MTN||b===B.TUNDRA?1.2:0))*Q.veg+r()));
     let trees=0;for(let q=0;q<n;q++){let u=r()*2-1,v=r()*2-1,pl=plantFor(b,mya,r,ASH);if(!pl)continue;let tree=pl[0]===2||pl[0]===3||pl[0]===5||pl[0]===10||pl[0]===4;
       // at most two trees a tile, small ones, out at the corners: the animal in the middle has to stay in view. The rest is undergrowth
@@ -1108,7 +1132,7 @@ function buildVeg(){for(let i=0;i<NPR;i++)SB[i].n=0;TB=SB;const mya=G.mya;
       if(tree){const l=Math.max(Math.abs(u),Math.abs(v));if(l<.72){const kk=(.72+r()*.26)/Math.max(l,.05);u*=kk;v*=kk}}
       const x=(i+.5+u*.48)*CS,z=(j+.5+v*.48)*CS,y=H(x,z);if(y<SEAL+.1||x<0||z<0||x>WS||z>WS)continue;PLSNOW=CT[k]<2;
       mIdent();mT(x,y-.05,z);const sc=pl[1]*(1+(b===B.TUNDRA?-.1:0)),lum=.82+.36*r(),c=pl[2].map(w=>w*lum*(.95+.1*r()));Pl(pl[0],sc*(tree?.66:1.2),r()*TAU,c)}}
-  uploadStat();TB=DB;G.vegDirty=false;vegAt=G.clock||0}
+  uploadStat();TB=DB;G.vegDirty=false;vegAt=G.clock||0;vegX=CAM.tx;vegZ=CAM.tz;vegRange=range}
 // ---- creatures ----
 function groundY(c,s,x,z){const h=H(x,z);if(s.fly)return Math.max(h,SEAL);if(s.water)return Math.max(h,SEAL-1.3)+.1;return Math.max(h,SEAL-.3)}
 const _n3=new Float32Array(9);
@@ -1148,6 +1172,7 @@ function statAll(){return SB.map(b=>[0,b.n])}
 function render(dt){resize();const T=lightNow(),w=cv.width,h=cv.height,t=G.clock||0;dt=dt||.016;
   const cp=camPose();CAM.x=cp.x;CAM.y=cp.y;CAM.z=cp.z;let sx=0,sy=0;if(G.shake>0){sx=(Math.random()-.5)*G.shake*.6;sy=(Math.random()-.5)*G.shake*.6}
   m4look(CAM.V,CAM.x+sx,CAM.y+sy,CAM.z,CAM.tx,cp.ty,CAM.tz);m4persp(CAM.Pm,CAM.fov*PI/180,w/h,2,3000);m4mul(CAM.VP,CAM.Pm,CAM.V);m4inv(CAM.IVP,CAM.VP);
+  if(!G.vegDirty&&Math.hypot(CAM.tx-vegX,CAM.tz-vegZ)>Math.max(CS*6,vegRange*.22))G.vegDirty=true;
   if(G.vegDirty&&((G.clock||0)-vegAt>1.2||vegAt<0))buildVeg();
   for(let i=0;i<NPR;i++)DB[i].n=0;TB=DB;PT.n=0;
   for(const c of G.cr)if(!c.dead){const dx=c.x-CAM.tx,dz=c.z-CAM.tz;if(dx*dx+dz*dz>(CAM.dist*1.5+30)**2)continue;drawCreature(c,t,dt)}
@@ -1363,12 +1388,12 @@ UI.treeInfo=function(){const el=$('treeInfo'),cl=G.clades[0];
 UI.clRender=function(){let t='<table class="t"><tr><th></th><th>Clade</th><th>Pop.</th><th>Species</th><th>Score</th></tr>';
   for(const c of sortedClades())t+='<tr class="'+(c.id===0?'me':'')+(c.alive===false?' dead':'')+'"><td><i class="dot" style="background:'+rgbs(c.col)+'"></i></td><td>'+c.name+(c.sapient?' (sapient)':'')+'</td><td>'+c.cnt+'</td><td>'+Object.keys(aliveSpecies(c)).length+'</td><td>'+c.score.tot+'</td></tr>';
   $('clBody').innerHTML=t+'</table><p class="dim">Score is milestones, living mass and number of species. The first sapient species ends the game.</p>'};
-const HELP='<fieldset><legend>How it works</legend><p>Every creature on the map is one population. Its Population bar fills while it is fed, and when it is full it splits in two.</p><p>Each population earns evolution points for its species. The Species window sets how they are spent: on feeding better, on fighting one named rival species, or on evolving into a new species.</p><p>A species belongs to one clade at a time. If a rival gets there first, your points are wasted. You can leap past a rival\'s species, for the price of every step on the way.</p><p>Climate, drifting continents and the odd catastrophe move the good land around. Keep populations where the land suits them.</p><p>The first clade to evolve a sapient species wins.</p></fieldset>';
+const HELP='<fieldset><legend>How it works</legend><p>Every creature on the map is one population. Its Population bar fills while it is fed, and when it is full it splits in two.</p><p>Each population earns evolution points for its species. The Species window sets how they are spent: on feeding better, on fighting one named rival species, or on evolving into a new species.</p><p>A species belongs to one clade at a time. If a rival gets there first, your points are wasted. You can leap past a rival\'s species, for the price of every step on the way.</p><p>Climate, drifting continents and the odd catastrophe move the good land around. Keep populations where the land suits them.</p><p>The first clade to evolve a sapient species wins. If every rival dies out first, the surviving clade wins instead.</p></fieldset>';
 UI.gameRender=function(){$('gBody').innerHTML='<p class="quote">The fossil record will wait. It has had practice.</p><div class="row"><button class="def" id="pRes">Resume</button><button id="pQual">Quality: '+Q.name+'</button><button id="pSound">Sound: '+(AU.on?'on':'off')+'</button><button id="pScroll">Touch scrolling: '+(UI.scroll==='joy'?'joystick':'drag the map')+'</button><button id="pNew">Quit to the menu</button></div>'+HELP;
   $('pRes').onclick=()=>UI.close('game');$('pQual').onclick=()=>{nextQuality();UI.gameRender()};$('pSound').onclick=()=>{auSet(!AU.on);UI.gameRender()};
   $('pScroll').onclick=()=>{UI.scroll=UI.scroll==='joy'?'drag':'joy';try{localStorage.setItem('lineage.scroll',UI.scroll)}catch(e){}sfx('tap');UI.gameRender()};$('pNew').onclick=()=>UI.menu()};
 UI.endRender=function(){const o=G.over;if(!o)return;const w=o.winner>=0?G.clades[o.winner]:null,you=w&&w.id===0;let title,quote;
-  if(o.winner===-1){title='Your clade is extinct';quote='Evolution thanks you for your participation.'}else if(o.byScore){title=you?'You win on points':w.name+' wins on points';quote='Nobody became sapient before the present, so the points decide it.'}
+  if(o.winner===-1){title='Your clade is extinct';quote='Evolution thanks you for your participation.'}else if(o.bySurvival){title='You outlasted every rival';quote='No rival clade remains. The future belongs to your lineage.'}else if(o.byScore){title=you?'You win on points':w.name+' wins on points';quote='Nobody became sapient before the present, so the points decide it.'}
   else if(you){title='Your lineage is sapient';quote=o.sp.name+' looks around, and asks who owns the land.'}else{title=w.name+' wins the race';quote=o.sp.name+' got there first. Your clade can still be proud of its best work.'}
   score(true);let t='<table class="t"><tr><th></th><th>Clade</th><th>Milestones</th><th>Mass</th><th>Species</th><th>Total</th></tr>';
   for(const c of sortedClades())t+='<tr class="'+(c.id===0?'me':'')+'"><td><i class="dot" style="background:'+rgbs(c.col)+'"></i></td><td>'+c.name+(c.sapient?' (sapient)':'')+'</td><td>'+c.score.ms+'</td><td>'+c.score.bio+'</td><td>'+c.score.div+'</td><td><b>'+c.score.tot+'</b></td></tr>';
@@ -1475,7 +1500,6 @@ function inputPan(dt){const K=INPUT.keys,g=groundVecs(),sp=CAM.dist*.9;let ax=0,
 // ===== 90-main.js =====
 // ===== main loop, boot and the headless test API =====
 function advance(dt){if(G.state==='play'&&G.speed>0&&!UI.modal()){G.acc+=dt*G.speed*TS;let n=0;while(G.acc>=DT&&n<14){step(DT);G.acc-=DT;n++}if(G.acc>DT*3)G.acc=0}
-  if(TERRA.on){if(terraRows(G.state==='play'?6:14)){G.vegDirty=true;G.clim=-9}}
   if(G.recol){G.recol=false;recolor()}}
 let lastT=0,fpsA=60;
 function tick(now){requestAnimationFrame(tick);const dt=Math.min(.05,(now-lastT)/1000||.016);lastT=now;fpsA=fpsA*.95+(1/dt)*.05;G.clock=(G.clock||0)+dt;
@@ -1490,7 +1514,7 @@ window.LN={G,CAM,UI,SP,SPI,start(o){Object.assign(UI.mo,o||{});if(o&&o.scen!=nul
   frame(){render(.016);UI.frame();return gl.getError()},state:stateInfo,auto(on){G.auto=on},setQuality,pick:pickTile,
   flat(){HG.fill(1.5);commitHeights();SEAL=-6;G.vegDirty=false;for(let i=0;i<NPR;i++)SB[i].n=0;uploadStat();return 1},
   parade(ids,pop){G.cr.length=0;CMAP.clear();OCC.fill(-1);OWN.fill(-1);G.state='play';const cl=G.clades[0];let q=0;const j=(N/2)|0;for(const id of ids){const s=SPI[id],c=spawn(s.idx,cl,6+q*2,j,pop||.3);c.mp=0;c.hd=Math.PI/2;c.rh=Math.PI/2;q++}G.sel=null;CAM.tx=(6+(ids.length-1))*CS;CAM.tz=j*CS;return ids.length},
-  jump(mya){if(!G.cats)startCats();for(const c of G.cats)if(c.mya>mya+3)c.done=true;G.mya=mya;G.clim=-9;G.vegDirty=true;return stateInfo()},win(){victory(G.clades[0],SP.find(s=>s.sap));return stateInfo()},
+  jump(mya){if(!G.cats)startCats();for(const c of G.cats)if(c.mya>mya+3)c.done=true;G.mya=mya;terrainReset(mya);commitHeights();G.terra=mya;G.clim=-9;G.vegDirty=true;return stateInfo()},win(){victory(G.clades[0],SP.find(s=>s.sap));return stateInfo()},
   select(i){const c=G.cr.filter(x=>!x.dead&&x.cl===0)[i||0];UI.select(c);return c&&SP[c.sp].id},show(k){UI.show(k)},close(k){UI.close(k)},project,VIEW,crPos:c=>crPos(c),H:(x,z)=>H(x,z),sea:()=>SEAL};
 
 </script></body></html>
