@@ -31,6 +31,7 @@ SOURCE_ONLY_DIRS = {
     "tranqsafari": {"parts", "test", "art"},
     "salvagerun": {"parts", "test", "art"},
     "lineage": {"parts", "test"},
+    "blockquest": {"test", "tools"},
 }
 BYTE_EXACT_EXPERIMENT_ENCODINGS = {
     Path("experiments/rain-dragon-express/fable.html"): "utf-8-sig",

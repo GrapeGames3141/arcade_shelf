@@ -100,6 +100,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Pump & Chomp | `pumpchomp/pumpchomp.html` | `http://127.0.0.1:8000/pumpchomp/pumpchomp.html` |
 | Mochi’s Way Home | `mochi/mochi.html` | `http://127.0.0.1:8000/mochi/mochi.html` |
 | Lineage | `lineage/lineage.html` | `http://127.0.0.1:8000/lineage/lineage.html` |
+| Block Quest Math | `blockquest/blockquest.html` | `http://127.0.0.1:8000/blockquest/blockquest.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 
