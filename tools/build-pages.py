@@ -30,6 +30,7 @@ SOURCE_ONLY_DIRS = {
     "deeprail": {"parts", "test", "art"},
     "tranqsafari": {"parts", "test", "art"},
     "salvagerun": {"parts", "test", "art"},
+    "lineage": {"parts", "test"},
 }
 BYTE_EXACT_EXPERIMENT_ENCODINGS = {
     Path("experiments/rain-dragon-express/fable.html"): "utf-8-sig",
@@ -50,6 +51,7 @@ PROMOTED_EXPERIMENTS = (
     Path("experiments/art-demo/art-demo.html"),
     Path("experiments/astra-6-3-test/astra-6-3-test.html"),
     Path("experiments/hearthfire/hearthfire.html"),
+    Path("experiments/dawnbound/dawnbound.html"),
 ) + BYTE_EXACT_EXPERIMENTS
 EXTERNAL_LOBBY_URLS = frozenset({"https://multiplayer.thearcadeshelf.com/"})
 
