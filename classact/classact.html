@@ -1,0 +1,1102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#21352b">
+<title>Class Act</title>
+<meta name="description" content="Run a classroom: plan a STEM, STEAM or basics curriculum, keep every kid engaged, and spin around from the chalkboard fast enough to catch the troublemakers in the act.">
+<style>
+:root{--chalk:#f4f1e6;--board:#26392f;--ink:#1c2620;--yellow:#ffd65a;--red:#ef6a55;--green:#7fd48b;--blue:#6fb1ff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#1a1d24;color:var(--chalk);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#hud{position:fixed;left:0;right:0;top:0;display:flex;gap:8px;align-items:flex-start;padding:max(8px,env(safe-area-inset-top)) 10px 0;pointer-events:none;z-index:5}
+#hud.hide,#bTurn.hide,#bOv.hide{display:none}
+.pill{background:#141a17d9;border:1px solid #ffffff1f;border-radius:14px;padding:6px 11px;box-shadow:0 6px 18px -8px #000a;backdrop-filter:blur(6px)}
+#hClass{min-width:200px}
+#hClass b{font-size:15px;letter-spacing:.02em}
+#hClass span{display:block;font-size:12px;color:#cfd8cc}
+.tbar,.fbar{height:6px;border-radius:9px;background:#ffffff1c;margin-top:5px;overflow:hidden}
+.tbar i,.fbar i{display:block;height:100%;width:0;background:var(--yellow);border-radius:9px;transition:width .2s}
+.fbar i{background:var(--green)}
+#hFocus{min-width:150px;font-size:12px;color:#cfd8cc}
+#hFocus small{display:block;font-size:11px;opacity:.75;margin-top:2px}
+#hPts{text-align:right;margin-left:auto}
+#hPts b{font-size:18px;display:block;line-height:1.1}
+#hPts span{font-size:11px;color:#cfd8cc;letter-spacing:.06em}
+.hbtns{display:flex;gap:6px;pointer-events:auto}
+.hbtns button,#bOv{background:#141a17d9;border:1px solid #ffffff26;border-radius:12px;padding:8px 11px;font-size:13px;font-weight:700}
+#bTurn{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;border:0;border-radius:99px;padding:14px 30px 10px;background:linear-gradient(#ffe07a,#f3b93b);color:#2a1e05;font-weight:900;font-size:17px;letter-spacing:.05em;box-shadow:0 10px 24px -8px #000c,inset 0 -3px 0 #0002;min-width:210px}
+#bTurn small{display:block;font-size:10px;font-weight:700;opacity:.65;letter-spacing:.1em}
+#bTurn.board{background:linear-gradient(#bfe9c4,#7fd48b);color:#0f2a14}
+#bOv{position:fixed;left:12px;bottom:max(14px,env(safe-area-inset-bottom));z-index:6}
+#tip{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:6;max-width:min(560px,92vw);text-align:center;background:#141a17e6;border:1px solid #ffd65a66;color:var(--chalk);border-radius:14px;padding:9px 16px;font-size:14px;pointer-events:none;opacity:0;transition:opacity .3s}
+#tip.on{opacity:1}
+#toasts{position:fixed;right:10px;top:78px;z-index:6;display:flex;flex-direction:column;gap:6px;align-items:flex-end;pointer-events:none;max-width:min(340px,70vw)}
+.toast{background:#141a17e6;border-left:4px solid var(--yellow);border-radius:10px;padding:7px 12px;font-size:13px;animation:tin .25s ease-out;transition:opacity .5s}
+.toast.good{border-color:var(--green)}.toast.bad{border-color:var(--red)}
+@keyframes tin{from{transform:translateX(30px);opacity:0}}
+#screen{position:fixed;inset:0;z-index:10;display:none;overflow:auto;background:radial-gradient(circle at 50% 30%,#0e1511b0,#0b0f0de6);padding:max(18px,env(safe-area-inset-top)) 14px 30px;touch-action:pan-y}
+#screen.on{display:block}
+.panel{max-width:980px;margin:0 auto;background:linear-gradient(#2a4034,#223429);border:10px solid #8b5a32;border-radius:16px;box-shadow:0 30px 70px -20px #000,inset 0 0 60px #0004;padding:22px 24px 26px}
+.panel.narrow{max-width:640px}
+h1.logo{font:900 clamp(40px,8vw,74px)/1 "Comic Sans MS","Chalkboard SE","Segoe Print",cursive;margin:6px 0 4px;text-align:center;color:var(--chalk);text-shadow:0 0 1px #fff,0 3px 0 #0004;letter-spacing:.01em}
+h1.logo em{color:var(--yellow);font-style:normal}
+.sub{text-align:center;color:#d9e2d4;max-width:560px;margin:0 auto 14px}
+h2{font:800 22px/1.2 system-ui,sans-serif;margin:0 0 10px;color:var(--yellow)}
+h3{font:800 14px/1.2 system-ui,sans-serif;margin:16px 0 8px;letter-spacing:.08em;text-transform:uppercase;color:#cfe0c8}
+.btn{display:inline-block;border:0;border-radius:99px;padding:13px 26px;background:linear-gradient(#ffe07a,#f3b93b);color:#2a1e05;font-weight:900;font-size:16px;letter-spacing:.04em;box-shadow:0 8px 20px -8px #000c;margin:6px 4px}
+.btn.alt{background:#ffffff1a;color:var(--chalk);border:1px solid #ffffff33;box-shadow:none}
+.btn:disabled{opacity:.4;cursor:default}
+.center{text-align:center}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:14px 0}
+.how div{background:#0000002a;border-radius:12px;padding:10px 12px;font-size:13.5px;color:#dfe8da}
+.how b{display:block;color:var(--yellow);font-size:14px;margin-bottom:2px}
+.tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.track{text-align:left;background:#0000002e;border:2px solid #ffffff22;border-radius:14px;padding:12px 14px}
+.track.sel{border-color:var(--yellow);background:#ffd65a1a}
+.track b{font-size:19px;display:block}
+.track span{font-size:13px;color:#cfd8cc}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.chip{display:inline-flex;align-items:center;gap:5px;border-radius:99px;padding:3px 10px;font-size:12.5px;font-weight:700;color:#10140f;border:0}
+.chip.off{opacity:.35}
+.grid2{display:grid;grid-template-columns:1.1fr 1fr;gap:18px}
+@media (max-width:760px){.grid2{grid-template-columns:1fr}.panel{padding:16px 14px;border-width:7px}}
+.slot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#00000026;border-radius:12px;padding:8px 10px;margin-bottom:6px}
+.slot>b{width:64px;font-size:13px;color:#cfe0c8}
+.slot select{font:inherit;font-weight:700;border-radius:9px;border:0;padding:6px 8px;background:#f4f1e6;color:#1c2620}
+.seg{display:inline-flex;background:#0000003a;border-radius:10px;padding:2px}
+.seg button{border:0;background:none;padding:5px 9px;border-radius:8px;font-size:12.5px;font-weight:700;color:#cfd8cc}
+.seg button.on{background:var(--chalk);color:var(--ink)}
+.recess{text-align:center;font-size:12px;letter-spacing:.2em;color:#9fb69a;margin:2px 0 8px}
+.goal{margin-bottom:7px;font-size:13px}
+.goal .bar{position:relative;height:12px;background:#0000003a;border-radius:9px;margin-top:3px;overflow:hidden}
+.goal .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:9px}
+.goal .bar u{position:absolute;top:-2px;bottom:-2px;width:3px;background:var(--chalk);text-decoration:none}
+.seats{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.seat{border:2px solid transparent;border-radius:10px;background:#00000030;padding:5px 3px;font-size:11.5px;font-weight:700;min-height:46px;text-align:center;line-height:1.15}
+.seat.sel{border-color:var(--yellow)}
+.seat small{display:block;font-weight:600;opacity:.8;font-size:10.5px}
+.seat.empty{opacity:.5}
+.boardlbl{grid-column:1/-1;text-align:center;font-size:11px;letter-spacing:.3em;background:#13201a;border-radius:6px;padding:3px;color:#9fb69a}
+table.gb{border-collapse:separate;border-spacing:2px;width:100%;font-size:12px}
+table.gb th{font-size:11px;color:#cfe0c8;font-weight:700;padding:2px}
+table.gb td{padding:3px 5px;border-radius:5px;text-align:center;font-weight:700;color:#10140f}
+table.gb td.n{text-align:left;color:var(--chalk);background:none;white-space:nowrap}
+.shop{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:7px}
+.item{text-align:left;background:#00000030;border:1px solid #ffffff22;border-radius:12px;padding:8px 10px;font-size:12px;color:#d8e2d3}
+.item b{display:block;font-size:13.5px;color:var(--chalk)}
+.item.own{border-color:var(--green);opacity:.75}
+.toprow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:6px}
+.stat{display:inline-block;background:#0000002e;border-radius:10px;padding:5px 10px;margin:2px;font-size:13px}
+.stat b{color:var(--yellow)}
+.grade{font:900 64px/1 "Comic Sans MS","Chalkboard SE",cursive;color:var(--yellow);text-align:center}
+.rep td{padding:5px 8px;font-size:14px}
+.rep td.g{font:900 20px/1 "Comic Sans MS",cursive}
+.note{font-size:12.5px;color:#b9c8b3}
+.ok{color:var(--green)}.bad{color:var(--red)}
+#rot{display:none}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="hud" class="hide">
+  <div class="pill" id="hClass"><b id="hPer">Period 1</b><span id="hSub">Math</span><div class="tbar"><i id="hTime"></i></div></div>
+  <div class="pill" id="hFocus">Class focus<div class="fbar"><i id="hFoc"></i></div><small id="hSeen">seen just now</small></div>
+  <div class="pill" id="hPts"><b id="hPoints">0</b><span>POINTS</span></div>
+  <div class="hbtns"><button id="bSnd" title="Sound">Sound</button><button id="bPause" title="Pause (P)">II</button></div>
+</div>
+<button id="bOv" class="hide" title="Overlay (O)">Overlay: off</button>
+<button id="bTurn" class="hide">TURN AROUND<small>SPACE</small></button>
+<div id="tip"></div>
+<div id="toasts"></div>
+<div id="screen"></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const VW = 1280, VH = 720, ROWS = 4, COLS = 5, PERIOD = 45, WEEKS = 5, DAYS = 3;
+const Q = new URLSearchParams(location.search), SHOT = Q.has('shot');
+let seed = Q.has('seed') ? +Q.get('seed') : (Math.random() * 1e9) | 0;
+function rng() { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+const R = (a, b) => a + (b - a) * rng(), RI = (a, b) => Math.floor(R(a, b + 1)), pick = a => a[Math.floor(rng() * a.length)];
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+
+// ---------------------------------------------------------------- data
+const SUBJ = {
+  math: { n: 'Math', c: '#6fb1ff' }, science: { n: 'Science', c: '#7fd48b' }, tech: { n: 'Technology', c: '#5fd3c9' },
+  eng: { n: 'Engineering', c: '#f5b552' }, art: { n: 'Art', c: '#f39ac4' }, reading: { n: 'Reading', c: '#b896f0' },
+  writing: { n: 'Writing', c: '#f08a74' }, history: { n: 'History', c: '#d9bb7a' }
+};
+const TRACKS = {
+  stem: { n: 'STEM', s: ['math', 'science', 'tech', 'eng'], d: 'Science, technology, engineering and math. Four subjects, four tests.' },
+  steam: { n: 'STEAM', s: ['math', 'science', 'tech', 'eng', 'art'], d: 'STEM plus art. Five subjects to juggle, slightly lower targets.' },
+  basics: { n: 'The Basics', s: ['reading', 'writing', 'math', 'history'], d: 'Reading, writing, math and history. The classic school day.' },
+  custom: { n: 'Your Own', s: [], d: 'Pick any three to five subjects and build your own curriculum.' }
+};
+const METHODS = {
+  lecture: { n: 'Lecture', learn: 1, drain: 1, mis: 1, d: 'Fastest learning, but attention drains.' },
+  hands: { n: 'Hands-on', learn: .72, drain: -.45, mis: 1.35, d: 'Kids perk up, but the room gets rowdy.' },
+  review: { n: 'Review', learn: .7, drain: .85, mis: 1, d: 'Kids who are behind learn much faster.' }
+};
+const LESSON = {
+  math: { lec: ['7 x 8 = 56', '3/4 + 1/4 = 1', 'Area = length x width', '2x + 3 = 11, so x = 4'], act: 'Measure the classroom!' },
+  science: { lec: ['The water cycle:', 'evaporate > condense > rain', 'Plants need light, water + CO2', 'Every push has a push back'], act: 'Grow a bean in a jar' },
+  tech: { lec: ['Input > Process > Output', '1 byte = 8 bits', 'if (raining) { umbrella() }', 'Long passwords are strong'], act: 'Program a robot friend' },
+  eng: { lec: ['Triangles are strong!', 'Load > beam > support', 'Plan, build, test, improve', 'Friction slows things down'], act: 'Build a paper bridge' },
+  art: { lec: ['Primary: red, yellow, blue', 'Warm colours vs cool', 'Light makes shadows', 'Draw what you see'], act: 'Paint a still life' },
+  reading: { lec: ['Main idea + details', 'Who? What? Where? Why?', 'Predict what happens next', 'Find clues in the text'], act: 'Read-aloud circle' },
+  writing: { lec: ['Every sentence needs a verb.', 'Beginning, middle, end', 'Show, don\'t tell', 'Check your capitals!'], act: 'Write a silly story' },
+  history: { lec: ['Primary vs secondary sources', 'Cause > effect', 'Timelines run left to right', 'Ask: who wrote this?'], act: 'Build a class timeline' }
+};
+const ACTS = {
+  whisper: { n: 'whispering', dur: [3.6, 5], loud: .55, hit: 'pair', drain: 4, caught: 'caught whispering' },
+  plane: { n: 'paper plane', dur: [2.8, 3.6], loud: .7, hit: 'throw', drain: 5, caught: 'caught throwing a paper plane' },
+  drum: { n: 'desk drumming', dur: [3, 4.4], loud: .9, hit: 'around', drain: 3.6, caught: 'caught drumming on the desk' },
+  note: { n: 'note passing', dur: [3.6, 5], loud: .32, hit: 'pair', drain: 3, caught: 'caught passing a note' },
+  faces: { n: 'pulling faces', dur: [3, 4.4], loud: .6, hit: 'around', drain: 3.6, caught: 'caught pulling faces' },
+  phone: { n: 'phone', dur: [4, 6], loud: .26, hit: 'self', drain: 0, caught: 'caught on a phone' }
+};
+const ITEMS = {
+  plants: { n: 'Classroom plants', cost: 10, d: 'A calmer room: 12% less mischief.' },
+  stickers: { n: 'Sticker chart', cost: 12, d: 'Attention drains 15% slower.' },
+  books: { n: 'Reading nook', cost: 14, d: '+20% Reading, Writing and History.' },
+  lab: { n: 'Science kit', cost: 14, d: '+20% Science and Engineering.' },
+  laptops: { n: 'Laptop cart', cost: 16, d: '+20% Technology and Math.' },
+  easel: { n: 'Art corner', cost: 12, d: '+25% Art, and hands-on lessons are calmer.' },
+  beanbags: { n: 'Beanbags', cost: 10, d: 'Recess restores 15 more focus.' }
+};
+const ITEM_BOOST = { books: ['reading', 'writing', 'history'], lab: ['science', 'eng'], laptops: ['tech', 'math'], easel: ['art'] };
+const TARGET = [20, 36, 50, 61, 70];
+const NAMES = ['Ava', 'Mateo', 'Priya', 'Jamal', 'Sofia', 'Kenji', 'Amara', 'Liam', 'Zara', 'Diego', 'Mei', 'Noah', 'Aisha', 'Ethan', 'Lucia', 'Omar', 'Hana', 'Leo', 'Nia', 'Sam', 'Ines', 'Kofi', 'Ruby', 'Arjun', 'Yara', 'Felix', 'Maya', 'Theo', 'Ivy', 'Malik', 'Rosa', 'Tariq'];
+const SKIN = ['#f7d7bf', '#efc29e', '#dca677', '#bd7d52', '#91603e', '#64402a'];
+const HAIRC = ['#1d140f', '#3a2416', '#6b4423', '#a8692f', '#d9b15b', '#2b2b33', '#8a3b22'];
+const CLOTH = ['#3b6fb6', '#7a3b8f', '#2e8a6e', '#c0504a', '#d39a2c'];
+const SHIRTS = ['#e8574a', '#f2a93b', '#4f9be8', '#53b97a', '#9b6be0', '#ef7fb0', '#2fb7b0', '#f0d34a', '#7a8a99', '#e07a3f', '#5965c9', '#c74b7d'];
+const STYLES = ['short', 'long', 'pony', 'puffs', 'curly', 'buzz', 'hijab', 'bob', 'short', 'long', 'curly'];
+
+// ---------------------------------------------------------------- state
+let S = null;
+const ROWY = [366, 456, 548, 642], ROWSC = [.7, .8, .9, 1];
+function seatXY(r, c) { const s = ROWSC[r]; return { x: 640 + (c - 2) * 188 * s, y: ROWY[r], s }; }
+function kidAt(r, c) { if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return null; const i = S.seats[r * COLS + c]; return i >= 0 ? S.kids[i] : null; }
+function present(k) { return k && !k.out; }
+function neighbours(k, diag) {
+  const out = [], { r, c } = k.seat;
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+    if (!dr && !dc) continue; if (!diag && dr && dc) continue;
+    const n = kidAt(r + dr, c + dc); if (present(n)) out.push(n);
+  }
+  return out;
+}
+function newKid(i, name, mis) {
+  const smarts = R(.75, 1.25), know = {};
+  for (const s in SUBJ) know[s] = R(0, 7) * smarts;
+  const likes = shuffle(Object.keys(SUBJ)).slice(0, 2);
+  const acts = shuffle(Object.keys(ACTS)).slice(0, 2);
+  if (mis > .5) acts[0] = pick(['plane', 'drum', 'faces', 'whisper']);
+  return {
+    id: i, name, skin: pick(SKIN), style: pick(STYLES), hc: pick(HAIRC), cloth: pick(CLOTH), shirt: pick(SHIRTS),
+    likes, acts, mis, mis0: mis, focus: R(.2, 1), smarts, know, eng: R(78, 96), warn: 0, rep: 0, out: false, seat: { r: 0, c: 0 },
+    act: null, cd: R(3, 12), tell: null, dis: 0, disAmt: 0, disDir: 1, callT: 0, caughtT: 0, bubble: '', bubbleOk: true,
+    hidT: -9, friend: -1, ph: R(0, 10), seen: null, seenEng: 80, office: false, gain: 0
+  };
+}
+function makeClass() {
+  const names = shuffle(NAMES.slice()), kids = [];
+  const trouble = shuffle([...Array(18).keys()]).slice(0, 3);
+  for (let i = 0; i < 18; i++) kids.push(newKid(i, names[i], trouble.includes(i) ? R(.58, .85) : R(.04, .24)));
+  const order = shuffle([...Array(18).keys()]);
+  for (let p = 0; p < 4; p++) { const a = kids[order[p * 2]], b = kids[order[p * 2 + 1]]; a.friend = b.id; b.friend = a.id; }
+  const seats = new Array(20).fill(-1), spots = shuffle([...Array(20).keys()]);
+  kids.forEach((k, i) => { const s = spots[i]; seats[s] = i; k.seat = { r: (s / COLS) | 0, c: s % COLS }; });
+  return { kids, seats, spare: names.slice(18) };
+}
+function newGame(trackKey, subs) {
+  const cl = makeClass();
+  S = {
+    mode: 'plan', track: trackKey, subs: subs.slice(), week: 1, day: 1, period: 0, kids: cl.kids, seats: cl.seats, spare: cl.spare,
+    items: {}, budget: 10, points: 0, strikes: 0, grades: [], sched: [], t: 0, pt: 0, teachT: 0,
+    T: { facing: 'class', target: 'class', turnT: 0, x: 640, point: null, lookAt: -9 },
+    stat: null, tips: {}, ov: 0, ripples: [], planes: [], floats: [], envT: 12, paused: false, sel: -1, seenT: 0, dayStats: null, tuto: true
+  };
+  defaultSched();
+  savePlan();
+  showPlanner();
+}
+function defaultSched() {
+  // choose the four subjects furthest behind this week's target
+  const avg = s => avgKnow(s);
+  const ord = S.subs.slice().sort((a, b) => avg(a) - avg(b));
+  S.sched = [0, 1, 2, 3].map(i => ({ s: ord[i % ord.length], m: 'lecture' }));
+}
+function avgKnow(s) { let t = 0; for (const k of S.kids) t += k.know[s]; return t / S.kids.length; }
+function minKnow(s) { let m = 1e9; for (const k of S.kids) m = Math.min(m, k.know[s]); return m; }
+function target(w) { const n = S.subs.length; return Math.round(TARGET[Math.min(w, WEEKS) - 1] * Math.min(1.08, Math.sqrt(4 / n))); }
+function savePlan() {
+  const copy = JSON.parse(JSON.stringify(S, (k, v) => (k === 'act' || k === 'seen' || k === 'ripples' || k === 'planes' || k === 'floats') ? undefined : v));
+  store.set('classact-save', copy);
+}
+
+// ---------------------------------------------------------------- audio
+let AC = null, master = null, NB = null, muted = store.get('classact-mute', false);
+function audio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    master = AC.createGain(); master.gain.value = muted ? 0 : .8; master.connect(AC.destination);
+    NB = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const d = NB.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  } catch (e) { AC = null; }
+}
+function outNode(pan, vol) {
+  const g = AC.createGain(); g.gain.value = vol;
+  if (AC.createStereoPanner) { const p = AC.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); g.connect(p); p.connect(master); } else g.connect(master);
+  return g;
+}
+function tone(f, dur, type, vol, at, pan, f2) {
+  if (!AC) return; const t = AC.currentTime + (at || 0), o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + .01); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  o.connect(g); g.connect(outNode(pan || 0, vol)); o.start(t); o.stop(t + dur + .05);
+}
+function noise(dur, ft, f, q, vol, at, pan, f2) {
+  if (!AC) return; const t = AC.currentTime + (at || 0), s = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain();
+  s.buffer = NB; s.loop = true; fl.type = ft; fl.frequency.setValueAtTime(f, t); fl.Q.value = q; if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + Math.min(.03, dur / 3)); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  s.connect(fl); fl.connect(g); g.connect(outNode(pan || 0, vol)); s.start(t, Math.random() * .5); s.stop(t + dur + .05);
+}
+const SND = {
+  whisper(p, v) { for (let i = 0; i < 3; i++) noise(.13 + Math.random() * .06, 'bandpass', 4200 + Math.random() * 1500, 1.4, .5 * v, i * .19, p); },
+  plane(p, v) { noise(.55, 'bandpass', 700, 2, .5 * v, 0, p, 2600); },
+  drum(p, v) { for (let i = 0; i < 7; i++) { noise(.025, 'highpass', 2200, 1, .9 * v, i * .1 + (i % 2) * .02, p); tone(340 + (i % 3) * 40, .05, 'triangle', .25 * v, i * .1, p); } },
+  note(p, v) { for (let i = 0; i < 4; i++) noise(.05, 'bandpass', 2400 + Math.random() * 1200, .8, .55 * v, i * .09 + Math.random() * .05, p); },
+  faces(p, v) { for (let i = 0; i < 4; i++) tone(820 - i * 50 + Math.random() * 40, .09, 'triangle', .3 * v, i * .13, p, 700 - i * 40); },
+  phone(p, v) { for (let i = 0; i < 2; i++) { tone(165, .22, 'square', .14 * v, i * .32, p); } },
+  bird(p, v) { for (let i = 0; i < 3; i++) tone(3000 + Math.random() * 500, .09, 'sine', .3 * v, i * .14, p, 4300); },
+  steps(p, v) { for (let i = 0; i < 4; i++) tone(95, .12, 'sine', .7 * v, i * .26, p, 60); },
+  clank(p, v) { tone(523, .5, 'sine', .25 * v, 0, p); tone(1312, .35, 'sine', .15 * v, 0, p); },
+  bell() { [0, .28, .56].forEach(a => { tone(1320, .9, 'sine', .22, a); tone(2640, .5, 'sine', .06, a); }); },
+  turn() { noise(.16, 'bandpass', 600, 1, .18, 0, 0, 1400); },
+  catch() { noise(.04, 'highpass', 1500, 1, .6); tone(196, .18, 'square', .14, .02); tone(147, .26, 'square', .14, .2); },
+  good() { tone(660, .14, 'triangle', .22); tone(990, .2, 'triangle', .2, .1); },
+  meh() { tone(330, .18, 'triangle', .16); },
+  bad() { tone(140, .35, 'sawtooth', .12); },
+  chalk() { noise(.05, 'bandpass', 3800, 3, .045); }
+};
+function sfx(n, x, v) { if (!AC || muted) return; SND[n](x == null ? 0 : (x - 640) / 560, v == null ? 1 : v); }
+
+// ---------------------------------------------------------------- canvas
+const cv = $('cv'), c = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1, SC = 1, OX = 0, OY = 0;
+function resize() {
+  DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  SC = Math.min(W / 1010, H / VH); OX = W / 2 - 640 * SC; OY = (H - VH * SC) / 2;
+}
+addEventListener('resize', resize); resize();
+function rr(x, y, w, h, r) { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); }
+function circ(x, y, r) { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); }
+function ell(x, y, rx, ry, a) { c.beginPath(); c.ellipse(x, y, rx, ry, a || 0, 0, Math.PI * 2); }
+function poly(pts) { c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath(); }
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = n >> 8 & 255, b = n & 255;
+  if (f < 0) { r *= 1 + f; g *= 1 + f; b *= 1 + f; } else { r += (255 - r) * f; g += (255 - g) * f; b += (255 - b) * f; }
+  return `rgb(${r | 0},${g | 0},${b | 0})`;
+}
+const CHALKF = '"Comic Sans MS","Chalkboard SE","Segoe Print","Bradley Hand",cursive';
+const smudges = []; for (let i = 0; i < 26; i++) smudges.push([340 + Math.random() * 600, 60 + Math.random() * 140, 20 + Math.random() * 60, Math.random() * .05]);
+
+function drawRoom() {
+  // back wall
+  const wg = c.createLinearGradient(0, 0, 0, 262); wg.addColorStop(0, '#e9dcc0'); wg.addColorStop(1, '#dccaa6');
+  c.fillStyle = wg; c.fillRect(230, 0, 820, 262);
+  // side walls
+  c.fillStyle = '#d6c39d'; poly([0, 0, 230, 0, 230, 262, 0, 560]); c.fill();
+  c.fillStyle = '#cfbb93'; poly([1050, 0, 1280, 0, 1280, 560, 1050, 262]); c.fill();
+  // floor
+  const fg = c.createLinearGradient(0, 262, 0, 720); fg.addColorStop(0, '#b98a58'); fg.addColorStop(1, '#a8743f');
+  c.fillStyle = fg; poly([230, 262, 1050, 262, 1280, 560, 1280, 720, 0, 720, 0, 560]); c.fill();
+  c.strokeStyle = '#00000018'; c.lineWidth = 1.5;
+  for (let i = -10; i <= 10; i++) { c.beginPath(); c.moveTo(640 + i * 41, 262); c.lineTo(640 + i * 150, 720); c.stroke(); }
+  for (const y of [300, 350, 410, 480, 560, 650]) { c.beginPath(); c.moveTo(0, y); c.lineTo(1280, y); c.stroke(); }
+  // skirting
+  c.fillStyle = '#8b5a32'; c.fillRect(230, 254, 820, 9);
+  c.fillStyle = '#7d5230'; poly([0, 548, 230, 254, 230, 263, 0, 562]); c.fill(); poly([1050, 254, 1280, 548, 1280, 562, 1050, 263]); c.fill();
+  // windows on the left wall
+  for (const [a, b] of [[20, 105], [130, 205]]) {
+    const top = x => 40 + (x / 230) * 18, bot = x => 300 - (x / 230) * 70 + (230 - x) * .55;
+    const p = [a, top(a) + 30, b, top(b) + 30, b, bot(b) - 40, a, bot(a) - 40];
+    const sg = c.createLinearGradient(0, 60, 0, 300); sg.addColorStop(0, '#9fd3f5'); sg.addColorStop(1, '#e7f6ff');
+    c.fillStyle = sg; poly(p); c.fill();
+    c.fillStyle = '#6ea860'; ell((a + b) / 2, bot(a) - 70, 34, 40); c.fill(); c.fillStyle = '#5a9150'; ell((a + b) / 2 + 12, bot(a) - 60, 24, 28); c.fill();
+    c.strokeStyle = '#f4efe2'; c.lineWidth = 7; poly(p); c.stroke();
+    c.lineWidth = 4; c.beginPath(); c.moveTo((a + b) / 2, (top(a) + top(b)) / 2 + 30); c.lineTo((a + b) / 2, (bot(a) + bot(b)) / 2 - 40); c.stroke();
+  }
+  // sill
+  c.fillStyle = '#efe7d6'; poly([0, 470, 230, 222, 230, 232, 0, 488]); c.fill();
+  // door on the right wall
+  c.fillStyle = '#9b6a3e'; poly([1110, 82, 1200, 64, 1200, 392, 1110, 296]); c.fill();
+  c.fillStyle = '#bfe3f2'; poly([1125, 104, 1180, 94, 1180, 170, 1125, 172]); c.fill();
+  c.fillStyle = '#e9c46a'; circ(1186, 240, 5); c.fill();
+  // alphabet strip and posters
+  c.fillStyle = '#f4f1e6'; c.fillRect(340, 10, 600, 26);
+  c.font = '700 15px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const AB = 'Aa Bb Cc Dd Ee Ff Gg Hh Ii Jj Kk Ll Mm'.split(' ');
+  AB.forEach((t, i) => { c.fillStyle = ['#e8574a', '#4f9be8', '#53b97a', '#f2a93b'][i % 4]; c.fillText(t, 362 + i * 46, 24); });
+  c.fillStyle = '#4f9be8'; rr(244, 64, 70, 92, 5); c.fill(); c.fillStyle = '#fff'; c.font = '900 17px system-ui'; c.fillText('READ', 279, 92); c.fillText('!', 279, 116);
+  c.fillStyle = '#f0d34a'; circ(279, 138, 9); c.fill();
+  c.fillStyle = '#7fd48b'; rr(244, 170, 70, 62, 5); c.fill(); c.fillStyle = '#2f6b3a'; for (let i = 0; i < 12; i++) { c.fillRect(250 + (i % 4) * 15, 178 + ((i / 4) | 0) * 17, 11, 12); }
+  // clock
+  c.fillStyle = '#fff'; circ(1000, 52, 26); c.fill(); c.strokeStyle = '#333'; c.lineWidth = 3; c.stroke();
+  const tt = S && S.mode === 'class' ? S.pt / PERIOD : 0, hr = (8 + (S ? S.period : 0) + tt) / 12 * Math.PI * 2, mn = tt * Math.PI * 2;
+  c.lineCap = 'round'; c.lineWidth = 3; c.beginPath(); c.moveTo(1000, 52); c.lineTo(1000 + Math.sin(hr) * 13, 52 - Math.cos(hr) * 13); c.stroke();
+  c.lineWidth = 2; c.beginPath(); c.moveTo(1000, 52); c.lineTo(1000 + Math.sin(mn) * 20, 52 - Math.cos(mn) * 20); c.stroke();
+}
+function drawItems() {
+  const it = S ? S.items : {};
+  if (it.plants) for (const [x, y] of [[40, 452], [120, 352], [196, 262]]) {
+    c.fillStyle = '#c0643c'; poly([x - 13, y, x + 13, y, x + 10, y + 18, x - 10, y + 18]); c.fill();
+    c.fillStyle = '#4e9a4f'; for (let i = 0; i < 5; i++) { ell(x + (i - 2) * 7, y - 12 - (i % 2) * 8, 7, 15, (i - 2) * .35); c.fill(); }
+  }
+  if (it.stickers) {
+    c.fillStyle = '#fff'; rr(962, 92, 76, 96, 5); c.fill(); c.strokeStyle = '#ddd'; c.lineWidth = 1; c.stroke();
+    c.fillStyle = '#333'; c.font = '800 10px system-ui'; c.textAlign = 'center'; c.fillText('STARS', 1000, 104);
+    for (let i = 0; i < 16; i++) { c.fillStyle = ['#f0d34a', '#ef7fb0', '#6fb1ff', '#7fd48b'][i % 4]; if ((i * 7) % 5 < 4) { circ(972 + (i % 4) * 18, 122 + ((i / 4) | 0) * 17, 5); c.fill(); } }
+  }
+  if (it.books) {
+    c.fillStyle = '#8b5a32'; poly([1062, 150, 1100, 158, 1100, 330, 1062, 290]); c.fill();
+    for (let s = 0; s < 4; s++) for (let i = 0; i < 6; i++) { c.fillStyle = SHIRTS[(s * 6 + i) % SHIRTS.length]; const y = 170 + s * 38 + i * .9; c.fillRect(1066 + i * 5.5, y, 4.5, 24 + (i % 3) * 3); }
+  }
+  if (it.lab) {
+    c.fillStyle = '#e0e0e0'; c.fillRect(236, 236, 80, 8); c.fillStyle = '#8c8c8c'; c.fillRect(240, 244, 6, 22); c.fillRect(306, 244, 6, 22);
+    for (const [x, col] of [[252, '#7fd48b'], [272, '#6fb1ff'], [296, '#f39ac4']]) { c.fillStyle = '#ffffffaa'; rr(x - 7, 212, 14, 24, 4); c.fill(); c.fillStyle = col; c.fillRect(x - 6, 224, 12, 11); }
+  }
+  if (it.laptops) {
+    c.fillStyle = '#5b6470'; poly([1150, 330, 1210, 345, 1210, 420, 1150, 400]); c.fill();
+    for (let i = 0; i < 3; i++) { c.fillStyle = '#9fb3c8'; poly([1156, 340 + i * 22, 1204, 352 + i * 22, 1204, 358 + i * 22, 1156, 346 + i * 22]); c.fill(); }
+  }
+  if (it.easel) {
+    c.strokeStyle = '#8b5a32'; c.lineWidth = 4; c.beginPath(); c.moveTo(300, 232); c.lineTo(286, 300); c.moveTo(300, 232); c.lineTo(316, 300); c.stroke();
+    c.fillStyle = '#fff'; rr(276, 222, 46, 40, 3); c.fill(); c.fillStyle = '#f39ac4'; circ(292, 238, 7); c.fill(); c.fillStyle = '#6fb1ff'; circ(306, 246, 6); c.fill(); c.fillStyle = '#f0d34a'; circ(300, 232, 4); c.fill();
+  }
+  if (it.beanbags) {
+    for (const [x, y, col] of [[70, 690, '#ef7fb0'], [150, 706, '#6fb1ff'], [1210, 690, '#f5b552']]) { c.fillStyle = col; ell(x, y, 58, 34); c.fill(); c.fillStyle = shade(col, .25); ell(x - 10, y - 10, 30, 14); c.fill(); }
+  }
+  // teacher's desk
+  c.fillStyle = '#9b6a3e'; poly([968, 252, 1046, 252, 1046, 300, 968, 300]); c.fill();
+  c.fillStyle = '#b8824f'; poly([960, 244, 1052, 244, 1046, 256, 966, 256]); c.fill();
+  c.fillStyle = '#e8574a'; circ(1028, 238, 7); c.fill(); c.fillStyle = '#4e9a4f'; c.fillRect(1026, 226, 3, 6);
+  c.fillStyle = '#f4f1e6'; c.fillRect(980, 236, 30, 8);
+}
+
+// chalkboard
+function boardLines() {
+  const L = LESSON[S.sched[S.period] ? S.sched[S.period].s : 'math'] || LESSON.math, m = S.sched[S.period] ? S.sched[S.period].m : 'lecture';
+  const head = SUBJ[S.sched[S.period] ? S.sched[S.period].s : 'math'].n + (m === 'hands' ? ': ' + L.act : m === 'review' ? ': Review' : '');
+  return [head].concat(m === 'hands' ? L.lec.slice(0, 2) : L.lec.slice(0, 3));
+}
+let chalkPos = [640, 120];
+function drawBoard() {
+  c.fillStyle = '#8b5a32'; rr(322, 44, 636, 178, 6); c.fill();
+  const bg = c.createLinearGradient(0, 52, 0, 212); bg.addColorStop(0, '#2c4437'); bg.addColorStop(1, '#22372c');
+  c.fillStyle = bg; c.fillRect(332, 52, 616, 160);
+  for (const [x, y, r, a] of smudges) { c.fillStyle = `rgba(255,255,255,${a})`; ell(x, y, r, r * .35); c.fill(); }
+  c.fillStyle = '#6e4628'; c.fillRect(326, 212, 628, 10);
+  c.fillStyle = '#f4f1e6'; c.fillRect(380, 208, 18, 5); c.fillStyle = '#ffd65a'; c.fillRect(404, 208, 14, 5);
+  c.fillStyle = '#ddd'; rr(880, 204, 34, 10, 3); c.fill();
+  if (!S || (S.mode !== 'class' && S.mode !== 'shot')) {
+    c.font = `700 34px ${CHALKF}`; c.fillStyle = '#f4f1e6d0'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Welcome to class!', 640, 130); return;
+  }
+  const lines = boardLines(), total = lines.reduce((a, l) => a + l.length, 0);
+  let shown = Math.floor(total * clamp(S.teachT / (PERIOD * .7), 0, 1));
+  c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+  let y = 86; chalkPos = [352, 84];
+  for (let i = 0; i < lines.length && shown > 0; i++) {
+    const l = lines[i], n = Math.min(l.length, shown); shown -= n;
+    c.font = i ? `600 22px ${CHALKF}` : `800 25px ${CHALKF}`;
+    c.fillStyle = i ? '#f4f1e6e8' : '#ffe07a';
+    const txt = l.slice(0, n), x = i ? 372 : 352; c.fillText(txt, x, y);
+    chalkPos = [x + c.measureText(txt).width, y - 8];
+    if (!i) { c.strokeStyle = '#ffe07a88'; c.lineWidth = 2; c.beginPath(); c.moveTo(352, y + 6); c.lineTo(352 + c.measureText(txt).width, y + 6); c.stroke(); }
+    y += i ? 33 : 38;
+  }
+}
+
+// kids
+function poseOf(k) {
+  if (k.out) return { kind: 'out' };
+  if (k.caughtT > 0) return { kind: 'caught' };
+  if (k.act) return { kind: k.act.type, dir: k.act.dir, t0: k.act.t, dur: k.act.dur, thrown: k.act.thrown };
+  if (k.callT > 0) return { kind: 'called' };
+  if (k.dis > 0) return { kind: 'distract', dir: k.disDir };
+  if (k.tell) return { kind: k.tell };
+  return { kind: 'attend' };
+}
+function drawDesk(k, P, t) {
+  c.fillStyle = '#c89257'; poly([-62, -84, 62, -84, 62, -78, -62, -78]); c.fill();
+  c.fillStyle = '#ddab6d'; poly([-62, -84, 62, -84, 55, -116, -55, -116]); c.fill();
+  c.strokeStyle = '#a9773f'; c.lineWidth = 1.5; c.stroke();
+  c.strokeStyle = '#6c7480'; c.lineWidth = 3; c.beginPath(); c.moveTo(-56, -78); c.lineTo(-56, -50); c.moveTo(56, -78); c.lineTo(56, -50); c.stroke();
+  const sub = S && S.sched[S.period] ? S.sched[S.period].s : 'math';
+  c.fillStyle = '#fbf8ef'; poly([-30, -90, 4, -90, 2, -110, -28, -110]); c.fill();
+  c.fillStyle = SUBJ[sub].c; poly([8, -90, 34, -90, 31, -111, 7, -111]); c.fill();
+  if (P.kind === 'doodle') {
+    c.strokeStyle = '#3a4a8a'; c.lineWidth = 1.4; c.beginPath();
+    for (let i = 0; i < 9; i++) { const a = t * 3 + i; c.lineTo(-24 + i * 3, -100 + Math.sin(a * 2.3) * 6); } c.stroke();
+  }
+}
+function drawHead(k, turn, front, down, P, t) {
+  const r = 21, hair = k.style === 'hijab' ? k.cloth : k.hc;
+  c.fillStyle = k.skin;
+  if (k.style !== 'hijab') { ell(-r + 1, 3, 4.5, 6.5); c.fill(); ell(r - 1, 3, 4.5, 6.5); c.fill(); }
+  circ(0, 0, r); c.fill();
+  if (front) {
+    c.fillStyle = hair; c.beginPath(); c.arc(0, -2, r + 1, Math.PI * 1.05, Math.PI * 1.95); c.closePath(); c.fill();
+    if (k.style === 'hijab') { c.beginPath(); c.arc(0, 0, r + 4, Math.PI * .75, Math.PI * 2.25); c.lineWidth = 7; c.strokeStyle = hair; c.stroke(); }
+    if (k.style === 'long' || k.style === 'bob') { c.fillRect(-r - 2, -4, 7, k.style === 'long' ? 36 : 20); c.fillRect(r - 5, -4, 7, k.style === 'long' ? 36 : 20); }
+    if (k.style === 'puffs') { circ(-16, -16, 10); c.fill(); circ(16, -16, 10); c.fill(); }
+    c.fillStyle = '#1b1b1b';
+    if (P.kind === 'faces') { c.lineWidth = 2; c.strokeStyle = '#1b1b1b'; c.beginPath(); c.moveTo(-11, 0); c.lineTo(-5, -4); c.lineTo(-11, -6); c.moveTo(11, 0); c.lineTo(5, -4); c.lineTo(11, -6); c.stroke(); }
+    else { circ(-7, -1, 2.4); c.fill(); circ(7, -1, 2.4); c.fill(); }
+    c.fillStyle = '#7a2a2a'; ell(0, 9, 6, 5); c.fill();
+    if (P.kind === 'faces') { c.fillStyle = '#ef7f95'; ell(0, 14, 4.5, 6); c.fill(); }
+    c.fillStyle = '#ef7f9555'; circ(-12, 6, 4); c.fill(); circ(12, 6, 4); c.fill();
+    return;
+  }
+  // back of the head, with the face peeking out on the turned side
+  c.save(); circ(0, 0, r + .5); c.clip();
+  c.fillStyle = hair; const sh = -turn * 14;
+  circ(sh, -down * 5 - (k.style === 'buzz' ? 3 : 1), r + 2); c.fill();
+  if (k.style === 'buzz') { c.fillStyle = k.skin + '55'; circ(sh, 0, r); c.fill(); }
+  c.restore();
+  if (k.style === 'curly') { c.fillStyle = hair; for (let i = 0; i < 9; i++) { const a = Math.PI * (1.05 + i * .1) - turn * .4; circ(Math.cos(a) * r + sh * .4, Math.sin(a) * r, 7); c.fill(); } }
+  if (k.style === 'puffs') { c.fillStyle = hair; circ(-15 - turn * 6, -15, 10); c.fill(); circ(15 - turn * 6, -15, 10); c.fill(); }
+  if (k.style === 'pony') { c.fillStyle = hair; ell(-turn * 6, 14, 6, 15); c.fill(); c.fillStyle = '#ef7fb0'; circ(-turn * 5, 4, 3.5); c.fill(); }
+  if (Math.abs(turn) > .3) {
+    const sd = Math.sign(turn), ex = sd * (r - 7) * Math.min(1, Math.abs(turn) * 1.1);
+    c.fillStyle = k.skin; circ(sd * (r + 1.5), 4 + down * 3, 4); c.fill();
+    c.fillStyle = '#1b1b1b'; circ(ex, -1 + down * 4, 2.2); c.fill();
+    if (P.kind === 'whisper' || P.kind === 'distract') { c.fillStyle = '#7a2a2a'; ell(ex - sd * 2, 10 + down * 3, 3, P.kind === 'distract' ? 3 + Math.abs(Math.sin(t * 14)) * 1.5 : 2); c.fill(); }
+  }
+}
+function drawKid(k, x, y, s, P, t) {
+  const ph = k.ph + t;
+  c.save(); c.translate(x, y); c.scale(s, s);
+  drawDesk(k, P, t);
+  if (P.kind === 'out') {
+    c.fillStyle = '#7d8794'; c.fillRect(-30, -4, 60, 9); c.fillStyle = '#5b6470'; c.fillRect(-26, 5, 4, 22); c.fillRect(22, 5, 4, 22);
+    c.fillStyle = shade(k.shirt, -.25); rr(-16, -34, 32, 32, 8); c.fill(); c.restore(); return;
+  }
+  let lean = 0, turn = 0, down = 0, front = false, shake = 0, arms = 'desk';
+  const dir = P.dir || 1;
+  switch (P.kind) {
+    case 'attend': turn = Math.sin(ph * .5) * .1; break;
+    case 'daydream': turn = -.85; break;
+    case 'sleep': down = 1; break;
+    case 'doodle': down = .55; arms = 'doodle'; break;
+    case 'whisper': lean = dir * 9; turn = dir * .9; arms = 'mouth'; break;
+    case 'note': lean = dir * 7; turn = dir * .6; arms = 'out'; break;
+    case 'plane': turn = .35; arms = P.thrown ? 'desk' : 'up'; break;
+    case 'drum': arms = 'drum'; shake = .5; break;
+    case 'faces': front = true; arms = 'ears'; break;
+    case 'phone': down = .65; arms = 'phone'; break;
+    case 'distract': turn = dir * .8; shake = 1; break;
+    case 'called': arms = 'raise'; break;
+    case 'caught': arms = 'head'; down = .3; turn = Math.sin(ph * 2) * .15; break;
+  }
+  const sx = shake ? Math.sin(ph * 24) * 1.6 * shake : 0;
+  // chair
+  c.fillStyle = '#5b6470'; c.fillRect(-26, 5, 4, 22); c.fillRect(22, 5, 4, 22);
+  c.fillStyle = '#7d8794'; rr(-30, -4, 60, 10, 3); c.fill();
+  c.translate(lean * .4 + sx, 0);
+  const sh = k.shirt, skin = k.skin;
+  const limb = (x0, y0, x1, y1, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); };
+  if (arms === 'desk' || arms === 'doodle' || arms === 'drum' || arms === 'phone') {
+    const wig = arms === 'drum' ? Math.sin(ph * 26) * 4 : arms === 'doodle' ? Math.sin(ph * 9) * 2 : 0;
+    limb(-23, -50, -33 + wig, arms === 'phone' ? -60 : -72, 13, shade(sh, -.12));
+    limb(23, -50, 33 - wig, arms === 'phone' ? -60 : -72, 13, shade(sh, -.12));
+  }
+  // torso
+  c.fillStyle = sh; c.beginPath(); c.moveTo(-27, 0); c.lineTo(-30, -38); c.quadraticCurveTo(-30, -60, -15, -62); c.lineTo(15, -62); c.quadraticCurveTo(30, -60, 30, -38); c.lineTo(27, 0); c.closePath(); c.fill();
+  c.fillStyle = shade(sh, -.15); c.fillRect(-27, -10, 54, 10);
+  c.fillStyle = '#00000014'; c.fillRect(-2, -58, 4, 50);
+  if (k.style === 'hijab') { c.fillStyle = k.cloth; poly([-22, -80, 22, -80, 32, -50, -32, -50]); c.fill(); }
+  else { c.fillStyle = skin; c.fillRect(-6, -70, 12, 10); }
+  if (k.style === 'long' || k.style === 'bob') { c.fillStyle = k.hc; rr(-19 - turn * 5 + lean * .6, -86, 38, k.style === 'long' ? 42 : 24, 9); c.fill(); }
+  // head
+  c.save(); c.translate(lean * .6, -84 + down * 15); drawHead(k, turn, front, down, P, ph); c.restore();
+  // front arms
+  if (arms === 'mouth') { limb(dir * 22, -50, dir * 24 + lean * .6, -78, 12, sh); c.fillStyle = skin; circ(dir * 22 + lean * .6, -80, 6); c.fill(); }
+  if (arms === 'out') { limb(dir * 22, -50, dir * 62, -70, 12, sh); c.fillStyle = skin; circ(dir * 66, -71, 6); c.fill(); c.fillStyle = '#fff'; c.save(); c.translate(dir * 70, -76); c.rotate(.3); c.fillRect(-6, -6, 12, 10); c.restore(); }
+  if (arms === 'up') {
+    const sw = Math.sin(ph * 10) * 4; limb(24, -52, 36 + sw, -122, 12, sh); c.fillStyle = skin; circ(37 + sw, -126, 6); c.fill();
+    c.fillStyle = '#fff'; poly([30 + sw, -138, 58 + sw, -132, 34 + sw, -126]); c.fill(); c.strokeStyle = '#ccc'; c.lineWidth = 1; c.stroke();
+    limb(-23, -50, -33, -72, 13, shade(sh, -.12));
+  }
+  if (arms === 'ears') { const w = Math.sin(ph * 14) * 3; limb(-24, -52, -28, -86 + w, 11, sh); limb(24, -52, 28, -86 - w, 11, sh); c.fillStyle = skin; circ(-28, -90 + w, 6); c.fill(); circ(28, -90 - w, 6); c.fill(); }
+  if (arms === 'raise') { limb(24, -52, 30, -130, 12, sh); c.fillStyle = skin; circ(30, -134, 7); c.fill(); limb(-23, -50, -33, -72, 13, shade(sh, -.12)); }
+  if (arms === 'head') { limb(22, -52, 14, -96, 12, sh); c.fillStyle = skin; circ(12, -98, 6); c.fill(); limb(-23, -50, -33, -72, 13, shade(sh, -.12)); }
+  if (arms === 'drum') { const b = Math.abs(Math.sin(ph * 26)) * 10; c.strokeStyle = '#f2c94c'; c.lineWidth = 3; c.beginPath(); c.moveTo(-30, -82); c.lineTo(-34, -96 - b); c.moveTo(30, -82); c.lineTo(34, -106 + b); c.stroke(); }
+  if (arms === 'phone') { const g = c.createRadialGradient(0, -66, 2, 0, -66, 30); g.addColorStop(0, '#9fd8ffcc'); g.addColorStop(1, '#9fd8ff00'); c.fillStyle = g; circ(0, -66, 30); c.fill(); c.fillStyle = '#222'; rr(-7, -74, 14, 20, 3); c.fill(); c.fillStyle = '#9fd8ff'; c.fillRect(-5, -72, 10, 15); }
+  c.restore();
+  // extras above the kid, unscaled text
+  const hy = y - (84 + 40) * s;
+  if (P.kind === 'sleep') { c.fillStyle = '#ffffffd0'; c.font = `800 ${16 * s}px ${CHALKF}`; c.textAlign = 'center'; for (let i = 0; i < 2; i++) { const a = (t * .6 + i * .5) % 1; c.globalAlpha = 1 - a; c.fillText('z', x + 18 * s + a * 16 * s, hy + 14 * s - a * 26 * s); } c.globalAlpha = 1; }
+  if (P.kind === 'daydream') {
+    c.fillStyle = '#ffffffe6'; circ(x - 26 * s, hy + 12 * s, 3 * s); c.fill(); circ(x - 34 * s, hy + 2 * s, 5 * s); c.fill();
+    ell(x - 54 * s, hy - 16 * s, 22 * s, 14 * s); c.fill();
+    c.fillStyle = '#f0b83a'; circ(x - 60 * s, hy - 16 * s, 6 * s); c.fill(); c.fillStyle = '#7fd48b'; c.fillRect(x - 50 * s, hy - 12 * s, 12 * s, 4 * s);
+  }
+}
+
+// teacher
+function drawTeacher() {
+  const T = S ? S.T : { facing: 'board', turnT: 0, x: 640 };
+  const ts = .74, fy = 300;
+  let face = T.facing, sx = 1;
+  if (T.turnT > 0) { const p = 1 - T.turnT / .24; face = p < .5 ? (T.target === 'class' ? 'board' : 'class') : T.target; sx = Math.max(.12, Math.abs(Math.cos(p * Math.PI))); }
+  c.save(); c.translate(T.x, fy); c.scale(ts * sx, ts);
+  // legs
+  c.fillStyle = '#2f3b55'; c.fillRect(-20, -78, 17, 76); c.fillRect(3, -78, 17, 76);
+  c.fillStyle = '#20232b'; rr(-23, -6, 22, 8, 3); c.fill(); rr(1, -6, 22, 8, 3); c.fill();
+  // body
+  c.fillStyle = '#e0a526'; c.beginPath(); c.moveTo(-28, -74); c.lineTo(-31, -138); c.quadraticCurveTo(-30, -160, -12, -162); c.lineTo(12, -162); c.quadraticCurveTo(30, -160, 31, -138); c.lineTo(28, -74); c.closePath(); c.fill();
+  const skin = '#d9a073', hair = '#3a2416';
+  if (face === 'board') {
+    c.fillStyle = shade('#e0a526', -.12); c.fillRect(-2, -160, 4, 84);
+    c.fillStyle = skin; c.fillRect(-6, -172, 12, 12);
+    c.fillStyle = skin; circ(0, -186, 21); c.fill(); c.fillStyle = hair; circ(0, -188, 22); c.fill(); circ(0, -210, 11); c.fill();
+    // writing arm toward the chalk
+    const hx = (chalkPos[0] - T.x) / (ts * sx), hy = (chalkPos[1] - fy) / ts;
+    const sxp = 24, syp = -150, ex = (sxp + hx) / 2 + 18, ey = (syp + hy) / 2 + 22;
+    c.strokeStyle = '#e0a526'; c.lineWidth = 15; c.lineCap = 'round'; c.beginPath(); c.moveTo(sxp, syp); c.lineTo(ex, ey); c.lineTo(hx, hy + 8); c.stroke();
+    c.fillStyle = skin; circ(hx, hy + 6, 8); c.fill(); c.fillStyle = '#fff'; c.fillRect(hx - 2, hy - 6, 4, 8);
+    c.strokeStyle = '#e0a526'; c.beginPath(); c.moveTo(-24, -150); c.lineTo(-30, -96); c.stroke();
+    c.fillStyle = '#4f9be8'; rr(-40, -104, 22, 28, 3); c.fill();
+  } else {
+    c.fillStyle = '#f4f1e6'; poly([-10, -162, 10, -162, 0, -140]); c.fill();
+    c.fillStyle = skin; c.fillRect(-6, -172, 12, 12); circ(0, -186, 21); c.fill();
+    c.fillStyle = hair; c.beginPath(); c.arc(0, -189, 22, Math.PI * 1.02, Math.PI * 1.98); c.closePath(); c.fill(); circ(0, -210, 11); c.fill();
+    c.strokeStyle = '#333'; c.lineWidth = 2; c.strokeRect(-14, -192, 11, 9); c.strokeRect(3, -192, 11, 9); c.beginPath(); c.moveTo(-3, -188); c.lineTo(3, -188); c.stroke();
+    c.fillStyle = '#1b1b1b'; circ(-8, -187, 2); c.fill(); circ(8, -187, 2); c.fill();
+    const stern = T.point && S.t - T.point.t < 1.4;
+    c.strokeStyle = '#7a2a2a'; c.lineWidth = 2.5; c.beginPath(); if (stern) { c.moveTo(-6, -173); c.lineTo(6, -173); } else c.arc(0, -177, 6, .2, Math.PI - .2); c.stroke();
+    if (stern) { c.strokeStyle = '#3a2416'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-15, -198); c.lineTo(-4, -195); c.moveTo(15, -198); c.lineTo(4, -195); c.stroke(); }
+    c.strokeStyle = '#e0a526'; c.lineWidth = 15; c.lineCap = 'round';
+    if (stern) {
+      const a = Math.atan2(T.point.y - (fy - 150 * ts), T.point.x - T.x);
+      const hx = 24 + Math.cos(a) * 70, hy = -150 + Math.sin(a) * 70;
+      c.beginPath(); c.moveTo(24, -150); c.lineTo(hx, hy); c.stroke(); c.fillStyle = skin; circ(hx, hy, 8); c.fill();
+      c.strokeStyle = skin; c.lineWidth = 4; c.beginPath(); c.moveTo(hx, hy); c.lineTo(hx + Math.cos(a) * 14, hy + Math.sin(a) * 14); c.stroke();
+    } else { c.beginPath(); c.moveTo(24, -150); c.lineTo(20, -100); c.stroke(); c.fillStyle = skin; circ(18, -96, 8); c.fill(); }
+    c.strokeStyle = '#e0a526'; c.beginPath(); c.moveTo(-24, -150); c.lineTo(-22, -104); c.stroke();
+    c.fillStyle = '#4f9be8'; rr(-34, -116, 26, 32, 3); c.fill(); c.fillStyle = skin; circ(-22, -100, 8); c.fill();
+  }
+  c.restore();
+}
+
+// ---------------------------------------------------------------- scene
+let hover = null;
+function kidPose(k, live) { return live ? poseOf(k) : (k.seen || { kind: k.out ? 'out' : 'attend' }); }
+function lookingAtClass() { return S && S.T.facing === 'class' && S.T.turnT <= 0; }
+function fogAlpha() {
+  if (!S || S.mode === 'shot') return 0;
+  if (S.mode !== 'class') return 0;
+  const T = S.T;
+  if (T.turnT > 0) { const p = 1 - T.turnT / .24; return T.target === 'class' ? .8 * (1 - p) : .8 * p; }
+  return T.facing === 'board' ? .8 : 0;
+}
+function draw() {
+  c.setTransform(DPR, 0, 0, DPR, 0, 0);
+  c.fillStyle = '#1a1d24'; c.fillRect(0, 0, W, H);
+  c.setTransform(DPR * SC, 0, 0, DPR * SC, DPR * OX, DPR * OY);
+  drawRoom(); drawBoard(); drawItems(); drawTeacher();
+  if (!S) { drawDemoKids(); return; }
+  const live = lookingAtClass() || S.mode === 'shot' || S.mode !== 'class';
+  const t = S.t;
+  for (let r = 0; r < ROWS; r++) for (let cc = 0; cc < COLS; cc++) {
+    const k = kidAt(r, cc), p = seatXY(r, cc);
+    if (!k) { c.save(); c.translate(p.x, p.y); c.scale(p.s, p.s); drawDesk(null, { kind: 'none' }, 0); c.fillStyle = '#7d8794'; rr(-30, -4, 60, 10, 3); c.fill(); c.fillStyle = '#5b6470'; c.fillRect(-26, 5, 4, 22); c.fillRect(22, 5, 4, 22); c.restore(); continue; }
+    drawKid(k, p.x, p.y, p.s, kidPose(k, live), live ? t : (k.seenT || 0));
+  }
+  if (live) for (const pl of S.planes) drawPlane(pl);
+  const fa = fogAlpha();
+  if (fa > 0) {
+    const g = c.createLinearGradient(0, 280, 0, 720); g.addColorStop(0, `rgba(24,26,40,${fa * .82})`); g.addColorStop(.25, `rgba(24,26,40,${fa})`); g.addColorStop(1, `rgba(16,17,28,${fa * 1.08})`);
+    c.fillStyle = g; poly([200, 290, 1080, 290, 1280, 560, 1280, 720, 0, 720, 0, 560]); c.fill();
+  }
+  for (const rp of S.ripples) drawRipple(rp);
+  // bubbles, overlay badges
+  for (const k of S.kids) {
+    if (k.out && !live) continue;
+    const p = seatXY(k.seat.r, k.seat.c), hy = p.y - 132 * p.s;
+    if (live && k.callT > 0 && k.bubble) bubble(p.x + 24 * p.s, hy - 10 * p.s, k.bubble, k.bubbleOk ? '#1f6b34' : '#555');
+    if (live && k.caughtT > 0) bubble(p.x, hy - 14 * p.s, '!', '#c0392b');
+    if (S.ov && !k.out) badge(k, p.x, hy + 4 * p.s, p.s, live);
+  }
+  for (const f of S.floats) { c.globalAlpha = clamp(1 - f.t / 1.4, 0, 1); c.font = `900 ${f.size || 26}px system-ui`; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#000a'; c.strokeText(f.text, f.x, f.y - f.t * 30); c.fillStyle = f.col; c.fillText(f.text, f.x, f.y - f.t * 30); }
+  c.globalAlpha = 1;
+  if (hover && live && S.mode === 'class') nameCard(hover);
+  if (S.mode === 'class' && S.T.facing === 'board' && S.T.turnT <= 0) {
+    c.font = '800 15px system-ui'; c.textAlign = 'center'; c.fillStyle = '#ffffff70'; c.fillText('Your back is to the class. Listen for trouble, then turn around.', 640, 702);
+  }
+}
+function drawDemoKids() {
+  for (let r = 0; r < ROWS; r++) for (let cc = 0; cc < COLS; cc++) { const p = seatXY(r, cc); drawKid(DEMO[r * COLS + cc], p.x, p.y, p.s, { kind: 'attend' }, performance.now() / 1000); }
+}
+const DEMO = []; for (let i = 0; i < 20; i++) DEMO.push(newKid(i, 'x', .1));
+function drawPlane(pl) {
+  const p = clamp(pl.t / pl.dur, 0, 1), x = lerp(pl.x0, pl.x1, p), y = lerp(pl.y0, pl.y1, p) - Math.sin(p * Math.PI) * 70;
+  c.save(); c.translate(x, y); c.rotate(Math.atan2(pl.y1 - pl.y0 - Math.cos(p * Math.PI) * 220, pl.x1 - pl.x0) * .5 + (pl.x1 < pl.x0 ? Math.PI : 0));
+  c.fillStyle = '#fff'; poly([-16, -6, 18, 0, -16, 6, -8, 0]); c.fill(); c.strokeStyle = '#bbb'; c.lineWidth = 1; c.stroke(); c.restore();
+}
+function drawRipple(rp) {
+  const a = clamp(1 - rp.t / rp.life, 0, 1);
+  for (let i = 0; i < 3; i++) {
+    const rr_ = (rp.t * 70 + i * 16) * (.6 + rp.loud * .7);
+    c.strokeStyle = `rgba(255,236,170,${a * (rp.loud * .7 + .25) * (1 - i * .25)})`; c.lineWidth = 3;
+    c.beginPath(); c.arc(rp.x, rp.y, rr_, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
+    c.beginPath(); c.arc(rp.x, rp.y, rr_, Math.PI * .1, Math.PI * .9); c.stroke();
+  }
+}
+function bubble(x, y, text, col) {
+  c.font = '800 15px system-ui'; const w = c.measureText(text).width + 18;
+  c.fillStyle = '#fff'; rr(x - w / 2, y - 14, w, 26, 12); c.fill(); poly([x - 6, y + 10, x + 4, y + 10, x - 4, y + 20]); c.fill();
+  c.fillStyle = col; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x, y);
+  c.textBaseline = 'alphabetic';
+}
+const OVS = ['off', 'Focus', 'Knowledge', 'Mischief'];
+function heat(v) { return `hsl(${clamp(v, 0, 100) * 1.2},70%,55%)`; }
+function badge(k, x, y, s, live) {
+  let v, txt;
+  if (S.ov === 1) { v = live ? k.eng : k.seenEng; txt = Math.round(v); }
+  else if (S.ov === 2) { const sub = S.sched[S.period] ? S.sched[S.period].s : S.subs[0]; v = k.know[sub] / Math.max(1, target(S.week)) * 70; txt = Math.round(k.know[sub]); }
+  else { v = 100 - Math.min(100, k.rep * 22); txt = k.rep ? '★'.repeat(Math.min(3, k.rep)) : '–'; }
+  c.fillStyle = heat(v); circ(x, y, 15 * s + 3); c.fill(); c.strokeStyle = '#0008'; c.lineWidth = 2; c.stroke();
+  c.fillStyle = '#10140f'; c.font = `800 ${12 * s + 3}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, y + 1); c.textBaseline = 'alphabetic';
+  if (k.warn) { for (let i = 0; i < k.warn; i++) { c.fillStyle = '#ef6a55'; c.fillRect(x - 10 + i * 8, y + 18 * s, 6, 6); } }
+}
+function nameCard(k) {
+  const p = seatXY(k.seat.r, k.seat.c), x = clamp(p.x, 240, 1040), y = p.y - 175 * p.s;
+  const sub = S.sched[S.period] ? S.sched[S.period].s : S.subs[0];
+  const lines = [k.name + (k.warn ? '  ' + '●'.repeat(k.warn) : ''), `Likes ${k.likes.map(s => SUBJ[s].n).join(', ')}`, `${SUBJ[sub].n}: ${Math.round(k.know[sub])}   Focus: ${Math.round(k.eng)}`];
+  c.font = '700 13px system-ui'; const w = Math.max(...lines.map(l => c.measureText(l).width)) + 22;
+  c.fillStyle = '#141a17ee'; rr(x - w / 2, y - 62, w, 64, 10); c.fill();
+  c.textAlign = 'left'; lines.forEach((l, i) => { c.fillStyle = i ? '#cfd8cc' : '#ffd65a'; c.font = i ? '600 12px system-ui' : '800 14px system-ui'; c.fillText(l, x - w / 2 + 11, y - 42 + i * 18); });
+}
+
+// ---------------------------------------------------------------- simulation
+const M = () => METHODS[S.sched[S.period].m];
+function react() { return Math.max(.55, 1.3 - (S.week - 1) * .13) + R(0, .35); }
+function turn() {
+  if (!S || S.mode !== 'class' || S.paused || S.T.turnT > 0) return;
+  audio(); const T = S.T; T.target = T.facing === 'board' ? 'class' : 'board'; T.turnT = .24; sfx('turn');
+  if (T.target === 'board') for (const k of S.kids) if (k.act) k.act.hideAt = null;
+  updateTurnBtn();
+}
+function startPeriod() {
+  S.pt = 0; S.teachT = 0; S.T.facing = 'class'; S.T.target = 'class'; S.T.turnT = 0; S.T.x = 640; S.T.lookAt = S.t; S.planes = []; S.ripples = [];
+  S.fatigue = S.period % 2 ? 1.25 : 1; S.envT = R(8, 14);
+  for (const k of S.kids) { k.act = null; k.dis = 0; k.callT = 0; k.cd = R(2, 10); k.start = { ...k.know }; }
+  const sl = S.sched[S.period];
+  sfx('bell');
+  banner(`Period ${S.period + 1}`, `${SUBJ[sl.s].n} · ${METHODS[sl.m].n}`);
+  updateTurnBtn(); hud(true);
+  if (S.tuto && S.week === 1 && S.day === 1 && S.period === 0) setTimeout(() => tip('Face the board to teach. Press Space or tap TURN AROUND.', 5), 1500);
+}
+function banner(a, b) { S.floats.push({ x: 640, y: 160, text: a + ' · ' + b, col: '#ffd65a', t: -.6, size: 30 }); }
+function endPeriod() {
+  const sl = S.sched[S.period]; let g = 0;
+  for (const k of S.kids) { g += k.know[sl.s] - k.start[sl.s]; k.act = null; k.dis = 0; }
+  S.dayStats.learn[sl.s] = (S.dayStats.learn[sl.s] || 0) + g / S.kids.length;
+  toast(`Period ${S.period + 1} done: ${SUBJ[sl.s].n} +${(g / S.kids.length).toFixed(1)} class average`, 'good');
+  S.period++;
+  if (S.period === 2) recess();
+  else if (S.period >= 4) endDay();
+  else startPeriod();
+}
+function recess() {
+  S.mode = 'recess'; hud(false); sfx('bell');
+  const boost = 34 + (S.items.beanbags ? 15 : 0);
+  for (const k of S.kids) { k.eng = clamp(k.eng + boost, 0, 100); k.tell = null; }
+  showScreen(`<div class="panel narrow center"><h2>Recess!</h2><p class="sub">Everyone runs around outside and comes back with +${boost} focus.</p><button class="btn" id="goOn">Back to class</button></div>`);
+  $('goOn').onclick = () => { hideScreen(); S.mode = 'class'; startPeriod(); };
+}
+function startDay() {
+  S.mode = 'class'; S.period = 0; S.paused = false;
+  S.dayStats = { learn: {}, caught: 0, got: 0, called: 0, wrong: 0, office: 0 };
+  for (const k of S.kids) { k.out = false; k.warn = 0; k.tell = null; k.caughtT = 0; k.eng = clamp(k.eng + 30, 0, 100); }
+  hideScreen(); startPeriod();
+}
+function endDay() {
+  S.mode = 'report'; hud(false);
+  const st = S.dayStats, earn = 6 + Math.round(Object.values(st.learn).reduce((a, b) => a + b, 0) / 2.2) + st.caught + st.called;
+  S.budget += earn;
+  const rows = Object.entries(st.learn).map(([s, v]) => `<span class="stat">${SUBJ[s].n} <b>+${v.toFixed(1)}</b></span>`).join('');
+  const last = S.day >= DAYS;
+  showScreen(`<div class="panel narrow"><h2>End of day ${S.day}, week ${S.week}</h2>
+  <p>${rows || '<span class="note">No learning today.</span>'}</p>
+  <p><span class="stat">Caught in the act <b>${st.caught}</b></span><span class="stat">Got away <b>${st.got}</b></span><span class="stat">Called on <b>${st.called}</b></span><span class="stat">Wrong accusations <b>${st.wrong}</b></span><span class="stat">Sent to the office <b>${st.office}</b></span></p>
+  <p>The school gives you <b>$${earn}</b> for supplies. You have <b>$${S.budget}</b>.</p>
+  <div class="center"><button class="btn" id="goOn">${last ? 'Weekly test' : 'Plan tomorrow'}</button></div></div>`);
+  $('goOn').onclick = () => { if (last) weeklyTest(); else { S.day++; nextPlan(); } };
+}
+function nextPlan() { for (const k of S.kids) { k.out = false; k.warn = 0; } S.mode = 'plan'; defaultKeepSched(); savePlan(); showPlanner(); }
+function defaultKeepSched() { if (!S.sched.length || S.sched.some(x => !S.subs.includes(x.s))) defaultSched(); }
+const LET = ['F', 'D', 'C', 'B', 'A'];
+function weeklyTest() {
+  S.mode = 'test';
+  const tg = target(S.week), rows = []; let tot = 0;
+  for (const s of S.subs) {
+    const a = avgKnow(s), below = S.kids.filter(k => k.know[s] < tg * .5).length, ratio = a / tg;
+    let g = ratio >= 1.15 ? 4 : ratio >= 1 ? 3 : ratio >= .88 ? 2 : ratio >= .75 ? 1 : 0;
+    if (below > 2 && g > 0) g--;
+    tot += g; rows.push({ s, a, below, g });
+  }
+  const gpa = tot / S.subs.length, L = LET[Math.round(gpa)], fail = gpa < .75;
+  if (fail) S.strikes++;
+  const pts = Math.round(gpa * 250); S.points += pts;
+  S.grades.push(L);
+  const fired = S.strikes >= 2, done = S.week >= WEEKS && !fired;
+  const msg = fired ? 'The principal has seen enough. Two failing weeks: you are off the timetable.' :
+    fail ? 'The principal frowns. Another failing week and you are out.' :
+    gpa >= 3.5 ? 'The principal pins your results on the staff-room wall.' : gpa >= 2.5 ? 'Solid work. The principal nods on the way past.' : 'You passed, but the principal wants to see more next week.';
+  const best = store.get('classact-best', 0);
+  if (done || fired) { store.set('classact-best', Math.max(best, S.points)); store.set('classact-save', null); }
+  showScreen(`<div class="panel narrow"><h2>Week ${S.week} test results</h2>
+  <div class="grade">${L}</div><p class="center">${msg}</p>
+  <table class="rep" style="margin:0 auto">${rows.map(r => `<tr><td><span class="chip" style="background:${SUBJ[r.s].c}">${SUBJ[r.s].n}</span></td><td>class average <b>${r.a.toFixed(0)}</b> / target ${tg}</td><td class="${r.below > 2 ? 'bad' : 'note'}">${r.below} behind</td><td class="g">${LET[r.g]}</td></tr>`).join('')}</table>
+  <p class="center note">A subject passes when the class average reaches the target. More than two kids under half the target costs a letter. +${pts} points.</p>
+  <div class="center">${done ? `<button class="btn" id="goOn">End of the school year</button>` : fired ? `<button class="btn" id="goOn">Game over</button>` : `<button class="btn" id="goOn">On to week ${S.week + 1}</button>`}</div></div>`);
+  $('goOn').onclick = () => {
+    if (done) return yearEnd(true);
+    if (fired) return yearEnd(false);
+    S.week++; S.day = 1;
+    weekEvents(); nextPlan();
+  };
+}
+function weekEvents() {
+  // a transfer student and a fresh troublemaker keep the room interesting
+  const empty = S.seats.indexOf(-1);
+  if ((S.week === 3 || S.week === 5) && empty >= 0 && S.spare.length) {
+    const k = newKid(S.kids.length, S.spare.shift(), R(.6, .85)); for (const s in SUBJ) k.know[s] = Math.max(0, avgKnow(s) - R(6, 14));
+    S.kids.push(k); S.seats[empty] = k.id; k.seat = { r: (empty / COLS) | 0, c: empty % COLS };
+    toast(`New transfer student: ${k.name}. Keep an eye on them.`, 'bad');
+  }
+  const calm = S.kids.filter(k => k.mis < .3); if (calm.length) { const k = pick(calm); k.mis += .22; }
+}
+function yearEnd(win) {
+  S.mode = 'over';
+  const best = store.get('classact-best', 0);
+  showScreen(`<div class="panel narrow center"><h2>${win ? 'Graduation day!' : 'You were let go'}</h2>
+  <div class="grade">${Math.round(S.points)}</div><p>points · report cards ${S.grades.join(' ')}</p>
+  <p class="sub">${win ? 'Your class made it through the whole year. Some of them even remember the water cycle.' : 'The kids will miss your chalk drawings. Try a new seating chart and catch the ringleaders early.'}</p>
+  <p class="note">Best: ${Math.max(best, S.points)} points</p><button class="btn" id="goOn">Teach again</button></div>`);
+  $('goOn').onclick = () => { S = null; title(); };
+}
+function startAct(k) {
+  const type = rng() < .7 ? k.acts[0] : k.acts[1], A = ACTS[type];
+  const nb = neighbours(k, false), side = nb.filter(n => n.seat.r === k.seat.r);
+  let tg = [], dir = rng() < .5 ? -1 : 1;
+  if (A.hit === 'pair') { const f = nb.find(n => n.id === k.friend); const o = f || pick(side.length ? side : nb.length ? nb : [k]); if (o !== k) tg = [o]; if (tg[0]) dir = Math.sign(tg[0].seat.c - k.seat.c) || dir; }
+  else if (A.hit === 'around') tg = neighbours(k, true);
+  else if (A.hit === 'throw') { const far = S.kids.filter(o => present(o) && o !== k && Math.abs(o.seat.r - k.seat.r) + Math.abs(o.seat.c - k.seat.c) >= 2); if (far.length) tg = [pick(far)]; }
+  k.act = { type, t: 0, dur: R(...A.dur), tg, dir, snd: 0, hideAt: lookingAtClass() ? S.t + react() + .6 : null, thrown: false };
+  if (S.tuto && !S.tips.noise) { S.tips.noise = 1; setTimeout(() => tip('Hear that? Turn around and click whoever is misbehaving before they stop.', 5), 400); }
+}
+function endAct(k, how) {
+  if (!k.act) return; k.act = null; k.cd = R(8, 16) / (S.week * .1 + .9);
+  if (how === 'hid' || how === 'done') { k.mis = Math.min(1, k.mis + .025); S.dayStats.got++; k.hidT = S.t; }
+  if (how === 'hid') { toast(`Too slow! ${k.name} stopped just in time.`, 'bad'); k.rep++; sfx('meh'); }
+}
+function emit(k) {
+  const p = seatXY(k.seat.r, k.seat.c), A = ACTS[k.act.type], vol = A.loud * [1, .85, .72, .6][k.seat.r];
+  sfx(k.act.type, p.x, vol);
+  if (!lookingAtClass()) S.ripples.push({ x: p.x + R(-60, 60) * p.s, y: p.y - 70 * p.s + R(-20, 20), t: 0, life: 1.2, loud: A.loud });
+}
+function envNoise() {
+  const e = pick(['bird', 'steps', 'clank', 'bird', 'steps']);
+  const pos = { bird: [110, 230], steps: [1160, 260], clank: [640, 300] }[e];
+  sfx(e, pos[0], .8); S.ripples.push({ x: pos[0], y: pos[1], t: 0, life: 1.1, loud: .5, fake: true });
+}
+function update(dt) {
+  if (!S) return;
+  S.t += dt;
+  for (const f of S.floats) f.t += dt; S.floats = S.floats.filter(f => f.t < 1.4);
+  for (const r of S.ripples) r.t += dt; S.ripples = S.ripples.filter(r => r.t < r.life);
+  if (S.mode !== 'class' || S.paused) return;
+  const T = S.T;
+  if (T.turnT > 0) {
+    T.turnT -= dt;
+    if (T.turnT <= 0) {
+      T.turnT = 0; T.facing = T.target;
+      if (T.facing === 'class') { T.lookAt = S.t; for (const k of S.kids) if (k.act) k.act.hideAt = S.t + react(); }
+      updateTurnBtn();
+    }
+  }
+  const atBoard = T.facing === 'board' && T.turnT <= 0, watching = lookingAtClass();
+  S.pt += dt; if (atBoard) { S.teachT += dt; if (Math.random() < dt * 3) sfx('chalk'); }
+  T.x = atBoard ? lerp(T.x, clamp(chalkPos[0] - 40, 420, 880), Math.min(1, dt * 4)) : T.x;
+  if (atBoard) { S.envT -= dt; if (S.envT <= 0) { S.envT = R(9, 17); envNoise(); } }
+  for (const pl of S.planes) pl.t += dt; S.planes = S.planes.filter(p => p.t < p.dur);
+  const sl = S.sched[S.period], sub = sl.s, meth = METHODS[sl.m], it = S.items;
+  const diff = .75 + S.week * .13;
+  let avgK = avgKnow(sub);
+  for (const k of S.kids) {
+    if (k.out) continue;
+    k.callT -= dt; k.dis -= dt;
+    if (k.caughtT > 0) { k.caughtT -= dt; if (k.caughtT <= 0 && k.office) { k.office = false; k.out = true; k.act = null; S.dayStats.office++; toast(`${k.name} goes to the principal's office for the rest of the day.`); } }
+    const liked = k.likes.includes(sub);
+    // focus
+    let d = meth.drain > 0 ? meth.drain * .75 * (1.2 - k.focus * .4) * (liked ? .6 : 1) * S.fatigue * (it.stickers ? .85 : 1) : meth.drain * (liked ? 1.3 : 1);
+    if (!atBoard && d > 0) d *= .45;
+    if (k.dis > 0) d += k.disAmt;
+    if (k.act) d = -2;
+    k.eng = clamp(k.eng - d * dt, 0, 100);
+    if (!k.tell && k.eng < 42 && !k.act) k.tell = k.seat.c === 0 && rng() < .6 ? 'daydream' : pick(S.period % 2 ? ['sleep', 'sleep', 'doodle', 'daydream'] : ['doodle', 'daydream', 'sleep']);
+    else if (k.tell && k.eng > 55) k.tell = null;
+    // learning
+    if (atBoard && !k.act && k.dis <= 0) {
+      const att = k.tell ? k.eng / 100 * .2 : k.eng / 100;
+      let mul = meth.learn * (liked ? 1.2 : 1);
+      for (const key in ITEM_BOOST) if (it[key] && ITEM_BOOST[key].includes(sub)) mul *= key === 'easel' ? 1.25 : 1.2;
+      if (sl.m === 'review') mul *= k.know[sub] < avgK - 2 ? 2.4 : .7;
+      const g = .33 * k.smarts * att * mul * Math.max(.08, 1 - k.know[sub] / 125) * dt;
+      k.know[sub] = Math.min(100, k.know[sub] + g); S.points += g * 2;
+    }
+    // mischief
+    if (k.act) {
+      const a = k.act; a.t += dt; a.snd -= dt;
+      for (const o of a.tg) { if (o.out) continue; o.dis = .3; o.disAmt = ACTS[a.type].drain; o.disDir = Math.sign(k.seat.c - o.seat.c) || (o.seat.r < k.seat.r ? 1 : -1); }
+      if (a.snd <= 0) { a.snd = R(.75, 1.05); emit(k); }
+      if (a.type === 'plane' && !a.thrown && a.t > a.dur * .45 && a.tg[0]) {
+        a.thrown = true; const p0 = seatXY(k.seat.r, k.seat.c), p1 = seatXY(a.tg[0].seat.r, a.tg[0].seat.c);
+        S.planes.push({ x0: p0.x + 30 * p0.s, y0: p0.y - 130 * p0.s, x1: p1.x, y1: p1.y - 100 * p1.s, t: 0, dur: 1.1 });
+      }
+      if (watching && a.hideAt != null && S.t >= a.hideAt) endAct(k, 'hid');
+      else if (a.t >= a.dur) endAct(k, 'done');
+    } else if (!k.out && k.caughtT <= 0 && k.callT <= 0) {
+      k.cd -= dt;
+      if (k.cd <= 0) {
+        const friendNear = neighbours(k, false).some(n => n.id === k.friend);
+        let p = k.mis * .042 + Math.max(0, (45 - k.eng) / 45) * .035 + (friendNear ? .006 : 0);
+        p *= [.55, .85, 1.1, 1.35][k.seat.r] * (atBoard ? 1 : .08) * meth.mis * (sl.m === 'hands' && it.easel ? .85 : 1) * (it.plants ? .88 : 1) * diff;
+        if (rng() < p * dt) startAct(k);
+      }
+    }
+  }
+  if (watching) {
+    for (const k of S.kids) { k.seen = poseOf(k); k.seenT = S.t; k.seenEng = k.eng; }
+    S.seenT = S.t;
+    if (S.tuto && !S.tips.tell && S.kids.some(k => k.tell && !k.out)) { S.tips.tell = 1; tip('Sleepy, doodling and daydreaming kids learn almost nothing. Click them to call on them.', 5); }
+  }
+  if (S.pt >= PERIOD) endPeriod();
+}
+function kidAtPoint(x, y) {
+  for (let r = ROWS - 1; r >= 0; r--) for (let cc = 0; cc < COLS; cc++) {
+    const k = kidAt(r, cc); if (!k || k.out) continue; const p = seatXY(r, cc);
+    if (Math.abs(x - p.x) < 40 * p.s && y > p.y - 112 * p.s && y < p.y + 10 * p.s) return k;
+  }
+  return null;
+}
+function clickKid(k) {
+  if (!S || S.mode !== 'class' || S.paused) return;
+  if (!lookingAtClass()) { tip('Turn around first: Space or TURN AROUND.', 2.2); return; }
+  audio();
+  const p = seatXY(k.seat.r, k.seat.c);
+  if (k.act) return catchKid(k);
+  if (k.tell) return callOn(k);
+  if (S.t - k.hidT < 2.5) { S.floats.push({ x: p.x, y: p.y - 150 * p.s, text: 'No proof!', col: '#ffd65a', t: 0, size: 20 }); sfx('meh'); return; }
+  if (S.t - S.T.lookAt < 3.5 && S.ripples.length + S.kids.filter(o => o.hidT > S.t - 4).length > 0) return accuse(k);
+  callOn(k);
+}
+function catchKid(k) {
+  const a = k.act, A = ACTS[a.type], p = seatXY(k.seat.r, k.seat.c);
+  k.act = null; k.cd = R(14, 24); k.warn++; k.rep++; k.caughtT = 1.6; k.mis = Math.max(.03, k.mis * .8);
+  S.dayStats.caught++; S.points += 40;
+  for (const o of S.kids) if (o !== k && !o.out) o.eng = clamp(o.eng + 5, 0, 100);
+  S.T.point = { x: p.x, y: p.y - 90 * p.s, t: S.t };
+  S.floats.push({ x: p.x, y: p.y - 150 * p.s, text: 'CAUGHT!', col: '#ffd65a', t: 0 });
+  sfx('catch');
+  if (k.warn >= 3) { k.office = true; toast(`${k.name} ${A.caught}. Third warning!`, 'bad'); }
+  else toast(`${k.name} ${A.caught}. Warning ${k.warn} of 3.`, 'good');
+  if (S.tuto && !S.tips.caught) { S.tips.caught = 1; tip('Nice catch! The whole class settles down a little. Three warnings sends a kid to the office.', 5); }
+}
+function callOn(k) {
+  if (k.callT > 0) return;
+  const sub = S.sched[S.period].s, right = rng() * 100 < k.know[sub] * 1.4 + 20;
+  k.callT = 1.5; k.bubble = right ? 'Right!' : 'Um...'; k.bubbleOk = right;
+  if (k.tell) { k.eng = clamp(k.eng + 38, 0, 100); k.tell = null; S.dayStats.called++; S.points += 10; sfx(right ? 'good' : 'meh'); }
+  else { k.eng = clamp(k.eng + 6, 0, 100); sfx('meh'); }
+  k.know[sub] = Math.min(100, k.know[sub] + (right ? .4 : 1.2));
+}
+function accuse(k) {
+  const p = seatXY(k.seat.r, k.seat.c);
+  k.eng = clamp(k.eng - 22, 0, 100); for (const o of S.kids) if (o !== k) o.eng = clamp(o.eng - 4, 0, 100);
+  S.dayStats.wrong++; S.points = Math.max(0, S.points - 20);
+  S.floats.push({ x: p.x, y: p.y - 150 * p.s, text: "It wasn't me!", col: '#ef6a55', t: 0, size: 20 }); sfx('bad');
+  toast(`${k.name} wasn't doing anything. The class thinks that was unfair.`, 'bad');
+}
+
+// ---------------------------------------------------------------- HUD and screens
+function hud(on) {
+  $('hud').classList.toggle('hide', !on || SHOT); $('bTurn').classList.toggle('hide', !on || SHOT); $('bOv').classList.toggle('hide', !on || SHOT);
+}
+function updateTurnBtn() {
+  const b = $('bTurn'), toBoard = S.T.target === 'class';
+  b.innerHTML = (toBoard ? 'FACE THE BOARD' : 'TURN AROUND') + '<small>SPACE</small>'; b.classList.toggle('board', toBoard);
+}
+let lastHud = '';
+function hudTick() {
+  if (!S || S.mode !== 'class') return;
+  const sl = S.sched[S.period];
+  const h = `${S.week}|${S.day}|${S.period}|${Math.round(S.points)}|${S.ov}`;
+  if (h !== lastHud) {
+    lastHud = h; $('hPer').textContent = `Week ${S.week} · Day ${S.day} · Period ${S.period + 1}`;
+    $('hSub').textContent = `${SUBJ[sl.s].n} · ${METHODS[sl.m].n}`; $('hPoints').textContent = Math.round(S.points);
+    $('bOv').textContent = 'Overlay: ' + OVS[S.ov];
+  }
+  $('hTime').style.width = (S.pt / PERIOD * 100) + '%';
+  let e = 0, n = 0; for (const k of S.kids) if (!k.out) { e += lookingAtClass() ? k.eng : k.seenEng; n++; }
+  $('hFoc').style.width = (e / Math.max(1, n)) + '%';
+  const ago = S.t - S.seenT; $('hSeen').textContent = lookingAtClass() ? 'watching now' : `as of ${ago.toFixed(0)}s ago`;
+}
+let tipT = 0;
+function tip(t, s) { const el = $('tip'); el.textContent = t; el.classList.add('on'); tipT = s || 3; }
+function toast(t, cls) {
+  const el = document.createElement('div'); el.className = 'toast ' + (cls || ''); el.textContent = t; $('toasts').prepend(el);
+  setTimeout(() => el.style.opacity = 0, 3800); setTimeout(() => el.remove(), 4400);
+  while ($('toasts').children.length > 4) $('toasts').lastChild.remove();
+}
+function showScreen(html) { const s = $('screen'); s.innerHTML = html; s.classList.add('on'); s.scrollTop = 0; }
+function hideScreen() { $('screen').classList.remove('on'); }
+const chip = (s, off) => `<span class="chip${off ? ' off' : ''}" style="background:${SUBJ[s].c}">${SUBJ[s].n}</span>`;
+
+function title() {
+  hud(false);
+  const save = store.get('classact-save', null), best = store.get('classact-best', 0);
+  showScreen(`<div class="panel center"><h1 class="logo">Class <em>Act</em></h1>
+  <p class="sub">You're the teacher. Plan the curriculum, teach at the chalkboard, and keep eighteen kids learning. When you hear trouble behind you, spin around and catch them in the act.</p>
+  <div class="how">
+    <div><b>Teach at the board</b>Kids only learn while you face the chalkboard and they are paying attention.</div>
+    <div><b>Listen, then turn</b>With your back turned you can't see the class. Follow the sound, press Space, and click the culprit before they stop.</div>
+    <div><b>Wake the daydreamers</b>Sleepy, doodling or daydreaming kids learn nothing. Click them to call on them.</div>
+    <div><b>Run the room</b>Plan each day, move troublemakers to the front, buy supplies and pass the weekly tests.</div>
+  </div>
+  <button class="btn" id="bNew">New school year</button>${save && save.kids ? `<button class="btn alt" id="bCont">Continue: week ${save.week}, day ${save.day}</button>` : ''}
+  ${best ? `<p class="note">Best year: ${best} points</p>` : ''}</div>`);
+  $('bNew').onclick = () => { audio(); pickTrack(); };
+  if ($('bCont')) $('bCont').onclick = () => { audio(); S = save; S.ripples = []; S.planes = []; S.floats = []; S.paused = false; for (const k of S.kids) { k.act = null; k.seen = null; } S.mode = 'plan'; showPlanner(); };
+}
+let trackSel = 'stem', custom = ['math', 'science', 'art'];
+function pickTrack() {
+  const tracks = Object.entries(TRACKS).map(([k, t]) => `<button class="track${k === trackSel ? ' sel' : ''}" data-t="${k}"><b>${t.n}</b><span>${t.d}</span><div class="chips">${(k === 'custom' ? custom : t.s).map(s => chip(s)).join('')}</div></button>`).join('');
+  const cust = trackSel === 'custom' ? `<h3>Your subjects (3 to 5)</h3><div class="chips">${Object.keys(SUBJ).map(s => `<button class="chip${custom.includes(s) ? '' : ' off'}" data-s="${s}" style="background:${SUBJ[s].c}">${SUBJ[s].n}</button>`).join('')}</div>` : '';
+  showScreen(`<div class="panel"><h2>Choose your curriculum</h2><p class="note">Each week ends with a test in every subject you pick. Targets rise every week, for five weeks.</p><div class="tracks">${tracks}</div>${cust}
+  <div class="center" style="margin-top:16px"><button class="btn alt" id="bBack">Back</button><button class="btn" id="bGo">Meet the class</button></div></div>`);
+  document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { trackSel = b.dataset.t; pickTrack(); });
+  document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const s = b.dataset.s; if (custom.includes(s)) { if (custom.length > 3) custom = custom.filter(x => x !== s); } else if (custom.length < 5) custom.push(s); pickTrack(); });
+  $('bBack').onclick = title;
+  $('bGo').onclick = () => newGame(trackSel, trackSel === 'custom' ? custom : TRACKS[trackSel].s);
+}
+function showPlanner() {
+  hud(false);
+  const tg = target(S.week);
+  const slots = S.sched.map((sl, i) => `${i === 2 ? '<div class="recess">— RECESS —</div>' : ''}<div class="slot"><b>Period ${i + 1}</b>
+    <select data-p="${i}">${S.subs.map(s => `<option value="${s}"${s === sl.s ? ' selected' : ''}>${SUBJ[s].n}</option>`).join('')}</select>
+    <span class="seg">${Object.entries(METHODS).map(([m, M]) => `<button data-p="${i}" data-m="${m}" class="${sl.m === m ? 'on' : ''}" title="${M.d}">${M.n}</button>`).join('')}</span></div>`).join('');
+  const goals = S.subs.map(s => { const a = avgKnow(s), mn = minKnow(s), w = Math.min(100, a / Math.max(tg * 1.3, 1) * 100);
+    return `<div class="goal">${chip(s)} average <b>${a.toFixed(0)}</b> · lowest ${mn.toFixed(0)} <div class="bar"><i style="width:${w}%;background:${SUBJ[s].c}"></i><u style="left:${100 / 1.3}%"></u></div></div>`; }).join('');
+  let seats = '<div class="boardlbl">CHALKBOARD</div>';
+  for (let i = 0; i < 20; i++) {
+    const k = S.seats[i] >= 0 ? S.kids[S.seats[i]] : null;
+    const col = k ? (k.rep ? heat(100 - k.rep * 25) : '#ffffff20') : 'transparent';
+    seats += `<button class="seat${k ? '' : ' empty'}${S.sel === i ? ' sel' : ''}" data-seat="${i}" style="background:${k && k.rep ? col + '' : ''};color:${k && k.rep ? '#10140f' : ''}">${k ? k.name + `<small>${k.rep ? '★'.repeat(Math.min(3, k.rep)) : k.likes.map(s => SUBJ[s].n.slice(0, 4)).join(' ')}</small>` : 'empty'}</button>`;
+  }
+  const gb = `<table class="gb"><tr><th></th>${S.subs.map(s => `<th>${SUBJ[s].n.slice(0, 5)}</th>`).join('')}<th>Notes</th></tr>${S.kids.slice().sort((a, b) => a.name < b.name ? -1 : 1).map(k => `<tr><td class="n">${k.name}</td>${S.subs.map(s => `<td style="background:${heat(k.know[s] / Math.max(tg, 1) * 70)}">${k.know[s].toFixed(0)}</td>`).join('')}<td class="n note">${k.rep ? '★'.repeat(Math.min(3, k.rep)) + ' ' : ''}likes ${k.likes.map(s => SUBJ[s].n).join(', ')}</td></tr>`).join('')}</table>`;
+  const shop = Object.entries(ITEMS).map(([key, it]) => `<button class="item${S.items[key] ? ' own' : ''}" data-buy="${key}" ${S.items[key] || S.budget < it.cost ? 'disabled' : ''}><b>${it.n} ${S.items[key] ? '✓' : '$' + it.cost}</b>${it.d}</button>`).join('');
+  showScreen(`<div class="panel"><div class="toprow"><h2 style="margin:0">Week ${S.week} · Day ${S.day} of ${DAYS}</h2><div><span class="stat">Points <b>${Math.round(S.points)}</b></span><span class="stat">Supplies <b>$${S.budget}</b></span>${S.strikes ? `<span class="stat bad">Strikes ${S.strikes}/2</span>` : ''}</div></div>
+  <p class="note">${S.day === DAYS ? '<b class="bad">Test after school today!</b> ' : `The test is after day ${DAYS}. `}Week ${S.week} target: class average <b>${tg}</b> in every subject, with no more than two kids under ${Math.round(tg / 2)}.</p>
+  <div class="grid2"><div><h3>Today's timetable</h3>${slots}<p class="note">Lecture teaches fastest. Hands-on lifts focus but makes the room rowdy. Review helps the kids who are behind.</p>
+  <h3>Week ${S.week} goals</h3>${goals}</div>
+  <div><h3>Seating chart</h3><div class="seats">${seats}</div><p class="note">Tap two seats to swap them. Kids near the board misbehave less, and friends sitting together whisper. Stars mark troublemakers you have spotted.</p></div></div>
+  <h3>Supplies</h3><div class="shop">${shop}</div>
+  <h3>Gradebook</h3>${gb}
+  <div class="center" style="margin-top:16px"><button class="btn alt" id="bQuit">Save and quit</button><button class="btn" id="bStart">Ring the bell</button></div></div>`);
+  document.querySelectorAll('select[data-p]').forEach(sel => sel.onchange = () => { S.sched[+sel.dataset.p].s = sel.value; });
+  document.querySelectorAll('button[data-m]').forEach(b => b.onclick = () => { S.sched[+b.dataset.p].m = b.dataset.m; keepScroll(showPlanner); });
+  document.querySelectorAll('[data-seat]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.seat;
+    if (S.sel < 0) { if (S.seats[i] >= 0) S.sel = i; }
+    else { const a = S.sel; [S.seats[a], S.seats[i]] = [S.seats[i], S.seats[a]]; for (const j of [a, i]) if (S.seats[j] >= 0) S.kids[S.seats[j]].seat = { r: (j / COLS) | 0, c: j % COLS }; S.sel = -1; }
+    keepScroll(showPlanner);
+  });
+  document.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => { const key = b.dataset.buy; if (S.budget >= ITEMS[key].cost && !S.items[key]) { S.budget -= ITEMS[key].cost; S.items[key] = 1; sfx('good'); } keepScroll(showPlanner); });
+  $('bQuit').onclick = () => { savePlan(); S = null; title(); };
+  $('bStart').onclick = () => { audio(); savePlan(); startDay(); };
+}
+function keepScroll(fn) { const y = $('screen').scrollTop; fn(); $('screen').scrollTop = y; }
+function togglePause() {
+  if (!S || S.mode !== 'class') return;
+  S.paused = !S.paused;
+  if (S.paused) {
+    showScreen(`<div class="panel narrow center"><h2>Paused</h2><p class="sub">Week ${S.week}, day ${S.day}, period ${S.period + 1}</p><button class="btn" id="bRes">Resume</button><button class="btn alt" id="bQ">Quit to title</button><p class="note">Progress is saved at the start of each day.</p></div>`);
+    $('bRes').onclick = togglePause; $('bQ').onclick = () => { S = null; title(); };
+  } else hideScreen();
+}
+
+// ---------------------------------------------------------------- input
+function toView(e) { return [(e.clientX - OX) / SC, (e.clientY - OY) / SC]; }
+cv.addEventListener('pointermove', e => { if (!S || S.mode !== 'class') { hover = null; return; } const [x, y] = toView(e); hover = e.pointerType === 'mouse' ? kidAtPoint(x, y) : null; cv.style.cursor = hover && lookingAtClass() ? 'pointer' : 'default'; });
+cv.addEventListener('pointerdown', e => {
+  if (!S || S.mode !== 'class') return;
+  if (e.button === 2) { turn(); return; }
+  const [x, y] = toView(e), k = kidAtPoint(x, y);
+  if (k) clickKid(k); else if (!lookingAtClass()) tip('Press Space or TURN AROUND to look at the class.', 2);
+});
+cv.addEventListener('contextmenu', e => e.preventDefault());
+$('bTurn').onclick = () => turn();
+$('bOv').onclick = () => { if (S) { S.ov = (S.ov + 1) % 4; } };
+$('bPause').onclick = () => togglePause();
+$('bSnd').onclick = () => { muted = !muted; store.set('classact-mute', muted); if (master) master.gain.value = muted ? 0 : .8; $('bSnd').textContent = muted ? 'Muted' : 'Sound'; };
+$('bSnd').textContent = muted ? 'Muted' : 'Sound';
+addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'KeyS' || e.code === 'ArrowDown' || e.code === 'ArrowUp') { if (S && S.mode === 'class') { e.preventDefault(); turn(); } }
+  if (e.code === 'KeyO' || e.code === 'Tab') { if (S && S.mode === 'class') { e.preventDefault(); S.ov = (S.ov + 1) % 4; } }
+  if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && S && S.mode === 'class' && !S.paused) togglePause(); });
+
+// ---------------------------------------------------------------- loop
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (!SHOT) update(dt);
+  if (tipT > 0) { tipT -= dt; if (tipT <= 0) $('tip').classList.remove('on'); }
+  hudTick(); draw();
+  requestAnimationFrame(frame);
+}
+function stageShot() {
+  seed = 7;
+  const cl = makeClass();
+  S = { mode: 'shot', track: 'stem', subs: TRACKS.stem.s, week: 2, day: 2, period: 0, kids: cl.kids, seats: cl.seats, spare: [], items: { plants: 1, stickers: 1, books: 1, lab: 1 }, budget: 0, points: 0, strikes: 0, grades: [],
+    sched: [{ s: 'math', m: 'lecture' }], t: 3.2, pt: 20, teachT: 22, T: { facing: 'class', target: 'class', turnT: 0, x: 690, point: null, lookAt: 0 }, ov: 0, ripples: [], planes: [], floats: [], tips: {}, dayStats: {} };
+  const at = (r, cc) => kidAt(r, cc) || (() => { const k = S.kids.find(k => !k.used); k.used = 1; S.seats[S.seats.indexOf(k.id)] = -1; S.seats[r * COLS + cc] = k.id; k.seat = { r, c: cc }; return k; })();
+  const pl = at(2, 3); pl.act = { type: 'plane', t: .5, dur: 3, tg: [], dir: 1, thrown: false }; pl.caughtT = 0;
+  const wh = at(3, 1), wh2 = at(3, 2); wh.act = { type: 'whisper', t: 1, dur: 4, tg: [wh2], dir: 1 }; wh2.dis = 1; wh2.disDir = -1;
+  at(1, 0).tell = 'daydream'; at(2, 1).tell = 'sleep'; at(0, 4).tell = 'doodle';
+  const fc = at(1, 2); fc.act = { type: 'faces', t: 1, dur: 4, tg: [], dir: 1 };
+  const p = seatXY(2, 3); S.T.point = { x: p.x, y: p.y - 90 * p.s, t: 3.1 };
+  // the teacher must be drawn in the class pose; draw board with chalk written
+  draw(); // computes chalkPos
+  window.PC_READY = true;
+}
+window.CA = { get S() { return S; }, newGame, startDay, update, draw, turn, clickKid, catchKid, callOn, poseOf, seatXY, kidAt, target, avgKnow, weeklyTest, endDay, showPlanner, stageShot };
+if (SHOT) { stageShot(); hud(false); } else title();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
