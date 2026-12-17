@@ -1,6 +1,7 @@
 """Build the project-relative Pages site from top-level game folders."""
 from html import escape
 from html.parser import HTMLParser
+import base64
 import hashlib
 import json
 from pathlib import Path
@@ -405,6 +406,28 @@ def add_offline(page, depth):
     i = text.lower().rfind("</body>")
     page.write_text(text[:i] + snippet + text[i:] if i >= 0 else text + snippet, encoding="utf-8")
 
+def allow_candlelight_lane_inline_scripts(page):
+    """Permit only this game's two trusted build-time helper scripts.
+
+    Candlelight Lane deliberately has a strict source CSP. The Arcade Shelf
+    adds the hold-to-return control and offline registration after that policy,
+    so their exact script hashes are appended only to its packaged page.
+    """
+    text = page.read_text(encoding="utf-8-sig")
+    bodies = re.findall(r'<script\s+id="(?:arcade-home-script|arcade-offline)"[^>]*>(.*?)</script>', text, flags=re.I | re.S)
+    if len(bodies) != 2:
+        raise ValueError("Candlelight Lane needs the Arcade Shelf return and offline scripts")
+    hashes = " ".join("'sha256-" + base64.b64encode(hashlib.sha256(body.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")).digest()).decode("ascii") + "'" for body in bodies)
+    def add_hashes(match):
+        policy = match.group(2)
+        if "script-src" in policy.lower():
+            raise ValueError("Candlelight Lane source CSP unexpectedly defines script-src")
+        return match.group(1) + "script-src 'self' " + hashes + "; " + policy + match.group(3)
+    text, count = re.subn(r'(<meta\s+http-equiv="Content-Security-Policy"\s+content=")([^"]*)(")', add_hashes, text, flags=re.I)
+    if count != 1:
+        raise ValueError("Candlelight Lane needs one CSP meta tag")
+    page.write_text(text, encoding="utf-8")
+
 def write_service_worker(root, out):
     source = root / "sw.js"
     if not source.is_file(): return None
@@ -580,7 +603,11 @@ def build(root=ROOT):
     write_offline_lists(out, [rel for rel in entries if rel not in BYTE_EXACT_EXPERIMENTS])
     pages = [Path("index.html")] + ([Path("guides.html")] if guide_infos else []) + [Path(n) for n in INFO_PAGES if (out / n).is_file()] + [Path("guides") / f'{i["slug"]}.html' for i in guide_infos] + entries
     for rel in pages:
-        if rel not in BYTE_EXACT_EXPERIMENTS: add_offline(out / rel, len(rel.parts) - 1); add_notice(out / rel, rel)
+        if rel not in BYTE_EXACT_EXPERIMENTS:
+            add_offline(out / rel, len(rel.parts) - 1)
+            add_notice(out / rel, rel)
+            if rel.as_posix() == "candlelight-lane/candlelight-lane.html":
+                allow_candlelight_lane_inline_scripts(out / rel)
     offline = write_service_worker(root, out)
     write_game_guard(out, entries)
     for rel in pages:
