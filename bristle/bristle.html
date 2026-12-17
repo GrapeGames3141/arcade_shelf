@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Bristle · Painting studio</title>
+<link rel="stylesheet" href="studio.css">
+<script defer src="engine/paint.js"></script>
+<script defer src="engine/timeline.js"></script>
+<script defer src="studio.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="32" height="32" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+      <path d="M3 24C6 17 13 6 22 3L9 21 26 4 29 9 13 25 28 14 23 23 9 30 13 24 5 29 7 24 2 27Z"/>
+    </svg>Bristle
+  </div>
+  <div class="actions">
+    <button id="new" title="Create a new canvas" data-icon="plus">New</button>
+    <button id="open" title="Open a saved Bristle canvas" data-icon="open">Open</button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+    <button id="save" title="Save editable strokes (Ctrl+S)" data-icon="save">Save canvas</button>
+  </div>
+  <input id="title" aria-label="Painting title" maxlength="100" spellcheck="false">
+  <div class="actions end">
+    <button id="undo" data-icon="undo" title="Undo (Ctrl+Z)" aria-label="Undo"></button>
+    <button id="redo" data-icon="redo" title="Redo (Ctrl+Y)" aria-label="Redo"></button>
+    <span class="divider"></span>
+    <button id="help" data-icon="help" title="Studio guide and shortcuts" aria-label="Help"></button>
+    <button id="export" class="primary" data-icon="download">Export PNG</button>
+  </div>
+</header>
+<main>
+  <section id="work" aria-label="Workspace">
+    <div id="stage">
+      <div id="sheet">
+        <canvas id="canvas" aria-label="Painting surface"></canvas>
+        <div id="tip" hidden></div>
+      </div>
+      <div id="notice" role="status" hidden></div>
+    </div>
+    <div id="view">
+      <span id="dimensions"></span>
+      <div class="zoom">
+        <button id="minus" data-icon="minus" title="Zoom out" aria-label="Zoom out"></button>
+        <button id="fit" title="Fit canvas"></button>
+        <button id="plus" data-icon="plus" title="Zoom in" aria-label="Zoom in"></button>
+      </div>
+    </div>
+    <div id="transport">
+      <div class="line">
+        <button id="play" class="play" title="Replay strokes" aria-label="Replay" data-icon="play"></button>
+        <div class="track">
+          <div class="row">
+            <label for="seek" id="history">Stroke history</label>
+            <output id="count" for="seek"></output>
+          </div>
+          <input id="seek" aria-label="Stroke history" type="range" min="0" max="1" value="0">
+        </div>
+        <select id="passes" aria-label="Jump to the end of a painting pass" title="Jump to the end of a pass"></select>
+        <button id="add" title="Start a new painting pass" aria-label="New pass" data-icon="plus"></button>
+      </div>
+    </div>
+  </section>
+  <aside>
+    <section>
+      <div class="row"><h2>Brush</h2><button id="reset" class="small">Reset</button></div>
+      <div id="heads" role="group" aria-label="Brush shape"></div>
+      <div id="sliders"></div>
+    </section>
+    <section id="pigments">
+      <div class="row"><h2>Palette</h2>
+        <button id="pick" data-icon="drop" title="Sample a colour (Alt+click)" aria-label="Sample a colour"></button>
+      </div>
+      <div class="row active-color">
+        <input type="color" id="ink" aria-label="Custom brush colour" value="#eda642">
+        <input id="hex" aria-label="Hex brush colour" maxlength="7" spellcheck="false">
+        <button id="mixer" data-icon="mix">Mix</button>
+      </div>
+      <div id="swatches" role="group" aria-label="Pigments"></div>
+    </section>
+    <section id="surface">
+      <div class="row"><h2>Surface</h2><span id="wet"></span></div>
+      <button id="dry" data-icon="sun" title="Set all existing paint dry">Dry paint</button>
+    </section>
+  </aside>
+</main>
+<dialog id="create">
+  <form id="newForm">
+    <div class="row"><h1>New canvas</h1><button type="button" class="close" data-icon="x" aria-label="Close"></button></div>
+    <label>Title<input type="text" id="newTitle" placeholder="Untitled" maxlength="100"></label>
+    <label>Canvas size<select id="sizeChoice"><option>1440 × 1152</option><option>1152 × 1440</option><option>1600 × 900</option><option>1200 × 1200</option><option>2048 × 1536</option><option>800 × 640</option></select></label>
+    <div class="row"><label for="paper">Ground colour</label><input id="paper" type="color" value="#ead9bd"></div>
+    <div class="row footer"><button class="primary">Create</button></div>
+  </form>
+</dialog>
+<dialog id="passDialog">
+  <form id="passForm">
+    <div class="row"><h1>New pass</h1><button type="button" class="close" data-icon="x" aria-label="Close"></button></div>
+    <label>Pass name<input id="passName" type="text" maxlength="100" placeholder="Highlights"></label>
+    <label class="check"><input id="passDry" type="checkbox" checked> Dry existing paint first</label>
+    <p>Each pass marks a point in the painting’s history. Painting here replaces any later strokes.</p>
+    <div class="row footer"><button class="primary">Start pass</button></div>
+  </form>
+</dialog>
+<dialog id="mixDialog">
+  <div class="row"><h1>Mix pigments</h1><button class="close" data-icon="x" aria-label="Close"></button></div>
+  <div class="row colors">
+    <input type="color" id="a" aria-label="First pigment">
+    <output id="mixture"></output>
+    <input type="color" id="b" aria-label="Second pigment" value="#2d79bd">
+  </div>
+  <input type="range" id="ratio" aria-label="Proportion of second pigment" value="50">
+  <div class="row"><span id="partA"></span><span id="partB"></span></div>
+  <p>Choose a second pigment below or edit either colour above.</p>
+  <div id="choices"></div>
+  <div class="row footer"><button id="useMix" class="primary">Load mixture</button></div>
+</dialog>
+<dialog id="guide">
+  <div class="row"><h1>Studio guide</h1><button class="close" data-icon="x" aria-label="Close"></button></div>
+  <p>Paint with a mouse, touch or pen. Pen pressure adjusts the width. The pressure slider sets the maximum.</p>
+  <p><b>Load</b> determines how far a stroke travels before the brush runs dry. Lift to reload. <b>Flow</b> changes coverage. <b>Pickup</b> carries wet pigment into the stroke. <b>Angle</b> rotates the head relative to its path.</p>
+  <p><b>Dry paint</b> prevents the next stroke from lifting earlier pigment. Use <b>+</b> next to the pass menu to mark a new chapter. Scrub through history or replay it. Painting in the past replaces later marks.</p>
+  <p><b>Save canvas</b> keeps the strokes up to the playhead in an editable JSON file. <b>Export PNG</b> makes a flat image.</p>
+  <div class="keys">
+    <span>Sample colour</span><kbd>Alt + click</kbd><span>Move canvas</span><kbd>Space + drag</kbd>
+    <span>Zoom / fit</span><kbd>Wheel / 0</kbd><span>Brush size</span><kbd>[ &nbsp; ]</kbd>
+    <span>Undo / redo</span><kbd>Ctrl + Z / Y</kbd><span>Save study</span><kbd>Ctrl + S</kbd>
+  </div>
+</dialog>
+</body>
+</html>
