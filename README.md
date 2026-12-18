@@ -103,6 +103,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Block Quest Math | `blockquest/blockquest.html` | `http://127.0.0.1:8000/blockquest/blockquest.html` |
 | Candlelight Lane | `candlelight-lane/candlelight-lane.html` | `http://127.0.0.1:8000/candlelight-lane/candlelight-lane.html` |
 | Class Act | `classact/classact.html` | `http://127.0.0.1:8000/classact/classact.html` |
+| Formicarium | `formicarium/formicarium.html` | `http://127.0.0.1:8000/formicarium/formicarium.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 

@@ -32,6 +32,7 @@ SOURCE_ONLY_DIRS = {
     "tranqsafari": {"parts", "test", "art"},
     "salvagerun": {"parts", "test", "art"},
     "lineage": {"parts", "test"},
+    "formicarium": {"parts", "test"},
     "blockquest": {"test", "tools"},
 }
 BYTE_EXACT_EXPERIMENT_ENCODINGS = {
