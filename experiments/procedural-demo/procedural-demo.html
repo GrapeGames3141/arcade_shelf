@@ -140,7 +140,9 @@
     <button data-view="walk" aria-pressed="true">WALK</button>
     <button data-view="0" aria-pressed="false">AERIAL</button>
     <button data-view="1" aria-pressed="false">STRAND</button>
+    <button data-view="wash" aria-pressed="false">SHALLOWS</button>
     <button data-view="surf" aria-pressed="false">SURF</button>
+    <button data-view="photo" title="Hide controls (P). Press Escape or double-tap to return.">PHOTO</button>
     <button data-view="2" aria-pressed="false">REEF</button>
     <button data-view="falls" aria-pressed="false">FALLS</button>
     <button data-view="stream" aria-pressed="false">STREAM</button>
@@ -574,6 +576,7 @@ void main(){
   vec3 si=shoreInfo(world.xz);
   float band=shoreBand(si.x)*marine;
   float foam=0.,turbid=0.,foamLight=1.;
+  float shallowsMask=band*(1.-smoothstep(.10,.62,closeDepth));
   // A spilling section fans out down the face. Air entrained behind it
   // stretches into torn sheets and then separates into islands of bubbles.
   if(band>.001){
@@ -620,10 +623,23 @@ void main(){
     float shallowRoll=band*bore*smoothstep(.74,.97,cos(phase-.69))*(.69+.31*torn)*smoothstep(.016,.16,closeDepth)*(.63+.37*smoothstep(.18,.65,w.y));
     foam=max(foam,shallowRoll);
     foam*=mix(.72,1.,smoothstep(.20,.76,w.y))*(.52+.18*bubbles.a+.17*bubbles.r+.18*filaments.g+.16*flecks);
+    // A shallow sheet piles up at the terrain contact. Break its inner
+    // edge into centimetre-scale scallops and stretch bubbles down the beach.
+    float lipDepth=closeDepth+.037*(filaments.r-.5)+.016*(bubbles.g-.5);
+    float lip=1.-smoothstep(.012,.045+.043*eddy.g,lipDepth);
+    float streaks=texture(frothTex,(tailFlow+warp*.38-si.yz*.13*surge)*.83).r;
+    float pockets=.46*eddy.g+.30*filaments.r+.24*streaks;
+    float froth=smoothstep(.51,.66,pockets+.095*filaments.b+.09*(flecks-.5));
+    float veil=smoothstep(.38,.59,pockets)*(.12+.55*filaments.b+.28*bubbles.b);
+    float wash=max(lip*(.74+.26*flecks),max(froth,veil)*(.45+.46*front*front));
+    foam=mix(foam,foam*(.42+.54*froth),shallowsMask);
+    float trapped=smoothstep(.09,.68,lee)*(.23+.65*froth+.37*filaments.b);
+    foam=max(foam,band*spill*trapped*(1.-smoothstep(.28,.83,closeDepth)));
+    foam=max(foam,shallowsMask*bore*wash*(.69+.31*advance));
     foam=clamp(foam,0.,1.);
     turbid=band*spill*(.31+.58*wake+.23*eddy.g)*smoothstep(.01,.22,closeDepth);
     vec3 sediment=mix(vec3(.068,.23,.215),vec3(.255,.265,.174),shallows*.7+eddy.r*.25);
-    body=mix(body,sediment*down,clamp(turbid*.63,0.,.8));
+    body=mix(body,sediment*down,clamp(turbid*mix(.63,.19,shallowsMask),0.,.8));
     float greenWall=smoothstep(-1.28,.12,w.z)*(1.-smoothstep(.08,1.16,w.z))*smoothstep(.18,.92,front);
     body=mix(body,vec3(.003,.052,.030)*down,greenWall*(.42+.34*w.y));
     body+=vec3(.010,.105,.058)*down*max(0.,front)*band*(1.-spill);
@@ -649,8 +665,11 @@ void main(){
   c=mix(c,foamRad,foam);
   c=applyFog(c,world,eye);
   if(length(world.xz)>210.)c=mix(c,farSea(-V),smoothstep(210.,470.,length(world.xz)));
-  float seaA=mix(.98,smoothstep(.002,.052,closeDepth),shoreBand(si.x));
-  seaA=max(seaA,foam*smoothstep(-.003,.028,closeDepth));
+  // Preserve the actual grain, shadows and marks through clear water.
+  // Scattering and reflected sky gain opacity independently of the bed.
+  float clearSheet=1.-shallowsMask*.84*(1.-fres);
+  float seaA=mix(.98,clearSheet,shoreBand(si.x));
+  seaA=mix(seaA,1.,foam)*smoothstep(-.002,.016,closeDepth);
   emit(c,seaA,0.,0.);
 }`;
     const meshV = `#version 300 es
@@ -809,8 +828,14 @@ void main(){if(world.y<clipY)discard;if(leafFlag>.5||twigFlag>.5){float df=abs(d
       float past=coastalHeight(uv,coast,time-age,sea)-world.y;
       wet=max(wet,smoothstep(-.04,.025,past)*limit);
     }
-    float damp=max(wet,film)*beach;
-    base*=mix(vec3(1.),vec3(.77,.82,.85),damp);
+    // Surface porosity varies at both patch and grain scales. Keep
+    // the saturated margin irregular as the last film drains away.
+    float pores=.60*n(uv*2.3+grit2.rg*.44)+.26*n(uv*8.7)+.14*sandNear.r;
+    float stain=smoothstep(.14,.52,wet+.64*(pores-.5))*smoothstep(.0,.13,wet);
+    float damp=max(film,mix(wet,stain,sea*.76))*beach;
+    base*=mix(vec3(1.),vec3(.65,.61,.57),damp);
+    roughM=mix(roughM,.21,damp);
+    base*=1.+damp*(.16*(pores-.5)+.19*(sandNear.r-.5));
     // Reuse the six-sample wet history for only the first exposed moments:
     // scattered bubbles and a broken contact thread remain as the wash drains.
     float justWet=smoothstep(.07,.72,wet)*(1.-film)*smoothstep(-.16,.012,head);
@@ -3022,6 +3047,20 @@ precision highp float;in vec2 uv;uniform sampler2D src;out vec4 o;void main(){o=
         for (let k = 0; k < count; k++) { const along = (rr() - .5) * 9, across = -1.8 + rr() * 3.2, x = cx - sd.nz * along + sd.nx * across, z = cz + sd.nx * along + sd.nz * across, y = gridHeight(x, z), r = .25 + 1.05 * Math.pow(rr(), 1.6); if (y < -1.1) continue; boulder(x, z, y - r * .35, r, r * (.45 + .35 * rr()), r * (.65 + .4 * rr()), -.14); stoneRoots.push([x, z, r + .12]); seaRockCount++; }
       }
     }
+    // A fractured basalt ledge straddles the wash. Register each piece
+    // before the lee and contact bakes so it catches foam and casts shade.
+    for (const [x,z,r,h,aspect] of [
+      [110.36,-43.42,.89,.84,.77], [109.48,-43.08,.65,.62,.88],
+      [110.77,-44.01,.47,.46,.91], [109.98,-44.06,.37,.31,.72],
+      [111.53,-44.39,.54,.56,.76], [111.25,-44.85,.22,.27,.83],
+      [109.80,-44.68,.16,.14,.71], [109.53,-44.86,.11,.10,.89],
+      [109.34,-45.47,.19,.15,.74], [109.11,-45.54,.08,.08,.82],
+      [108.16,-43.58,.31,.28,.69], [108.46,-43.81,.12,.12,.79]
+    ]) {
+      boulder(x,z,gridHeight(x,z)-h*.14,r,h,r*aspect,-.055);
+      stoneRoots.push([x,z,r+.05]);
+      intertidalOutcrops++;
+    }
     // The G/B channels are a separate, directional water lee receiver.  It
     // is built only after every exposed stone root exists, then uploaded into
     // the already-created gust/shelter texture; R remains gust shelter.
@@ -4501,7 +4540,7 @@ void main(){vec3 N=normalize(normal);if(!gl_FrontFacing)N=-N;vec3 V=normalize(ey
     function activeButton(value) {
       document
         .querySelectorAll("button")
-        .forEach((b) => { if (b.dataset.view !== "mute" && b.dataset.view !== "storm" && b.dataset.view !== "trees" && b.dataset.view !== "quality") b.setAttribute("aria-pressed", String(b.dataset.view === value)); });
+        .forEach((b) => { if (b.dataset.view !== "photo" && b.dataset.view !== "mute" && b.dataset.view !== "storm" && b.dataset.view !== "trees" && b.dataset.view !== "quality") b.setAttribute("aria-pressed", String(b.dataset.view === value)); });
     }
     function snapExposure() { if (targets) targets.adaptFirst = true; }
     function setWalk() {
@@ -4510,9 +4549,9 @@ void main(){vec3 N=normalize(normal);if(!gl_FrontFacing)N=-N;vec3 V=normalize(ey
       hint.textContent = "WASD to walk · drag or arrows to look · Shift to move faster";
     }
     function landmark(kind) {
-      let p = kind === "surf" ? { x: 107.81, z: -48.34, yaw: -.71, pitch: -.115 } : kind === "grove" ? { x: 53.6, z: -35.6, yaw: .83, pitch: .19 } : kind === "falls" ? { x: -73.6, z: -53.5, yaw: Math.atan2(-65.3 + 73.6, -(-47.3 + 53.5)), pitch: .08 } : kind === "stream" ? streamPose : kind === "vent" ? lavaSourcePose : lavaCoastPose;
+      let p = kind === "wash" ? { x: 106.4, z: -47.1, yaw: 2.37, pitch: -.56 } : kind === "surf" ? { x: 107.81, z: -48.34, yaw: -.71, pitch: -.115 } : kind === "grove" ? { x: 53.6, z: -35.6, yaw: .83, pitch: .19 } : kind === "falls" ? { x: -73.6, z: -53.5, yaw: Math.atan2(-65.3 + 73.6, -(-47.3 + 53.5)), pitch: .08 } : kind === "stream" ? streamPose : kind === "vent" ? lavaSourcePose : lavaCoastPose;
       player.x = p.x; player.z = p.z; player.yaw = p.yaw; player.pitch = p.pitch;
-      setWalk(); hint.textContent = kind === "surf" ? "Surf · walk along the waterline or wade out to the breakers" : kind === "grove" ? "Grove clearing · follow the grassy lowland among the trees" : kind === "falls" ? "Falls trail · follow the bright stream downhill" : kind === "stream" ? "Headwater bank · follow the creek to the falls and sea" : kind === "vent" ? "Vent trail · the fissure feeds the downhill flow" : "Lava trail · follow the warm flow toward the sea";
+      setWalk(); hint.textContent = kind === "wash" ? "Shallows · P hides controls · Esc or double-tap to return" : kind === "surf" ? "Surf · walk along the waterline or wade out to the breakers" : kind === "grove" ? "Grove clearing · follow the grassy lowland among the trees" : kind === "falls" ? "Falls trail · follow the bright stream downhill" : kind === "stream" ? "Headwater bank · follow the creek to the falls and sea" : kind === "vent" ? "Vent trail · the fissure feeds the downhill flow" : "Lava trail · follow the warm flow toward the sea";
     }
     function setView(i) {
       view = i;
@@ -5146,8 +5185,25 @@ void main(){vec3 N=normalize(normal);if(!gl_FrontFacing)N=-N;vec3 V=normalize(ey
     );
     document
       .querySelectorAll("button")
-      .forEach((b) => (b.onclick = () => b.dataset.view === "walk" ? setWalk() : b.dataset.view === "mute" ? toggleSound() : b.dataset.view === "storm" ? toggleStorm() : b.dataset.view === "trees" ? toggleTrees() : b.dataset.view === "quality" ? cycleQuality() : b.dataset.view === "surf" || b.dataset.view === "grove" || b.dataset.view === "falls" || b.dataset.view === "stream" || b.dataset.view === "lava" || b.dataset.view === "vent" ? landmark(b.dataset.view) : setView(+b.dataset.view)));
+      .forEach((b) => (b.onclick = () => b.dataset.view === "photo" ? photoMode(true) : b.dataset.view === "walk" ? setWalk() : b.dataset.view === "mute" ? toggleSound() : b.dataset.view === "storm" ? toggleStorm() : b.dataset.view === "trees" ? toggleTrees() : b.dataset.view === "quality" ? cycleQuality() : b.dataset.view === "wash" || b.dataset.view === "surf" || b.dataset.view === "grove" || b.dataset.view === "falls" || b.dataset.view === "stream" || b.dataset.view === "lava" || b.dataset.view === "vent" ? landmark(b.dataset.view) : setView(+b.dataset.view)));
+    const overlay = document.getElementById("ui");
+    let lastTap = null;
+    function photoMode(on) {
+      overlay.hidden = on;
+      lastTap = null;
+      keys.clear();
+    }
+    addEventListener("pointerup", ev => {
+      if (!overlay.hidden) return;
+      if (lastTap && ev.timeStamp - lastTap.timeStamp < 380 &&
+          Math.hypot(ev.clientX-lastTap.clientX, ev.clientY-lastTap.clientY) < 32) photoMode(false);
+      else lastTap = ev;
+    });
     addEventListener("keydown", (x) => {
+      if (x.key.toLowerCase() === "p" || x.key === "Escape") {
+        if (!x.repeat) photoMode(x.key !== "Escape" && !overlay.hidden);
+        return;
+      }
       enableSound();
       if ("123".includes(x.key)) setView(+x.key - 1);
       if (x.key.toLowerCase() === "r") setWalk();
