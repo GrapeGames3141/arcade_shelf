@@ -12,8 +12,8 @@
   };
 
   function haul(blocks) {
-    return el('div', { class: 'haul' }, Object.entries(blocks).filter(([, n]) => n).map(([k, n]) =>
-      el('span', { class: 'haul-item' }, BQ.blocks.icon(BQ.blocks.kinds.find(b => b.id === k).looks[0][0], 40), el('b', {}, '+' + n), el('span', { class: 'haul-name' }, BQ.blocks.kinds.find(b => b.id === k).name))));
+    return el('div', { class: 'haul' }, Object.entries(blocks).filter(([, n]) => n > 0).map(([id, n]) =>
+      el('span', { class: 'haul-item' }, BQ.blocks.icon(id, 40), el('b', {}, '+' + n), el('span', { class: 'haul-name' }, (BQ.blocks.get(id) || { name: id }).name))));
   }
   const merge = (a, b) => { const o = Object.assign({}, a); for (const k in b) o[k] = (o[k] || 0) + b[k]; return o; };
 
@@ -29,7 +29,7 @@
   /* Square chips that fly out when something goes right. */
   function burst(host, look) {
     if (BQ.calm()) return;
-    const box = host.getBoundingClientRect(), src = BQ.blocks.texture(look, 'side');
+    const box = host.getBoundingClientRect(), src = BQ.blocks.chip(look);
     for (let i = 0; i < 16; i++) {
       const c = el('canvas', { class: 'chip', width: 4, height: 4 });
       c.getContext('2d').drawImage(src, -(i % 2) * 4, -(i % 4 > 1) * 4);
@@ -45,7 +45,7 @@
   BQ.screens.play = function (app, { quest: questId, level: n }) {
     const quest = BQ.quest(questId), level = quest.levels[n - 1], biome = BQ.biome(level.biome);
     const rng = BQ.rng(BQ.seedOverride || BQ.newSeed());
-    const mainLook = BQ.blocks.kinds.find(k => k.id === Object.keys(level.each)[0]).looks[0][0];
+    const mainLook = level.unlock || 'grass', prize = level.unlock && BQ.blocks.get(level.unlock);
     app.className = 'play biome-' + biome.id;
 
     const dots = Array.from({ length: level.problems }, () => el('i', {}));
@@ -96,8 +96,8 @@
       wrong(skill, tries) { slips++; BQ.save.skill(skill, 'wrong'); BQ.sound.play('think'); if (tries >= 2) hints.wiggle(); },
       solved({ sum, note: text }) {
         dots[count].className = 'done'; hints.sync(); clearSay();
-        const grit = slips > 0 ? 1 : 0, won = merge(level.each, grit ? { stone: 1 } : {});
-        BQ.save.addBlocks(won); Object.assign(total, merge(total, won));
+        const won = BQ.rewards.pile(level, rng), grit = slips > 0 ? BQ.rewards.slipBonus(level, rng) : null;
+        BQ.save.addBlocks(merge(won, grit || {})); Object.assign(total, merge(merge(total, won), grit || {}));
         const mood = slips && used ? 'both' : slips ? 'fixed' : used ? 'hint' : 'clean', problem = earlier[count];
         setTimeout(() => {
           if (!app.contains(scene)) return;                         // the player left already
@@ -106,7 +106,7 @@
           const close = sheet(
             el('p', { class: 'sum' }, sum), el('p', {}, text),
             el('p', { class: 'praise' }, rng.pick(PRAISE[mood])),
-            haul(won), grit ? el('p', { class: 'small' }, 'The extra stone is for fixing a slip yourself.') : null,
+            haul(won), grit ? el('div', { class: 'bonus' }, el('p', { class: 'small' }, 'Bonus for fixing a slip yourself:'), haul(grit)) : null,
             el('button', { class: 'btn btn-main', type: 'button', onclick: () => { close(); why ? explainIt(why) : onward(last); } }, why ? 'Explain it' : last ? 'Open the chest' : 'Next pile'));
         }, BQ.calm() ? 100 : 850);
       }
@@ -120,7 +120,7 @@
         if (o.right) {
           BQ.save.skill(questId + '.explain', missed ? 'right' : 'first'); BQ.sound.play('right');
           opts.forEach(b => { b.disabled = true; }); e.currentTarget.classList.add('picked-right');
-          const bonus = { [Object.keys(level.each)[0]]: 2 }; BQ.save.addBlocks(bonus); Object.assign(total, merge(total, bonus));
+          const bonus = BQ.rewards.explainBonus(level, rng); BQ.save.addBlocks(bonus); Object.assign(total, merge(total, bonus));
           tell.replaceChildren(o.why, haul(bonus)); go.hidden = false; go.focus({ preventScroll: true });
         } else {
           missed = true; BQ.save.skill(questId + '.explain', 'wrong'); BQ.sound.play('think');
@@ -134,11 +134,15 @@
     function onward(last) {
       count++;
       if (!last) return problem();
-      BQ.save.addBlocks(level.chest); Object.assign(total, merge(total, level.chest));
-      BQ.save.levelDone(questId, n); BQ.sound.play('chest'); burst(scene, BQ.blocks.kinds.find(k => k.id === Object.keys(level.chest)[0]).looks[0][0]);
-      const more = n < quest.levels.length;
+      const box = BQ.rewards.chest(level, rng), fresh = box.unlocked && BQ.blocks.get(box.unlocked);
+      BQ.save.addBlocks(box.haul); Object.assign(total, merge(total, box.haul));
+      BQ.save.levelDone(questId, n); BQ.sound.play(fresh ? 'unlock' : 'chest'); burst(scene, mainLook);
+      const more = n < quest.levels.length, tab = fresh && BQ.blocks.groups.find(g => g[0] === fresh.group)[1];
       const close = sheet(
-        el('h2', {}, `Level ${n} complete`), el('p', {}, `Everything you mined in ${level.title}:`), haul(total),
+        el('h2', {}, `Level ${n} complete`),
+        fresh ? el('div', { class: 'new-block' }, BQ.blocks.icon(fresh.id, 88),
+          el('div', {}, el('p', { class: 'where' }, 'New block unlocked'), el('p', { class: 'new-name' }, fresh.name), el('p', { class: 'small' }, `It's in the ${tab} tab when you build.`))) : null,
+        el('p', {}, `Everything you mined in ${level.title}:`), haul(total),
         el('div', { class: 'row' },
           el('button', { class: 'btn btn-main', type: 'button', onclick: () => { close(); more ? BQ.go('play', { quest: questId, level: n + 1 }) : BQ.go('base'); } }, more ? `Go to level ${n + 1}` : 'Build with it'),
           more ? el('button', { class: 'btn', type: 'button', onclick: () => { close(); BQ.go('base'); } }, 'Build my base') : null,
@@ -157,8 +161,10 @@
 
     problem();
     const close = sheet(el('p', { class: 'where' }, `${biome.name}, level ${n}`), el('h2', {}, level.title), el('p', {}, level.idea),
+      prize ? el('p', { class: 'unlock' }, BQ.blocks.icon(prize.id, 40), el('span', {}, BQ.rewards.owned(prize.id) ? `Play again to mine more ${prize.name.toLowerCase()}.` : `Finish this level to unlock ${prize.name.toLowerCase()}.`)) : null,
       el('button', { class: 'btn btn-main', type: 'button', onclick: () => close() }, 'Start'));
-    BQ._play = { get quest() { return quest_; }, get problem() { return earlier[count]; } };     // for the automatic play test
+    /* For the automatic play test: the taps that would answer the current step (or answer it wrongly). */
+    BQ._play = { get quest() { return quest_; }, get problem() { return earlier[count]; }, plan: wrong => quest_ && quest_.plan ? quest_.plan(wrong) : null };
 
     return () => { if (live) live.destroy(); live = null; };
   };

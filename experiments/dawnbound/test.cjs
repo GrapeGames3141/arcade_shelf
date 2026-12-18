@@ -12,7 +12,7 @@ const newGame=(seed=7)=>deal(dice(seed));
 const add=(g,role,slot,gender='',name='Tester')=>{const s=g.squads[0];s.m=s.m.filter(u=>u.slot!==slot);return s.m.push(unit(role,slot,name,gender))-1};
 // Give a soldier the record a class asks for.
 const prove=(u,r)=>{
- if(u.role==='recruit'){Object.assign(u.life,{ranks:[1,1,1],felled:[1,1,1],braved:20,grudge:1,healed:20});return}
+ if(u.role==='recruit'){Object.assign(u.life,{ranks:[1,1,1],felled:[1,1,1],braved:20,grudge:1,healed:20,unhurt:1});return}
  if(rankProof[r])u.trained[rankProof[r][0]]++;
  if(deeds[r]){const [k,n]=deeds[r][0];u.done[k]=n}
 };
@@ -79,16 +79,22 @@ for(const hall of ['m','f']){
   careers[hall].add(path.join('/'));
  }
 }
-assert.equal(careers.m.size,128);assert.equal(careers.f.size,128);
+assert.equal(careers.m.size,128);assert.equal(careers.f.size,124);
 
-// The halls are the same size at every step, and neither opens the other's doors.
-for(const [tier,size] of [[schools,8],[specialists,16],[masters,10],[legends,6],[myths,4]])
- for(const hall of ['m','f'])assert.equal(tier.filter(r=>!only[r]||only[r]===hall).length,size);
+// The halls share no class past Recruit, and no branch crosses from one hall to the other.
+for(const [tier,m,f] of [[schools,8,7],[specialists,16,14],[masters,10,8],[legends,6,6],[myths,4,3]]){
+ assert.ok(tier.every(r=>only[r]),'shared class in '+tier);
+ assert.equal(tier.filter(r=>only[r]==='m').length,m);assert.equal(tier.filter(r=>only[r]==='f').length,f);
+}
 for(const r of Object.keys(branches)){
  const [m,f]=['m','f'].map(gender=>nextFor({gender},r));
- if(!only[r])assert.equal(m.length,f.length,r);
- if(![...forms,'hollow','recruit','vampire','banshee','revenant','lich','barrow'].includes(r))assert.equal((only[r]==='f'?f:m).length,2,r);
+ if(!only[r]&&r!=='recruit')assert.equal(m.length,f.length,r);
+ if(only[r]&&human({role:r}))for(const x of branches[r])assert.equal(only[x],only[r],r+' to '+x);
+ const n=(only[r]==='f'?f:m).length;
+ if(![...forms,'hollow','recruit','vampire','banshee','revenant','lich','barrow'].includes(r))assert.ok(n===2||n===3&&['cleric','charm'].includes(r),r);
 }
+assert.deepEqual(nextFor({gender:'m'},'recruit').sort(),[...schools].filter(r=>only[r]==='m').sort());
+assert.deepEqual(nextFor({gender:'f'},'recruit').sort(),[...schools].filter(r=>only[r]==='f').sort());
 // Nobody is ever asked for something their class cannot do from the ranks that count.
 for(const p of Object.keys(branches))for(const r of branches[p])if(deeds[r]){
  const stances=(rankProof[r]||[0,1,2]).map(i=>ability({role:p},i)[2]),heals=fx=>['heal','allheal'].includes(fx);
@@ -101,15 +107,17 @@ for(const p of Object.keys(branches))for(const r of branches[p])if(deeds[r]){
  assert.equal(open('m',{}),'');assert.equal(open('f',{}),'');
  assert.equal(open('m',{ranks:[1,0,0]}),'knight');assert.equal(open('f',{ranks:[1,0,0]}),'spear');
  assert.equal(open('m',{ranks:[0,1,0]}),'bolt');assert.equal(open('f',{ranks:[0,1,0]}),'bow');
- assert.equal(open('m',{ranks:[0,0,1]}),'mage');assert.equal(open('f',{ranks:[0,0,1]}),'mage');
+ assert.equal(open('m',{ranks:[0,0,1]}),'mage');assert.equal(open('f',{ranks:[0,0,1]}),'mystic');
  assert.equal(open('m',{ranks:[1,0,0],felled:[1,0,0],braved:12}),'axe,guard,knight');assert.equal(open('f',{ranks:[1,0,0],felled:[1,0,0],braved:12}),'amazon,spear');
- assert.equal(open('f',{ranks:[0,1,0],felled:[0,1,0]}),'blade,bow');assert.equal(open('m',{ranks:[0,1,0],felled:[0,1,0]}),'blade,bolt');assert.equal(open('f',{ranks:[0,0,1],healed:8,grudge:1}),'cleric,hedge,mage');assert.equal(open('m',{ranks:[0,0,1],healed:8}),'friar,mage');
- assert.equal(open('f',{ranks:[1,0,1],healed:8}),'bard,cleric,mage,spear');
+ assert.equal(open('f',{ranks:[0,1,0],felled:[0,1,0]}),'bow');assert.equal(open('m',{ranks:[0,1,0],felled:[0,1,0]}),'blade,bolt');assert.equal(open('f',{ranks:[0,0,1],healed:8,grudge:1}),'cleric,hedge,mystic');assert.equal(open('m',{ranks:[0,0,1],healed:8}),'friar,mage');
+ assert.equal(open('f',{ranks:[0,1,0],unhurt:1}),'bow,dance');assert.equal(open('m',{ranks:[0,1,0],unhurt:1}),'bolt');
+ assert.equal(open('f',{ranks:[1,1,1],felled:[1,1,1],braved:20,grudge:1,healed:20,unhurt:1}),'amazon,bow,cleric,dance,hedge,mystic,spear');
+ assert.equal(open('f',{ranks:[1,0,1],healed:8}),'cleric,mystic,spear');
  const u=unit('recruit',0,'Tester','m');u.xp=4;u.life.braved=7;u.life.ranks=[1,0,0];
  assert.equal(requirement(u,'guard'),'Endure 7 / 12 damage in front · 4 / 20 XP');assert.equal(requirement(u,'cleric'),'Women only');
 }
 // Drilling is camp work. It counts as one plain battle in the rank a recruit stands in.
-for(const [slot,m,f] of [[0,'knight','spear'],[4,'bolt','bow'],[8,'mage','mage']])for(const gender of ['m','f']){
+for(const [slot,m,f] of [[0,'knight','spear'],[4,'bolt','bow'],[8,'mage','mystic']])for(const gender of ['m','f']){
  const g=newGame(),k=add(g,'recruit',slot,gender),u=g.squads[0].m[k];
  assert.ok(rites(g,0,k,'drill'));assert.equal(g.gold,55);assert.equal(u.xp,XP[0]);
  assert.deepEqual(nextFor(u).filter(r=>!requirement(u,r)),[gender==='m'?m:f]);
@@ -131,7 +139,7 @@ for(const [slot,m,f] of [[0,'knight','spear'],[4,'bolt','bow'],[8,'mage','mage']
 
 // Each playable class has three working stances. Battle playback reconstructs all HP exactly.
 const playable=new Set([...Object.keys(branches),...Object.values(branches).flat(),'wyrm']);
-assert.equal(playable.size,100);
+assert.equal(playable.size,108);
 for(const role of playable){
  assert.ok(tierOf(role)>0,role);
  if(!['recruit','drake'].includes(role))assert.ok(discipline[role]||traits[role],role);
@@ -169,7 +177,7 @@ for(const role of playable){
  assert.equal(tune.find(e=>e.slot===0).changes[0].diff,-9);assert.equal(duel([unit('bard',0,'Tester'),unit('guard',1,'Other')],[dummy('imp',8)]).events.find(e=>e.slot===1&&e.side===0).changes[0].diff,-12);
  // Crowns cover the squad.
  const soak=r=>-first(duel([taught('bow','',0),unit(r,8,'Tester')],[dummy()]),1).changes[0].diff;
- assert.equal(soak('recruit'),9);assert.equal(soak('king'),7);assert.equal(soak('sunlord'),6);assert.equal(soak('sunlady'),8);assert.equal(soak('ever'),8);
+ assert.equal(soak('recruit'),9);assert.equal(soak('king'),7);assert.equal(soak('sunlord'),6);assert.equal(soak('sunlady'),9);assert.equal(soak('ever'),8);
  const lift=r=>-first(duel([unit('bow',0,'Tester'),unit(r,8,'Other')],[dummy('imp')]),0,0).changes[0].diff;
  assert.equal(lift('recruit'),6);assert.equal(lift('queen'),8);assert.equal(lift('sunlord'),7);assert.equal(lift('sunlady'),9);
  const last=r=>-duel([unit('bow',0,'Tester'),unit(r,8,'Other')],[dummy('imp')]).events.find(e=>e.side===0&&e.slot===0&&e.round===3).changes[0].diff;
@@ -190,7 +198,7 @@ for(const role of playable){
  // Round-start talents.
  assert.equal(hit(duel([unit('recruit',0,'Tester'),unit('moon',8,'Other')],[dummy()]),'Moonlight').length,2);
  assert.equal(hit(duel([unit('recruit',0,'Tester'),unit('dawnwyrm',4,'Other')],[dummy()]),'Warm light').length,2);
- assert.deepEqual(hit(duel([unit('starmother',8,'Tester')],[dummy('imp')]),'Falling stars').map(e=>e.changes[0].diff),[-5,-5,-5]);
+ assert.deepEqual(hit(duel([unit('starmother',8,'Tester')],[dummy('imp')]),'Silver rain').map(e=>e.changes[0].diff),[-5,-5,-5]);
  assert.deepEqual(hit(duel([unit('worldfire',8,'Tester')],[dummy('imp')]),'Wildfire').map(e=>e.changes[0].diff),[-4,-4,-4]);
  const turns=r=>[1,2,3].map(n=>duel([unit(r,3,'Tester')],[dummy('imp')]).events.filter(e=>e.side===0&&e.round===n).length);
  assert.deepEqual(turns('starfather'),[2,1,1]);assert.deepEqual(turns('stormcrown'),[2,1,1]);assert.deepEqual(turns('magus'),[1,1,1]);
@@ -201,6 +209,26 @@ for(const role of playable){
  assert.equal(scales('wight','witch',3),7);assert.equal(scales('barrow','lord',0),8);assert.equal(scales('pale','brute',0),2);
  assert.equal(duel([unit('skylord',2,'Tester'),unit('knight',0,'Other')],[dummy()]).events[0].slot,2);
  assert.equal(ability(taught('magus','mage'),1)[1],33);assert.equal(ability(unit('banshee',3,'Tester'),1)[1],16);assert.equal(ability(taught('starfather','mage'),1)[1],37);
+ // The women's arts. A charm costs the foe its next turn, once a battle; a blessing heals and wards;
+ // a Dancer slips the first single blow each round; a Mystic's spells mend; the Fae queen's Glamour finds a new foe each round.
+ const lull=duel([unit('siren',0,'Tester')],[dummy()]),swoon=hit(lull,'Charmed');
+ assert.equal(swoon.length,1);assert.equal(swoon[0].fx,'charmed');assert.deepEqual(swoon[0].changes.map(h=>h.diff),[0]);
+ assert.equal(lull.events.filter(e=>e.side===1&&e.round===1).length,1);assert.ok(lull.events.some(e=>e.side===1&&e.round>1&&e.changes[0].diff<0));
+ const glam=duel([unit('fae',6,'Tester')],[dummy(),dummy('imp',3)]),marks=hit(glam,'Glamour').map(e=>e.changes[0].slot);
+ assert.deepEqual(marks,[0,3]);assert.equal(hit(glam,'Charmed').length,2);
+ const sore=()=>{const u=unit('recruit',0,'Other');u.hp=10;return u};
+ const blessed=duel([sore(),unit('uni',3,'Tester')],[dummy()]);
+ assert.ok(blessed.events.filter(e=>e.fx==='bless').every(e=>e.changes[0].slot===0&&e.changes[0].diff===12));
+ assert.ok(blessed.events.some(e=>e.side===1&&e.changes[0].blocked&&!e.changes[0].miss));
+ const twirl=duel([unit('dance',0,'Tester')],[dummy()]);
+ assert.equal(twirl.events.filter(e=>e.side===1&&e.changes[0].miss).length,3);assert.equal(twirl.sides[0][0].hp,twirl.sides[0][0].max);
+ assert.ok(duel([unit('dance',0,'Tester')],[dummy('witch',6)]).events.filter(e=>e.side===1).every(e=>!e.changes[0].miss&&e.changes[0].diff<0));
+ assert.deepEqual(first(duel([sore(),unit('mystic',3,'Tester')],[dummy()]),0,3).changes.map(h=>h.team+':'+h.diff),['1:-11','0:3']);
+ assert.deepEqual(hit(duel([sore(),unit('aurora',6,'Tester')],[dummy()]),'Northern lights').map(e=>e.round+':'+e.changes[0].diff),['2:-3','2:3','3:-3']);
+ assert.deepEqual(hit(duel([unit('recruit',0,'Other'),unit('sunlady',6,'Tester')],[dummy()]),'Thorns').map(e=>e.changes[0].diff),[-4,-4,-4]);
+ const worn=unit('guard',0,'Other');worn.hp=12;
+ assert.deepEqual(hit(duel([worn,unit('grace',6,'Tester')],[dummy()]),'Morning star').map(e=>e.round+':'+e.changes[0].diff),['2:9']);
+ assert.equal(hit(duel([unit('recruit',0,'Other'),unit('sunlady',6,'Tester')],[dummy('witch',6)]),'Thorns').length,0);
 }
 
 // Drakes grow three times. No step asks about gender.
@@ -237,7 +265,7 @@ for(const young of branches.drake)for(const old of branches[young])for(const las
 // Recruits are luck: about half men and half women, always a spare name, never a repeat.
 {
  const roll=dice(3),taken=[],met={m:0,f:0};
- for(let n=0;n<150;n++){const u=enlist(taken,0,roll);met[u.gender]++;assert.ok(!taken.includes(u.name));taken.push(u.name);assert.equal(nextFor(u).length,8);assert.ok(u.look>=1&&u.look<=27)}
+ for(let n=0;n<150;n++){const u=enlist(taken,0,roll);met[u.gender]++;assert.ok(!taken.includes(u.name));taken.push(u.name);assert.equal(nextFor(u).length,u.gender==='m'?8:7);assert.ok(u.look>=1&&u.look<=27)}
  assert.ok(met.m>50&&met.f>50,JSON.stringify(met));
 }
 
@@ -398,7 +426,7 @@ for(const young of branches.drake)for(const old of branches[young])for(const las
  assert.equal(relicBlock(s.m[m],'crown'),'Living humans only');
  assert.ok(useRelic(g,0,w,'veil'));assert.equal(s.m[w].role,'banshee');
  // the oathstone
- const u=s.m[r];assert.ok(!fits(u,'knight'));assert.ok(useRelic(g,0,r,'oath'));assert.ok(u.sworn&&fits(u,'knight'));assert.equal(relicBlock(u,'oath'),'Already sworn');assert.equal(nextFor(u).length,13);
+ const u=s.m[r];assert.ok(!fits(u,'knight'));assert.ok(useRelic(g,0,r,'oath'));assert.ok(u.sworn&&fits(u,'knight'));assert.equal(relicBlock(u,'oath'),'Already sworn');assert.equal(nextFor(u).length,15);
  // sworn soldiers can take the other hall's relic as well
  Object.assign(u,{role:'paladin',school:'knight'});g.relics.veil=1;assert.equal(relicBlock(u,'veil'),'');
  deploy(g);assert.ok(!useRelic(g,0,r,'crown'),'relics are used in camp');
@@ -621,6 +649,7 @@ function campaign(seed){
   camp();log.tries++;assert.ok(deploy(g),'someone can always lead');
   const won=field();fails=won?0:fails+1;
   encamp(g,won,roll);chronicle(g);
+  assert.ok(everyone(g).every(u=>tierOf(u.role)>0&&(!only[u.role]||only[u.role]===u.gender||u.sworn)),'every soldier holds a class open to them');
   assert.ok(g.squads.length<=squadCap(g)||g.tour>1);assert.ok(g.squads.every(s=>s.m.length&&s.m.length<=5&&new Set(s.m.map(u=>u.slot)).size===s.m.length));
  }
  return {g,log};
@@ -645,4 +674,4 @@ assert.ok(held.size>=60,'classes held across four plain campaigns: '+held.size);
  assert.equal(g.enemies[1][0].max,roles.imp[1]-5+40);
 }
 
-console.log('Passed 256 living careers (128 in each hall, six classes deep), 100 classes across three ranks, random captains, leaders of the third tier, ten sound maps, camp, recruits, transfers, side missions, relics, drakes, the dead, raids, the bridge, sieges and four whole campaigns ('+runs.map(r=>r.log.tries+' battles, '+r.log.fights+' fights').join('; ')+').');
+console.log('Passed 252 living careers (128 for men and 124 for women, six classes deep, the halls sharing nothing past Recruit), 108 classes across three ranks, charms, blessings and dodges, random captains, leaders of the third tier, ten sound maps, camp, recruits, transfers, side missions, relics, drakes, the dead, raids, the bridge, sieges and four whole campaigns ('+runs.map(r=>r.log.tries+' battles, '+r.log.fights+' fights').join('; ')+').');

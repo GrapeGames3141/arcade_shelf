@@ -27,3 +27,13 @@ The user's verdict on version 1: stuff reproduces too fast, the interface and th
 - Where we now differ from the 1997 game, and why: a species can leap past a rival's species (or one whose time is over) for the summed cost. Without it, two rivals could hold every gateway species and a clade sat at one species for the whole game.
 - Interface: Windows 95 style windows. Creature Command (portrait, likes, how the land here suits it, bars, orders), Species (the three shares, with what it is evolving into first), a real Tree of Life diagram, Clades, Field Notes, World Map with a "where it can live" view. Docked panel with tabs on a phone.
 - Fewer taps: tap the ground to move; "Whole species" orders; a warning button when a species is evolving toward nothing; attack and train buttons on a selected rival.
+
+## Third pass (2026-12-18): graphics
+The user asked to upgrade the graphics. No rule changes; everything is in the renderer.
+
+- Creatures: each species is built from its body plan as a skeleton plus soft parts blended into one continuous skin (signed-distance blend, surface nets), skinned to the bones and animated: sprawling, erect and two-legged walk cycles, grazing, looking round, breathing, tail sway, swimming strokes, wing beats, fight lunges. Rigid extras ride on the bones: eyes, teeth, horns, frills, sails, plates, armour, tail clubs and spikes, tusks, trunks, ears, wings, flippers, flukes, crests, spears and clothing for sapient species. Hides keep their mottled, spotted, banded or scaly patterns, now continuous over the whole body. Three detail levels by distance.
+- Plants between the camera and an animal thin out in a small circle around it, so animals stay visible in the Carboniferous forests.
+- Clade markers: a thin ring in the clade colour instead of a solid disc; the selected animal gets a pulsing yellow ring and a rim glow.
+- Post-processing: 4x multisampling, ambient occlusion (contact shadows under animals and plants, darker valleys when zoomed out), bloom on sun glints, fire and lava, era colour grading.
+- Ground and water: sand ripples, mud with standing water, leaf litter, snow on flat ground, rock strata, darker hollows; sunlight caustics on shallow sea floors; surf lines, ragged shore foam and sun glitter on the water.
+- Plants: leafy foliage with ragged edges and dappled shadows, fern fronds, grass tufts, feathery conifer tiers, forked scale-tree crowns. A ground-cover layer near the camera follows the eras (fronds before grasses, grass after about 66 Mya) and thins where animals graze. Far plants are drawn coarser to keep phones usable.

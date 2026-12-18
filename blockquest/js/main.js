@@ -23,6 +23,7 @@
   document.addEventListener('gesturestart', e => e.preventDefault());
   document.addEventListener('dblclick', e => e.preventDefault());
 
+  BQ.rewards.sync();                         // finished levels always own their blocks
   const start = () => BQ.go('map');
   if (document.fonts && document.fonts.load) document.fonts.load('20px "Block Quest"').then(start, start); else start();
 })();

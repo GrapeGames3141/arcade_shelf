@@ -2,7 +2,7 @@
 
 Open [dawnbound.html](dawnbound.html) in a browser. This one file contains the art, animation, sounds and simulation. It runs offline, and saves locally if the browser allows storage. The menu can start a new campaign, retreat from a battle or toggle sound.
 
-This version is a ten-battle campaign. It starts fresh under a new save name. A save from the older single-map game stays in the browser untouched, but is not carried over.
+This version is a ten-battle campaign with separate class trees for men and women. The new rules require a fresh campaign. Older saves remain in the browser, and the sound setting carries over.
 
 ## The campaign
 
@@ -30,7 +30,7 @@ Sites are camps, villages, farms, mills, watchtowers, abbeys, standing stones, m
 
 ## Camp
 
-Camp shows the map of the battle ahead. Tap a site to scout its garrison and what it gives. Tap the banner at the top for the briefing. **March** starts the battle.
+Camp shows the map of the battle ahead. Tap a site to scout its garrison and what it gives. Tap the banner at the top for the briefing. **Begin battle** starts the battle.
 
 * **Recruit** adds a raw recruit to the selected squad, or to the reserve if the squad is full. A recruit costs 30 gold at first and more later. Later recruits arrive with some experience (see below), but still choose a school by what they do for you.
 * **Formation** sets ranks. In camp it also has **Transfer**, which moves a soldier to another squad, to the reserve or to the head of a new squad.
@@ -77,13 +77,13 @@ Relics are rare transforms. Use one from a soldier's **Class paths**, in camp. I
 | Grave brand | The same | Revenant |
 | Oathstone | Any living human | Stays the same class, and may train in both halls from then on |
 
-Every class can be had by the end of the tenth battle: by promotion, by capture, by raising the fallen or by relic. The class chart counts how many of the 100 the company has held, and marks them with a gold dot.
+Every class can be had by the end of the tenth battle: by promotion, by capture, by raising the fallen or by relic. The class chart counts how many of the 108 the company has held, and marks them with a gold dot.
 
 ## On the map
 
 A raid is already marching when the battle starts. Tap the red banner to see its ranks and next destination. Raiders seize unguarded sites and leave garrisons behind.
 
-* Select a squad card, tap a site and confirm the order. Squads move independently. Tap pause to plan. After an encounter, resume time or issue new orders.
+* Select a squad card and tap a site. On an open road the squad sets off at once; a guarded site or a choice of roads opens the battle plan first. Squads move independently. Tap pause to plan. After an encounter, resume time or issue new orders.
 * Race the enemy to a site or intercept head-on along its route. Stationary squads defend automatically. Resting squads cannot defend. A rest takes eight seconds and heals surviving troops.
 * When several paths are open, use **Reroute** before confirming a march. In river battles the bridge is the only way across, for both armies. Hold it and no raid reaches your bank.
 * Villages, farms and mines pay gold the first time you take them: 25 in the first battle and 2 more in each battle after, and half as much again from a mine. A beaten raid pays 20, rising the same way. Shrines, abbeys and sanctuaries heal the whole army once. One site in each battle sends a volunteer.
@@ -106,19 +106,20 @@ Open **Formation** and tap a soldier to inspect all three rank actions. Tap a se
 
 ### First promotion: earned, not picked
 
-At 20 XP a recruit joins a school for free, but only one that their service has opened. One battle usually opens one to three of the eight. Serving longer as a recruit opens more.
+At 20 XP a recruit joins a school for free, but only one that their service has opened. Men choose among eight schools and women among seven of their own. One battle usually opens one to three. Serving longer as a recruit opens more.
 
 | What the recruit did | Men | Women |
 |---|---|---|
 | Fought in front | Knight | Spearmaiden |
 | Endured 12 damage in front | Squire | Amazon |
 | Felled a foe in front | Brawler | |
-| Fought in the middle | Arbalist | Ranger |
-| Felled a foe from the middle | Duelist | Duelist |
-| Fought in the rear | Adept | Adept |
+| Fought in the middle | Arbalist | Huntress |
+| Felled a foe from the middle | Duelist | |
+| Finished a battle unhurt in front or middle | | Dancer |
+| Fought in the rear | Adept | Mystic |
 | Restored 8 health | Friar | Cleric |
 | Finished a battle below half health | | Hedge witch |
-| Fought in two different ranks | Minstrel | Minstrel |
+| Fought in two different ranks | Minstrel | |
 
 In camp, a **Drill** takes a raw recruit to 20 XP for 15 gold and counts as one plain battle in the rank they hold. A soldier can also change school in camp for 15 gold, only to a school their career has earned. XP stays.
 
@@ -134,25 +135,36 @@ Classes come slower than they used to. A soldier used all campaign reaches the t
 | Legend | 5 | 270 | 45 | 2 |
 | Myth | 6 | 370 | 60 | 3 |
 
-Each step offers two classes. Each class also asks for service in the right rank and a deed done in the current class. A Reaver must fell a foe in front, a Saint must restore 16 health, a Siegemaster must deal 30 damage. The chart lists them all and **Class paths** shows progress. A star marks a soldier who is ready. Promotions can be taken at any time, in camp or on the map.
+Each step offers two classes, except that a Cleric and an Enchantress choose among three. Each class also asks for service in the right rank and a deed done in the current class. A Reaver must fell a foe in front, a Saint must restore 16 health, a Siegemaster must deal 30 damage. The chart lists them all and **Class paths** shows progress. A star marks a soldier who is ready. Promotions can be taken at any time, in camp or on the map.
 
 Drakes are captured on side missions. A drake grows at 20, 160 and 270 XP and does not need deeds. An elder drake can lead.
 
 ## Two halls, one army
 
-Gender decides which classes a soldier can learn, in the manner of Ogre Battle 64. Symbols beside each name show it. Both halls are the same size at every step, with 128 full careers each. The game has 100 playable classes.
+Gender decides which classes a soldier can learn, in the manner of Ogre Battle 64. Symbols beside each name show it. The halls share nothing past Recruit. Men have 44 classes and 128 full careers; women have 38 classes and 124 careers, and fight differently: they charm, bless, dodge and heal where the men's hall leans on armor and weight. The game has 108 playable classes.
 
-| | Men only ♂ | Open to everyone | Women only ♀ |
-|---|---|---|---|
-| School | Knight, Squire, Brawler, Friar, Arbalist | Duelist, Minstrel, Adept | Spearmaiden, Amazon, Ranger, Cleric, Hedge witch |
-| Specialist | Paladin, Reaver, Bastion, Lancer, Berserker, Beast tamer, Brewmaster, Monk, Sapper, Marksman, Blademaster, Skald, Puppeteer | Nightblade, Trickster, Starcaller | Skylancer, Shieldmaiden, Gladiatrix, Shieldbreaker, Hawkeye, Warden, Saint, Inquisitor, Herbalist, Curseweaver, Blade dancer, Siren, Oracle |
-| Master | Marshal, Warchief, Beastlord, Grand abbot, Siegemaster, Archmage | Sword saint, Sun knight, Runelord, Maestro | Valkyrie, Titaness, Sky hunter, High druid, High priestess, Wyrd sister |
-| Legend | Dawn king, Dragon knight, Colossus, Grand magus | Dawnblade, Worldsinger | Dawn queen, Seraph, Fateweaver, Moon witch |
-| Myth | Sun emperor, Starfather | Daybringer, Everguard | Sun empress, Starmother |
-| Undead | Vampire, Dread lord | Hollow, Boneguard, Wight, Shade, Revenant, Barrow lord, Lich, Reaper, Pale rider | Banshee, Night queen |
+| | Men only ♂ | Women only ♀ |
+|---|---|---|
+| School | Knight, Squire, Brawler, Friar, Arbalist, Duelist, Minstrel, Adept | Spearmaiden, Amazon, Huntress, Mystic, Cleric, Hedge witch, Dancer |
+| Specialist | Paladin, Reaver, Bastion, Lancer, Berserker, Beast tamer, Brewmaster, Monk, Sapper, Marksman, Blademaster, Nightblade, Skald, Trickster, Puppeteer, Starcaller | Pegasus knight, Shieldmaiden, Rose knight, Unicorn knight, Hawkeye, Warden, Oracle, Enchantress, Saint, Shrine maiden, Herbalist, Curseweaver, Blade dancer, Siren |
+| Master | Marshal, Warchief, Beastlord, Grand abbot, Siegemaster, Archmage, Sword saint, Sun knight, Runelord, Maestro | Valkyrie, Falcon knight, Princess, High priestess, High druid, Wyrd sister, Sorceress, Muse |
+| Legend | Dawn king, Dragon knight, Colossus, Grand magus, Dawnblade, Worldsinger | Seraph, Rose queen, Moon witch, Fateweaver, Aurora, Fae queen |
+| Myth | Sun emperor, Starfather, Daybringer, Everguard | Rose empress, Moon goddess, Lady of light |
+| Undead | Vampire, Dread lord | Banshee, Night queen |
+
+The rest of the dead (Hollow, Boneguard, Wight, Shade, Lich, Barrow lord, Revenant, Reaper, Pale rider) take anyone.
 
 * A school talent stays for life. Legends and myths add one of their own. The Colossus draws every single attack to itself, the Fateweaver finishes foes left below a quarter health, and the Everguard lets no ordinary blow take more than 8.
+* **Charm** (Siren, Enchantress, Princess, Sorceress, Muse, Rose knight, Rose queen and the Fae queen's Glamour) hits a foe and costs it its next turn. Each foe can be charmed only once a battle.
+* **Blessings** (Unicorn knight, Shrine maiden, High priestess, Lady of light) heal the most wounded ally and halve the next blow to the squad.
+* A **Dancer**, and anyone trained in that school, slips the first single blow aimed at her each round. Blows that strike the whole squad still land.
+* A **Mystic**'s spells also mend the most wounded ally for 3.
+* The Rose empress's thorns hurt any foe that strikes her squad up close. The Aurora's northern lights burn foes and mend the squad as rounds two and three begin, and the Lady of light's morning star heals everyone at those moments.
 * A soldier sworn on an Oathstone may follow either tree.
+
+## How they look
+
+Every soldier has their own looks from the day they join: hair style and color, skin, eyes and, for men, a beard. The same looks appear in the portrait and on the field. Women and men have their own faces and builds. Each class has its own dress, headgear and weapons. The women's hall dresses for the work: gowns, veils and flowers for its casters and queens, leathers for its hunters and plate for its knights, including the Rose empress and the Lady of light. The men's hall runs to plate, hoods and heavier arms. Knights of the sky and the unicorn ride, the dead and the drakes have shapes of their own, and figures breathe, wind up and strike in battle.
 
 ## Recover the fallen
 
@@ -170,6 +182,6 @@ Fights last up to three rounds. Keep a higher fraction of starting health to win
 
 ## Checks and previews
 
-Run `node test.cjs` for the local simulation checks. It covers every career, the ten maps, camp, leaders, side missions, relics, sieges and four whole campaigns played by a plain, cautious player. This development experiment stays out of the public arcade.
+Run `node test.cjs` for the local simulation checks. It covers every career, the ten maps, camp, leaders, side missions, relics, sieges and four whole campaigns played by a plain, cautious player. The game is listed under Strategy on The Arcade Shelf.
 
 [Camp](camp.png) · [The ten maps](maps.png) · [Map](map.png) · [Side missions](missions.png) · [Formation](formation.png) · [First class](promotion.png) · [Men's classes](classes.png) · [Women's classes](classes-women.png) · [Undeath](undeath.png) · [Resurrection](resurrection.png) · [Siege](siege.png) · [Battle](battle.png)

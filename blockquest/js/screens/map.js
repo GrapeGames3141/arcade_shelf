@@ -1,5 +1,6 @@
 /* The world map: one long strip of land that steps down from the sunny Plains to
-   the lava far below, with a mine track running through all five biomes. */
+   the lava far below, with a mine track running through all five biomes.
+   Each biome has a sign with your progress; the card lists that biome's ten levels. */
 (function () {
   const el = BQ.el, LONG = 50, WIDE = 7, TRACK = 3;
 
@@ -65,33 +66,57 @@
   BQ.screens.map = function (app) {
     app.className = 'map';
     const quest = BQ.quest(BQ.save.data.quest) || BQ.quests[0], world = build();
-    let chosen = BQ.nextLevel(quest), hw = 14;
+    const biomeOf = n => Math.max(0, BQ.biomes.findIndex(b => b.id === quest.levels[n - 1].biome));
+    const levelsIn = b => quest.levels.map((l, k) => k + 1).filter(n => biomeOf(n) === b);
+    const done = n => BQ.save.timesDone(quest.id, n) > 0;
+    let chosen = BQ.nextLevel(quest), shown = biomeOf(chosen), hw = 14;
     const back = el('canvas', { class: 'map-sky', 'aria-hidden': 'true' }), view = el('canvas', { class: 'map-land', 'aria-hidden': 'true' });
     const track = el('div', { class: 'map-track' }, view), roll = el('div', { class: 'map-roll' }, track), card = el('section', { class: 'map-card', 'aria-live': 'polite' });
 
-    /* Each level sits on the track: two per biome, at columns 2 and 7. */
-    const column = n => Math.floor((n - 1) / 2) * 10 + ((n - 1) % 2 ? 7 : 2);
-    const stops = quest.levels.map((l, i) => {
-      const n = i + 1, open = BQ.isOpen(quest, n), done = BQ.save.timesDone(quest.id, n) > 0;
-      return el('button', { class: `stop ${done ? 'done' : open ? 'open' : 'locked'}`, type: 'button', 'aria-label': `Level ${n}, ${l.title}${done ? ', finished' : open ? '' : ', locked'}`,
-        onclick: () => { BQ.sound.play('tap'); chosen = n; show(); follow(); } }, String(n));
-    });
-    track.append(...stops);
+    /* One sign per biome, standing on the track in the middle of it. */
+    const firstOpen = b => levelsIn(b).find(n => !done(n) && BQ.isOpen(quest, n)) || levelsIn(b)[0];
+    const pickBiome = b => { BQ.sound.play('tap'); shown = b; chosen = firstOpen(b); show(); follow(); };
+    const signs = BQ.biomes.map((b, i) => el('button', { class: 'biome-sign', type: 'button', onclick: () => pickBiome(i) }, el('b', {}, b.name), el('span', {})));
+    track.append(...signs);
 
-    const inv = el('div', { class: 'stock', 'aria-label': 'Blocks you have' }, BQ.blocks.kinds.map(k => el('span', { title: k.name }, BQ.blocks.icon(k.looks[0][0], 26), el('b', {}, String(BQ.save.data.blocks[k.id] || 0)))));
-    const head = el('div', { class: 'map-head' }, el('h1', {}, 'Block Quest Math'), inv, el('div', { class: 'row' }, el('button', { class: 'btn', type: 'button', onclick: () => BQ.go('base') }, 'My base'), BQ.soundButton()));
-    /* With more than one quest type, buttons under the title switch the track between them. */
+    const total = Object.values(BQ.save.data.blocks).reduce((t, k) => t + (k > 0 ? k : 0), 0), kinds = Object.keys(BQ.save.data.owned).length;
+    const inv = el('div', { class: 'stock', 'aria-label': `You have ${total} blocks of ${kinds} kinds` },
+      BQ.rewards.newest(4).map(id => BQ.blocks.icon(id, 26)), el('b', {}, `${BQ.num(total)} blocks, ${kinds} kinds`));
+    const head = el('div', { class: 'map-head' }, el('h1', {}, 'Block Quest Math'), inv,
+      el('div', { class: 'row' }, el('button', { class: 'btn', type: 'button', onclick: () => BQ.go('base') }, 'My base'), BQ.soundButton()));
+    /* With more than one quest type, buttons under the title switch the map between them. */
     if (BQ.quests.length > 1) head.append(el('div', { class: 'row' }, BQ.quests.map(q => el('button', { class: 'btn' + (q === quest ? ' on' : ''), type: 'button', 'aria-pressed': String(q === quest),
       onclick: () => { BQ.save.data.quest = q.id; BQ.save.write(); BQ.go('map'); } }, q.name))));
     app.replaceChildren(back, roll, head, card);
 
+    function levelButton(n) {
+      const l = quest.levels[n - 1], state = done(n) ? 'done' : BQ.isOpen(quest, n) ? 'open' : 'locked';
+      return el('button', { class: `lv ${state}${n === chosen ? ' chosen' : ''}`, type: 'button', 'aria-pressed': String(n === chosen),
+        'aria-label': `Level ${n}, ${l.title}${state === 'done' ? ', finished' : state === 'locked' ? ', locked' : ''}`,
+        onclick: () => { BQ.sound.play('tap'); chosen = n; show(); } }, el('b', {}, String(n)), l.unlock ? BQ.blocks.icon(l.unlock, 22) : null);
+    }
     function show() {
-      const l = quest.levels[chosen - 1], open = BQ.isOpen(quest, chosen), b = BQ.biome(l.biome);
-      stops.forEach((s, i) => s.classList.toggle('chosen', i === chosen - 1));
-      card.replaceChildren(el('p', { class: 'where' }, `${quest.name}, level ${chosen}, ${b.name}`), el('h2', {}, l.title),
+      const nums = levelsIn(shown), l = quest.levels[chosen - 1], open = BQ.isOpen(quest, chosen), prize = l.unlock && BQ.blocks.get(l.unlock);
+      signs.forEach((s, i) => {
+        const ns = levelsIn(i), dn = ns.filter(done).length;
+        s.lastChild.textContent = `${dn}/${ns.length}`;
+        s.classList.toggle('chosen', i === shown); s.classList.toggle('done', dn === ns.length);
+        s.setAttribute('aria-label', `${BQ.biomes[i].name}: ${dn} of ${ns.length} levels done`);
+      });
+      const next = BQ.nextLevel(quest);
+      card.replaceChildren(...[
+        el('div', { class: 'biome-nav' },
+          el('button', { class: 'btn btn-arrow', type: 'button', 'aria-label': 'Previous biome', disabled: shown === 0, onclick: () => pickBiome(shown - 1) }, '<'),
+          el('h2', {}, BQ.biomes[shown].name),
+          el('span', { class: 'biome-count' }, `${nums.filter(done).length} of ${nums.length} done`),
+          el('button', { class: 'btn btn-arrow', type: 'button', 'aria-label': 'Next biome', disabled: shown === BQ.biomes.length - 1, onclick: () => pickBiome(shown + 1) }, '>')),
+        el('div', { class: 'level-grid' }, nums.map(levelButton)),
+        el('h3', {}, `Level ${chosen}: ${l.title}`),
         el('p', {}, open ? l.idea : `Finish level ${chosen - 1} to open this one.`),
-        open ? el('button', { class: 'btn btn-main', type: 'button', onclick: () => BQ.go('play', { quest: quest.id, level: chosen }) }, 'Play')
-             : el('button', { class: 'btn', type: 'button', onclick: () => { chosen = BQ.nextLevel(quest); show(); follow(); } }, `Go to level ${BQ.nextLevel(quest)}`));
+        prize ? el('p', { class: 'unlock' }, BQ.blocks.icon(prize.id, 34), el('span', {}, BQ.rewards.owned(prize.id) ? `${prize.name}: unlocked. Play again to mine more.` : `Finish it to unlock ${prize.name.toLowerCase()}.`)) : null,
+        open ? el('button', { class: 'btn btn-main', type: 'button', onclick: () => BQ.go('play', { quest: quest.id, level: chosen }) }, done(chosen) ? 'Play again' : 'Play')
+             : el('button', { class: 'btn', type: 'button', onclick: () => { chosen = next; shown = biomeOf(next); show(); follow(); } }, `Go to level ${next}`)
+      ].filter(Boolean));   // a level with no block to unlock leaves a gap, which the page would print as "null"
     }
 
     function size() {
@@ -107,15 +132,15 @@
       const lit = [];
       for (const c of world.list) { B.draw(g, c.look, c.x, c.y, c.z, hw, ox, oy); if (c.decal) B.draw(g, c.decal, c.x, c.y, c.z, hw, ox, oy); if (B.looks[c.look].glow) lit.push(c); }
       lit.forEach(c => B.glow(g, c.look, c.x, c.y, c.z, hw, ox, oy, 2.4));
-      stops.forEach((s, i) => { const x = column(i + 1), p = B.at(x + .5, TRACK + .5, world.topAt(x) + 1, hw); s.style.left = ox + p[0] + 'px'; s.style.top = oy + p[1] + 'px'; });
+      signs.forEach((s, i) => { const x = i * 10 + 5, p = B.at(x + .5, TRACK + .5, world.topAt(x) + 1, hw); s.style.left = ox + p[0] + 'px'; s.style.top = oy + p[1] + 'px'; });
       /* On a phone the land is larger than the screen, so it scrolls between the title and the card. */
       const small = w > wide;
-      roll.style.padding = small ? `${head.offsetTop + head.offsetHeight + 60}px 30px ${H - card.offsetTop + 50}px` : '0';
+      roll.style.padding = small ? `${head.offsetTop + head.offsetHeight + 70}px 70px ${H - card.offsetTop + 30}px` : '0';
       follow(true);
     }
     function follow(jump) {
-      const me = stops[chosen - 1], top = head.offsetTop + head.offsetHeight;
-      roll.scrollTo({ left: track.offsetLeft + me.offsetLeft - roll.clientWidth / 2, top: track.offsetTop + me.offsetTop - (top + card.offsetTop) / 2 - 30, behavior: jump || BQ.calm() ? 'auto' : 'smooth' });
+      const s = signs[shown], top = head.offsetTop + head.offsetHeight;
+      roll.scrollTo({ left: track.offsetLeft + s.offsetLeft - roll.clientWidth / 2, top: track.offsetTop + s.offsetTop - (top + card.offsetTop) / 2, behavior: jump || BQ.calm() ? 'auto' : 'smooth' });
     }
     const watch = new ResizeObserver(size); watch.observe(app);
     show(); size();

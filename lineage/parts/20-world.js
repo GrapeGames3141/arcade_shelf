@@ -5,7 +5,7 @@ const N=96,CS=4,WS=N*CS,VN=193,VST=WS/(VN-1);
 let SEAL=0;                        // sea level in world units (rises in hothouse eras, falls in ice ages)
 const HG=new Float32Array(VN*VN),HN=new Float32Array(VN*VN),HF=new Float32Array(VN*VN),VBUF=new Float32Array(VN*VN*6),WBUF=new Float32Array(VN*VN*3);
 const CE=new Float32Array(N*N),CBM=new Float32Array(N*N),CCO=new Uint8Array(N*N);
-const COLS=new Float32Array(VN*VN*3);
+const COLS=new Float32Array(VN*VN*3),MATS=new Float32Array(VN*VN*4),TAO=new Float32Array(VN*VN);
 let PLATES=[],WSEED=1;
 function fbm(x,y,o){let a=.5,s=0,n=0;for(let i=0;i<o;i++){s+=a*vnoise(x,y);n+=a;x=x*2.03+17.1;y=y*2.03+9.7;a*=.5}return s/n}
 function Hs(x,z){x=clamp(x/VST,0,VN-1.001);z=clamp(z/VST,0,VN-1.001);const i=x|0,j=z|0,fx=x-i,fz=z-j,k=j*VN+i;
@@ -53,7 +53,11 @@ function commitHeights(){
     const nx=hl-hr,nz=hu-hd,ny=2*VST,l=Math.hypot(nx,ny,nz);
     VBUF[o]=i*VST;VBUF[o+1]=y;VBUF[o+2]=j*VST;VBUF[o+3]=nx/l;VBUF[o+4]=ny/l;VBUF[o+5]=nz/l;
     WBUF[k*3]=i*VST;WBUF[k*3+1]=y;WBUF[k*3+2]=j*VST}
-  updateTerrainGeometry(VBUF);updateWater(WBUF);
+  // hollows and valley floors are darker: compare each point with the mean height around it at two radii
+  for(let j=0;j<VN;j++)for(let i=0;i<VN;i++){const k=j*VN+i,y=HG[k];let a1=0,a2=0;
+    for(let q=0;q<8;q++){const an=q*.785,cx=Math.cos(an),cz=Math.sin(an),i1=clamp(i+Math.round(cx*2),0,VN-1),j1=clamp(j+Math.round(cz*2),0,VN-1),i2=clamp(i+Math.round(cx*6),0,VN-1),j2=clamp(j+Math.round(cz*6),0,VN-1);a1+=HG[j1*VN+i1];a2+=HG[j2*VN+i2]}
+    TAO[k]=clamp(1-Math.max(0,a1/8-y)*.2-Math.max(0,a2/8-y)*.08+Math.max(0,y-a2/8)*.03,.4,1.08)}
+  updateTerrainGeometry(VBUF);updateWater(WBUF);updateTerrainAO(TAO);
   for(let j=0;j<N;j++)for(let i=0;i<N;i++)CE[j*N+i]=H((i+.5)*CS,(j+.5)*CS);
   coastDist()}
 function coastDist(){CCO.fill(9);const q=new Int32Array(N*N);let tail=0;for(let k=0;k<N*N;k++)if(CE[k]<=SEAL){CCO[k]=0;q[tail++]=k}

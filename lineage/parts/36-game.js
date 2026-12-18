@@ -56,7 +56,7 @@ function step(dt){if(G.state!=='play')return;G.t+=dt;G.mya=Math.max(0,G.mya-dt*M
     if(!G.over&&G.clades.length>1&&human.alive&&G.clades.slice(1).every(c=>!c.alive)){G.over={winner:0,mya:G.mya,bySurvival:true};G.state='end';narrate('Every rival clade has died out. Your lineage is the last one standing.','good')}
     if(G.mya<=0&&!G.over){const s=sortedClades()[0];G.over={winner:s.id,mya:0,byScore:true};G.state='end';narrate('The present day. Nobody became sapient, so the points decide it. '+pickLine(NOONE),'')}}}
 function newGame(o){G.seed=o.seed||((Math.random()*9999)|0)+1;G.scen=o.scen|0;G.rivals=clamp(o.rivals==null?2:o.rivals,0,5);G.diff=o.diff==null?1:o.diff;
-  const sc=SCENARIOS[G.scen];G.mya=G.mya0=sc.mya;G.t=0;G.cr.length=0;CMAP.clear();OCC.fill(-1);OWN.fill(-1);G.log=[];G.narr=[];G.over=null;G.sel=null;G.firstFight=false;G.msTaken={};G.evT=0;G.evW=0;G.impact=null;G.cats=null;G.nextVolc=40+Math.random()*40;G.lastScore=0;G.acc=0;G.focus=null;
+  const sc=SCENARIOS[G.scen];G.mya=G.mya0=sc.mya;G.t=0;G.cr.length=0;CMAP.clear();OCC.fill(-1);OWN.fill(-1);G.log=[];G.narr=[];G.over=null;G.sel=null;G.firstFight=false;G.msTaken={};G.evT=0;G.evW=0;G.impact=null;G.cats=null;G.nextVolc=40+Math.random()*40;G.lastScore=0;G.acc=0;G.focus=null;G.noVeg=false;
   SEAL=climateAt(G.mya).sea;genWorld(G.seed,G.mya);ASH=0;FLORA_GRASS=smooth(66,25,G.mya);G.cb=null;updateClimate(G.mya,0,0);CPL.set(CPLC);CPY.set(CPYC);recolor();G.vegDirty=true;G.clim=-9;G.terra=G.mya;
   const starters=SP.filter(s=>s.start.includes(sc.start));let pi=o.starter!=null&&SP[o.starter]&&SP[o.starter].start.includes(sc.start)?o.starter:starters[0].idx;
   const pool=starters.filter(s=>s.idx!==pi).sort(()=>Math.random()-.5);G.clades=[];const used=[];

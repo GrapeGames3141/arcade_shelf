@@ -2,26 +2,30 @@
 const hsl=(h,s,l)=>{const f=n=>{const k=(n+h*12)%12,a=s*Math.min(l,1-l);return l-a*Math.max(-1,Math.min(k-3,9-k,1))};return[f(0),f(8),f(4)]};
 const mix3=(a,b,t)=>[lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)];
 function Bx(sx,sy,sz,x,y,z,c,m){mPush();mT(x,y,z);mS(sx,sy,sz);P(BOX,c,m);mPop()}
-function Sp(sx,sy,sz,x,y,z,c,m){mPush();mT(x,y,z);mS(sx,sy,sz);P(SPH,c,m);mPop()}
+function Sp(sx,sy,sz,x,y,z,c,m){mPush();mT(x,y,z);mS(sx,sy,sz);P(PLOD?SPHL:SPH,c,m);mPop()}
 function Cn(r,h,x,y,z,c,m){mPush();mT(x,y,z);mS(r,h,r);P(CONE,c,m);mPop()}
 function Cy(r,h,x,y,z,c,m){mPush();mT(x,y,z);mS(r,h,r);P(CYL,c,m);mPop()}
 const _b3=new Float32Array(9);
 function limbT(x0,y0,z0,x1,y1,z1,r,c,m){const dx=x1-x0,dy=y1-y0,dz=z1-z0,l=Math.hypot(dx,dy,dz)||1e-3;m3fromY(_b3,dx/l,dy/l,dz/l);mPush();mT(x0,y0,z0);mM3(_b3);mS(r,l,r);P(TAP,c,m);mPop()}
 function limb(x0,y0,z0,x1,y1,z1,r,c,m){const dx=x1-x0,dy=y1-y0,dz=z1-z0,l=Math.hypot(dx,dy,dz)||1e-3;m3fromY(_b3,dx/l,dy/l,dz/l);mPush();mT(x0,y0,z0);mM3(_b3);mS(r,l,r);P(CYL,c,m);mPop()}
 // ---- plants ----
-let PLSNOW=false;
-function Pl(kind,s,rot,c0){mPush();mRY(rot);
+let PLSNOW=false,PLOD=0;   // PLOD: the plant is far from the camera, so draw it with fewer, coarser pieces
+// foliage uses material 8.x: lumpy clumps with ragged, leafy edges (the fraction varies the pattern)
+function Pl(kind,s,rot,c0){mPush();mRY(rot);const fo=8.05+((rot*3.7)%1+1)%1*.9,bark=[.36,.29,.22];
   switch(kind){
-  case 0:for(let i=0;i<6;i++){mPush();mRY(i/6*TAU);mT(0,0,.1*s);mRX(.9-(i%2)*.25);Cn(.12*s,1.1*s,0,0,0,c0,0);mPop()}break;                                  // fern
-  case 1:{const h=1.15*s;Cy(.06*s,h,0,0,0,[.5,.62,.3],0);for(let k=1;k<4;k++)for(let i=0;i<4;i++){mPush();mT(0,h*k/4,0);mRY(i/4*TAU+k);mRX(1.15);Cn(.045*s,.42*s,0,0,0,c0,0);mPop()}}break; // horsetail
-  case 2:{const h=4.2*s;Cy(.2*s,h,0,0,0,[.42,.34,.28],0);for(let i=0;i<7;i++){mPush();mT(0,h,0);mRY(i/7*TAU);mRX(.9);Cn(.07*s,1.5*s,0,0,0,c0,0);mPop()}Cn(.1*s,1.2*s,0,h,0,c0,0)}break; // scale tree
-  case 3:{const h=3.6*s;Cy(.13*s,h*.35,0,0,0,[.33,.24,.17],0);for(let i=0;i<3;i++)Cn((1.15-i*.3)*s,(1.7-i*.2)*s,0,h*.18+i*.95*s,0,c0,PLSNOW?1:0)}break;  // conifer
-  case 4:{Cy(.2*s,.9*s,0,0,0,[.4,.33,.25],0);for(let i=0;i<9;i++){mPush();mT(0,.9*s,0);mRY(i/9*TAU);mRX(1.15);Cn(.1*s,1.5*s,0,0,0,c0,0);mPop()}}break; // cycad
-  case 5:{const h=2.4*s;Cy(.15*s,h,0,0,0,[.36,.27,.2],0);Sp(1.15*s,.95*s,1.15*s,0,h+.5*s,0,c0,3);Sp(.85*s,.72*s,.85*s,.6*s,h+.1*s,.3*s,mix3(c0,[0,.1,0],.15),3)}break; // broadleaf
-  case 6:for(let i=0;i<5;i++){mPush();mRY(i/5*TAU);mT(0,0,.07*s);mRX(.35);Cn(.05*s,.7*s,0,0,0,c0,0);mPop()}break;                       // grass
+  case 0:mPush();mS(.8*s,.72*s,.8*s);P(FROND,c0,0);mPop();break;                                                                     // fern
+  case 1:{const h=1.15*s;Cy(.06*s,h,0,0,0,[.5,.62,.3],0);if(!PLOD)for(let k=1;k<4;k++)for(let i=0;i<4;i++){mPush();mT(0,h*k/4,0);mRY(i/4*TAU+k);mRX(1.15);Cn(.045*s,.42*s,0,0,0,c0,0);mPop()}}break; // horsetail
+  case 2:{const h=4.4*s,tc=[.38,.34,.26];limbT(0,0,0,0,h,0,.17*s,tc,3);                                                                 // scale tree: forked crown with leafy tufts
+    for(let i=0;i<3;i++){const a=i/3*TAU+.4,bx=Math.cos(a)*.75*s,bz=Math.sin(a)*.75*s;limbT(0,h*.96,0,bx,h+.75*s,bz,.1*s,tc,3);
+      Sp(.26*s,.5*s,.26*s,bx,h+1.05*s,bz,c0,fo);if(!PLOD)for(let k=0;k<5;k++){mPush();mT(bx,h+.75*s,bz);mRY(k/5*TAU+a);mRX(2.1);Cn(.04*s,.75*s,0,0,0,mix3(c0,[.2,.3,.1],.2),0);mPop()}}}break;
+  case 3:{const h=3.6*s;limbT(0,0,0,0,h*.55,0,.14*s,[.33,.24,.17],0);for(let i=0;i<(PLOD?3:4);i++)Cn((1.2-i*.24-(PLOD?.08:0))*s,(1.45-i*.18+(PLOD?.25:0))*s,0,h*.14+i*(PLOD?.95:.72)*s,0,c0,PLSNOW?1:fo)}break;  // conifer
+  case 4:{Cy(.2*s,.9*s,0,0,0,[.4,.33,.25],3);const nl=PLOD?5:9;for(let i=0;i<nl;i++){mPush();mT(0,.9*s,0);mRY(i/nl*TAU);mRX(1.15);Cn(.1*s,1.5*s,0,0,0,c0,0);mPop()}}break; // cycad
+  case 5:{const h=2.3*s;limbT(0,0,0,0,h,0,.17*s,bark,0);limbT(0,h*.7,0,.55*s,h+.35*s,.1*s,.07*s,bark,0);limbT(0,h*.75,0,-.45*s,h+.3*s,-.2*s,.07*s,bark,0);   // broadleaf
+    Sp(.82*s,.7*s,.82*s,0,h+.55*s,0,c0,fo);for(let i=0;i<(PLOD?2:4);i++){const a=i/4*TAU+.5;Sp(.46*s,.42*s,.46*s,Math.cos(a)*.55*s,h+.2*s+(i%2)*.18*s,Math.sin(a)*.55*s,mix3(c0,[0,.08,0],.1*(i%2)),fo+.01*i)}}break;
+  case 6:mPush();mS(1.3*s,.95*s,1.3*s);P(TUFT,c0,0);mPop();break;                                                                       // grass
   case 7:{Cy(.16*s,1.3*s,0,0,0,c0,0);Cy(.1*s,.6*s,.28*s,.5*s,0,c0,0);Cy(.1*s,.5*s,-.26*s,.7*s,0,c0,0)}break;                          // succulent
-  case 8:for(let i=0;i<5;i++){mPush();mRY(i/5*TAU);mT(.12*s,0,0);mRX(.12);Cn(.04*s,1.6*s,0,0,0,c0,0);mPop()}break;                     // reeds
-  case 9:Sp(.45*s,.3*s,.45*s,0,.2*s,0,c0,0);Sp(.3*s,.22*s,.3*s,.3*s,.15*s,.2*s,c0,0);break;                                            // shrub
+  case 8:mPush();mS(.5*s,1.8*s,.5*s);P(TUFT,c0,0);mPop();break;                                                                         // reeds
+  case 9:Sp(.5*s,.38*s,.5*s,0,.3*s,0,c0,fo);Sp(.36*s,.3*s,.36*s,.32*s,.2*s,.18*s,c0,fo+.03);Sp(.32*s,.28*s,.32*s,-.26*s,.18*s,-.2*s,c0,fo+.06);break;   // shrub
   case 10:{Cy(.1*s,2.2*s,0,0,0,[.3,.27,.25],0);limb(0,1.4*s,0,.7*s,2.1*s,0,.04*s,[.3,.27,.25],0);limb(0,1.1*s,0,-.6*s,1.8*s,.2*s,.04*s,[.3,.27,.25],0)}break; // dead tree
   case 11:Sp(.55*s,.36*s,.48*s,0,.14*s,0,c0,3);break;                                                                          // boulder
   }mPop()}

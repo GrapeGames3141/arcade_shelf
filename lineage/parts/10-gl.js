@@ -39,7 +39,7 @@ layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in m
 uniform mat4 uVP,uSVP;uniform float uSway,uT;out vec3 vW,vN,vL,vS;out vec4 vC;
 `+GLSL_NOISE+`
 void main(){vec3 p=aP,n=aN;float m=aC.a;
- if(m>2.5&&m<4.5){float f=m<3.5?2.4:6.5,a=m<3.5?.17:.1;vec3 q=aP*f;float e=.15,n0=n3(q);
+ if(m>2.5&&m<4.5||m>7.9){float f=m>7.9?2.1:m<3.5?2.4:6.5,a=m>7.9?.24:m<3.5?.17:.1;vec3 q=aP*f;float e=.15,n0=n3(q);
   vec3 g=vec3(n3(q+vec3(e,0,0))-n0,n3(q+vec3(0,e,0))-n0,n3(q+vec3(0,0,e))-n0)/e*f;
   p+=aN*(n0-.5)*a;g-=aN*dot(g,aN);n=normalize(aN-g*a);}
  vec4 w=aM*vec4(p,1.);
@@ -48,8 +48,14 @@ void main(){vec3 p=aP,n=aN;float m=aC.a;
  vN=mat3(aM)*(n/s2);vW=w.xyz;vL=aP;vC=aC;vec4 s=uSVP*w;vS=s.xyz*.5+.5;gl_Position=uVP*w;}`;
 const FS_INST=`#version 300 es
 `+GLSL_COMMON+`
-in vec3 vW,vN,vL,vS;in vec4 vC;out vec4 o;
-void main(){vec3 N=normalize(vN);vec3 alb=vC.rgb;float m=vC.a,spec=.05;
+in vec3 vW,vN,vL,vS;in vec4 vC;out vec4 o;uniform float uSway;uniform vec4 uOcc[24];uniform int uOccN;
+void main(){
+ if(uSway>.5&&uOccN>0){float dd=0.;for(int i=0;i<24;i++){if(i>=uOccN)break;vec4 c=uOcc[i];vec2 d=gl_FragCoord.xy-c.xy;float r=dot(d,d)/(c.z*c.z);if(r<1.&&gl_FragCoord.z<c.w)dd=max(dd,1.-r);}
+  if(dd>0.&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))<min(.92,dd*2.4))discard;}
+ vec3 N=normalize(vN);vec3 alb=vC.rgb;float m=vC.a,spec=.05;
+ if(m>7.9){vec3 V=normalize(uCam-vW);float n=n3(vL*4.3+fract(m)*17.),ne=n3(vL*12.+3.),edge=1.-abs(dot(N,V));
+  if(n+ne*.32<.33+edge*.5)discard;alb*=.68+.55*n;float sh=shadow(vS,dot(N,uSun))*cloud(vW);vec3 c=shade(alb,N,vW,sh,.03);
+  c+=alb*uSunC*pow(max(dot(-V,uSun),0.),2.)*.4*sh;o=vec4(fin(c,vW),1.);return;}
  if(m>.5&&m<1.5){float sn=smoothstep(.18,.5,vL.y+(n3(vW*1.7)-.5)*.55)*smoothstep(-.2,.25,N.y);alb=mix(alb*(.7+.6*n3(vW*3.1)),vec3(.94,.96,1.),sn);}
  else if(m>1.5&&m<2.5){o=vec4(fin(alb*uEmis,vW),1.);return;}
  else if(m>2.5&&m<3.5){alb*=.9+.12*n3(vL*7.);spec=.22;}
@@ -62,8 +68,12 @@ void main(){vec3 N=normalize(vN);vec3 alb=vC.rgb;float m=vC.a,spec=.05;
  float sh=shadow(vS,dot(N,uSun))*cloud(vW);
  o=vec4(fin(shade(alb,N,vW,sh,spec),vW),1.);}`;
 const VS_DEPTH=`#version 300 es
-layout(location=0)in vec3 aP;layout(location=2)in mat4 aM;uniform mat4 uSVP;
-void main(){gl_Position=uSVP*(aM*vec4(aP,1.));}`;
+layout(location=0)in vec3 aP;layout(location=2)in mat4 aM;layout(location=6)in vec4 aC;uniform mat4 uSVP;out vec3 vL;out float vM;
+void main(){vL=aP;vM=aC.a;gl_Position=uSVP*(aM*vec4(aP,1.));}`;
+const FS_DEPTHI=`#version 300 es
+precision mediump float;in vec3 vL;in float vM;
+`+GLSL_NOISE+`
+void main(){if(vM>7.9&&n3(vL*4.3+fract(vM)*17.)+n3(vL*12.+3.)*.32<.42)discard;}`;
 const FS_DEPTH=`#version 300 es
 precision mediump float;void main(){}`;
 // ---- particles ----
@@ -76,10 +86,10 @@ in vec2 vQ;in vec4 vC;in vec3 vW;out vec4 o;
 void main(){float r=length(vQ);if(r>1.)discard;float a=vC.a*smoothstep(1.,.25,r);
  vec3 c=vC.rgb*(uAmb*.75+uSunC*.6);o=vec4(fin(c,vW),a);}`;
 
-const PG={inst:mkProg(VS_INST,FS_INST),depth:mkProg(VS_DEPTH,FS_DEPTH),part:mkProg(VS_PART,FS_PART)};
+const PG={inst:mkProg(VS_INST,FS_INST),depth:mkProg(VS_DEPTH,FS_DEPTHI),part:mkProg(VS_PART,FS_PART)};
 
 // ---- primitive meshes ----
-const BOX=0,SPH=1,CONE=2,CYL=3,BALL=4,TAP=5,NPR=6;   // TAP is a cylinder that narrows to 78% at the top, for limbs, necks and tails
+const BOX=0,SPH=1,CONE=2,CYL=3,BALL=4,TAP=5,RING=6,TUFT=7,FROND=8,SPHL=9,NPR=10;   // SPHL: a low-poly sphere for distant foliage   // TAP narrows to 78% at the top (limbs, horns); RING is a flat band on the ground
 function fixWinding(v,idx){for(let i=0;i<idx.length;i+=3){const a=idx[i]*6,b=idx[i+1]*6,c=idx[i+2]*6;
   const ux=v[b]-v[a],uy=v[b+1]-v[a+1],uz=v[b+2]-v[a+2],wx=v[c]-v[a],wy=v[c+1]-v[a+1],wz=v[c+2]-v[a+2];
   const nx=uy*wz-uz*wy,ny=uz*wx-ux*wz,nz=ux*wy-uy*wx;
@@ -97,6 +107,19 @@ function meshTaper(n,k){const v=[],idx=[],ny=1-k,nl=Math.hypot(1,ny);for(let i=0
   for(let i=0;i<n;i++){const a=i*2;idx.push(a,a+1,a+2,a+2,a+1,a+3)}
   const c0=v.length/6;v.push(0,1,0,0,1,0);for(let i=0;i<=n;i++){const a=i/n*TAU;v.push(Math.cos(a)*k,1,Math.sin(a)*k,0,1,0)}
   for(let i=0;i<n;i++)idx.push(c0,c0+1+i,c0+2+i);return{v,idx}}
+// a flat ring from radius ri to 1 with a rounded rim, lying in the XZ plane
+function meshRing(n,ri){const v=[],idx=[];for(let i=0;i<=n;i++){const a=i/n*TAU,c=Math.cos(a),s=Math.sin(a);for(const[r,y,nr,ny]of[[ri,0,-.5,.85],[ri+(1-ri)*.25,1,0,1],[1-(1-ri)*.25,1,0,1],[1,0,.6,.8]])v.push(c*r,y,s*r,c*nr,ny,s*nr)}
+  for(let i=0;i<n;i++)for(let k=0;k<3;k++){const a=i*4+k,b=a+4;idx.push(a,b,a+1,a+1,b,b+1)}return{v,idx}}
+// a tuft of curved grass blades, about 1 high; normals lean up so a field lights evenly
+function meshTuft(nb){const v=[],idx=[],r=RNG(7);for(let b=0;b<nb;b++){const a=b/nb*TAU+r()*.6,lean=.25+r()*.4,h=.65+r()*.4,w=.045+r()*.025,ox=Math.cos(a),oz=Math.sin(a),sx=-oz,sz=ox,b0=v.length/6;
+    for(let s=0;s<=3;s++){const t=s/3,off=lean*h*t*t,x=ox*(.06+off),z=oz*(.06+off),y=h*t*(1-.15*t*t),hw=w*(1-t*.92),nx=ox*.35,nz=oz*.35;
+      v.push(x-sx*hw,y,z-sz*hw,nx,.94,nz,x+sx*hw,y,z+sz*hw,nx,.94,nz)}
+    for(let s=0;s<3;s++){const q=b0+s*2;idx.push(q,q+1,q+2,q+1,q+3,q+2)}}return{v,idx}}
+// a fern: fronds that arch out and droop, widest in the middle
+function meshFrond(nf){const v=[],idx=[],r=RNG(11);for(let f=0;f<nf;f++){const a=f/nf*TAU+r()*.4,len=.8+r()*.35,ox=Math.cos(a),oz=Math.sin(a),sx=-oz,sz=ox,b0=v.length/6;
+    for(let s=0;s<=5;s++){const t=s/5,x=ox*len*t,z=oz*len*t,y=len*(.95*t-.85*t*t)+.05,hw=.16*len*Math.sin(Math.min(1,t*1.15)*PI)*(1-t*.3);
+      v.push(x-sx*hw,y-hw*.25,z-sz*hw,ox*.3,.95,oz*.3,x,y+hw*.12,z,ox*.15,1,oz*.15,x+sx*hw,y-hw*.25,z+sz*hw,ox*.3,.95,oz*.3)}
+    for(let s=0;s<5;s++){const q=b0+s*3;idx.push(q,q+3,q+1,q+1,q+3,q+4,q+1,q+4,q+2,q+2,q+4,q+5)}}return{v,idx}}
 function meshBox(){const v=[],idx=[];const F=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
   for(const n of F){const u=[n[1],n[2],n[0]],w=[n[2],n[0],n[1]],b=v.length/6;
    for(const[s,t]of[[-1,-1],[1,-1],[1,1],[-1,1]])v.push((n[0]+u[0]*s+w[0]*t)*.5,(n[1]+u[1]*s+w[1]*t)*.5,(n[2]+u[2]*s+w[2]*t)*.5,n[0],n[1],n[2]);
@@ -105,15 +128,15 @@ const PRIM=[];
 function bindInst(buf,off){gl.bindBuffer(gl.ARRAY_BUFFER,buf);for(let i=0;i<4;i++){gl.enableVertexAttribArray(2+i);gl.vertexAttribPointer(2+i,4,gl.FLOAT,false,80,off+i*16);gl.vertexAttribDivisor(2+i,1)}
   gl.enableVertexAttribArray(6);gl.vertexAttribPointer(6,4,gl.FLOAT,false,80,off+64);gl.vertexAttribDivisor(6,1)}
 function Batch(){this.a=new Float32Array(20*512);this.n=0}
-[meshBox(),meshSphere(18,12),meshCone(10),meshCyl(10),meshSphere(56,40),meshTaper(12,.78)].forEach((m,i)=>{
+[meshBox(),meshSphere(18,12),meshCone(10),meshCyl(10),meshSphere(56,40),meshTaper(12,.78),meshRing(40,.8),meshTuft(9),meshFrond(7),meshSphere(10,7)].forEach((m,i)=>{
   fixWinding(m.v,m.idx);const vb=gl.createBuffer(),ib=gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(m.v),gl.STATIC_DRAW);
   const mk=()=>{const vao=gl.createVertexArray(),buf=gl.createBuffer();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vb);
     gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(m.idx),gl.STATIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,80*512,gl.DYNAMIC_DRAW);bindInst(buf,0);gl.bindVertexArray(null);return{vao,buf,cap:512}};
-  PRIM[i]={n:m.idx.length,dyn:mk(),stat:mk()}});
-const DB=[],SB=[];for(let i=0;i<NPR;i++){DB.push(new Batch());SB.push(new Batch())}
+  PRIM[i]={n:m.idx.length,dyn:mk(),stat:mk(),gc:mk()}});
+const DB=[],SB=[],GB=[];for(let i=0;i<NPR;i++){DB.push(new Batch());SB.push(new Batch());GB.push(new Batch())}
 let TB=DB;
 // add one primitive instance with the current stack matrix
 function P(pr,c,mat){const b=TB[pr];if((b.n+1)*20>b.a.length){const a=new Float32Array(b.a.length*2);a.set(b.a);b.a=a}
@@ -122,6 +145,8 @@ function uploadBatch(g,b){gl.bindBuffer(gl.ARRAY_BUFFER,g.buf);if(b.n>g.cap){g.c
   if(b.n)gl.bufferSubData(gl.ARRAY_BUFFER,0,b.a,0,b.n*20)}
 function uploadDyn(){for(let i=0;i<NPR;i++)uploadBatch(PRIM[i].dyn,DB[i])}
 function uploadStat(){for(let i=0;i<NPR;i++)uploadBatch(PRIM[i].stat,SB[i])}
+function uploadCover(){for(let i=0;i<NPR;i++)uploadBatch(PRIM[i].gc,GB[i])}
+function drawCover(sway){if(sway)gl.uniform1f(sway,1);for(let i=0;i<NPR;i++)if(GB[i].n){gl.bindVertexArray(PRIM[i].gc.vao);gl.drawElementsInstanced(gl.TRIANGLES,PRIM[i].n,gl.UNSIGNED_SHORT,0,GB[i].n)}gl.bindVertexArray(null)}
 // draw dynamic batches plus a range of the static batches (statRange[pr]=[start,count])
 function drawPrims(statRange,sway){for(let i=0;i<NPR;i++){const p=PRIM[i];
   if(DB[i].n){if(sway)gl.uniform1f(sway,0);gl.bindVertexArray(p.dyn.vao);gl.drawElementsInstanced(gl.TRIANGLES,p.n,gl.UNSIGNED_SHORT,0,DB[i].n)}
