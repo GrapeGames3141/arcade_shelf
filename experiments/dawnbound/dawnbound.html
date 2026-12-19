@@ -436,6 +436,14 @@ footer{height:var(--foot);border-top:2px solid #c4a062;box-shadow:0 -3px 12px #0
  .orders .campRow .btn{min-height:28px;font-size:11px;margin:0}
  .float .btn.primary{min-height:34px;font-size:13px}
 }
+/* Keep camp actions above the squad rows and clear of phone navigation. */
+@media(orientation:portrait) and (max-width:740px){
+ #foot:has(.campRow){display:grid;grid-template-columns:minmax(0,1fr);height:auto;align-content:start}
+ #foot:has(.campRow) .orders{grid-row:1}
+ #foot .campRow .btn{min-height:44px;white-space:normal;line-height:1.15}
+}
+.dialog .campRow{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:10px}
+.dialog .campRow .btn{min-height:44px;padding:4px;white-space:normal}
 </style>
 </head>
 <body>
@@ -3642,7 +3650,7 @@ function closeModal(){
 function menu(){
  const camp=g.phase==='camp',L=land(g);
  dialog('menu','Dawnbound','Campaign',`<p>Battle ${g.stage} of ${lands.length}${g.tour>1?' · campaign '+g.tour:''} · ${L.name}<br>${camp?'In camp':g.held.filter(Boolean).length+' of '+L.sites.length+' sites held · '+clock()} · ${g.battles} fights · ${purse()}</p>
- ${btn('close','Resume','primary full')}${!battle&&!g.lost?btn('base','Roster','full')+btn('chart','Class chart','full'):''}${btn('help','How to play','full')}${btn('audio','Sound '+(sound?'on':'off'),'full')}${!camp&&!battle&&!g.lost?btn('retreat','Retreat to camp','full'):''}${btn('restart','New campaign','full')}`);
+ ${btn('close','Resume','primary full')}${camp&&!battle?campActions():''}${!battle&&!g.lost?btn('base','Roster','full')+btn('chart','Class chart','full'):''}${btn('help','How to play','full')}${btn('audio','Sound '+(sound?'on':'off'),'full')}${!camp&&!battle&&!g.lost?btn('retreat','Retreat to camp','full'):''}${btn('restart','New campaign','full')}`);
 }
 let way=0;
 const planOptions=()=>routes(g,squad().at,dest);
@@ -3806,13 +3814,14 @@ function mapMarkup(){
  }).join('')+(camp?`<div class="float">${btn('march','Begin battle '+icon('arrow'),'primary')}</div>`:
  `<div class="row float plate">${ib('play',paused?'Resume time':'Pause time',paused?'play':'pause')}<span class="flagtext">${paused?'Paused':'Marching'}</span><button class="icon" data-act="speed" aria-label="Change speed">${speed}×</button></div>`);
 }
+function campActions(){
+ const jobs=g.jobs.filter(x=>!x).length,cost=hireCost(g);
+ return '<div class="campRow">'+btn('recruit','Recruit · '+cost+'g','',g.gold<cost)+btn('sides','Missions'+(jobs?' · '+jobs:''))+btn('barracks','Reserve'+(g.reserve.length?' · '+g.reserve.length:''))+btn('relics','Relics'+(relicCount()?' · '+relicCount():''))+'</div>';
+}
 function orders(){
  const s=squad(),camp=g.phase==='camp',end=goal(g);
  if(form)return btn('chart','Chart')+btn('base','Roster · '+g.gold+'g')+btn('map',icon('back')+(camp?' Camp':' Map'),'primary back');
- if(camp){
-  const jobs=g.jobs.filter(x=>!x).length,cost=hireCost(g);
-  return '<div class="campRow">'+btn('recruit','Recruit · '+cost+'g','',g.gold<cost)+btn('sides','Missions'+(jobs?' · '+jobs:''))+btn('barracks','Reserve'+(g.reserve.length?' · '+g.reserve.length:''))+btn('relics','Relics'+(relicCount()?' · '+relicCount():''))+'</div>';
- }
+ if(camp)return campActions();
  const at=spot(g,s.at);
  let title=at,desc='Choose a destination on the map.',action='';
  if(g.held[end])return '<div class="grow"><h3>Victory</h3></div>'+btn('finish','Results','primary full');
@@ -4123,6 +4132,7 @@ function campAction(a,arg,arg2,arg3){
   case 'march':if(camp)marchOut(arg==='go');break;
   case 'recruit':{
    if(!camp)break;
+   if(modal)closeModal();
    const u=recruit(g);
    if(u){chime('up');render();notice(u.name+' enlists'+(s.m.includes(u)?' in the '+s.name:' and waits in the reserve')+(u.xp?' with '+u.xp+' XP.':'.'))}
    else notice(g.gold<hireCost(g)?'Not enough gold.':'No room. Move someone to the reserve first.');
@@ -4137,7 +4147,7 @@ function campAction(a,arg,arg2,arg3){
    break}
   case 'venture':{
    const b=camp&&venture(g,g.selected,+arg);
-   if(b){closeModal();begin(b)}
+   if(b){closeModal();if(form)setForm(false);begin(b)}
    break}
   case 'relic':{
    const u=s.m[selectedUnit],r=relics[arg];
