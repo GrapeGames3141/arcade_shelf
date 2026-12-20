@@ -1354,6 +1354,13 @@ in vec2 aQ; in vec4 aI; in vec4 aJ; in vec4 aC; uniform mat4 uVP; uniform vec3 u
 ${GLSL_ENV}
 void main(){ vec3 base=aI.xyz; float w=aJ.x, h=aJ.y, slot=aJ.z;
   float d=length(base.xz-uMe.xz); float far=1.0-smoothstep(uTreeFade.x,uTreeFade.y,d);
+  // Shrink only nearby tree cards that overlap the chase camera's view of the launcher and its nose.
+  if(aJ.w<1.5 && d<48.0){
+    vec2 sight=uMe.xz-uCam.xz, offset=base.xz-uCam.xz;
+    float t=clamp(dot(offset,sight)/max(dot(sight,sight),0.01),0.0,1.15);
+    float edge=length(offset-t*sight)-0.5*abs(w);
+    far*=smoothstep(1.6,4.6,edge);
+  }
   vec3 p=base+uR*(aQ.x-0.5)*w*far+vec3(0,1,0)*aQ.y*h*far;
   vec3 lit=aC.rgb*(uSunC*0.62+uSkyC*0.78); vCut=0.36;
   if(aJ.w>1.5){ p.x+=sin(uT*1.9+base.x*0.31+base.z*0.17)*0.12*aQ.y*far; lit*=0.6+0.55*aQ.y; vCut=0.46; }
