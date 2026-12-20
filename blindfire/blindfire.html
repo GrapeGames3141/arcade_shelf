@@ -265,6 +265,50 @@ function elevAt(x, y) {
   const fx = clamp(x / EG, 0, EW - 1.001), fy = clamp(y / EG, 0, EH - 1.001), i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
   return lerp(lerp(elev[j * EW + i], elev[j * EW + i + 1], u), lerp(elev[(j + 1) * EW + i], elev[(j + 1) * EW + i + 1], u), v);
 }
+// Plan at driving width, before the collision cells and both renderers sample the heights.
+const ROUTE = 40, RW = MW / ROUTE, RH = MH / ROUTE;
+const routeAt = (x, y) => Math.floor(y / ROUTE) * RW + Math.floor(x / ROUTE);
+function connectLand() {
+  const level = k => { elev[k] = clamp(elev[k], MAP.wl + 0.015, MAP.rl - 0.03); };
+  // Keep each fallback clearing open, including the elevation samples just outside it.
+  const r = 130 + Math.SQRT2 * EG;
+  for (const [x, y] of SPAWNS) {
+    for (let j = Math.ceil((y - r) / EG); j <= (y + r) / EG; j++) for (let i = Math.ceil((x - r) / EG); i <= (x + r) / EG; i++) {
+      if (hyp(i * EG - x, j * EG - y) <= r) level(j * EW + i);
+    }
+  }
+  // A tile is clear only if the entire interpolated surface is land.
+  function tile(t, carve) {
+    const x = t % RW * ROUTE, y = Math.floor(t / RW) * ROUTE;
+    for (let j = Math.floor(y / EG); j <= Math.ceil((y + ROUTE) / EG); j++) for (let i = Math.floor(x / EG); i <= Math.ceil((x + ROUTE) / EG); i++) {
+      const k = j * EW + i;
+      if (carve) level(k);
+      else if (elev[k] < MAP.wl || elev[k] > MAP.rl) return false;
+    }
+    return true;
+  }
+  // 0-1 BFS: explore free ground first, charging one for each tile we'd have to cut.
+  // Entry cost depends only on the destination, so each tile enters the deque once.
+  const n = RW * RH, clear = new Uint8Array(n), prev = new Int32Array(n), queue = new Int32Array(2 * n);
+  const start = routeAt(...SPAWNS[0]), dirs = [-1, 1, -RW, RW];
+  let head = n, tail = n;
+  queue[tail++] = start; prev[start] = start; clear[start] = 1;
+  while (head < tail) {
+    const t = queue[head++];
+    for (const d of dirs) {
+      const q = t + d;
+      if (prev[q] || q < RW || q >= n - RW || q % RW === 0 || q % RW === RW - 1) continue;
+      prev[q] = t;
+      if (tile(q, false)) { clear[q] = 1; queue[--head] = q; }
+      else queue[tail++] = q;
+    }
+  }
+  // Only cut the missing links back to land. Leave the rest of each lake or ridge intact.
+  for (let t = 0; t < n; t++) if (clear[t]) {
+    for (let q = prev[t]; !clear[q]; q = prev[q]) { tile(q, true); clear[q] = 1; }
+  }
+  MAP.routes = clear;
+}
 function genMap(seed, n = 2) {
   dropCanvas(terrainCv); dropCanvas(groundSm); dropCanvas(scorchCv);
   SEED = seed; R = rng(seed); SPAWNS = spawnBases(n, seed);
@@ -286,14 +330,15 @@ function genMap(seed, n = 2) {
   };
   elev = new Float32Array(EW * EH);
   for (let j = 0; j < EH; j++) for (let i = 0; i < EW; i++) { let e = E(i * EG, j * EG); const rd = riverD(i * EG, j * EG); if (MAP.river && rd < MAP.river.w * 2.2) { const k = rd / (MAP.river.w * 2.2); e = Math.min(e, lerp(MAP.wl - 0.03, e, k * k * (3 - 2 * k))); } elev[j * EW + i] = e; }
+  connectLand();
   for (let j = 0; j < TH; j++) for (let i = 0; i < TW; i++) {
-    const x = i * CS + 5, y = j * CS + 5, e = elevAt(x, y), m = fbm(x * 0.0028 + 40, y * 0.0028, seed + 3, 4) + 0.08 * (fbm(x * 0.02, y * 0.02, seed + 5, 2) - 0.5);
-    let t = GRASS; if (e < MAP.wl) t = WATER; else if (e > MAP.rl) t = ROCK; else if (m > MAP.fl) t = FOREST;
-    if (x < 40 || y < 40 || x > MW - 40 || y > MH - 40) t = t === WATER ? WATER : ROCK;
+    const x = i * CS + 5, y = j * CS + 5, e = elevAt(x, y);
+    let t = GRASS;
+    if (e < MAP.wl) t = WATER;
+    else if (e > MAP.rl || x < ROUTE || y < ROUTE || x > MW - ROUTE || y > MH - ROUTE) t = ROCK;
+    else if (fbm(x * 0.0028 + 40, y * 0.0028, seed + 3, 4) + 0.08 * (fbm(x * 0.02, y * 0.02, seed + 5, 2) - 0.5) > MAP.fl) t = FOREST;
     cells[j * TW + i] = t;
   }
-  // keep the spawn zones open
-  for (const [sx, sy] of SPAWNS) { const r = 130; for (let j = Math.max(0, Math.floor((sy - r) / CS)); j <= Math.min(TH - 1, Math.floor((sy + r) / CS)); j++) for (let i = Math.max(0, Math.floor((sx - r) / CS)); i <= Math.min(TW - 1, Math.floor((sx + r) / CS)); i++) { if (hyp(i * CS + 5 - sx, j * CS + 5 - sy) < r && cells[j * TW + i] >= WATER) { cells[j * TW + i] = GRASS; const e = elevAt(i * CS + 5, j * CS + 5); if (e < MAP.wl + 0.01 || e > MAP.rl) { const ii = Math.round((i * CS + 5) / EG), jj = Math.round((j * CS + 5) / EG); for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const q = (jj + b) * EW + ii + a; if (q >= 0 && q < elev.length) elev[q] = clamp(elev[q], MAP.wl + 0.015, MAP.rl - 0.01); } } } } }
   burnt = new Uint8Array(TW * TH);
   scorchCv = document.createElement('canvas'); scorchCv.width = MW / GFX.scorchStep; scorchCv.height = MH / GFX.scorchStep;
   drawTerrain();
@@ -434,7 +479,14 @@ const pname = p => p.i === G.me ? 'You' : (G && G.roster && nameOf(G.roster[p.i]
 function mkPlayer(i, x, y) { return { i, x, y, hd: Math.atan2(MH / 2 - y, MW / 2 - x), hp: 100, max: 100, money: 0, lv: Object.fromEntries(UP.map(u => [u.k, 0])), cd: 1.5, gcd: 0, alive: true, st: { shots: 0, hits: 0, earned: 0, kills: 0 }, mx: 0, my: 0, launchT: 0 }; }
 function spawnPt(i) {
   const [sx, sy] = SPAWNS[i], ry = SPAWNS.length === 2 ? 2000 : 520;
-  for (let k = 0; k < 80; k++) { const x = sx + (R() - 0.5) * 1040, y = sy + (R() - 0.5) * 2 * ry; if (passable(x, y) && passable(x + 12, y) && passable(x - 12, y) && passable(x, y + 12) && passable(x, y - 12)) return [x, y]; }
+  // Leave a full tile of steering room in every direction, without marking the hidden start.
+  const open = MAP.routes;
+  for (let k = 0; k < 80; k++) {
+    const x = sx + (R() - 0.5) * 1040, y = sy + (R() - 0.5) * 2 * ry, t = routeAt(x, y);
+    let safe = true;
+    for (let row = t - RW; row <= t + RW; row += RW) if (!open[row - 1] || !open[row] || !open[row + 1]) safe = false;
+    if (safe) return [x, y];
+  }
   return [sx, sy];
 }
 function newMatch(opts) {
@@ -695,6 +747,7 @@ function aiStep(ai, dt) {
   let flee = null;
   for (const m of G.missiles) if (m.o !== me.i && m.T - m.t < RADAR.warn[me.lv.radar] && hyp(m.tx - me.x, m.ty - me.y) < m.r + 25 && R() < ai.dodge) flee = m;
   const r = stat(me, 'blast'), spd = stat(me, 'move');
+  if (me.blockedT >= 0.25) { ai.wander = null; me.blockedT = 0; }
   let goal = ai.wander;
   if (flee) { const a = Math.atan2(me.y - flee.ty, me.x - flee.tx); goal = [me.x + Math.cos(a) * 300, me.y + Math.sin(a) * 300]; ai.wander = null; }
   // a rival close and in sight: the gun
@@ -721,11 +774,21 @@ function aiStep(ai, dt) {
 
 // ================= simulation =================
 function moveP(p, dt) {
-  if (!p.alive || (!p.mx && !p.my)) return;
+  if (!p.alive || (!p.mx && !p.my)) { p.blockedT = 0; return; }
   const l = hyp(p.mx, p.my), ux = p.mx / Math.max(1, l), uy = p.my / Math.max(1, l);
   const cc = cellAt(p.x, p.y), sp = stat(p, 'move') * (cc === FOREST ? 0.75 : cc === ROCK ? 0.55 : cc === WATER ? 0.7 : 1);
-  const nx = p.x + ux * sp * dt, ny = p.y + uy * sp * dt;
-  if (drivable(p, nx, ny)) { p.x = nx; p.y = ny; } else if (drivable(p, nx, p.y)) p.x = nx; else if (drivable(p, p.x, ny)) p.y = ny;
+  // Don't skip cells or squeeze between two blocked corners. Slide along the clearer axis.
+  const x0 = p.x, y0 = p.y, dist = sp * dt, steps = Math.ceil(dist / CS);
+  for (let i = 0; i < steps; i++) {
+    const nx = p.x + ux * dist / steps, ny = p.y + uy * dist / steps;
+    const xOK = drivable(p, nx, p.y), yOK = drivable(p, p.x, ny);
+    if (!xOK && !yOK) break;
+    if (drivable(p, nx, ny)) { p.x = nx; p.y = ny; }
+    else if (xOK && (!yOK || Math.abs(ux) >= Math.abs(uy))) p.x = nx;
+    else p.y = ny;
+  }
+  const requested = Math.min(1, l) * dist;
+  p.blockedT = l > 0.1 && hyp(p.x - x0, p.y - y0) < requested * 0.1 ? (p.blockedT || 0) + dt : 0;
   if (p.tank) return;
   const want = Math.atan2(uy, ux); let dh = ((want - p.hd + Math.PI) % TAU + TAU) % TAU - Math.PI; p.hd += dh * Math.min(1, dt * 8);
 }
@@ -2123,6 +2186,7 @@ function refreshShop() {
 function rememberMap() { G.mapCam = { x: CAM.x, y: CAM.y, z: CAM.z }; SET.mapZ = CAM.z; SET.mapCam = { seed: SEED, x: Math.round(CAM.x), y: Math.round(CAM.y) }; saveSet(); }
 function setView(v) {
   if (!G) return; if (G.view === 'map' && v !== 'map') rememberMap(); G.view = v;
+  if (v !== 'drive') ME().blockedT = 0;
   document.body.classList.toggle('driving', v === 'drive');
   document.body.classList.toggle('mapview', v === 'map' && ME().alive && !G.over);
   document.body.classList.toggle('shopview', v === 'shop');
@@ -2404,6 +2468,34 @@ function sendSync(pid) {
     players: G.players.map(p => ({ x: Math.round(p.x), y: Math.round(p.y), hd: +p.hd.toFixed(2), hp: Math.round(p.hp), max: p.max, alive: p.alive })) });
   mpSend({ k: 'resume', pid }); endHold(pid, false);
 }
+// A rounded network coordinate can land just inside a rock or lake. On rejoin only,
+// find the nearest reachable cell, leaving valid positions and equipped drivers alone.
+function recoverDrive(p) {
+  const valid = drivable(p, p.x, p.y);
+  if (!p.alive || (valid && ((p.lv.climb && p.lv.float) || MAP.routes[routeAt(p.x, p.y)]))) return;
+  const index = (x, y) => Math.floor(y / CS) * TW + Math.floor(x / CS);
+  const start = index(...SPAWNS[p.i]), target = index(p.x, p.y), dirs = [-1, 1, -TW, TW];
+  const seen = new Uint8Array(cells.length), queue = new Int32Array(cells.length);
+  let tail = 1, best = Infinity, bx, by;
+  seen[start] = 1; queue[0] = start;
+  for (let head = 0; head < tail; head++) {
+    const k = queue[head];
+    if (valid && k === target) return;
+    const left = k % TW * CS, top = Math.floor(k / TW) * CS;
+    const x = Math.min(MW - 30, clamp(p.x, left + 1, left + CS - 1));
+    const y = Math.min(MH - 30, clamp(p.y, top + 1, top + CS - 1));
+    const d = (x - p.x) ** 2 + (y - p.y) ** 2;
+    if (d < best) { best = d; bx = x; by = y; }
+    for (const step of dirs) {
+      const q = k + step;
+      if (seen[q]) continue;
+      seen[q] = 1;
+      // The rightmost and bottommost legal cells only have their near edge in bounds.
+      if (drivable(p, q % TW * CS, Math.floor(q / TW) * CS)) queue[tail++] = q;
+    }
+  }
+  p.x = bx; p.y = by;
+}
 function applySync(m) {
   const meI = m.roster.indexOf(MP.pid); if (meI < 0) return;
   newMatch({ mode: 'online', me: meI, seed: m.seed, n: m.roster.length, roster: m.roster });
@@ -2412,6 +2504,7 @@ function applySync(m) {
   for (const [x, y, r] of m.log || []) { burn(x, y, r); G.log.push([x, y, r]); }
   const rec = loadRec(), me = ME();
   if (rec && rec.seed === m.seed && rec.room === MP.code) { Object.assign(me, { money: rec.money, lv: Object.assign(Object.fromEntries(UP.map(u => [u.k, 0])), rec.lv), st: rec.st, cd: rec.cd || 0 }); if (rec.max > me.max) { me.max = rec.max; me.hp = Math.min(me.hp, me.max); } }
+  recoverDrive(me);
   GL.hd = me.hd; renderRivals(); renderShop(); lastMoney = -1;
   if (!me.alive) setView('map'); else setView('drive');
   say(me.alive ? 'Back in the match!' : 'Back in the room · you were knocked out', 3);
@@ -2597,6 +2690,7 @@ function hudStatus() {
   if (!me.alive || G.over) t = G.view === 'map' ? (document.body.classList.contains('touch') ? 'Tap a launcher for details' : 'Click a launcher for details') : me.alive ? '' : 'Out · watching the rest';
   else if (G.view === 'map' && AIM.on && hyp(AIM.w[0] - me.x, AIM.w[1] - me.y) < MISSILE_MIN) t = 'Too close for a missile · use the gun from the drive view';
   else if (G.view === 'map') t = me.cd > 0 ? `Reloading ${me.cd.toFixed(1)} s · W to drive` : (SET.autoDrive === 1 ? 'Click to fire, then you\'re back to driving · Shift-click stays' : 'Click to fire · W to drive · Space finds you');
+  else if (G.view === 'drive' && me.blockedT >= 0.6) t = inputVec()[1] > 0 ? 'Blocked · drive forward or turn' : 'Blocked · reverse or turn';
   else if (G.view === 'drive') { ready = me.cd <= 0; t = ready ? 'Ready to fire · open the map (M)' : `Reloading ${me.cd.toFixed(1)} s`; }
   if (document.body.classList.contains('touch')) t = t.replace('Ready to fire · open the map (M)', 'Ready · tap Map to fire').replace(' (M)', '').replace('Click to fire the gun', 'Tap to fire the gun').replace('click a rival', 'tap a rival').replace(' · W to drive', '').replace('Click to fire, then you\'re back to driving · Shift-click stays', 'Tap to fire, then you\'re back to driving').replace('Click to fire · W to drive · Space finds you', 'Tap to fire');
   if (el.textContent !== t) el.textContent = t;
