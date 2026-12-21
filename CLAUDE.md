@@ -105,6 +105,7 @@ The root repository uses branch `main` and has origin `https://github.com/GrapeG
 | Lily Lasso | `lilylasso\lilylasso.html` | none yet |
 | Find the Frog | `experiments\find-the-frog\find-the-frog.html` | none yet |
 | Crown & Compass | `crown-and-compass\crown-and-compass.html` | none yet |
+| Evergroove | `evergroove\evergroove.html` | none yet |
 
 `experiments\Astra-demo\Astra-demo.html`, `experiments\demo\demo.html`, `experiments\procedural-demo\procedural-demo.html`, `experiments\art-demo\art-demo.html`, `experiments\rain-dragon-express\fable.html`, `experiments\aurora-slipway\aurora-slipway.html`, `experiments\astra-6-3-test\astra-6-3-test.html`, `experiments\\hearthfire\\hearthfire.html`, `experiments\\dawnbound\\dawnbound.html`, and `experiments\\find-the-frog\\find-the-frog.html` are explicitly curated nested arcade and Pages entrypoints. Rain Dragon Express and Aurora Slipway are copied byte-for-byte and have no shared home tab. Aurora Slipway uses ISO-8859-15 (`l9`) bytes, so preserve its Pages `no-transform` and content-type headers. Hearthfire has its own Arcade Shelf link. The remaining curated entries receive the standard home tab. Their evidence, plans, build notes, and sibling experiments stay excluded. `experiments\humanoid-model-experiment\humanoid-model-experiment.html` remains a development prototype, not an arcade entry. Its historical Drive export is `human.html`; do not update that copy unless the user asks.
 
