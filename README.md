@@ -106,6 +106,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Formicarium | `formicarium/formicarium.html` | `http://127.0.0.1:8000/formicarium/formicarium.html` |
 | Lily Lasso | `lilylasso/lilylasso.html` | `http://127.0.0.1:8000/lilylasso/lilylasso.html` |
 | Find the Frog | `experiments/find-the-frog/find-the-frog.html` | `http://127.0.0.1:8000/experiments/find-the-frog/find-the-frog.html` |
+| Crown & Compass | `crown-and-compass/crown-and-compass.html` | `http://127.0.0.1:8000/crown-and-compass/crown-and-compass.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 
