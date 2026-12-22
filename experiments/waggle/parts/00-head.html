@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Waggle</title>
+<meta name="claude:search" content="Waggle is a honeybee game about angles. You are a scout bee: drag a line on the honeycomb, where straight up means toward the sun, and your line's angle and length send foragers across a sunny meadow map to the flowers. The sun moves all day, so the same flowers need a new dance. Also a bee dance puzzle, angle practice or navigation game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<style>
+/*FONTS*/
+:root{color-scheme:light;--honey:#f3a81c;--ink:#371b06;--wax:#ffe9b8;--wood:#5b3112;--sky:#9ed4e8;--poppy:#e2492e}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:#2b1405;color:var(--ink);font:600 16px/1.35 "Nunito Sans",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+button{font:800 16px/1.1 "Nunito Sans",system-ui,sans-serif;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+h1,h2,.big{font-family:"Bagel Fat One","Arial Rounded MT Bold",system-ui,sans-serif;font-weight:400;margin:0;line-height:1}
+[hidden]{display:none!important}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Meadow map above, honeycomb below"></canvas>
+
+<style>
+#hud{pointer-events:none}
+#honey{position:fixed;left:14px;top:calc(12px + env(safe-area-inset-top));color:var(--ink);text-shadow:0 0 8px #fff8}
+#honey .big{font-size:36px}#honey span{display:block;font-size:14px;font-weight:800;margin-top:1px}
+#bMenu{position:fixed;right:14px;top:calc(12px + env(safe-area-inset-top));width:46px;height:46px;border-radius:50%;background:#fff8;display:grid;place-items:center;pointer-events:auto}#bMenu svg{width:22px}
+#home{position:fixed;font-size:14px;font-weight:800;line-height:1.15;text-shadow:0 0 8px #fff8}#home .big{font-size:24px;display:block}
+#coach{position:fixed;display:flex;align-items:center;justify-content:center;text-align:center;padding:5px 16px;background:var(--wood);color:var(--wax);font-weight:800;line-height:1.2;box-shadow:inset 0 3px 0 #7d4a20,inset 0 -3px 0 #3b1d08}
+#coach.scout{background:var(--poppy);color:#fff;box-shadow:inset 0 3px 0 #f27a62,inset 0 -3px 0 #a52b16}
+</style>
+<div id="hud" hidden>
+ <div id="honey"><b class="big" id="hNum">0</b><span id="hGoal"></span></div>
+ <button id="bMenu" aria-label="Back to the days"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
+ <div id="home"><b class="big" id="nHome"></b>ready</div>
+ <div id="coach" role="status"></div>
+</div>
+
+<style>
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
+#menu header{padding:calc(22px + env(safe-area-inset-top)) 20px 0}
+#menu h1{font-size:clamp(58px,min(18vw,22vh),104px);color:var(--ink)}
+#menu header p{margin:8px 0 0;font-size:18px;font-weight:800;max-width:17em}
+#days{padding:0 10px calc(14px + env(safe-area-inset-bottom));pointer-events:auto}
+#hexes{display:grid;grid-template-columns:repeat(7,1fr);max-width:420px;margin:auto}
+.hex{grid-column:span 2;aspect-ratio:1/1.12;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:#7a430f;margin:-9% 2.5px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--wax);text-align:center;padding:0 10px}
+.hex:nth-child(1){grid-column:1/span 2}.hex:nth-child(4){grid-column:2/span 2}.hex .big{font-size:30px}.hex small{font-size:13px;font-weight:800;line-height:1.1}
+.hex.won{background:var(--honey);color:var(--ink)}.hex.next{background:var(--poppy);color:#fff}
+.opts{display:flex;gap:9px;max-width:440px;margin:22px auto 0}.opts button{flex:1;min-height:46px;border-radius:23px;background:#2b1405cc;color:var(--wax);font-size:15px}
+#end{position:fixed;left:0;right:0;bottom:0;background:var(--wax);padding:20px 20px calc(18px + env(safe-area-inset-bottom));border-radius:26px 26px 0 0;max-width:540px;margin:auto}
+#end h2{font-size:30px}#end p{margin:7px 0 0}#eStars{display:flex;gap:2px;margin:12px 0 4px}#eStars svg{width:52px;height:58px}
+#eFact{font-size:15px;background:#ffffff90;padding:10px 12px;border-radius:12px}
+#end .row{display:flex;gap:10px;margin-top:15px}#end .row button{flex:1;min-height:50px;border-radius:25px;background:#0000;box-shadow:inset 0 0 0 2px var(--ink)}#end .row button:last-child{background:var(--poppy);box-shadow:none;color:#fff}
+@media (min-aspect-ratio:1/1){#menu{flex-direction:row}#menu header{width:48%}#days{width:50%;align-self:center;padding:10px}#hexes{max-width:min(340px,76vh)}#end{left:auto;right:16px;bottom:16px;border-radius:26px;width:min(420px,48vw)}.opts{margin-top:14px}}
+@media (max-height:640px) and (max-aspect-ratio:1/1){#hexes{max-width:300px}.opts{margin-top:14px}.hex .big{font-size:26px}}
+</style>
+<div id="menu"><header><h1>Waggle</h1><p>You found the flowers. Now tell the hive, without words.</p></header>
+ <div id="days"><div id="hexes"></div><div class="opts"><button id="oNum">Numbers: on</button><button id="oLine">Map line: day 1</button><button id="oSnd">Sound: on</button></div></div></div>
+<div id="end" hidden><h2 id="eHead"></h2><p id="eSay"></p><div id="eStars"></div><p id="eFact"></p><div class="row"><button id="eAgain">Again</button><button id="eNext">Next day</button></div></div>

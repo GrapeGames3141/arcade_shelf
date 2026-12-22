@@ -37,6 +37,10 @@ class PagesTests(unittest.TestCase):
                 source.write_bytes(self.byte_exact_payloads[destination])
             else:
                 source.write_text('<!doctype html><title>Promoted experiment</title>', encoding='utf-8')
+        for destination in builder.PROMOTED_EXPERIMENT_COMPANIONS:
+            source = self.root / destination
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text('SIL Open Font License 1.1', encoding='utf-8')
         opus = self.root / 'experiments' / 'opus'
         opus.mkdir(parents=True, exist_ok=True)
         (opus / 'opus.html').write_text('<!doctype html><title>Not promoted</title>', encoding='utf-8')

@@ -58,7 +58,15 @@ PROMOTED_EXPERIMENTS = (
     Path("experiments/dawnbound/dawnbound.html"),
     Path("experiments/find-the-frog/find-the-frog.html"),
     Path("experiments/downhill/downhill.html"),
+    Path("experiments/gaffer/gaffer.html"),
+    Path("experiments/waggle/waggle.html"),
 ) + BYTE_EXACT_EXPERIMENTS
+PROMOTED_EXPERIMENT_COMPANIONS = (
+    Path("experiments/gaffer/fonts/OFL-Caprasimo.txt"),
+    Path("experiments/gaffer/fonts/OFL-Figtree.txt"),
+    Path("experiments/waggle/fonts/OFL-BagelFatOne.txt"),
+    Path("experiments/waggle/fonts/OFL-NunitoSans.txt"),
+)
 EXTERNAL_LOBBY_URLS = frozenset({"https://multiplayer.thearcadeshelf.com/"})
 
 class PageParser(HTMLParser):
@@ -578,11 +586,11 @@ def build(root=ROOT):
             dest = out / item.relative_to(root)
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(item, dest)
-    for destination in PROMOTED_EXPERIMENTS:
+    for destination in PROMOTED_EXPERIMENTS + PROMOTED_EXPERIMENT_COMPANIONS:
         source = root / destination
         parents = [root / Path(*destination.parts[:depth]) for depth in range(1, len(destination.parts))]
         if source.is_symlink() or not source.is_file() or any(parent.is_symlink() for parent in parents):
-            raise ValueError(f"Promoted experiment source is not a regular file in a regular folder: {destination}")
+            raise ValueError(f"Promoted experiment file is not a regular file in a regular folder: {destination}")
         page = out / destination
         page.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, page)
