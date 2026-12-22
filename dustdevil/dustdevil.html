@@ -25,6 +25,7 @@ button:disabled{opacity:.4;cursor:default}
 .mis span{flex:1;color:#d8c49a;font-size:14px}
 .mis i{font-style:normal;font-weight:700;min-width:70px;text-align:right}
 .controls{margin-top:20px;display:grid;grid-template-columns:auto 1fr;gap:4px 16px;font-size:13px;color:#cbb58a}
+.controls+p{margin:14px 0 0;font-size:13px;line-height:1.5;color:#d8c49a}
 .controls kbd{font-family:Consolas,monospace;color:#f0d8a0}
 .cols{display:flex;gap:24px;align-items:flex-start}
 .cols>div{flex:1}
@@ -67,13 +68,15 @@ body.touch button{padding:12px 18px}
   <div id="missions"></div><div style="margin:10px 0 4px"><button type="button" data-arcade-home onclick="location.href='../index.html'">ARCADE SHELF</button></div>
   <div class="controls">
     <kbd>W A S D / arrows</kbd><span>Steer inside the flight corridor (W climbs)</span>
-    <kbd>Mouse</kbd><span>Aim the chin gun and rockets</span>
+    <kbd>Mouse</kbd><span>Aim the chin gun and rockets (toward an edge turns the view)</span>
     <kbd>Left click / J</kbd><span>.50-cal gun (watch the heat)</span>
     <kbd>Right click / K</kbd><span>Rockets: area damage, kills armor</span>
-    <kbd>Space / Shift</kbd><span>Boost / brake (hang over a target)</span>
+    <kbd>Space / Shift</kbd><span>Fly ahead / slow to a hover (keep holding to back up)</span>
+    <kbd>Q</kbd><span>Hold a hover anywhere; press again to move on</span>
     <kbd>F</kbd><span>Flares: decoy SAMs</span>
     <kbd>Esc / P</kbd><span>Pause</span>
   </div>
+  <p id="tips">The helicopter stops at every target area. Stay as long as you like: it moves on when the area is clear, or when you fly out of the front. A red ring closing on an enemy means it is about to shoot, so move or shoot first.</p>
 </div></div>
 
 <div id="brief" class="screen"><div class="panel">
@@ -318,10 +321,24 @@ function buildMeshes(){
   m=new MB();m.box([0,2.5,0],[4,2.5,4],[.72,.6,.44]);m.box([0,5.2,0],[4.1,.2,4.1],[.62,.52,.38]);m.box([0,1.3,4.02],[.8,1.3,.05],[.15,.12,.1]);m.box([2.2,3.2,4.02],[.6,.5,.05],[.15,.12,.1]);m.box([-2.2,3.2,4.02],[.6,.5,.05],[.15,.12,.1]);
   MESH.building=m.mesh();
 
-  // ---- survivor
-  m=new MB();m.box([-.17,.45,0],[.12,.45,.14],[.36,.38,.3]);m.box([.17,.45,0],[.12,.45,.14],[.36,.38,.3]);m.box([0,1.2,0],[.32,.35,.18],[.4,.42,.32]);m.box([0,1.75,0],[.15,.17,.15],[.85,.66,.5]);m.box([-.42,1.1,0],[.09,.32,.1],[.4,.42,.32]);
-  MESH.survivor=m.mesh();
-  m=new MB();m.box([0,-.32,0],[.09,.32,.1],[.4,.42,.32]);MESH.arm=m.mesh();
+  // ---- watchtower, fuel drums, ammo dump
+  m=new MB();const wd=[.46,.36,.24],wd2=[.36,.28,.19];for(const x of [-1.15,1.15])for(const z of [-1.15,1.15])m.box([x,3,z],[.13,3,.13],wd);
+  for(const y of [1.6,3.8]){m.box([0,y,1.15],[1.15,.08,.06],wd2);m.box([0,y,-1.15],[1.15,.08,.06],wd2);m.box([1.15,y+.5,0],[.06,.08,1.15],wd2);m.box([-1.15,y+.5,0],[.06,.08,1.15],wd2);}
+  m.box([0,6.05,0],[1.6,.12,1.6],wd2);for(const [x,z,a,b] of [[0,1.5,1.5,.08],[0,-1.5,1.5,.08],[1.5,0,.08,1.5],[-1.5,0,.08,1.5]])m.box([x,6.7,z],[a,.55,b],[.6,.54,.4]);
+  for(const x of [-1.4,1.4])for(const z of [-1.4,1.4])m.box([x,7.5,z],[.07,.9,.07],wd);m.box([0,8.45,0],[1.9,.12,1.9],[.5,.4,.3]);m.cyl([0,7.2,.6],[0,7.3,2.6],.07,5,[.15,.15,.14]);
+  MESH.tower=m.mesh();
+  m=new MB();for(const [x,z,y] of [[-1.2,-.7,0],[0,-1.1,0],[1.2,-.5,0],[-.6,.7,0],[.8,.9,0],[-.2,-.2,1.45]])m.cyl([x,y,z],[x,y+1.4,z],.58,8,y?[.8,.34,.2]:[.72,.28,.16]);
+  MESH.drums=m.mesh();
+  m=new MB();for(const [x,y,z,a,b,c] of [[-1.9,.6,0,1.1,.6,1.8],[.6,.6,-.6,1.2,.6,1.2],[2.6,.5,.4,.7,.5,1.5],[-1.4,1.7,-.3,.9,.5,1.2],[.6,1.6,-.5,.9,.4,.9]])m.box([x,y,z],[a,b,c],[.36,.4,.26]);
+  m.box([0,.25,2.3],[3.3,.45,.4],[.62,.56,.42]);m.box([0,.25,-2.3],[3.3,.45,.4],[.62,.56,.42]);
+  MESH.ammo=m.mesh();
+
+  // ---- command bunker, with a mast and dish so it stands out from the sheds
+  m=new MB();const cn=[.58,.56,.5],cn2=[.46,.44,.4];m.tz(0,-6,7.4,0,3.4,6,7.4,0,3.4,cn);m.box([0,.5,0],[8.4,.5,7],cn2);m.box([0,4.1,-.6],[4.4,.9,3.6],cn);m.box([0,5.15,-.6],[4.9,.18,4.1],cn2);
+  for(const x of [-4.6,4.6])m.box([x,2.2,6.05],[1.5,.35,.08],[.08,.08,.08]);m.box([0,1.4,6.05],[1.1,1.4,.08],[.14,.12,.1]);m.box([0,4.2,3.05],[3.4,.3,.08],[.08,.08,.08]);
+  m.cyl([5.4,3.4,-3.6],[5.4,12.5,-3.6],.16,6,[.32,.32,.3],.07);for(const y of [8,10,11.6])m.box([5.4,y,-3.6],[1.1-(y-8)*.18,.06,.06],[.32,.32,.3]);m.cyl([-4.8,3.4,-3.4],[-4.8,5.6,-3.4],.18,6,[.3,.3,.28]);m.cyl([-4.8,5.4,-3.2],[-4.8,6.4,-1.9],.3,10,[.78,.78,.72],1.7);
+  m.box([0,3.46,3.4],[1.6,.06,1.6],[.75,.2,.14]);
+  MESH.bunker=m.mesh();
 
   // ---- resupply ring
   m=new MB();for(let k=0;k<16;k++){const a0=k/16*TAU,a1=(k+1)/16*TAU,R=6.5,r=.45;const p=(a,rr_,z)=>[Math.cos(a)*rr_,Math.sin(a)*rr_,z];
@@ -395,10 +412,11 @@ function buildStatic(L){
   const mb=new MB();MR=mulberry32(L.seed*31+5);const P=L.pal;
   padInto(mb,at(0,0,.0),yawFwd(0),false);
   padInto(mb,at(rail.len-20,0,0),yawFwd(rail.len-20),true);
+  const inBase=(s,lat)=>L.bare&&s>L.bare[0]&&s<L.bare[1]&&Math.abs(lat)<L.bare[2];
   for(let s=60;s<rail.len-60;s+=11){
-    for(let k=0;k<2;k++){const side=MR()<.5?-1:1;const lat=side*(L.clearLat+MR()*420);const p=at(s+MR()*10,lat);
+    for(let k=0;k<2;k++){const side=MR()<.5?-1:1;const lat=side*(L.clearLat+MR()*420);if(inBase(s,lat))continue;const p=at(s+MR()*10,lat);
       const r=1+MR()*MR()*(L.bigRocks||5);mb.rock([p[0],p[1]+r*.25,p[2]],r,mixc(P.rock2,P.rock3,MR()),.75);}
-    if(MR()<.55){const side=MR()<.5?-1:1;const lat=side*(14+MR()*300);const p=at(s,lat);if(!L.roads.some(rd=>Math.abs(lat-rd.lat)<8&&s>rd.s0&&s<rd.s1)){
+    if(MR()<.55){const side=MR()<.5?-1:1;const lat=side*(14+MR()*300);const p=at(s,lat);if(!inBase(s,lat)&&!L.roads.some(rd=>Math.abs(lat-rd.lat)<8&&s>rd.s0&&s<rd.s1)){
       const r=.8+MR()*1.1;mb.rock([p[0],p[1]+r*.35,p[2]],r,P.scrub,.6);}}
   }
   for(const rd of L.roads){for(let s=rd.s0+30;s<rd.s1;s+=60){const p=at(s,rd.lat+7);mb.cyl(p,[p[0],p[1]+7,p[2]],.12,5,[.35,.28,.2]);const r=railPos(s);mb.box([p[0],p[1]+6.6,p[2]],[Math.abs(r.rx)*1.1+.1,.08,Math.abs(r.rz)*1.1+.1],[.35,.28,.2]);}}
@@ -412,7 +430,7 @@ function buildStatic(L){
 }
 
 /* ============================================================ GAME STATE */
-const G={state:'menu',t:0,demoT:0,score:0,ending:null,later:[],escaped:{},radio:{q:[],cur:null,t:0},hitMark:0,aim:{p:[0,0,0],e:null,pn:null},missileWarn:0,lockWarn:0,ev:0,hover:null,god:false};
+const G={state:'menu',t:0,demoT:0,score:0,ending:null,later:[],escaped:{},radio:{q:[],cur:null,t:0},hitMark:0,aim:{p:[0,0,0],e:null,pn:null},missileWarn:0,lockWarn:0,ev:0,zones:[],zone:null,gate:0,cleared:0,banner:null,god:false};
 let ents=[],projs=[],decoys=[],fx=[],stats={};
 const P={};
 const cam={pos:[0,50,-50],tgt:[0,0,0],F:[0,0,1],R:[-1,0,0],U:[0,1,0],fov:1.1,shake:0};
@@ -422,8 +440,8 @@ const TOUCH=matchMedia('(pointer:coarse)').matches, TC={x:0,y:0};   // phone or 
 function resetPlayer(){
   const L=LV;
   Object.assign(P,{s:0,ox:0,oy:0,vx:0,vy:0,spd:0,armor:100,rockets:38,heat:0,overheat:false,flares:8,pos:[0,0,0],vel:[0,0,0],F:[0,0,1],U:[0,1,0],R:[1,0,0],
-    roll:0,pitch:0,yaw:0,rotor:0,gunCd:0,rkCd:0,flCd:0,pod:1,dead:false,crashed:false,deadT:0,bump:0,hurtT:0,hurtDir:null,aboard:0,prevSpd:0});
-  const g=groundY(railPos(0).x,railPos(0).z);P.padOy=g+1.95*HS-railY(0);P.oy=P.padOy;
+    roll:0,pitch:0,yaw:0,rotor:0,gunCd:0,rkCd:0,flCd:0,pod:1,dead:false,crashed:false,deadT:0,bump:0,hurtT:0,hurtDir:null,prevSpd:0});
+  const g=groundY(railPos(0).x,railPos(0).z);P.padOy=g+1.95*HS-railY(0);P.oy=P.padOy;P.maxS=0;P.brakeT=0;P.latch=false;
   stats={src:{},shots:0,hits:0,rk:0,rkHits:0,kills:0,dmg:0,t:0};
 }
 function makeLevel(i){
@@ -433,10 +451,10 @@ function makeLevel(i){
   terrMesh=buildTerrain(L);buildRailY(L);[staticMesh,roadMesh]=buildStatic(L);
   for(const e of ents)if(e.meshes)e.meshes.forEach(freeMesh);
   ents=[];G.all=[];projs=[];decoys=[];fx=[];
-  G.score=0;G.ending=null;G.later=[];G.escaped={};G.radio={q:[],cur:null,t:0};G.ev=0;G.t=0;G.missileWarn=0;G.lockWarn=0;G.hover=L.hover?{...L.hover,done:false}:null;
+  G.score=0;G.ending=null;G.later=[];G.escaped={};G.radio={q:[],cur:null,t:0};G.ev=0;G.t=0;G.missileWarn=0;G.lockWarn=0;G.gate=2;G.cleared=0;G.banner=null;
   L.setup(API);
   G.obj=L.objectives.map(o=>({...o,state:'open',n:0}));
-  resetPlayer();updatePlayer(1/60);snapCamera();
+  initZones(L);resetPlayer();updatePlayer(1/60);snapCamera();
 }
 
 /* ============================================================ ENTITIES */
@@ -462,7 +480,9 @@ function hurtPart(e,pn,amt,kind){const p=e.parts[pn];if(!p||p.dead||p.immune)ret
 function kill(e,big=1,quiet){if(!e.alive)return;e.alive=false;e.immobile=true;for(const k in e.parts)e.parts[k].dead=true;
   G.score+=e.K.score||0;stats.kills++;if(!quiet){const c=toWorld(e,[0,1.6,0]);fxExplosion(c,big);sfx('boom',c,big);}addSmoke(e,[0,1.6,0],30,true,1.3*big);}
 function followRoute(e,dt){
+  if(e.route)e.vel=[0,0,0];
   if(!e.active||e.immobile||!e.alive||!e.route||e.escaped)return;
+  const p0=e.pos.slice();
   // dodge stopped vehicles ahead
   let block=false;for(const o of ents){if(o===e||!o.route||(!o.immobile&&o.alive))continue;const l=toLocal(e,o.pos);if(l[2]>0&&l[2]<16&&Math.abs(l[0]-e.dodge)<4.5)block=true;}
   e.dodge=lerp(e.dodge,block?7:(Math.abs(e.dodge)>.1?e.dodge*0.995:0),Math.min(1,dt*1.5));
@@ -471,10 +491,14 @@ function followRoute(e,dt){
   while(rem>0&&e.ri<e.route.length){const tg=e.route[e.ri];const dx=tg[0]-e.rp[0],dz=tg[1]-e.rp[1],d=Math.hypot(dx,dz);
     if(d<=rem){e.rp[0]=tg[0];e.rp[1]=tg[1];rem-=d;e.ri++;}else{e.rp[0]+=dx/d*rem;e.rp[1]+=dz/d*rem;rem=0;setYaw(e,angLerp(e.yaw,Math.atan2(dx,dz),Math.min(1,dt*3)));}}
   e.pos[0]=e.rp[0]+e.R[0]*e.dodge;e.pos[2]=e.rp[1]+e.R[2]*e.dodge;e.pos[1]=surfaceY(e.pos[0],e.pos[2]);
+  e.vel=mul(sub(e.pos,p0),1/dt);if(e.tags.includes('convoy'))e.prog=nearestOnPath(e.pos[0],e.pos[2]).s;
   if(e.ri>=e.route.length){e.escaped=true;e.remove=true;for(const t of e.tags)G.escaped[t]=(G.escaped[t]||0)+1;
     if(e.o.escapeMsg)say('OVERWATCH',e.o.escapeMsg);}
 }
 function canFire(e,range){if(e.railS!=null&&!e.route&&e.kind!=='gunship'&&e.railS<P.s-50)return false;return G.state==='play'&&G.t>4&&!P.dead&&!(G.ending&&G.ending.ok)&&dist2(e.pos,P.pos)<range*range;}
+// One attack may start at a time (L.gate = seconds between starts), and every attack has a wind-up that the HUD draws as a closing red ring.
+function mayAttack(e,wind){if(G.gate>0)return false;G.gate=rr(.8,1.25)*(LV.gate||1);e.wind=e.wind0=wind;return true;}
+function windUp(e,dt){if(!(e.wind>0))return false;e.wind-=dt;return e.wind<=0;}
 function los(a,b){for(let k=1;k<8;k++){const p=lerp3(a,b,k/8);if(p[1]<groundY(p[0],p[2])+.5)return false;}return true;}
 function leadAim(from,spd,err){const d=dist(from,P.pos);const t=d/spd;return add(madd(P.pos,P.vel,t*.85),[rr(-err,err),rr(-err,err)*.6,rr(-err,err)]);}
 function eFire(kind,from,aim,spd,dmg,spread=0){const d=rspread(norm(sub(aim,from)),spread);projs.push({kind,team:1,p:from.slice(),v:mul(d,spd),dmg,life:kind==='shell'?5:2.2});}
@@ -490,10 +514,11 @@ const KINDS={
     init(e){e.ty=0;e.fireCd=rr(2,5);},
     update(e,dt){followRoute(e,dt);
       if(e.fly){e.fly.v[1]-=14*dt;e.fly.p=madd(e.fly.p,e.fly.v,dt);e.fly.a+=e.fly.w*dt;if(e.fly.p[1]<.3){e.fly.p[1]=.3;e.fly.v=[0,0,0];e.fly.w=0;}}
-      if(!e.alive||e.parts.turret.dead||!canFire(e,650))return;
+      if(!e.alive||e.parts.turret.dead||!canFire(e,330)){e.wind=0;return;}
       const lp=toLocal(e,P.pos);const want=Math.atan2(lp[0],lp[2]);e.ty=angLerp(e.ty,want,Math.min(1,dt*1.4));
-      e.fireCd-=dt;if(e.fireCd<=0){e.fireCd=rr(4,6);const mz=toWorld(e,[Math.sin(e.ty)*5,2.22,-.2+Math.cos(e.ty)*5]);
-        if(Math.abs(angDiff(e.ty,want))<.2&&los(mz,P.pos)){eFire('shell',mz,leadAim(mz,170,8),170,9);fxMuzzle(mz,1.6);sfx('cannon',mz);}}},
+      e.fireCd-=dt;const mz=toWorld(e,[Math.sin(e.ty)*5,2.22,-.2+Math.cos(e.ty)*5]);
+      if(e.fireCd<=0&&!(e.wind>0)&&Math.abs(angDiff(e.ty,want))<.2&&los(mz,P.pos)&&mayAttack(e,1.0))e.fireCd=rr(3.6,5.4);
+      if(windUp(e,dt)){{eFire('shell',mz,leadAim(mz,170,6),170,14);fxMuzzle(mz,1.6);sfx('cannon',mz);}}},
     draw(e,M){drawMesh(MESH.tankTracks,M,partTint(e,'tracks'),partFlash(e,'tracks'));drawMesh(MESH.tankHull,M,partTint(e,'hull'),partFlash(e,'hull'));
       if(e.fly)drawMesh(MESH.tankTurret,M4.chain(M,M4.T(...e.fly.p),M4.rY(e.ty),M4.rX(e.fly.a)),BURNT,0);
       else drawMesh(MESH.tankTurret,M4.chain(M,M4.T(0,1.85,-.2),M4.rY(e.ty)),partTint(e,'turret'),partFlash(e,'turret'));},
@@ -501,7 +526,7 @@ const KINDS={
       else if(pn==='turret'){e.disarmed=true;addSmoke(e,[0,2.4,0],20,true,.8);G.score+=60;fxExplosion(toWorld(e,[0,2.3,0]),.5);}
       else{kill(e,1.3);e.fly={p:[0,1.85,-.2],v:[rr(-4,4),rr(14,20),rr(-4,4)],a:0,w:rr(-5,5)};}}},
   truck:{rad:6,score:150,label:'TRUCK',
-    parts:o=>({cab:PT([0,1.5,2.55],[1.2,.9,1.0],30),cargo:PT([0,1.8,-1.05],[1.25,1.1,2.4],o.fuel?38:55,1,{fuel:!!o.fuel})}),
+    parts:o=>({cab:PT([0,1.5,2.55],[1.2,.9,1.0],30),cargo:PT([0,1.8,-1.05],[1.25,1.1,2.4],o.fuel?56:70,1,{fuel:!!o.fuel})}),
     init(e,o){e.fuel=!!o.fuel;if(e.fuel){e.K={...e.K,label:'FUEL TRUCK',score:200};}},
     update(e,dt){followRoute(e,dt);},
     draw(e,M){drawMesh(MESH.chassis,M,e.alive?WHITE:BURNT,0);drawMesh(MESH.cab,M,partTint(e,'cab'),partFlash(e,'cab'));
@@ -513,12 +538,13 @@ const KINDS={
     parts:()=>({base:PT([0,.75,0],[1.8,.75,3.0],80,.45),gun:PT([0,1.95,0],[1.15,.6,1.25],45,1)}),
     init(e){e.gy=0;e.gp=.3;e.burst=0;e.fireCd=rr(2,4);},
     update(e,dt){followRoute(e,dt);if(!e.alive||e.parts.gun.dead)return;
-      const piv=toWorld(e,[0,1.5,0]);if(!canFire(e,560)){e.gy+=dt*.3;return;}
+      const piv=toWorld(e,[0,1.5,0]);if(!canFire(e,340)){e.gy+=dt*.3;e.wind=0;return;}
       const aim=leadAim(piv,430,0);const l=toLocal(e,aim);const wy=Math.atan2(l[0],l[2]),wp=Math.atan2(l[1]-1.5,Math.hypot(l[0],l[2]));
       e.gy=angLerp(e.gy,wy,Math.min(1,dt*2.2));e.gp=lerp(e.gp,clamp(wp,.05,1.3),Math.min(1,dt*2.2));
-      e.fireCd-=dt;if(e.fireCd<=0&&e.burst<=0&&Math.abs(angDiff(e.gy,wy))<.15&&los(piv,P.pos)){e.burst=8;e.bt=0;e.fireCd=rr(3,4.5);}
+      e.fireCd-=dt;if(e.fireCd<=0&&e.burst<=0&&!(e.wind>0)&&Math.abs(angDiff(e.gy,wy))<.15&&los(piv,P.pos)&&mayAttack(e,.8))e.fireCd=rr(3,4.4);
+      if(windUp(e,dt)){e.burst=8;e.bt=0;}
       if(e.burst>0){e.bt-=dt;if(e.bt<=0){e.bt=.075;e.burst--;const d=[Math.sin(e.gy)*Math.cos(e.gp),Math.sin(e.gp),Math.cos(e.gy)*Math.cos(e.gp)];
-        const wd=norm(add(add(mul(e.R,d[0]),mul(e.U,d[1])),mul(e.F,d[2])));const mz=madd(piv,wd,3.3);eFire('ebullet',mz,madd(mz,wd,10),430,1.5,.036);fxMuzzle(mz,.7);if(e.burst%2)sfx('aa',mz);}}},
+        const wd=norm(add(add(mul(e.R,d[0]),mul(e.U,d[1])),mul(e.F,d[2])));const mz=madd(piv,wd,3.3);eFire('ebullet',mz,madd(mz,wd,10),430,2.4,.034);fxMuzzle(mz,.7);if(e.burst%2)sfx('aa',mz);}}},
     draw(e,M){drawMesh(MESH.aaBase,M,partTint(e,'base'),partFlash(e,'base'));if(e.o.site)drawMesh(MESH.sandbags,M,WHITE,0);
       drawMesh(MESH.aaGun,M4.chain(M,M4.T(0,1.5,0),M4.rY(e.gy),M4.rX(-e.gp)),partTint(e,'gun'),partFlash(e,'gun'));},
     onPart(e,pn){if(pn==='gun'){e.disarmed=true;addSmoke(e,[0,2.2,0],20,true,.7);G.score+=80;fxExplosion(toWorld(e,[0,2,0]),.5);}else kill(e,1.1);}},
@@ -526,9 +552,9 @@ const KINDS={
     parts:()=>({base:PT([0,1,0],[1.4,1,3.3],80,.4),rack:PT([0,2.6,-.3],[1.2,1.0,1.9],50,.8)}),
     init(e){e.ry=0;e.lock=0;e.fireCd=rr(1,3);e.msl=null;},
     update(e,dt){if(!e.alive||e.parts.rack.dead){e.lock=0;return;}
-      const ok=canFire(e,1150)&&radarOK();const lp=toLocal(e,P.pos);const want=Math.atan2(lp[0],lp[2]);e.ry=angLerp(e.ry,ok?want:e.ry+.4,Math.min(1,dt*1.2));
+      const ok=canFire(e,620)&&radarOK();const lp=toLocal(e,P.pos);const want=Math.atan2(lp[0],lp[2]);e.ry=angLerp(e.ry,ok?want:e.ry+.4,Math.min(1,dt*1.2));
       e.fireCd-=dt;if(!ok||(e.msl&&!e.msl.gone)){e.lock=Math.max(0,e.lock-dt);return;}
-      if(e.fireCd<=0&&los(toWorld(e,[0,3,0]),P.pos)){e.lock+=dt;G.lockWarn=.2;if(e.lock>2.2){e.lock=0;e.fireCd=rr(6,8);
+      if(e.fireCd<=0&&los(toWorld(e,[0,3,0]),P.pos)){e.lock+=dt;G.lockWarn=.2;if(e.lock>2.2){e.lock=0;e.fireCd=rr(9,12);
         const mz=toWorld(e,[Math.sin(e.ry)*2,3.2,Math.cos(e.ry)*2]);const d=norm(add(mul(norm(sub(P.pos,mz)),.6),[0,.8,0]));
         const m={kind:'missile',team:1,p:mz,v:mul(d,55),dmg:24,life:9,tgt:null};projs.push(m);e.msl=m;fxMuzzle(mz,2.2);sfx('launch',mz);say('OVERWATCH','Missile launch! Pop flares!',1);}}},
     draw(e,M){drawMesh(MESH.chassis,M,e.alive?WHITE:BURNT,0);drawMesh(MESH.samBase,M,partTint(e,'base'),partFlash(e,'base'));
@@ -545,16 +571,34 @@ const KINDS={
     draw(e,M){drawMesh(MESH.depot,e.alive?M:M4.chain(M,M4.T(0,-3.5,0),M4.rZ(.12)),e.alive?WHITE:BURNT,partFlash(e,'tank'));},
     onPart(e){kill(e,1,true);const c=toWorld(e,[0,4,0]);fxExplosion(c,3);sfx('boom',c,2.5);G.later.push({t:.1,f:()=>explode(c,22,100,'env',0)});addSmoke(e,[0,4,0],60,true,2.6);}},
   hangar:{rad:18,score:300,label:'HANGAR',solid:true,
-    parts:()=>({shell:PT([0,5.5,0],[11,5.5,15],230,.2)}),
+    parts:()=>({shell:PT([0,5.5,0],[11,5.5,15],230,.5)}),
     draw(e,M){drawMesh(MESH.hangar,e.alive?M:M4.chain(M,M4.T(0,-1,0),M4.S(1)),partTint(e,'shell'),partFlash(e,'shell'));},
     onPart(e){kill(e,2.2);addSmoke(e,[4,6,5],50,true,2);addSmoke(e,[-4,5,-6],50,true,1.6);}},
   building:{rad:7,score:100,label:'COMPOUND',solid:true,
     parts:()=>({walls:PT([0,2.6,0],[4.1,2.6,4.1],90,.35)}),
     draw(e,M){drawMesh(MESH.building,e.alive?M:M4.chain(M,M4.T(0,-1.8,0)),partTint(e,'walls'),partFlash(e,'walls'));},
     onPart(e){kill(e,1.3);}},
+  tower:{rad:8,score:120,label:'WATCHTOWER',
+    parts:()=>({legs:PT([0,3,0],[1.35,3,1.35],50,.7),cabin:PT([0,7.2,0],[1.7,1.3,1.7],35)}),
+    init(e){e.fireCd=rr(2,4);e.burst=0;e.fa=0;},
+    update(e,dt){if(!e.alive){if(e.fa<1.5){e.fv=(e.fv||0)+dt*2.4;e.fa=Math.min(1.5,e.fa+e.fv*dt);if(e.fa>=1.5)fxDust(toWorld(e,[-5,.5,0]),14,8);}return;}
+      if(!canFire(e,280)){e.wind=0;return;}const mz=toWorld(e,[0,7.3,0]);e.fireCd-=dt;
+      if(e.fireCd<=0&&!(e.wind>0)&&los(mz,P.pos)&&mayAttack(e,.7))e.fireCd=rr(4,6);if(windUp(e,dt)){e.burst=6;e.bt=0;}
+      if(e.burst>0){e.bt-=dt;if(e.bt<=0){e.bt=.1;e.burst--;const d=norm(sub(leadAim(mz,380,3),mz)),q=madd(mz,d,2.4);eFire('ebullet',q,madd(q,d,10),380,1.6,.034);fxMuzzle(q,.5);if(e.burst%2)sfx('aa',q,.7);}}},
+    draw(e,M){drawMesh(MESH.tower,e.alive?M:M4.chain(M,M4.rZ(e.fa)),e.alive?WHITE:BURNT,Math.max(partFlash(e,'legs'),partFlash(e,'cabin')));},
+    onPart(e){kill(e,.7);}},
+  drums:{rad:5,score:80,label:'FUEL DRUMS',
+    parts:()=>({drums:PT([0,1.2,0],[2,1.2,1.8],14)}),
+    draw(e,M){if(e.alive)drawMesh(MESH.drums,M,WHITE,partFlash(e,'drums'));},
+    onPart(e){kill(e,1,true);const c=toWorld(e,[0,1.2,0]);fxExplosion(c,1.7);sfx('boom',c,1.5);G.later.push({t:.1,f:()=>explode(c,14,90,'env',0)});}},
+  ammo:{rad:7,score:250,label:'AMMO DUMP',
+    parts:()=>({crates:PT([0,1.1,0],[3.4,1.1,2.4],60,.8)}),
+    draw(e,M){drawMesh(MESH.ammo,e.alive?M:M4.chain(M,M4.T(0,-.7,0)),partTint(e,'crates'),partFlash(e,'crates'));},
+    onPart(e){kill(e,1.6);const c=toWorld(e,[0,1.2,0]);G.later.push({t:.1,f:()=>explode(c,16,80,'env',0)});
+      for(let k=0;k<9;k++)G.later.push({t:.4+k*.24+rnd()*.15,f:()=>{const q=add(c,[rr(-5,5),rr(1,7),rr(-5,5)]);fxExplosion(q,rr(.3,.7));fxSparks(q,8);sfx('boom',q,.5);}});}},
   gunship:{rad:9,score:500,label:'GUNSHIP',
-    parts:()=>({body:PT([0,.2,0],[1.8,1.5,5.2],110,1)}),
-    init(e,o){Object.assign(e,{rs:o.rs,rox:o.rox,roy:o.roy,ds:o.ds,dox:o.dox,doy:o.doy,mode:'in',ph:rnd()*6,fightT:rr(16,22),rot:0,vel:[0,0,0],bank:0,burst:0,fireCd:rr(1.5,3)});},
+    parts:()=>({body:PT([0,.2,0],[1.8,1.5,5.2],250,1)}),
+    init(e,o){Object.assign(e,{rs:o.rs,rox:o.rox,roy:o.roy,ds:o.ds,dox:o.dox,doy:o.doy,mode:'in',ph:rnd()*6,fightT:rr(55,70),rot:0,vel:[0,0,0],bank:0,burst:0,fireCd:rr(1.5,3)});},
     update(e,dt){e.rot+=dt*24;
       if(!e.alive){e.vel[1]-=12*dt;e.pos=madd(e.pos,e.vel,dt);e.spin=(e.spin||0)+dt*4;setYaw(e,e.yaw+dt*e.spin);if(rnd()<.8)fxSmoke(e.pos,[0,2,0],2.5,3,7,[.12,.11,.1],.6);
         if(e.pos[1]<groundY(e.pos[0],e.pos[2])+1){fxExplosion(e.pos,1.8);sfx('boom',e.pos,1.6);explode(e.pos,10,40,'env',0);e.remove=true;}return;}
@@ -571,13 +615,13 @@ const KINDS={
       const look=e.mode==='out'?norm([e.vel[0],0,e.vel[2]]):norm([P.pos[0]-p[0],0,P.pos[2]-p[2]]);setYaw(e,angLerp(e.yaw,Math.atan2(look[0],look[2]),Math.min(1,dt*3)));
       const lat=dot(e.vel,e.R);e.bank=lerp(e.bank,clamp(lat*.02,-.6,.6),Math.min(1,dt*3));
       if(e.mode==='out'&&dist(p,P.pos)>700){e.remove=true;e.escaped=true;}
-      if(e.mode==='fight'&&canFire(e,480)){e.fireCd-=dt;if(e.fireCd<=0){e.fireCd=rr(2.2,3.4);e.burst=7;e.bt=0;}}
-      if(e.burst>0){e.bt-=dt;if(e.bt<=0){e.bt=.09;e.burst--;const mz=toWorld(e,[0,-1.2,4.5]);eFire('gbullet',mz,leadAim(mz,380,4),380,1.6,.042);fxMuzzle(mz,.8);if(e.burst%2)sfx('aa',mz,.8);}}
+      if(e.mode==='fight'&&canFire(e,480)){e.fireCd-=dt;if(e.fireCd<=0&&!(e.wind>0)&&mayAttack(e,.7))e.fireCd=rr(3,4.4);if(windUp(e,dt)){e.burst=7;e.bt=0;}}
+      if(e.burst>0){e.bt-=dt;if(e.bt<=0){e.bt=.09;e.burst--;const mz=toWorld(e,[0,-1.2,4.5]);eFire('gbullet',mz,leadAim(mz,380,4),380,2.4,.038);fxMuzzle(mz,.8);if(e.burst%2)sfx('aa',mz,.8);}}
       if(dist(p,P.pos)<8&&!P.dead){hurtPlayer(25,p);kill(e,1.5);e.vel=[0,-5,0];}},
     draw(e,M){const B=M4.chain(M,M4.rZ(e.bank||0),M4.rX(e.alive?.08:.3));drawMesh(MESH.gunship,B,e.alive?WHITE:BURNT,partFlash(e,'body'));drawMesh(MESH.grotor,M4.chain(B,M4.T(0,2.6,-.72),M4.rY(e.rot)),WHITE,0);},
     onPart(e){kill(e,1.4,false);e.vel=[e.vel[0]*.5,2,e.vel[2]*.5];e.spin=3;say('VIPER 1-1','Splash one gunship!',1);}},
   bridge:{rad:115,score:400,label:'BRIDGE',solid:true,
-    parts:o=>{const h=(o.deckY-o.floorY)/2;return {pierL:PT([0,h,-22],[3.2,h,3.2],140,.25),pierR:PT([0,h,22],[3.2,h,3.2],140,.25),deck:PT([0,o.deckY-o.floorY,0],[7,1.5,o.span],1,0,{immune:true})};},
+    parts:o=>{const h=(o.deckY-o.floorY)/2;return {pierL:PT([0,h,-22],[3.2,h,3.2],420,.3),pierR:PT([0,h,22],[3.2,h,3.2],420,.3),deck:PT([0,o.deckY-o.floorY,0],[7,1.5,o.span],1,0,{immune:true})};},
     init(e,o){e.span=o.span;e.deckY=o.deckY;e.collapsed=false;e.cT=0;const h=o.deckY-o.floorY;
       let m=new MB();m.box([0,h/2,0],[3,h/2,3],[.58,.55,.5]);m.box([0,h-1,0],[4.5,1,4],[.5,.48,.42]);e.pierMesh=m.mesh();
       m=new MB();const half=(z0,z1)=>{const b=new MB();b.box([0,0,(z0+z1)/2],[7,1.4,Math.abs(z1-z0)/2],[.52,.5,.45]);b.box([6.8,1.8,(z0+z1)/2],[.2,.5,Math.abs(z1-z0)/2],[.4,.38,.34]);b.box([-6.8,1.8,(z0+z1)/2],[.2,.5,Math.abs(z1-z0)/2],[.4,.38,.34]);
@@ -593,21 +637,20 @@ const KINDS={
       const c=toWorld(e,[0,e.parts[pn].c[1]*1.4,e.parts[pn].c[2]]);fxExplosion(c,2.4);sfx('boom',c,2.4);fxDust(toWorld(e,[0,e.deckY-e.pos[1],0]),60,30);
       say('VIPER 1-1','Bridge is coming down!');
       for(const v of ents){if(v===e||!v.route)continue;const l=toLocal(e,v.pos);if(Math.abs(l[0])<9&&Math.abs(l[2])<e.span){v.falling={vy:0};v.immobile=true;}}}},
-  survivor:{rad:2,nohit:true,friendly:true,label:'SURVIVOR',
-    parts:()=>({body:PT([0,1,0],[.4,1,.3],100,0)}),
-    init(e){e.state='wait';e.hp=100;},
-    update(e,dt){if(e.state==='wait'&&rnd()<dt*6)fxSmoke(add(e.pos,[2,.3,1]),[rr(-.4,.4),2.5,rr(-.4,.4)],3,.8,3.2,[.95,.42,.12],.4);
-      survivorPickup(e,dt);},
-    draw(e,M){if(e.state==='aboard'||e.state==='dead')return;drawMesh(MESH.survivor,M,WHITE,0);
-      drawMesh(MESH.arm,M4.chain(M,M4.T(.42,1.42,0),M4.rZ(e.state==='run'?2.9+Math.sin(G.t*12)*.3:2.4+Math.sin(G.t*7+e.t)*.6)),WHITE,0);}},
+  bunker:{rad:13,score:1000,label:'COMMAND BUNKER',solid:true,
+    parts:()=>({bunker:PT([0,2.6,0],[7.5,2.6,6.2],440,.3)}),
+    draw(e,M){drawMesh(MESH.bunker,e.alive?M:M4.chain(M,M4.T(0,-1.9,0),M4.rZ(.05)),partTint(e,'bunker'),partFlash(e,'bunker'));},
+    onPart(e){kill(e,3);addSmoke(e,[4,3,2],60,true,2.2);addSmoke(e,[-4,3,-2],60,true,1.8);const c=toWorld(e,[0,3,0]);cam.shake=1.4;fxDust(c,40,20);say('VIPER 1-1','Command bunker is gone!',1);
+      for(let k=0;k<7;k++)G.later.push({t:.3+k*.22+rnd()*.12,f:()=>{const q=add(c,[rr(-8,8),rr(0,6),rr(-7,7)]);fxExplosion(q,rr(.6,1.3));sfx('boom',q,.8);}});}},
+  parked:{rad:9,score:350,label:'PARKED GUNSHIP',
+    parts:()=>({body:PT([0,2.2,0],[1.8,1.5,5.2],75,1)}),
+    draw(e,M){const B=M4.chain(M,M4.T(0,e.alive?2.1:1.3,0),M4.rZ(e.alive?0:.3));drawMesh(MESH.gunship,B,partTint(e,'body'),partFlash(e,'body'));drawMesh(MESH.grotor,M4.chain(B,M4.T(0,2.6,-.72),M4.rY(.35+e.pos[0])),e.alive?WHITE:BURNT,0);},
+    onPart(e){kill(e,1.6);const c=toWorld(e,[0,2,0]);G.later.push({t:.12,f:()=>explode(c,13,60,'env',0)});}},
   ring:{rad:8,nohit:true,label:'RESUPPLY',
     parts:()=>({r:PT([0,0,0],[6,6,1],1,0)}),
     update(e,dt){if(e.taken)return;if(dist(e.pos,P.pos)<8.5&&!P.dead){e.taken=true;e.remove=true;P.armor=Math.min(100,P.armor+30);P.rockets=Math.min(38,P.rockets+14);P.flares=Math.min(8,P.flares+3);
       G.score+=100;sfx('pickup');say('OVERWATCH','Resupply. Armor patched, rockets topped up.',1);}},
     draw(e,M){drawMesh(MESH.ring,M4.chain(M,M4.rZ(G.t*1.5)),[1.5,1.5,1.5],0);}},
-  wreck:{rad:6,nohit:true,label:'',parts:()=>({}),
-    update(e,dt){if(rnd()<dt*5)fxSmoke(toWorld(e,[0,1.5,0]),[0,4,0],5,3,10,[.1,.09,.08],.5);},
-    draw(e,M){drawMesh(MESH.heli,M4.chain(M,M4.T(0,1.2,0),M4.rZ(.5),M4.rX(-.1)),[.45,.42,.38],0);drawMesh(MESH.rotor,M4.chain(M,M4.T(.8,3.4,0),M4.rZ(.5),M4.rY(.4)),[.6,.6,.6],0);}},
 };
 const yawToward=(s,lat,ts,tl)=>{const a=at(s,lat),b=at(ts,tl);return Math.atan2(b[0]-a[0],b[2]-a[2]);};
 
@@ -621,10 +664,10 @@ const PAL={
     sand:[.74,.56,.44],sand2:[.62,.44,.36],rock:[.58,.36,.28],rock2:[.46,.28,.24],rock3:[.66,.44,.34],scrub:[.3,.28,.2],road:[.34,.28,.24],fogD:1/500},
 };
 const LEVELS=[
- {code:'OPERATION DRY WADI',name:'Convoy interdiction',seed:11,pal:PAL.noon,speed:44,corridor:70,clear:20,clearLat:30,bigRocks:4,
+ {code:'OPERATION DRY WADI',name:'Convoy interdiction',seed:11,pal:PAL.noon,speed:24,gate:1.4,corridor:70,clear:20,clearLat:30,bigRocks:4,
   blurb:'Stop a fuel convoy before it reaches the Hadra tunnel.',
   brief:['A fuel convoy is running east along the wadi road toward the Hadra tunnel. If those tankers get under the ridge, the armor up north drives all week.',
-    'Ingress from FARP Kestrel, low over the dunes. Catch the convoy on the road to your right, use the brake to hang over it, and stop every tanker. Kill a cab to stall a truck, or hole the tank for a much bigger fire.',
+    'Ingress from FARP Kestrel, low over the dunes. You will stop at each target area: work it over from as many angles as you like, then move on. When you reach the convoy you will keep pace beside it. Kill a cab to stall a truck, or hole the tank for a much bigger fire.',
     'Egress over the ridge to FOB Anvil.'],
   ctrl:[[0,-60],[0,0],[0,350],[70,750],[-30,1150],[-90,1550],[0,1950],[80,2350],[40,2750],[0,3150],[-40,3550],[-40,3800]],
   roads:[{lat:38,s0:120,s1:2872}],tunnel:{s:2872,lat:38},
@@ -632,31 +675,37 @@ const LEVELS=[
     h*=.3+.7*smooth(35,170,d);const m=fbm(x*.0016+11,z*.0016+5,2);h+=smooth(.57,.62,m)*58*smooth(170,260,d);
     h+=46*smooth(2830,2925,s)*(1-smooth(3000,3110,s))*(.85+.3*fbm(x*.015,z*.015,1));return lerp(h,0,padMask(s,d,this.len));},
   setup(A){
-    A.add('truck',600,-42,{turn:1.3});A.add('truck',640,-50,{turn:1.1});A.add('building',660,-62);A.add('building',700,-74,{turn:.4});A.add('truck',720,-40,{fuel:true,turn:1.4});
-    A.add('aa',790,52,{site:true});A.add('tank',1050,-42,{turn:-.4});A.add('tank',1120,48,{turn:.4});A.add('aa',1300,-55,{site:true});
-    A.add('ring',1460,0,{});
-    const conv=[['tank',1700,'escort'],['aa',1675,'escort'],['fuel',1650,'fuel'],['fuel',1625,'fuel'],['fuel',1600,'fuel'],['tank',1570,'escort']];
-    for(const [k,s,tag] of conv)A.add(k==='fuel'?'truck':k,s,38,{fwd:true,tags:[tag,'convoy'],fuel:k==='fuel',route:A.route(38,s,2872),speed:12,escapeMsg:tag==='fuel'?'A tanker made the tunnel!':null});
-    for(const [s,l] of [[2390,-64],[2425,-80],[2460,-62]])A.add('depot',s,l,{tags:['depot']});
-    A.add('hangar',2540,-100,{turn:Math.PI/2});A.add('aa',2440,58,{site:true});A.add('building',2500,52);A.add('building',2560,64,{turn:.3});A.add('tank',2700,-38);
-    A.add('aa',3020,-40,{site:true});A.add('ring',3250,0,{});
+    // smugglers' camp
+    A.add('truck',600,-42,{turn:1.3});A.add('truck',642,-54,{turn:1.1});A.add('building',655,-72);A.add('building',700,-80,{turn:.4});A.add('tower',618,-14);
+    A.add('drums',626,-30);A.add('drums',668,-48);A.add('truck',690,-32,{fuel:true,turn:1.4});A.add('ammo',716,-56,{turn:.3});A.add('aa',730,12,{site:true});
+    // roadblock
+    A.add('tank',1030,-34,{turn:-.4});A.add('tower',1050,14);A.add('drums',1046,-14);A.add('truck',1072,-46,{turn:.9});A.add('drums',1080,-56);A.add('tank',1100,12,{turn:.3});
+    A.add('building',1112,-30,{turn:.2});A.add('aa',1126,-58,{site:true});A.add('truck',1130,58,{turn:-.8});
+    A.add('ring',1230,0,{});
+    const conv=[['tank',1734,'escort'],['aa',1706,'escort'],['fuel',1678,'fuel'],['cargo',1652,'cargo'],['fuel',1626,'fuel'],['cargo',1600,'cargo'],['fuel',1574,'fuel'],['fuel',1548,'fuel'],['tank',1518,'escort']];
+    for(const [k,s,tag] of conv)A.add(k==='fuel'||k==='cargo'?'truck':k,s,38,{fwd:true,tags:[tag,'convoy'],fuel:k==='fuel',route:A.route(38,s,2872),speed:8,escapeMsg:tag==='fuel'?'A tanker made the tunnel!':null});
+    // fuel depot
+    for(const [s,l] of [[2400,-60],[2434,-78],[2466,-58]])A.add('depot',s,l,{tags:['depot']});
+    A.add('drums',2394,-36);A.add('drums',2446,-34);A.add('hangar',2530,-98,{turn:Math.PI/2});A.add('aa',2440,8,{site:true});A.add('tower',2404,60);A.add('tank',2500,-12);
+    A.add('building',2480,60);A.add('building',2520,72,{turn:.3});A.add('ammo',2506,-42,{turn:.2});A.add('truck',2470,-24,{turn:1.2});
+    A.add('ring',2640,0,{});A.add('tank',2760,-36);A.add('aa',3010,-40,{site:true});A.add('ring',3420,0,{});
     for(const e of ents)if(e.kind==='ring')e.pos[1]=railY(e.railS)+6;
   },
-  events:[{s:2,say:['OVERWATCH','Viper 1-1, cleared hot. Fuel convoy is rolling for the Hadra tunnel. Stop those tankers.']},
-    {s:200,act:'convoy',say:['OVERWATCH','Convoy is moving. Expect an AA vehicle in the escort.']},
-    {s:520,say:['OVERWATCH','Camp on your left: soft targets. The gun shreds trucks. Save rockets for armor.']},
-    {s:1350,say:['OVERWATCH','Convoy on the road, right side. Brake with Shift to stay on them.']},
-    {s:2300,say:['OVERWATCH','Fuel depot on your left. Light it up if you can spare the rockets.']},
-    {s:3060,gunships:2,from:'ahead',say:['OVERWATCH','Two enemy gunships, nose-on!']},
-    {s:3420,say:['OVERWATCH','FOB Anvil in sight. Bring her home.']}],
-  objectives:[{id:'fuel',text:'Stop all 3 fuel tankers',primary:true,kind:'stop',tag:'fuel',count:3,deadlineS:2960,failEscape:1,failText:'The fuel convoy reached the tunnel.'},
+  zones:[{name:'SMUGGLER CAMP',hold:512,from:590,to:740,fwd:90,say:['OVERWATCH','Camp ahead, soft targets. Take your time. The gun shreds trucks; save rockets for armor.']},
+    {name:'ROADBLOCK',hold:945,from:1020,to:1140,fwd:80,say:['OVERWATCH','Two tanks on the road. Rockets for the hulls, or gun the turrets to shut them up.']},
+    {name:'FUEL CONVOY',at:1300,chase:'convoy',lead:70,tag:'convoy',act:'convoy',say:['OVERWATCH','There is the convoy. We will keep pace with it. Stop every tanker before the tunnel.']},
+    {name:'FUEL DEPOT',hold:2300,from:2390,to:2540,fwd:95,say:['OVERWATCH','Fuel depot on your left. Light it up.']},
+    {name:'GUNSHIPS',hold:3190,gun:[2,'ahead'],say:['OVERWATCH','Two enemy gunships, nose-on!']}],
+  events:[{s:2,say:['OVERWATCH','Viper 1-1, cleared hot. Clear the road, then catch that fuel convoy before the Hadra tunnel.']},
+    {s:3520,say:['OVERWATCH','FOB Anvil in sight. Bring her home.']}],
+  objectives:[{id:'fuel',text:'Stop all 4 fuel tankers',primary:true,kind:'stop',tag:'fuel',count:4,deadlineS:2960,failEscape:1,failText:'The fuel convoy reached the tunnel.'},
     {id:'esc',text:'Destroy the convoy escort',kind:'destroy',tag:'escort',count:3},
     {id:'dep',text:'Destroy the fuel depot',kind:'destroy',tag:'depot',count:3,pass:true}]},
 
- {code:'OPERATION GLASS CANYON',name:'SAM suppression',seed:23,pal:PAL.red,speed:42,corridor:52,clear:20,clearLat:52,bigRocks:6,
+ {code:'OPERATION GLASS CANYON',name:'SAM suppression',seed:23,pal:PAL.red,speed:23,gate:.6,corridor:52,clear:20,clearLat:52,bigRocks:6,
   blurb:'Run the canyon, kill the SAM ring and drop the Ras bridge.',
   brief:['A SAM ring covers Glass Canyon. One radar at the canyon mouth feeds every launcher: kill it and they go blind.',
-    'Inside, destroy all three launchers before you pass them. At the far end an armored column is crossing the Ras bridge. Rocket a pier and drop the span before two tanks get across, and before you fly under it.',
+    'Inside, destroy all three launchers. At the far end an armored column is crossing the Ras bridge. Rocket a pier and drop the span before two tanks get across.',
     'Egress past the canyon exit to Point Ember. Expect gunships.'],
   ctrl:[[0,-80],[0,0],[-20,400],[30,750],[110,1050],[60,1400],[-50,1700],[-60,2050],[20,2400],[90,2750],[40,3100],[-30,3450],[-30,3800],[-30,3950]],
   roads:[],
@@ -665,58 +714,85 @@ const LEVELS=[
     const wall=74*smooth(40,80,d)*(.82+.36*rough)+(fbm(x*.03,z*.03,2)-.5)*6*smooth(60,90,d);
     return lerp(lerp(open,(rough-.5)*4+wall,cm),0,padMask(s,d,this.len));},
   setup(A){
-    A.add('tank',300,50,{turn:.5});A.add('aa',470,-42,{site:true});A.add('radar',540,-72,{tags:['radar']});A.add('truck',560,-58,{turn:1.5});
-    A.add('aa',850,-28,{site:true});A.add('sam',1000,30,{tags:['sam']});A.add('aa',1300,30,{site:true});A.add('ring',1450,0,{});
-    A.add('sam',1600,-30,{tags:['sam']});A.add('aa',1850,-26,{site:true});A.add('sam',2150,28,{tags:['sam']});
+    // canyon mouth
+    A.add('tank',488,44,{turn:.5});A.add('aa',476,-38,{site:true});A.add('drums',500,-22);A.add('truck',512,-52,{turn:1.5});A.add('tower',524,16);A.add('radar',542,-66,{tags:['radar']});A.add('ammo',556,-36,{turn:.4});A.add('building',566,-90);A.add('truck',560,38,{fuel:true,turn:-.7});
+    A.add('aa',760,-28,{site:true});
+    // launcher one
+    A.add('aa',985,-28,{site:true});A.add('drums',992,12);A.add('sam',1004,31,{tags:['sam']});A.add('tower',1016,-8);A.add('truck',1026,20,{turn:.8});A.add('ammo',1032,-25,{turn:.3});A.add('truck',1044,-10,{fuel:true,turn:.5});A.add('building',1050,30,{turn:.2});
+    A.add('aa',1300,30,{site:true});A.add('ring',1390,0,{});
+    // launcher two
+    A.add('aa',1582,28,{site:true});A.add('drums',1592,-12);A.add('sam',1604,-31,{tags:['sam']});A.add('ammo',1618,24,{turn:.3});A.add('tank',1636,2,{turn:.2});A.add('tower',1606,8);A.add('truck',1650,-22,{turn:.7});A.add('building',1658,28,{turn:-.3});
+    // launcher three
+    A.add('aa',2096,-27,{site:true});A.add('tower',2106,6);A.add('sam',2122,30,{tags:['sam']});A.add('drums',2114,14);A.add('truck',2136,-14,{fuel:true,turn:.9});A.add('ammo',2144,8,{turn:.3});A.add('tank',2156,-24,{turn:.2});A.add('building',2160,30);
     const s=2400,span=100;const floorY=groundY(at(s,0)[0],at(s,0)[2]);const deckY=(at(s,-span+6)[1]+at(s,span-6)[1])/2;
     spawn('bridge',at(s,0),yawToward(s,0,s,10),{tags:['bridge'],span,deckY,floorY,railS:s});
-    for(let k=0;k<4;k++){const l=-118-k*22;const e=spawn('tank',[at(s,l)[0],deckY+1.5,at(s,l)[2]],yawToward(s,l,s,0),{tags:['column'],route:A.span(s,l,150),speed:9,railS:s,escapeMsg:k<3?'A tank made it across the bridge!':null});
+    for(let k=0;k<4;k++){const l=-118-k*22;const e=spawn('tank',[at(s,l)[0],deckY+1.5,at(s,l)[2]],yawToward(s,l,s,0),{tags:['column'],route:A.span(s,l,150),speed:3.8,railS:s,escapeMsg:k<3?'A tank made it across the bridge!':null});
       e.pos[1]=surfaceY(e.pos[0],e.pos[2]);}
-    A.add('aa',2650,28,{site:true});A.add('aa',2950,-28,{site:true});A.add('ring',3000,0,{});
+    A.add('aa',2650,28,{site:true});A.add('aa',2965,-28,{site:true});A.add('tower',2955,24);A.add('ring',3110,0,{});
     for(const e of ents)if(e.kind==='ring')e.pos[1]=railY(e.railS)+6;
   },
-  events:[{s:2,say:['OVERWATCH','Viper 1-1, Overwatch. Their radar sits short of the canyon mouth, on your left. Kill it and the SAMs go blind.']},
-    {s:700,say:['OVERWATCH','Entering Glass Canyon. Three launchers on the floor. Get every one.']},
-    {s:1500,act:'column',say:['OVERWATCH','Armor column is moving onto the Ras bridge. Drop it before they cross!']},
-    {s:2150,say:['OVERWATCH','Bridge ahead! Rockets on a pier!']},
-    {s:2800,gunships:2,from:'behind',say:['OVERWATCH','Gunships on your six!']},
-    {s:3250,gunships:2,from:'ahead',say:['OVERWATCH','Two more at twelve o\'clock.']},
-    {s:3500,say:['OVERWATCH','You\'re out of the canyon. Point Ember is dead ahead.']}],
+  zones:[{name:'CANYON MOUTH',hold:392,from:470,to:575,say:['OVERWATCH','Radar on your left. Kill it and every SAM in the canyon goes blind.']},
+    {name:'LAUNCHER ONE',hold:898,from:980,to:1055,say:['OVERWATCH','First launcher, right side of the canyon floor.']},
+    {name:'LAUNCHER TWO',hold:1498,from:1580,to:1662,say:['OVERWATCH','Second launcher, left side. Tank behind it.']},
+    {name:'LAUNCHER THREE',hold:2012,from:2090,to:2165,say:['OVERWATCH','Last launcher, on your right.']},
+    {name:'RAS BRIDGE',hold:2268,tag:'bridge',act:'column',fwd:55,say:['OVERWATCH','Armor is rolling for the Ras bridge. Drop it, or wait and take the tanks too.']},
+    {name:'GUNSHIPS',hold:2870,from:2950,to:2970,gun:[2,'behind'],say:['OVERWATCH','Gunships on your six!']},
+    {name:'GUNSHIPS',hold:3360,gun:[2,'ahead'],say:['OVERWATCH','Two more at twelve o\'clock.']}],
+  events:[{s:2,say:['OVERWATCH','Viper 1-1, Overwatch. Three launchers in the canyon, one radar feeding them. Work your way in.']},
+    {s:640,say:['OVERWATCH','Entering Glass Canyon. Get every launcher.']},
+    {s:3520,say:['OVERWATCH','You\'re out of the canyon. Point Ember is dead ahead.']}],
   objectives:[{id:'sam',text:'Destroy all 3 SAM launchers',primary:true,kind:'destroy',tag:'sam',count:3,pass:true,failText:'A SAM launcher survived behind you.'},
     {id:'brg',text:'Drop the Ras bridge before the armor crosses',primary:true,kind:'collapse',tag:'bridge',deadlineS:2415,failEscape:2,failText:'The armor column crossed the bridge.'},
     {id:'rad',text:'Destroy the radar',kind:'destroy',tag:'radar',count:1,pass:true},
     {id:'gs',text:'Down 4 gunships',kind:'destroy',tag:'gunship',count:4}]},
 
- {code:'OPERATION LONG ROPE',name:'Combat rescue',seed:37,pal:PAL.dusk,speed:42,corridor:66,clear:20,clearLat:34,bigRocks:5,
-  blurb:'Fly into the Saqr bowl at dusk and pull out a downed crew.',
-  brief:['Sandman 2-2 went down in the Saqr bowl. Both crew are alive and popping orange smoke, with enemy armor closing in.',
-    'Fight your way in. At the bowl the run stops. Drop low near each survivor and they will sprint to you. Climb away and they take cover again. Clear the defenders first or they will shoot the crew in the open.',
-    'Then egress through the low canyon to FOB Anvil. Gunships will chase you out.'],
+ {code:'OPERATION LAST LIGHT',name:'Base strike',seed:37,pal:PAL.dusk,speed:23,gate:.6,corridor:66,clear:20,clearLat:34,bigRocks:5,
+  blurb:'Fly into the Saqr bowl at dusk and flatten the airbase hidden there.',
+  brief:['Those gunships have been flying out of a hidden airbase in the Saqr bowl. Hit it at last light, while most of them are still on the ground.',
+    'Fight your way in past the outpost, the SAM site and the roadblock. At the base, destroy the command bunker and both hangars. Everything else in the bowl is fair game: fuel, ammo and three gunships parked on their pads.',
+    'Then egress through the low canyon to FOB Anvil. The ones already in the air will chase you out.'],
   ctrl:[[0,-80],[0,0],[40,400],[-30,800],[-60,1200],[0,1550],[30,1850],[0,2150],[-70,2500],[-40,2850],[40,3200],[60,3600],[60,3750]],
-  roads:[{lat:-30,s0:300,s1:1700}],
-  hover:{s:1800,obj:'res'},
+  roads:[{lat:-30,s0:300,s1:1780}],bare:[1775,2000,122],
   height(x,z,d,s,lat){let h=(fbm(x*.0035+21,z*.0035+4,3)-.5)*30*(.3+.7*smooth(40,170,d));
     h+=smooth(.64,.7,fbm(x*.01+5,z*.01+13,2))*32*smooth(60,120,d);
-    const lz=1-smooth(70,150,Math.hypot(s-1800,lat));h=lerp(h,1,lz);
+    const base=1-smooth(135,215,Math.hypot(s-1865,lat));h=lerp(h,1,base);
     const cm=smooth(2250,2380,s)*(1-smooth(3050,3200,s));h=lerp(h,h*.3+46*smooth(44,74,d)*(.8+.4*fbm(x*.014,z*.014,2)),cm);
     return lerp(h,0,padMask(s,d,this.len));},
+  scenery(mb){for(const [s,l] of [[1846,-44],[1874,-40],[1850,48]])padInto(mb,at(s,l),yawFwd(s),false);
+    const wall=(s,l)=>{const p=at(s,l);mb.box([p[0],p[1]+.9,p[2]],[1.9,.95,1.9],[.6,.52,.4]);};for(let l=-104;l<=104;l+=4.2)if(Math.abs(l+30)>8)wall(1794,l);for(let s=1798;s<1985;s+=4.2){wall(s,-106);wall(s,106);}},
   setup(A){
-    A.add('aa',420,50,{site:true});A.add('tank',620,-48);A.add('truck',700,-30,{fwd:true});A.add('aa',900,-52,{site:true});
-    A.add('radar',1050,62,{tags:['radar']});A.add('sam',1200,-42,{tags:['sam']});A.add('tank',1380,40);A.add('tank',1440,-40);A.add('ring',1560,0,{});
-    A.add('survivor',1800,-16,{tags:['surv']});A.add('survivor',1800,22,{tags:['surv']});A.add('wreck',1835,34,{turn:.8});
-    A.add('aa',1930,45,{site:true,tags:['lz']});A.add('tank',1990,-38,{tags:['lz']});A.add('truck',1905,-50,{tags:['lz'],turn:1});A.add('aa',2060,-30,{site:true,tags:['lz']});
-    A.add('ring',2420,0,{});A.add('aa',2550,28,{site:true});A.add('aa',2780,-28,{site:true});A.add('tank',3000,30);A.add('ring',3240,0,{});
+    // outpost
+    A.add('aa',586,46,{site:true});A.add('truck',604,-30,{fwd:true});A.add('truck',632,-30,{fwd:true,fuel:true});A.add('tower',598,10);A.add('drums',624,-8);A.add('building',648,-60);A.add('building',668,-80,{turn:.4});A.add('tank',626,-56);A.add('ammo',654,28,{turn:.3});
+    A.add('aa',850,-52,{site:true});
+    // SAM site
+    A.add('aa',1100,-6,{site:true});A.add('radar',1118,50,{tags:['radar']});A.add('truck',1128,-30,{fuel:true,fwd:true});A.add('tower',1138,22);A.add('drums',1146,-12);A.add('sam',1160,-48,{tags:['sam']});
+    A.add('ring',1235,0,{});
+    // roadblock
+    A.add('tower',1408,-10);A.add('tank',1416,38);A.add('drums',1428,18);A.add('truck',1436,-30);A.add('tank',1446,-50);A.add('aa',1460,6,{site:true});
+    A.add('ring',1580,0,{});
+    // Saqr airbase
+    A.add('ring',1796,-30,{});
+    A.add('tower',1806,-14);A.add('tower',1810,30);A.add('aa',1822,10,{site:true});A.add('tank',1826,-54,{turn:-.3});A.add('drums',1834,-18);
+    A.add('parked',1846,-44,{tags:['parked'],turn:.5});A.add('parked',1874,-40,{tags:['parked'],turn:.4});A.add('parked',1850,48,{tags:['parked'],turn:-.6});
+    A.add('truck',1862,16,{turn:1.1});A.add('drums',1868,26);A.add('ammo',1884,-14,{turn:.3});A.add('aa',1888,54,{site:true});A.add('hangar',1894,-84,{tags:['hq'],turn:Math.PI/2});A.add('hangar',1926,82,{tags:['hq'],turn:-Math.PI/2});
+    A.add('bunker',1922,2,{tags:['hq']});A.add('tank',1908,28,{turn:.4});A.add('depot',1950,-46);A.add('depot',1958,-30);A.add('drums',1938,-52);A.add('truck',1936,34,{fuel:true,turn:.8});A.add('building',1962,30,{turn:.2});A.add('tower',1968,-6);
+    A.add('ring',2330,0,{});
+    // low canyon
+    A.add('aa',2578,28,{site:true});A.add('tower',2590,-20);A.add('drums',2598,8);A.add('tank',2612,-12);A.add('truck',2624,14,{fuel:true,turn:.7});A.add('ammo',2640,-26,{turn:.3});
+    A.add('aa',2800,-28,{site:true});A.add('tank',3105,26);A.add('ring',3250,0,{});
     for(const e of ents)if(e.kind==='ring')e.pos[1]=railY(e.railS)+6;
   },
-  events:[{s:2,say:['OVERWATCH','Viper 1-1, Sandman 2-2 is down in the Saqr bowl. Get in there and bring them home.']},
-    {s:1000,say:['OVERWATCH','SAM site ahead. The radar is on your right.']},
-    {s:1640,say:['SANDMAN','Viper, Sandman! We see you. Orange smoke, two of us!']},
-    {s:1760,say:['OVERWATCH','Settle in low near the crew and they will run to you. Keep those guns off them!']},
-    {s:1840,gunships:2,from:'behind',say:['OVERWATCH','Both aboard. Gunships coming up behind you. Go, go!']},
-    {s:2900,gunships:2,from:'ahead',say:['OVERWATCH','More gunships ahead!']},
-    {s:3380,say:['OVERWATCH','FOB Anvil, medics standing by.']}],
-  objectives:[{id:'res',text:'Pick up both survivors',primary:true,kind:'rescue',count:2,failText:'We lost a survivor.'},
-    {id:'lz',text:'Clear the LZ defenders',kind:'destroy',tag:'lz',count:4},
+  zones:[{name:'OUTPOST',hold:500,from:580,to:675,fwd:85,say:['OVERWATCH','Outpost on the road. Clear it out.']},
+    {name:'SAM SITE',hold:1018,from:1090,to:1165,say:['OVERWATCH','SAM site ahead. The radar is on your right.']},
+    {name:'ROADBLOCK',hold:1326,from:1400,to:1465,say:['OVERWATCH','Armor across the road. Break through.']},
+    {name:'SAQR AIRBASE',hold:1722,from:1800,to:1975,back:90,fwd:135,say:['OVERWATCH','There is the base. Bunker and both hangars, then anything else that burns.']},
+    {name:'GUNSHIPS',hold:2150,gun:[2,'behind'],say:['OVERWATCH','Their patrol is back, right behind you!']},
+    {name:'LOW CANYON',hold:2496,from:2570,to:2645,say:['OVERWATCH','They are dug in on the canyon floor.']},
+    {name:'GUNSHIPS',hold:3010,from:3100,to:3110,gun:[2,'ahead'],say:['OVERWATCH','More gunships ahead!']}],
+  events:[{s:2,say:['OVERWATCH','Viper 1-1, the airbase is in the Saqr bowl, straight up this road. Fight your way in.']},
+    {s:3420,say:['OVERWATCH','FOB Anvil in sight. Bring her home.']}],
+  objectives:[{id:'hq',text:'Destroy the bunker and both hangars',primary:true,kind:'destroy',tag:'hq',count:3},
+    {id:'pk',text:'Destroy 3 parked gunships',kind:'destroy',tag:'parked',count:3,pass:true},
     {id:'sam',text:'Destroy the SAM site',kind:'destroy',tag:'sam',count:1,pass:true},
     {id:'gs',text:'Down 4 gunships',kind:'destroy',tag:'gunship',count:4}]},
 ];
@@ -728,25 +804,27 @@ function updatePlayer(dt){
     if(rnd()<.9)fxSmoke(P.pos,[0,3,0],3,3,9,[.1,.1,.1],.7);if(rnd()<.5)fxFire(P.pos,2);
     const g=groundY(P.pos[0],P.pos[2]);if(P.pos[1]<g+1.5){P.pos[1]=g+1.5;P.vel=[0,0,0];if(!P.crashed){P.crashed=true;fxExplosion(P.pos,2.5);sfx('boom',null,2);}}
     orientHeli(dt,railPos(P.s));return;}
-  let ix=0,iy=0,boost=false,brake=false;
+  let ix=0,iy=0,boost=false,brake=false;const z=demo?null:curZone();G.zone=z;
   const landing=G.ending&&G.ending.ok,ctl=!demo&&G.t>2.4&&!landing;
   if(ctl){ix=(KEY.KeyD||KEY.ArrowRight?1:0)-(KEY.KeyA||KEY.ArrowLeft?1:0);iy=(KEY.KeyW||KEY.ArrowUp?1:0)-(KEY.KeyS||KEY.ArrowDown?1:0);boost=!!KEY.Space;brake=!!(KEY.ShiftLeft||KEY.ShiftRight);if(TOUCH){ix=clamp(ix+TC.x,-1,1);iy=clamp(iy+TC.y,-1,1);}}
   if(demo){G.demoT+=dt;ix=Math.sin(G.demoT*.35)*.55;iy=Math.sin(G.demoT*.23)*.5;}
-  P.vx+=(ix*42-P.vx)*Math.min(1,dt*2.6);P.vy+=(iy*26-P.vy)*Math.min(1,dt*2.6);
+  P.vx+=(ix*36-P.vx)*Math.min(1,dt*2.6);P.vy+=(iy*22-P.vy)*Math.min(1,dt*2.6);
   if(landing){P.vx=-P.ox*1.2;const tgtOy=groundY(P.pos[0],P.pos[2])+1.95*HS-railY(P.s);P.vy=clamp((tgtOy-P.oy)*.9,-12,6);}
   P.ox+=P.vx*dt;P.oy+=P.vy*dt;
   const cw=L.corridor;if(P.ox>cw){P.ox=cw;P.vx=Math.min(P.vx,0);}if(P.ox<-cw){P.ox=-cw;P.vx=Math.max(P.vx,0);}
   if(!demo&&G.t<2.4){P.oy=lerp(P.padOy,2,smooth(.9,2.4,G.t));P.vy=0;}
-  else if(!landing){const mn=-L.clear+3;if(P.oy<mn){P.oy=mn;P.vy=Math.max(P.vy,0);}if(P.oy>68){P.oy=68;P.vy=Math.min(P.vy,0);}}
-  let tgt=boost?L.speed*1.75:brake?L.speed*.22:L.speed;
+  else if(!landing){const mn=-L.clear+3;if(P.oy<mn){P.oy=mn;P.vy=Math.max(P.vy,0);}if(P.oy>50){P.oy=50;P.vy=Math.min(P.vy,0);}}
+  // Space flies ahead. Shift slows to a hover, and holding it backs up. Q (or a tap on BRAKE) latches the hover.
+  if(boost)P.latch=false;P.brakeT=brake?P.brakeT+(P.spd<2.5?dt:0):0;
+  let tgt=boost?L.speed*1.75:brake?(P.brakeT>.5?-10:0):P.latch?0:L.speed,ease=1;
   if(!demo&&G.t<1.3)tgt=0;
-  const hz=G.hover;
-  if(hz&&!hz.done&&!demo){const d=hz.s-P.s;if(d<90){tgt=Math.min(tgt,Math.max(0,d)*.7+(boost?10:0));if(d<4){tgt=boost?7:brake?-7:0;if(!hz.on){hz.on=true;}}}}
+  if(z&&!landing&&!G.ending){tgt=zoneDrive(z,dt,boost,brake);ease=1.6;}
   if(landing){tgt=clamp((rail.len-20-P.s)*.6,0,L.speed);}
-  P.spd+=(tgt-P.spd)*Math.min(1,dt*(tgt<P.spd?1.7:1.1));
+  P.spd+=(tgt-P.spd)*Math.min(1,dt*(tgt<P.spd?1.7:1.1)*ease);
   if(demo){P.spd=L.speed*.8;}
   P.s+=P.spd*dt;
-  if(hz&&hz.on&&!hz.done)P.s=clamp(P.s,hz.s-25,hz.s+25);
+  if(!demo&&!landing){P.maxS=Math.max(P.maxS,P.s);const lo=Math.max(0,z&&z.on&&!z.moving?z.hold-z.back:P.maxS-140);if(P.s<lo){P.s=lo;P.spd=Math.max(P.spd,0);}
+    if(z&&z.on&&!z.moving&&z.must&&P.s>z.front){P.s=z.front;P.spd=Math.min(P.spd,0);}}
   if(demo&&P.s>rail.len-80){P.s=60;}
   const rp=railPos(P.s),ry=railY(P.s);
   let np=[rp.x+rp.rx*P.ox,ry+P.oy,rp.z+rp.rz*P.ox];
@@ -778,42 +856,68 @@ function updatePlayer(dt){
 function orientHeli(dt,rp){
   const T=[rp.tx,0,rp.tz],Rr=[rp.rx,0,rp.rz];
   if(!P.dead){const acc=(P.spd-P.prevSpd)/Math.max(dt,1e-4);
-    P.roll=lerp(P.roll,clamp(P.vx*.012,-.6,.6),Math.min(1,dt*4));P.pitch=lerp(P.pitch,clamp(-(P.spd-22)*.0035-acc*.012+P.vy*.003,-.35,.3),Math.min(1,dt*3));P.yaw=lerp(P.yaw,P.vx*.005,Math.min(1,dt*3));}
+    P.roll=lerp(P.roll,clamp(P.vx*.012,-.6,.6),Math.min(1,dt*4));P.pitch=lerp(P.pitch,clamp(-(P.spd-22)*.0035-acc*.012+P.vy*.003,-.35,.3),Math.min(1,dt*3));P.yaw=lerp(P.yaw,P.vx*.005+(G.state==='play'?(cam.look||0)*.7:0),Math.min(1,dt*3));}
   const F0=norm(add(T,mul(Rr,Math.tan(P.yaw)))),Rh=norm(cross(F0,UP));const F=norm(add(mul(F0,Math.cos(P.pitch)),mul(UP,Math.sin(P.pitch))));
   const U0=cross(Rh,F);const U=norm(add(mul(U0,Math.cos(P.roll)),mul(Rh,Math.sin(P.roll))));P.F=F;P.U=U;P.R=cross(U,F);
 }
+
+/* ---------- battle zones: the rail carries you to a fight, then stops pushing until you are done with it.
+   LEVELS[].zones, in rail order: {name, hold: where to stop, from/to: rail span whose targets belong to it, or tag, back/fwd: room to move,
+   act: tag to start moving, gun:[count,'ahead'|'behind'], say:[who,text], chase: tag to keep pace behind (with at, lead)}.
+   Primary targets must be dealt with before you can leave. Anything else can be skipped by flying out of the front. */
+const APPROACH=120,FLY_FWD=17,FLY_BACK=13;
+function initZones(L){G.zone=null;G.zones=(L.zones||[]).map(z=>({back:110,fwd:70,...z,state:'ahead',on:false,clearT:0,nag:0,off:0,left:0,must:false,
+  m:G.all.filter(e=>!e.K.nohit&&(z.tag?e.tags.includes(z.tag):z.from!=null&&e.railS>=z.from&&e.railS<=z.to&&!e.tags.includes('convoy')&&!e.tags.includes('column')))}));}
+function curZone(){const z=G.zones.find(z=>z.state!=='done');return z&&(z.state==='in'||P.s>=(z.at??z.hold-APPROACH))?z:null;}
+const openObj=e=>G.obj.find(o=>o.state==='open'&&o.tag&&e.tags.includes(o.tag));
+function dealtWith(e){if(!e.alive||e.escaped||e.collapsed)return true;const o=openObj(e);if(o)return o.kind==='stop'?e.immobile:e.kind==='sam'&&e.disarmed;
+  return e.disarmed||(e.kind==='truck'&&e.parts.cab.dead);}
+function spawnGunships(n,from){const out=[],behind=from==='behind';
+  for(let k=0;k<n;k++){const sd=k%2?1:-1;const e=spawn('gunship',[0,0,0],0,{tags:['gunship'],rs:P.s+(behind?-160-k*40:460+k*60),rox:sd*(40+k*10),roy:behind?30:25+k*6,ds:100+k*38,dox:sd*(24+k*8),doy:8+k*7});
+    const rp=railPos(e.rs);e.pos=[rp.x+rp.rx*e.rox,railY(e.rs)+e.roy,rp.z+rp.rz*e.rox];out.push(e);}return out;}
+function zoneDrive(z,dt,boost,brake){
+  if(z.state==='ahead'){z.state='in';z.enter=P.s;P.latch=false;z.front=Math.max(z.hold+z.fwd,P.s+30);if(z.act)for(const e of ents)if(e.tags.includes(z.act))e.active=true;
+    if(z.gun)z.m.push(...spawnGunships(z.gun[0],z.gun[1]));if(z.say)say(z.say[0],z.say[1]);G.banner={t:2.6,text:z.name,sub:''};sfx('radio');}
+  const left=z.m.filter(e=>!dealtWith(e));
+  z.targets=left;z.left=left.length;z.must=left.some(e=>{const o=openObj(e);return o&&o.primary;});
+  z.nag=Math.max(0,z.nag-dt);
+  const mv=z.chase?G.all.filter(e=>e.tags.includes(z.chase)&&e.alive&&e.active&&!e.immobile&&!e.escaped):[];z.moving=mv.length>0;
+  let tgt;
+  if(z.moving){   // keep station behind the tail of the column; Space and Shift slide you along it
+    z.off=clamp(z.off+((boost?16:0)-(brake?16:0))*dt,-70,75);const H=Math.min(...mv.map(e=>e.prog??e.railS))-z.lead+z.off;
+    if(Math.abs(H-P.s)<25)z.on=true;z.hold=P.s;z.front=P.s+z.fwd;if(boost&&z.on&&z.off>=75){if(z.must)z.nag=1.5;else{finishZone(z,false);return LV.speed;}}
+    return mv[0].speed+clamp((H-P.s)*.6,-14,z.on?16:LV.speed*(boost?1.75:1.2));}
+  if(z.chase)z.on=true;
+  const d=z.hold-P.s;
+  if(z.on)tgt=boost?FLY_FWD:brake?-FLY_BACK:0;
+  else{tgt=brake?-8:Math.min(LV.speed*(boost?1.75:1),Math.max(4,d*(boost?.5:.24)));if(d<3)z.on=true;}
+  if(z.on&&boost&&P.s>z.front-1){if(z.must)z.nag=1.5;else{finishZone(z,false);return LV.speed;}}
+  if(!z.left&&!z.must){z.clearT+=dt;if(z.clearT>1.3){finishZone(z,true);return LV.speed;}}else z.clearT=0;
+  return tgt;}
+function finishZone(z,clear){z.state='done';z.clear=clear;G.zone=null;if(!clear)return;
+  G.cleared++;G.score+=300;P.armor=Math.min(100,P.armor+12);P.rockets=Math.min(38,P.rockets+8);P.flares=Math.min(8,P.flares+1);
+  G.banner={t:2.8,text:'AREA CLEAR',sub:'Armor +12 · Rockets +8 · Flare +1'};sfx('pickup');}
 const heliPt=l=>madd(madd(madd(P.pos,P.R,l[0]*HS),P.U,l[1]*HS),P.F,l[2]*HS);
 function weapons(dt){
   P.gunCd-=dt;P.rkCd-=dt;P.flCd-=dt;
   const gun=MS.b0||KEY.KeyJ,rk=MS.b2||KEY.KeyK;
   if(P.overheat&&P.heat<.35)P.overheat=false;
-  if(gun&&!P.overheat){if(P.gunCd<=0){P.gunCd=1/11;P.heat+=.032;if(P.heat>=1){P.heat=1;P.overheat=true;sfx('beep',null,.6);}fireGun();}}
+  if(gun&&!P.overheat){if(P.gunCd<=0){P.gunCd=1/11;P.heat+=.022;if(P.heat>=1){P.heat=1;P.overheat=true;sfx('beep',null,.6);}fireGun();}}
   else P.heat=Math.max(0,P.heat-dt*.42);
-  if(rk&&P.rkCd<=0&&P.rockets>0){P.rkCd=.2;fireRocket();}
+  if(rk&&P.rkCd<=0&&P.rockets>0){P.rkCd=.24;fireRocket();}
   if(KEY.KeyF&&P.flCd<=0&&P.flares>0){P.flCd=.9;P.flares--;dropFlares();}
 }
-function aimDir(from){let d=norm(sub(G.aim.p,from));if(dot(d,P.F)<.3)d=norm(add(d,mul(P.F,.8)));return d;}
-function fireGun(){const mz=heliPt([0,-1.0,3.85]);const d=rspread(aimDir(mz),.006);projs.push({kind:'bullet',team:0,p:mz,v:madd(P.vel,d,950),dmg:7,life:1.1});
+// Shots cancel the helicopter's own drift and lead a moving target, so they land where the reticle is even while you strafe.
+function aimDir(from,spd,drop=0){let p=G.aim.p;const t=dist(from,p)/spd;if(G.aim.e&&G.aim.e.vel)p=madd(p,G.aim.e.vel,t);if(drop)p=add(p,[0,.5*drop*t*t,0]);let d=norm(sub(p,from));if(dot(d,P.F)<.3)d=norm(add(d,mul(P.F,.8)));return d;}
+function fireGun(){const mz=heliPt([0,-1.0,3.85]);const d=rspread(aimDir(mz,950),.004);projs.push({kind:'bullet',team:0,p:mz,v:mul(d,950),dmg:7,life:1.1});
   fxMuzzle(madd(mz,d,.6),.8);sfx('gun');stats.shots++;}
-function fireRocket(){P.pod=-P.pod;const mz=heliPt([P.pod*2.15,-.33,1.1]);const d=rspread(aimDir(mz),.012);projs.push({kind:'rocket',team:0,p:mz,v:madd(P.vel,d,230),dmg:55,life:3.2});
+function fireRocket(){P.pod=-P.pod;const mz=heliPt([P.pod*2.15,-.33,1.1]);const d=rspread(aimDir(mz,240,4),.006);projs.push({kind:'rocket',team:0,p:mz,v:mul(d,240),dmg:55,life:3.2});
   P.rockets--;stats.rk++;fxMuzzle(mz,1.4);sfx('rocket');}
 function dropFlares(){for(let k=0;k<6;k++){const sd=k%2?1:-1;decoys.push({p:heliPt([sd*1.2,-.6,-1.5]),v:add(mul(P.vel,.4),add(mul(P.R,sd*rr(8,16)),[0,rr(-4,5),0])),life:3});}
   sfx('flare');for(const m of projs)if(m.kind==='missile'&&!m.dumb&&dist(m.p,P.pos)<700&&rnd()<.88){m.tgt=decoys[decoys.length-1-Math.floor(rnd()*6)];}}
 function hurtPlayer(d,src){if(G.god||P.dead||(G.ending&&G.ending.ok))return;P.armor-=d;stats.dmg+=d;P.hurtT=.35;cam.shake=Math.min(1.5,cam.shake+d*.05);sfx('hit');
   if(src){const v=sub(src,P.pos);P.hurtDir={a:Math.atan2(dot(v,cam.R),dot(v,cam.F)),t:1};}
   if(P.armor<=0){P.armor=0;P.dead=true;P.vel=add(P.vel,[0,4,0]);fxExplosion(P.pos,1.4);sfx('boom',null,1.5);endMission(false,'Viper 1-1 is down.');}}
-
-/* ---------- survivor pickup: set down low near the crew and they run to the aircraft */
-function survivorPickup(e,dt){
-  const hz=G.hover;const agl=P.pos[1]-groundY(P.pos[0],P.pos[2]);
-  const dx=P.pos[0]-e.pos[0],dz=P.pos[2]-e.pos[2],d=Math.hypot(dx,dz);
-  const low=hz&&hz.on&&!hz.done&&!P.dead&&agl<9;
-  if(e.state==='wait'&&low&&d<38){e.state='run';say('SANDMAN','Coming to you!',1);}
-  if(e.state==='run'){if(!low){e.state='wait';return;}
-    if(d<7){e.bt=(e.bt||0)+dt;if(e.bt<1.5)return;}else e.bt=0;
-    if(d<7){e.state='aboard';P.aboard++;G.score+=500;sfx('pickup');say('OVERWATCH',P.aboard>=2?'Both survivors aboard!':'One aboard. Go get the other.');return;}
-    const sp=5.5*dt;e.pos[0]+=dx/d*sp;e.pos[2]+=dz/d*sp;e.pos[1]=groundY(e.pos[0],e.pos[2]);setYaw(e,Math.atan2(dx,dz));}
-}
 
 /* ============================================================ PROJECTILES & FX */
 function segHit(a,b){let best=null,bt=2;const ab=sub(b,a),L2=dot(ab,ab)||1e-9;
@@ -825,7 +929,7 @@ function segBox(la,lb,c,h){let t0=0,t1=1;for(let i=0;i<3;i++){const d=lb[i]-la[i
   else{let ta=(-h[i]-o)/d,tb=(h[i]-o)/d;if(ta>tb){const t=ta;ta=tb;tb=t;}if(ta>t0)t0=ta;if(tb<t1)t1=tb;if(t0>t1)return -1;}}return t0;}
 function boxDist(l,c,h){const dx=Math.max(Math.abs(l[0]-c[0])-h[0],0),dy=Math.max(Math.abs(l[1]-c[1])-h[1],0),dz=Math.max(Math.abs(l[2]-c[2])-h[2],0);return Math.hypot(dx,dy,dz);}
 function explode(p,r,dmg,src,vis=1){if(vis)fxExplosion(p,vis);
-  for(const e of ents){if(e.kind==='survivor'){if((e.state==='wait'||e.state==='run')&&dist(e.pos,p)<r*.7){e.hp-=dmg*(1-dist(e.pos,p)/(r*.7));if(e.hp<=0){e.state='dead';say('OVERWATCH','Survivor down!');}}continue;}
+  for(const e of ents){
     if(!hittable(e)||dist(e.pos,p)>r+e.rad)continue;const l=toLocal(e,p);
     for(const pn in e.parts){const pt=e.parts[pn];if(pt.dead||pt.nohit)continue;const d=boxDist(l,pt.c,pt.h);if(d<r)hurtPart(e,pn,dmg*(1-d/r*.8),'blast');}}
   if(src!==0&&!P.dead){const d=dist(p,P.pos);if(d<r)hurtPlayer(dmg*.45*(1-d/r),p);}
@@ -876,10 +980,7 @@ function say(who,text,prio){const r=G.radio;if(prio&&r.cur&&r.cur.text===text)re
 function updateRadio(dt){const r=G.radio;if(r.cur){r.t+=dt;if(r.t>r.cur.dur||(r.q.length&&r.t>1.6&&r.t>r.cur.dur*.5)){r.cur=null;}}
   if(!r.cur&&r.q.length){r.cur=r.q.shift();r.cur.dur=2.6+r.cur.text.length*.045;r.t=0;sfx('radio');}}
 function runEvents(){const L=LV;while(G.ev<L.events.length&&P.s>=L.events[G.ev].s){const ev=L.events[G.ev++];
-  if(ev.say)say(ev.say[0],ev.say[1]);if(ev.act)for(const e of ents)if(e.tags.includes(ev.act))e.active=true;
-  if(ev.gunships)for(let k=0;k<ev.gunships;k++){const sd=k%2?1:-1;const behind=ev.from==='behind';
-    const e=spawn('gunship',[0,0,0],0,{tags:['gunship'],rs:P.s+(behind?-160-k*40:620+k*60),rox:sd*(40+k*10),roy:behind?30:25+k*6,ds:105+k*40,dox:sd*(22+k*8),doy:8+k*7});
-    const rp=railPos(e.rs);e.pos=[rp.x+rp.rx*e.rox,railY(e.rs)+e.roy,rp.z+rp.rz*e.rox];}}}
+  if(ev.say)say(ev.say[0],ev.say[1]);if(ev.act)for(const e of ents)if(e.tags.includes(ev.act))e.active=true;}}
 function neutral(e){return !e.alive||e.immobile&&e.route||e.disarmed&&(e.kind==='sam'||e.kind==='aa');}
 function checkObjectives(){
   if(G.ending)return;
@@ -887,16 +988,13 @@ function checkObjectives(){
     if(o.kind==='destroy'){o.n=tg.filter(e=>!e.alive||(e.kind==='sam'&&e.disarmed)).length;done=o.n>=o.count;}
     else if(o.kind==='stop'){o.n=tg.filter(e=>!e.escaped&&(!e.alive||e.immobile)).length;done=o.n>=o.count;}
     else if(o.kind==='collapse'){done=tg.some(e=>e.collapsed);}
-    else if(o.kind==='rescue'){o.n=P.aboard;done=P.aboard>=o.count;}
-    if(done){o.state='done';G.score+=o.primary?1000:500;sfx('pickup');say('OVERWATCH',(o.primary?'Objective complete: ':'Bonus: ')+o.text.toLowerCase()+'.');
-      if(o.id===(G.hover&&G.hover.obj)){G.hover.done=true;}continue;}
+    if(done){o.state='done';G.score+=o.primary?1000:500;sfx('pickup');say('OVERWATCH',(o.primary?'Objective complete: ':'Bonus: ')+o.text.toLowerCase()+'.');continue;}
     let fail=false;
     if(o.deadlineS&&P.s>o.deadlineS)fail=true;
     if(o.failEscape&&o.tag&&(G.escaped[o.tag]||0)>=o.failEscape)fail=true;
     if(o.kind==='collapse'&&o.failEscape&&(G.escaped.column||0)>=o.failEscape)fail=true;
     if(o.pass&&tg.some(e=>e.alive&&!(e.kind==='sam'&&e.disarmed)&&e.railS!=null&&P.s>e.railS+70))fail=true;
     if(o.kind==='destroy'&&o.tag==='gunship'&&tg.length>=o.count&&tg.filter(e=>e.escaped).length>tg.length-o.count)fail=true;
-    if(o.kind==='rescue'&&G.all.some(e=>e.kind==='survivor'&&e.state==='dead'))fail=true;
     if(fail){o.state='failed';if(o.primary){endMission(false,o.failText);return;}}}
   if(P.s>=rail.len-160&&!G.ending){const open=G.obj.filter(o=>o.primary&&o.state!=='done');if(open.length)endMission(false,'Objectives incomplete at egress.');else endMission(true);}
 }
@@ -913,29 +1011,39 @@ function sim(dt){
   updateProjectiles(dt);updateFx(dt);
   for(let i=G.later.length-1;i>=0;i--){const l=G.later[i];l.t-=dt;if(l.t<=0){G.later.splice(i,1);l.f();}}
   computeAim();checkObjectives();updateRadio(dt);
+  G.gate=Math.max(0,G.gate-dt);if(G.banner){G.banner.t-=dt;if(G.banner.t<=0)G.banner=null;}
   G.hitMark=Math.max(0,G.hitMark-dt);G.missileWarn=Math.max(0,G.missileWarn-dt);G.lockWarn=Math.max(0,G.lockWarn-dt);P.hurtT=Math.max(0,P.hurtT-dt);if(P.hurtDir){P.hurtDir.t-=dt;if(P.hurtDir.t<=0)P.hurtDir=null;}
   if(G.ending){G.ending.t+=dt;if(G.ending.t>(G.ending.ok?4.5:3.5))showDebrief();}
   if(G.missileWarn>0&&Math.floor(G.t*6)!==Math.floor((G.t-dt)*6))sfx('beep',null,.5);
 }
+// A near miss with the reticle (22 px, 44 px on touch) pulls the aim onto the closest part of the target.
+function assist(ax,ay,th){let best=null,bd=(TOUCH?44:22)*2/innerHeight*th;
+  for(const e of ents){if(!e.alive||!hittable(e)||e.kind==='bridge'||dist2(e.pos,cam.pos)>600*600)continue;
+    for(const pn in e.parts){const p=e.parts[pn];if(p.dead||p.nohit||p.immune)continue;const c=toWorld(e,p.c),v=sub(c,cam.pos),z=dot(v,cam.F);if(z<12)continue;
+      const d=Math.hypot(dot(v,cam.R)/z-ax,dot(v,cam.U)/z-ay);if(d<bd){bd=d;best={p:c,e,pn};}}}
+  return best&&los(cam.pos,best.p)?best:null;}
 function computeAim(){
   if(G.aimOverride){G.aim={p:G.aimOverride,e:null,pn:null};return;}
   const nx=MS.x/innerWidth*2-1,ny=1-MS.y/innerHeight*2;const th=Math.tan(cam.fov/2),asp=innerWidth/innerHeight;
   const d=norm(add(add(cam.F,mul(cam.R,nx*th*asp)),mul(cam.U,ny*th)));const o=cam.pos;const MAX=1300;
   const h=segHit(o,madd(o,d,MAX));let t=h?h.t*MAX:MAX;
+  if(!h){const a=assist(nx*th*asp,ny*th,th);if(a){G.aim=a;return;}}
   let tp=4,prev=0;for(;tp<Math.min(t,1300);tp+=7){const p=madd(o,d,tp);if(p[1]<groundY(p[0],p[2])){let a=prev,b=tp;for(let k=0;k<6;k++){const m=(a+b)/2,q=madd(o,d,m);if(q[1]<groundY(q[0],q[2]))b=m;else a=m;}if(b<t){t=b;G.aim={p:madd(o,d,t),e:null,pn:null};return;}}prev=tp;}
   G.aim={p:madd(o,d,Math.min(t,MAX)),e:h?h.e:null,pn:h?h.pn:null};if(!h&&t>=MAX)G.aim.p=madd(o,d,500);
 }
 
 /* ============================================================ CAMERA & RENDER */
-function camTarget(){const rp=railPos(P.s),T=railFwd(P.s,30),Rr=[-T[2],0,T[0]];const base=[rp.x,railY(P.s),rp.z];
-  const pos=add(add(add(base,mul(T,-24)),mul(Rr,P.ox*.62)),[0,P.oy*.72+7.5,0]);
-  const tgt=add(add(add(base,mul(T,34)),mul(Rr,P.ox*.8)),[0,P.oy*.85+1,0]);
+function camTarget(){const rp=railPos(P.s),T=railFwd(P.s,30),Rr=[-T[2],0,T[0]];const base=[rp.x,railY(P.s),rp.z],k=cam.fight||0;
+  const pos=add(add(add(base,mul(T,-24-4*k)),mul(Rr,P.ox*.62)),[0,P.oy*(P.oy<0?.95:.72+.23*k)+7.5+3*k,0]);
+  const tgt=add(add(add(base,mul(T,34)),mul(Rr,P.ox*.8)),[0,P.oy*(.85-.06*k)+1+5.5*k,0]);
   if(P.dead){return {pos:add(P.pos,add(mul(T,-30),[0,14,0])),tgt:P.pos};}
   return {pos,tgt};}
 function snapCamera(){const c=camTarget();cam.pos=c.pos;cam.tgt=c.tgt;}
 function updateCamera(dt){const c=camTarget();const k=Math.min(1,dt*6);cam.pos=lerp3(cam.pos,c.pos,k);cam.tgt=lerp3(cam.tgt,c.tgt,Math.min(1,dt*8));
   const g=groundY(cam.pos[0],cam.pos[2])+3;if(cam.pos[1]<g)cam.pos[1]=g;cam.shake=Math.max(0,cam.shake-dt*1.8);
-  cam.F=norm(sub(cam.tgt,cam.pos));cam.R=norm(cross(cam.F,UP));cam.U=cross(cam.R,cam.F);}
+  const fight=G.state==='play'&&G.zone&&!G.ending,nx=MS.x/innerWidth*2-1,wl=G.state==='play'&&!P.dead&&!G.aimOverride?Math.sign(nx)*Math.pow(clamp((Math.abs(nx)-.25)/.75,0,1),1.4)*(fight?.5:.28):0;
+  cam.look=lerp(cam.look||0,wl,Math.min(1,dt*2.4));cam.fov=lerp(cam.fov,fight?.98:1.1,Math.min(1,dt*1.5));cam.fight=lerp(cam.fight||0,fight?1:0,Math.min(1,dt*1.2));
+  const f0=sub(cam.tgt,cam.pos),cl=Math.cos(cam.look),sl=Math.sin(cam.look);cam.F=norm([f0[0]*cl-f0[2]*sl,f0[1],f0[0]*sl+f0[2]*cl]);cam.R=norm(cross(cam.F,UP));cam.U=cross(cam.R,cam.F);}
 let VP=null;
 const U3=(u,v)=>gl.uniform3fv(u,v);
 function setFog(pr){const L=LV.pal;U3(pr.u.uFog,L.fog);U3(pr.u.uEye,cam.pos);gl.uniform1f(pr.u.uFogD,L.fogD);}
@@ -952,7 +1060,7 @@ function render(dt){
   if(!LV)return;
   updateCamera(dt);
   const sh=cam.shake*cam.shake*1.2;const cp=add(cam.pos,[rr(-sh,sh),rr(-sh,sh),rr(-sh,sh)]);
-  gl.viewport(0,0,W,H);const asp=W/H;const proj=M4.persp(cam.fov,asp,1,2600);VP=M4.mul(proj,M4.look(cp,cam.tgt,UP));
+  gl.viewport(0,0,W,H);const asp=W/H;const proj=M4.persp(cam.fov,asp,1,2600);VP=M4.mul(proj,M4.look(cp,add(cp,cam.F),UP));
   const L=LV.pal;
   gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.BLEND);
   gl.useProgram(PS.p);U3(PS.u.uCF,cam.F);U3(PS.u.uCR,cam.R);U3(PS.u.uCU,cam.U);U3(PS.u.uZen,L.zen);U3(PS.u.uHor,L.hor);U3(PS.u.uFog,L.fog);U3(PS.u.uSun,L.sun);U3(PS.u.uSunCol,L.sunCol);
@@ -1003,17 +1111,20 @@ function drawHUD(){
   if(P.hurtT>0){const g=hx.createRadialGradient(W/2,H/2,H*.3,W/2,H/2,H*.8);g.addColorStop(0,'rgba(255,0,0,0)');g.addColorStop(1,`rgba(255,30,10,${P.hurtT*.9})`);hx.fillStyle=g;hx.fillRect(0,0,W,H);}
   if(P.armor<25&&!P.dead&&Math.sin(G.t*8)>0){hx.strokeStyle='rgba(255,60,40,.5)';hx.lineWidth=6;hx.strokeRect(3,3,W-6,H-6);hx.lineWidth=1.5;}
   // markers
+  const far=new Set();
   for(const e of ents){let mark=null;
-    if(e.kind==='survivor'&&(e.state==='wait'||e.state==='run'))mark=['SURVIVOR','#ff9a3a'];
-    else if(e.kind==='ring')mark=['RESUPPLY','#7aff9a'];
+    if(e.kind==='ring')mark=['RESUPPLY','#7aff9a'];
     else for(const o of G.obj)if(o.state==='open'&&o.tag&&e.tags.includes(o.tag)&&!(o.kind==='destroy'&&!e.alive)&&!(o.kind==='stop'&&(e.immobile||!e.alive))&&!(e.kind==='sam'&&e.disarmed)&&!(o.kind==='collapse'&&e.collapsed)){mark=[e.K.label,o.primary?AMB:'#d9c890'];break;}
+    if(!mark&&G.zone&&G.zone.targets&&G.zone.targets.includes(e))mark=['','#ff8a5a'];
     if(!mark)continue;const d=dist(e.pos,P.pos);if(d>1300)continue;
-    if(e.railS!=null&&e.kind!=='gunship'&&e.railS<P.s-40)continue;
+    if(e.railS!=null&&e.kind!=='gunship'&&(e.prog??e.railS)<P.s-40)continue;
     const c=e.kind==='bridge'?toWorld(e,[0,e.deckY-e.pos[1],0]):add(e.pos,[0,e.kind==='ring'?0:4,0]);const s=toScreen(c);
     if(s&&s[0]>20&&s[0]<W-20&&s[1]>20&&s[1]<H-20){const r=7;hx.strokeStyle=mark[1];hx.beginPath();hx.moveTo(s[0],s[1]-r-10);hx.lineTo(s[0]+r,s[1]-10);hx.lineTo(s[0],s[1]+r-10);hx.lineTo(s[0]-r,s[1]-10);hx.closePath();hx.stroke();
-      txt(`${mark[0]} ${Math.round(d)}m`,s[0],s[1]-22,mark[1],'center',11);}
+      if(mark[0]&&e!==G.aim.e&&!(d>340&&far.has(mark[0]))){if(d>340)far.add(mark[0]);txt(d>340?mark[0]+' '+Math.round(d)+'m':mark[0],s[0],s[1]-22,mark[1],'center',11);}}
     else if(mark[1]!=='#7aff9a'){const v=sub(c,cam.pos);const a=Math.atan2(dot(v,cam.R),-dot(v,cam.U)*0+dot(v,cam.F));const ex=W/2+Math.sin(a)*Math.min(W,H)*.42,ey=H/2-Math.cos(a)*Math.min(W,H)*.42;
       hx.fillStyle=mark[1];hx.save();hx.translate(ex,ey);hx.rotate(a);hx.beginPath();hx.moveTo(0,-9);hx.lineTo(6,4);hx.lineTo(-6,4);hx.closePath();hx.fill();hx.restore();}}
+  // about to fire: a red ring closes on the shooter
+  for(const e of ents)if(e.alive&&e.wind>0){const s=toScreen(add(e.pos,[0,e.kind==='gunship'?0:e.kind==='tower'?7:2,0]));if(!s)continue;const k=e.wind/e.wind0;hx.strokeStyle=RED;hx.lineWidth=2.5;hx.beginPath();hx.arc(s[0],s[1],10+34*k,0,TAU);hx.stroke();hx.lineWidth=1.5;}
   // egress marker
   if(rail.len-P.s<1300){const s=toScreen(at(rail.len-20,0,8));if(s)txt(`EGRESS ${Math.round(rail.len-20-P.s)}m`,s[0],s[1],'#7aff9a','center',13,'bold');}
   // target info
@@ -1041,33 +1152,35 @@ function drawHUD(){
   // progress bar
   const pw=NAR?W-150:Math.min(420,W*.4),px0=W/2-pw/2,py=22;hx.strokeStyle=HCd;hx.beginPath();hx.moveTo(px0,py);hx.lineTo(px0+pw,py);hx.stroke();
   txt('INGRESS',px0-6,py+4,HC,'right',10);txt('EGRESS',px0+pw+6,py+4,'#7aff9a','left',10);
-  for(const o of G.obj){const tg=o.tag?G.all.filter(e=>e.tags.includes(o.tag)&&e.railS!=null):[];for(const e of tg){const fx_=px0+pw*clamp(e.railS/rail.len,0,1);hx.fillStyle=o.state==='done'?'#9dff8a':o.state==='failed'?RED:o.primary?AMB:'#b0a070';hx.fillRect(fx_-1.5,py-4,3,8);}}
-  if(G.hover){const hx_=px0+pw*G.hover.s/rail.len;hx.strokeStyle='#ff9a3a';hx.strokeRect(hx_-4,py-4,8,8);}
+  for(const o of G.obj){const tg=o.tag?G.all.filter(e=>e.tags.includes(o.tag)&&e.railS!=null&&e.alive):[];for(const e of tg){const fx_=px0+pw*clamp((e.prog??e.railS)/rail.len,0,1);hx.fillStyle=o.state==='done'?'#9dff8a':o.state==='failed'?RED:o.primary?AMB:'#b0a070';hx.fillRect(fx_-1,py+6,2,5);}}
+  for(const z of G.zones){const zx=px0+pw*(z.hold??z.at)/rail.len;hx.strokeStyle=z.state==='in'?AMB:z.state==='done'?(z.clear?HC:'#8a7a5a'):'rgba(255,154,58,.75)';hx.strokeRect(zx-4,py-4,8,8);if(z.clear){hx.fillStyle=HC;hx.fillRect(zx-2,py-2,4,4);}}
   const pp=px0+pw*clamp(P.s/rail.len,0,1);hx.fillStyle=HC;hx.beginPath();hx.moveTo(pp,py-2);hx.lineTo(pp-5,py-10);hx.lineTo(pp+5,py-10);hx.closePath();hx.fill();
   // speed / alt
   const agl=Math.max(0,P.pos[1]-groundY(P.pos[0],P.pos[2]));const sdx=TOUCH?30:140,sdy=TOUCH?48:H-60;txt(`${Math.round(P.spd*1.94)} KT`,W/2-sdx,sdy,HC,'right',14);txt(`${Math.round(agl*3.28)} FT`,W/2+sdx,sdy,HC,'left',14);
-  if(TOUCH)$('tcBrake').classList.toggle('on',!!KEY.ShiftLeft);
-  else{if(KEY.ShiftLeft||KEY.ShiftRight)txt('BRAKE',W/2-140,H-42,AMB,'right',11);if(KEY.Space)txt('BOOST',W/2-140,H-42,AMB,'right',11);}
+  if(TOUCH)$('tcBrake').classList.toggle('on',!!KEY.ShiftLeft||P.latch);
+  else{const m=KEY.ShiftLeft||KEY.ShiftRight?(P.spd<-1?'BACKING UP':'BRAKE'):KEY.Space?'BOOST':G.zone&&G.zone.moving?'KEEPING PACE':P.latch||G.zone&&G.zone.on?'HOVER':'';if(m)txt(m,W/2-140,H-42,AMB,'right',11);}
   // warnings
-  if(G.missileWarn>0&&Math.sin(G.t*14)>-.3)txt('MISSILE',W/2,H*.3,RED,'center',26,'bold');
-  else if(G.lockWarn>0&&Math.sin(G.t*10)>0)txt('SAM LOCK',W/2,H*.3,AMB,'center',20,'bold');
+  if(G.missileWarn>0&&Math.sin(G.t*14)>-.3)txt('MISSILE',W/2,H*.38,RED,'center',26,'bold');
+  else if(G.lockWarn>0&&Math.sin(G.t*10)>0)txt('SAM LOCK',W/2,H*.38,AMB,'center',20,'bold');
   if(agl<6&&G.t>3&&!P.dead&&!(G.ending&&G.ending.ok))txt('LOW',W/2,H*.62,AMB,'center',16,'bold');
   if(P.hurtDir){const a=P.hurtDir.a;hx.strokeStyle=`rgba(255,80,50,${P.hurtDir.t})`;hx.lineWidth=5;hx.beginPath();hx.arc(W/2,H/2,Math.min(W,H)*.3,a-Math.PI/2-.25,a-Math.PI/2+.25);hx.stroke();hx.lineWidth=1.5;}
-  // hover LZ
-  const hy=TOUCH?(NAR?H*.47:H*.36):H*.2;
-  if(G.hover&&G.hover.on&&!G.hover.done){txt('HOVER: LZ',W/2,hy,'#ff9a3a','center',16,'bold');txt(`Drop low near the crew · ${P.aboard}/2 aboard`,W/2,hy+20,'#ffcf9a','center',13);
-    const bd=ents.find(e=>e.kind==='survivor'&&e.state==='run'&&e.bt>0);if(bd){txt('BOARDING — HOLD LOW',W/2,hy+40,'#ffcf9a','center',13,'bold');bar(W/2-60,hy+48,120,10,bd.bt/1.5,'#ff9a3a');}}
+  // battle zone panel and banner
+  const z=G.ending?null:G.zone,zy=NAR?y+22+18*G.obj.length+34:TOUCH?70:50;
+  if(z){hx.font='12px Consolas,monospace';const hintFits=!TOUCH||NAR||W/2+hx.measureText('BOOST moves up · hold BRAKE drops back').width/2+10<W-18-Math.max(...G.obj.map(o=>hx.measureText('□ '+o.text+' 0/4').width));
+    txt(z.name+(z.left?`  ·  ${z.left} LEFT`:'  ·  CLEAR'),W/2,zy,z.left?AMB:HC,'center',14,'bold');
+    if(z.nag>0)txt('Primary targets are still up',W/2,zy+18,RED,'center',13,'bold');
+    else if(z.on&&hintFits)txt(z.moving?(TOUCH?'BOOST moves up · hold BRAKE drops back':'SPACE moves up · SHIFT drops back'):(TOUCH?'BOOST forward · hold BRAKE back':'SPACE forward · SHIFT back')+(z.must||TOUCH?'':' · fly on ahead to skip'),W/2,zy+18,'#d8c49a','center',12);
+    }
+  if(G.banner&&!G.ending&&G.t>3){const b=G.banner,k=Math.min(1,b.t*2);hx.globalAlpha=k;txt(b.text,W/2,H*.3,b.sub?HC:AMB,'center',NAR?20:26,'bold');if(b.sub)txt(b.sub,W/2,H*.3+22,HC,'center',13);hx.globalAlpha=1;}
   if(G.t<3&&!G.ending)txt('LIFTING OFF',W/2,H*.4,HC,'center',18,'bold');
   // radio
   const r=G.radio.cur;
-  if(r&&TOUCH){   // phones: word-wrapped box, bottom centre in landscape, under the panels in portrait
-    const n=Math.floor(G.radio.t*55),bw=NAR?W-40:Math.min(620,W-340),mc=Math.max(12,Math.floor((bw-20)/7.2)),ls=[''];
+  if(r){   // word-wrapped box: bottom centre, or under the panels on a portrait phone
+    const n=Math.floor(G.radio.t*55),bw=!TOUCH||NAR?Math.min(620,W-40):Math.min(620,W-340),mc=Math.max(12,Math.floor((bw-20)/7.2)),ls=[''];
     for(const w of r.text.split(' ')){const l=ls[ls.length-1];if(l&&l.length+1+w.length>mc)ls.push(w);else ls[ls.length-1]=l?l+' '+w:w;}
-    const bh=28+16*ls.length,bx=W/2-bw/2,by=NAR?H*.33:H-12-bh;
+    const bh=28+16*ls.length,bx=W/2-bw/2,by=NAR?H*.33:TOUCH?H-12-bh:H-106-bh;
     hx.fillStyle='rgba(10,14,8,.6)';hx.fillRect(bx,by,bw,bh);hx.strokeStyle=HCd;hx.strokeRect(bx,by,bw,bh);txt(r.who,bx+10,by+16,AMB,'left',11,'bold');
     let left=n;ls.forEach((l,i)=>{if(left>0)txt(l.slice(0,left),bx+10,by+34+16*i,'#e8ffd8','left',13);left-=l.length+1;});}
-  else if(r){const n=Math.floor(G.radio.t*55);const s=r.text.slice(0,n);const bw=Math.min(620,W-40);const bx=W/2-bw/2,by=H-150;
-    hx.fillStyle='rgba(10,14,8,.6)';hx.fillRect(bx,by,bw,44);hx.strokeStyle=HCd;hx.strokeRect(bx,by,bw,44);txt(r.who,bx+10,by+16,AMB,'left',11,'bold');txt(s,bx+10,by+34,'#e8ffd8','left',13);}
   if(G.ending&&!G.ending.ok&&G.ending.t>.5)txt('MISSION FAILED',W/2,H*.42,RED,'center',30,'bold');
   if(G.ending&&G.ending.ok&&G.ending.t>.5)txt('MISSION COMPLETE',W/2,H*.42,'#9dff8a','center',30,'bold');
 }
@@ -1114,10 +1227,10 @@ function drawMap(){const c=$('bMap'),x=c.getContext('2d');const w=c.width,h=c.he
   const sc=Math.min((w-60)/(b-a+200),(h-50)/(d-cc));const X=px=>w/2-(px-(a+b)/2)*sc,Y=pz=>h-25-(pz-cc)*sc;
   x.strokeStyle='rgba(240,192,104,.25)';x.lineWidth=Math.max(2,LV.corridor*2*sc);x.beginPath();for(let i=0;i<rail.n;i+=3)i?x.lineTo(X(rail.xs[i]),Y(rail.zs[i])):x.moveTo(X(rail.xs[i]),Y(rail.zs[i]));x.stroke();
   x.strokeStyle='#f0c068';x.lineWidth=1.5;x.setLineDash([4,4]);x.stroke();x.setLineDash([]);
-  for(const e of ents){const o=LV.objectives.find(o=>o.tag&&e.tags.includes(o.tag));let col=o?(o.primary?'#ffb040':'#d8c49a'):e.kind==='survivor'?'#ff8a30':e.kind==='ring'?'#7aff9a':'rgba(255,90,60,.6)';if(e.kind==='wreck')continue;
-    x.fillStyle=col;x.beginPath();x.arc(X(e.pos[0]),Y(e.pos[2]),o||e.kind==='survivor'?3.5:2,0,TAU);x.fill();}
+  for(const e of ents){const o=LV.objectives.find(o=>o.tag&&e.tags.includes(o.tag));let col=o?(o.primary?'#ffb040':'#d8c49a'):e.kind==='ring'?'#7aff9a':'rgba(255,90,60,.6)';
+    x.fillStyle=col;x.beginPath();x.arc(X(e.pos[0]),Y(e.pos[2]),o?3.5:2,0,TAU);x.fill();}
   x.font='10px Consolas';x.fillStyle='#9dff8a';x.fillText('INGRESS',X(rail.xs[0])+6,Y(rail.zs[0]));x.fillText('EGRESS',X(rail.xs[rail.n-1])+6,Y(rail.zs[rail.n-1])+4);
-  if(LV.hover){const p=railPos(LV.hover.s);x.strokeStyle='#ff8a30';x.strokeRect(X(p.x)-5,Y(p.z)-5,10,10);}
+  for(const z of LV.zones){const p=railPos(z.hold??z.at);x.strokeStyle='#ff8a30';x.strokeRect(X(p.x)-4,Y(p.z)-4,8,8);}
   x.fillStyle='#cbb58a';x.fillText('N ↑',w-26,14);}
 function beginPlay(){if(TOUCH){MS.x=innerWidth/2;MS.y=innerHeight*.45;MS.b0=MS.b2=false;TC.x=TC.y=0;KEY.ShiftLeft=false;}G.state='play';G.t=0;resetPlayer();updatePlayer(DT);snapCamera();show(null);auInit();}
 function showDebrief(){if(G.state!=='play')return;G.state='debrief';const ok=G.ending.ok;const L=LV;
@@ -1127,7 +1240,7 @@ function showDebrief(){if(G.state!=='play')return;G.state='debrief';const ok=G.e
   $('dTitle').textContent=ok?'MISSION COMPLETE':'MISSION FAILED';$('dTitle').className=ok?'ok':'bad';$('dReason').textContent=ok?L.code+' · '+L.name:G.ending.reason;
   $('dObj').innerHTML=G.obj.map(o=>{const st=o.state==='done'?'<span class="ok">■</span>':'<span class="bad">×</span>';return `<li>${st} ${o.primary?'<b>':''}${o.text}${o.primary?'</b>':''}</li>`;}).join('');
   const m=Math.floor(stats.t/60),s=Math.floor(stats.t%60);
-  $('dStats').innerHTML=[['Kills',stats.kills],['Gun accuracy',Math.round(acc*100)+'%'],['Rockets fired / hit',stats.rk+' / '+stats.rkHits],['Damage taken',Math.round(stats.dmg)],['Time',m+':'+String(s).padStart(2,'0')],['Score',G.score],['Armor + accuracy bonus',bonus],['<b>Total</b>','<b>'+total+'</b>']].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+  $('dStats').innerHTML=[['Targets destroyed',stats.kills+' / '+G.all.filter(e=>!e.K.nohit).length],['Areas cleared',G.cleared+' / '+G.zones.length],['Gun accuracy',Math.round(acc*100)+'%'],['Rockets fired / hit',stats.rk+' / '+stats.rkHits],['Damage taken',Math.round(stats.dmg)],['Time',m+':'+String(s).padStart(2,'0')],['Score',G.score],['Armor + accuracy bonus',bonus],['<b>Total</b>','<b>'+total+'</b>']].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
   $('dMedal').innerHTML=ok?`<span style="color:${medal==='GOLD'?'#ffd84a':medal==='SILVER'?'#d8d8e0':'#d0884a'}">${medal} MEDAL</span>`:'';
   if(ok){const sv=loadSave();sv.unlocked=Math.max(sv.unlocked||1,Math.min(LEVELS.length,LVi+2));sv.medals=sv.medals||{};const rank={GOLD:3,SILVER:2,BRONZE:1};if(!sv.medals[LVi]||rank[medal]>rank[sv.medals[LVi]])sv.medals[LVi]=medal;storeSave(sv);}
   $('dNext').style.display=ok&&LVi<LEVELS.length-1?'':'none';show('debrief');}
@@ -1137,7 +1250,7 @@ $('pRes').onclick=()=>{G.state='play';show(null);};$('pRetry').onclick=()=>{make
 $('dRetry').onclick=()=>{makeLevel(LVi);beginPlay();};$('dMenu').onclick=()=>toMenu();$('dNext').onclick=()=>openBrief(LVi+1);
 function pause(){if(G.state==='play'&&!G.ending){G.state='pause';show('pause');}else if(G.state==='pause'){G.state='play';show(null);}}
 
-addEventListener('keydown',e=>{KEY[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='Escape'||e.code==='KeyP')pause();auInit();});
+addEventListener('keydown',e=>{KEY[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='Escape'||e.code==='KeyP')pause();if(e.code==='KeyQ'&&!e.repeat&&G.state==='play')P.latch=!P.latch;auInit();});
 addEventListener('keyup',e=>{KEY[e.code]=false;});
 addEventListener('mousemove',e=>{if(TOUCH)return;MS.x=e.clientX;MS.y=e.clientY;});
 addEventListener('mousedown',e=>{auInit();if(TOUCH)return;if(e.button===0)MS.b0=true;if(e.button===2)MS.b2=true;});
@@ -1153,12 +1266,13 @@ if(TOUCH){
   const tc=document.createElement('div');tc.id='tc';
   tc.innerHTML='<div id="tcStick"><i></i></div><button id="tcPause">II</button><div id="tcBtns"><button id="tcBrake">BRAKE</button><button id="tcBoost" data-k="Space">BOOST</button><button id="tcFlr" data-k="KeyF">FLARE</button><button id="tcRkt" data-k="KeyK">RKT</button></div>';
   document.body.insertBefore(tc,$('menu'));
-  document.querySelector('.controls').innerHTML='<kbd>Left thumb</kbd><span>Drag to steer inside the flight corridor (up climbs)</span><kbd>Right thumb</kbd><span>Drag to move the reticle; the gun fires while you touch (watch the heat)</span><kbd>RKT</kbd><span>Rockets: area damage, kills armor</span><kbd>BOOST / BRAKE</kbd><span>Hold to boost; tap brake to hang over a target, tap again to release</span><kbd>FLARE</kbd><span>Decoy SAMs</span><kbd>II</kbd><span>Pause</span>';
+  document.querySelector('.controls').innerHTML='<kbd>Left thumb</kbd><span>Drag to steer inside the flight corridor (up climbs)</span><kbd>Right thumb</kbd><span>Drag to move the reticle (toward an edge turns the view); the gun fires while you touch, so watch the heat</span><kbd>RKT</kbd><span>Rockets: area damage, kills armor</span><kbd>BOOST / BRAKE</kbd><span>Boost flies ahead. Tap brake to hold a hover, tap again to move on; keep it pressed to back up</span><kbd>FLARE</kbd><span>Decoy SAMs</span><kbd>II</kbd><span>Pause</span>';
   document.querySelector('#pause .sub').textContent='Mission on hold';
   tc.querySelectorAll('[data-k]').forEach(b=>{const k=b.dataset.k;
     b.addEventListener('pointerdown',e=>{e.preventDefault();KEY[k]=true;auInit();});
     for(const t of ['pointerup','pointercancel','pointerleave'])b.addEventListener(t,()=>{KEY[k]=false;});});
-  $('tcBrake').addEventListener('pointerdown',e=>{e.preventDefault();KEY.ShiftLeft=!KEY.ShiftLeft;});
+  let bt=0;$('tcBrake').addEventListener('pointerdown',e=>{e.preventDefault();bt=performance.now();KEY.ShiftLeft=true;});
+  for(const t of ['pointerup','pointercancel','pointerleave'])$('tcBrake').addEventListener(t,()=>{if(!KEY.ShiftLeft)return;KEY.ShiftLeft=false;if(t==='pointerup'&&performance.now()-bt<260)P.latch=!P.latch;});
   $('tcPause').addEventListener('pointerdown',e=>{e.preventDefault();pause();});
   const stick=$('tcStick'),knob=stick.firstElementChild,R=54;let sid=null,aid=null,sx=0,sy=0,ax=0,ay=0;
   const setStick=(dx,dy)=>{const m=Math.hypot(dx,dy),k=m>R?R/m:1;dx*=k;dy*=k;knob.style.transform=`translate(${dx}px,${dy}px)`;TC.x=dx/R;TC.y=-dy/R;};
@@ -1185,14 +1299,14 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.1,(now-last)
 /* ============================================================ TEST API */
 window.DD={
   state:()=>({state:G.state,level:LVi,s:+P.s.toFixed(1),len:rail.len,ox:+P.ox.toFixed(1),oy:+P.oy.toFixed(1),armor:+P.armor.toFixed(1),rockets:P.rockets,score:G.score,
-    ents:ents.length,alive:ents.filter(e=>e.alive&&!e.K.nohit).length,obj:G.obj.map(o=>o.id+':'+o.state+(o.n!=null?'('+o.n+')':'')),ending:G.ending,aboard:P.aboard,src:stats.src,fx:fx.length,projs:projs.length}),
+    ents:ents.length,alive:ents.filter(e=>e.alive&&!e.K.nohit).length,obj:G.obj.map(o=>o.id+':'+o.state+(o.n!=null?'('+o.n+')':'')),ending:G.ending,spd:+P.spd.toFixed(1),cleared:G.cleared,zone:G.zone?{name:G.zone.name,on:G.zone.on,left:G.zone.left,must:G.zone.must}:null,src:stats.src,fx:fx.length,projs:projs.length}),
   step(sec){G.manual=true;const n=Math.round(sec/DT);for(let i=0;i<n&&G.state==='play';i++)sim(DT);return DD.state();},
   start(i){makeLevel(i);beginPlay();return DD.state();},
-  warp(s){P.s=s;G.ev=LV.events.findIndex(e=>e.s>s);if(G.ev<0)G.ev=LV.events.length;snapCamera();},
+  warp(s){P.s=s;G.ev=LV.events.findIndex(e=>e.s>s);if(G.ev<0)G.ev=LV.events.length;for(const z of G.zones)if(z.state!=='done'&&(z.at??z.hold)<s-10){z.state='done';z.clear=false;}P.maxS=s;snapCamera();},
   god(on=true){G.god=on;},
   aimAt(p){G.aimOverride=p;},
   fire(kind){if(kind==='rocket')fireRocket();else fireGun();},
-  kill(tag){for(const e of ents)if(e.tags.includes(tag)&&e.alive){const pn=Object.keys(e.parts).find(k=>k==='hull'||k==='cargo'||k==='base'||k==='pierL'||k==='body'||k==='tank'||k==='walls'||k==='shell'||k==='dish')||Object.keys(e.parts)[0];hurtPart(e,pn,9999,'rocket');}},
+  kill(tag){for(const e of ents)if(e.tags.includes(tag)&&e.alive){const pn=Object.keys(e.parts).find(k=>k==='hull'||k==='cargo'||k==='base'||k==='pierL'||k==='body'||k==='tank'||k==='walls'||k==='shell'||k==='dish'||k==='bunker')||Object.keys(e.parts)[0];hurtPart(e,pn,9999,'rocket');}},
   ents:()=>ents.map(e=>({kind:e.kind,tags:e.tags,alive:e.alive,s:e.railS,pos:e.pos.map(v=>+v.toFixed(1))})),
   manual(on){G.manual=on;},
   draw(){const t=performance.now();render(DT);drawHUD();return performance.now()-t;},
