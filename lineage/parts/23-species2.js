@@ -20,7 +20,7 @@ iguanodon|Iguanodon|hadro|H|forest|27|9|6|4|3|6|plateosaurus,stegosaurus|130-120
 confuciusornis|Confuciusornis|bird|O|forest|26|9|1|8|2|2|archaeopteryx,compsognathus|125-120|160|F
 sarcosuchus|Sarcosuchus|croc|C|swamp|30|9|8|3|8|7|phytosaur|120-110|180|
 pteranodon|Pteranodon|ptero|C|coast|26|9|2|9|3|3|rhamphorhynchus|86-84|160|F
-hesperornis|Hesperornis|bird|C|sea|22|9|2|5|3|3|archaeopteryx|83-66|150|
+hesperornis|Hesperornis|bird|C|sea|22|9|2|5|3|3|archaeopteryx|83-66|150|T3
 mosasaurus|Mosasaurus|marine|C|sea|24|10|8|8|9|6|petrolacosaurus|82-66|220|
 protoceratops|Protoceratops|cerat|H|desert|28|9|3|4|3|4|iguanodon|84-70|170|
 parasaurolophus|Parasaurolophus|hadro|H|forest|26|9|6|5|3|5|iguanodon|76-73|180|
@@ -35,16 +35,16 @@ ptilodus|Ptilodus|mamsmall|O|forest|25|10|1|6|2|3|morganucodon,megazostrodon|80-
 purgatorius|Purgatorius|primate|O|forest|26|9|1|6|2|2|alphadon,ptilodus|66-63|130|T3,m:primate
 phenacodus|Phenacodus|ungul|O|forest|25|9|3|5|3|3|alphadon,ptilodus|58-50|110|T3
 crocodylus|Crocodylus|croc|C|swamp|30|9|5|3|7|6|sarcosuchus|55-0|140|X
-psittacus|Psittacus|bird|O|forest|25|9|1|9|2|2|confuciusornis,archaeopteryx,hesperornis|55-0|160|F,s,T3
+psittacus|Psittacus|bird|O|forest|25|9|1|9|2|2|confuciusornis,archaeopteryx,hesperornis|55-0|160|F,s
 plesiadapis|Plesiadapis|primate|O|forest|25|9|1|5|2|2|purgatorius,ptilodus,alphadon|60-55|110|
 hyracotherium|Hyracotherium|ungul|H|forest|25|9|2|7|2|3|phenacodus,ptilodus|56-47|110|
 icaronycteris|Icaronycteris|bat|I|forest|24|9|1|9|2|2|alphadon|52-50|130|F
 miacis|Miacis|mamdog|C|forest|24|9|1|7|4|2|alphadon,phenacodus,ptilodus|55-45|120|
 mus|Mus|mamsmall|O|any|20|14|1|5|1|2|alphadon,ptilodus|55-0|90|X
-gastornis|Gastornis|bigbird|C|forest|24|9|5|5|8|4|confuciusornis|56-45|170|
+gastornis|Gastornis|bigbird|C|forest|24|9|5|5|8|4|confuciusornis|56-45|170|T3
 pakicetus|Pakicetus|mamdog|C|coast|25|9|2|4|4|3|phenacodus|50-48|130|
 notharctus|Notharctus|primate|O|forest|24|9|2|6|2|3|plesiadapis,purgatorius|55-40|110|
-moeritherium|Moeritherium|bigung|H|swamp|27|9|3|3|2|4|phenacodus,alphadon|37-35|130|T3
+moeritherium|Moeritherium|bigung|H|swamp|27|9|3|3|2|4|phenacodus,alphadon|37-35|130|
 andrewsarchus|Andrewsarchus|mamdog|O|plains|24|9|7|5|8|6|phenacodus|45-36|160|
 basilosaurus|Basilosaurus|whale|C|sea|20|12|8|7|8|6|pakicetus|40-34|190|m:whale
 brontotherium|Brontotherium|bigung|H|plains|24|9|7|3|5|8|phenacodus|38-34|160|
@@ -69,7 +69,7 @@ megatherium|Megatherium|bigung|H|forest|22|9|7|2|6|8|alphadon|10-0|150|
 glyptodon|Glyptodon|anky|H|plains|20|10|6|2|3|9|alphadon|3-0|140|
 smilodon|Smilodon|mamdog|C|plains|22|10|6|7|9|5|dinictis|2.5-0|160|
 homoerectus|Homo erectus|human|O|any|22|12|4|7|5|4|australopithecus,proconsul|1.9-0.1|200|s
-saurosapiens|Saurosapiens|sapdino|O|any|26|10|3|6|6|4|troodon,velociraptor|70-0|520|S
+saurosapiens|Saurosapiens|sapdino|O|any|26|10|3|6|6|4|troodon,velociraptor|55-0|520|S
 psittacisapiens|Psittacisapiens|sapparrot|O|forest|24|10|2|9|4|3|psittacus|30-0|520|S
 corvisapiens|Corvisapiens|sapcrow|O|any|18|14|2|9|5|3|corvus|25-0|520|S
 elephasapiens|Elephasapiens|sapeleph|O|any|22|12|8|4|6|8|mammuthus,gomphotherium|25-0|540|S

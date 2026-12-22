@@ -18,5 +18,14 @@ function sfx(n){if(!AU.ctx||!AU.on)return;switch(n){
   case 'win':for(let i=0;i<6;i++)tone(392*Math.pow(1.26,i),392*Math.pow(1.26,i),.6,.15,'sine',i*.14);break;
   case 'extinct':tone(160,60,.9,.2,'sawtooth');break;
   case 'bad':tone(220,110,.5,.16,'sawtooth');break;
+  case 'spot':tone(784,988,.12,.09,'triangle');tone(1175,1175,.16,.07,'triangle',.1);break;
+  case 'goal':tone(523,523,.14,.12,'triangle');tone(784,784,.3,.13,'triangle',.12);break;
+  case 'warn':for(let i=0;i<3;i++)tone(196,185,.4,.17,'sawtooth',i*.5);break;
   case 'boom':tone(90,24,2.2,.5,'sawtooth');tone(60,20,2.6,.4,'sine');break;
   case 'bite':tone(180,90,.12,.14,'square');break;}}
+
+// ---- voices: every kind of animal has a call, deeper the bigger it is ----
+function creatureCall(s,vol){if(!AU.ctx||!AU.on)return;try{const c=AU.ctx,t=c.currentTime+.02,sz=s.size,v=.16*(vol||1),F=s.form,bird=F==='bird'||F==='sapcrow'||F==='sapparrot'||F==='mamsmall'||F==='bat'||F==='primate',amph=/amph|eel|boom/.test(F),base=bird?1500-sz*160:F==='human'?170:amph?150:520/Math.pow(sz,.95),n=bird?3:amph?4:1,dur=bird?.11:amph?.13:.45+sz*.11;
+  for(let i=0;i<n;i++){const t0=t+i*(bird?.15:.2),o=c.createOscillator(),o2=c.createOscillator(),g=c.createGain(),f=c.createBiquadFilter(),lf=c.createOscillator(),lg=c.createGain(),jit=.9+Math.random()*.2;o.type=bird?'sine':'sawtooth';o2.type=bird?'triangle':'square';const f0=base*jit;o.frequency.setValueAtTime(f0*(bird?.8:1.15),t0);o.frequency.linearRampToValueAtTime(f0*(bird?1.5:1.35),t0+dur*.3);o.frequency.exponentialRampToValueAtTime(Math.max(28,f0*(bird?1:.55)),t0+dur);
+    o2.frequency.setValueAtTime(f0*.503,t0);o2.frequency.exponentialRampToValueAtTime(Math.max(24,f0*.3),t0+dur);f.type='lowpass';f.frequency.setValueAtTime(f0*3,t0);f.frequency.linearRampToValueAtTime(f0*7,t0+dur*.3);f.frequency.linearRampToValueAtTime(f0*2,t0+dur);f.Q.value=4;lf.frequency.value=bird?38:amph?46:s.diet==='C'?27:9;lg.gain.value=f0*(bird?.05:.09);lf.connect(lg);lg.connect(o.frequency);
+    g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(v,t0+dur*.15);g.gain.setValueAtTime(v*.9,t0+dur*.5);g.gain.exponentialRampToValueAtTime(.0006,t0+dur);o.connect(f);o2.connect(f);f.connect(g);g.connect(AU.master);for(const q of[o,o2,lf]){q.start(t0);q.stop(t0+dur+.05)}}}catch(e){}}

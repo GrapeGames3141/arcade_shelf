@@ -9,7 +9,7 @@ with sync_playwright() as p:
         args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'])
     ctx = b.new_context(viewport={'width': 1280, 'height': 720}); pg = ctx.new_page(); logs = []
     pg.on('console', lambda m: logs.append(m.type + ': ' + m.text) if m.type == 'error' else None); pg.on('pageerror', lambda e: logs.append('PAGEERROR: ' + str(e)))
-    pg.goto(url + '?test&q=medium'); pg.wait_for_function('window.LN')
+    pg.goto(url + '?test&q=medium'); pg.wait_for_function('window.LN', timeout=90000)
     def shot(n):
         e = pg.evaluate('LN.frame()'); pg.screenshot(path=str(out / (n + '.png'))); print(n, e, json.dumps(pg.evaluate('LN.state()'))[:160])
     pg.evaluate('LN.start({scen:1,rivals:2})'); pg.evaluate('LN.G.speed=1'); pg.evaluate('LN.CAM.dist=130;LN.CAM.pitch=.9')

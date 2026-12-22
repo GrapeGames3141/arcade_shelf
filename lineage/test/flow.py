@@ -12,7 +12,7 @@ with sync_playwright() as p:
     ctx = b.new_context(**opt); pg = ctx.new_page(); logs = []
     pg.on('console', lambda m: logs.append(m.type + ': ' + m.text) if m.type == 'error' and 'ReadPixels' not in m.text else None)
     pg.on('pageerror', lambda e: logs.append('PAGEERROR: ' + str(e)))
-    pg.goto(url + '?test&q=low'); pg.wait_for_function('window.LN')
+    pg.goto(url + '?test&q=low'); pg.wait_for_function('window.LN', timeout=90000)
     ev = lambda s: pg.evaluate(s)
     def tap(x, y):
         (pg.touchscreen.tap if mode == 'phone' else pg.mouse.click)(x, y)
@@ -34,10 +34,14 @@ with sync_playwright() as p:
     pg.click('#cNext'); print('next ->', ev('LN.G.sel.id'))
     # species window
     if mode == 'phone': pg.click('#tabs button[data-w=species]')
-    print('species target', ev("LN.SP[LN.G.clades[0].sp[LN.G.sel.sp].specT].id"), 'options', ev("document.getElementById('spcSel').options.length"))
-    pg.select_option('#spcSel', '-1'); print('target cleared ->', ev("LN.G.clades[0].sp[LN.G.sel.sp].specT")); ev('LN.frame()')
-    ev("LN.UI.lastSlow=0;LN.UI.lastHud=0"); ev('LN.frame()'); print('alert shown', ev("!document.getElementById('alert').classList.contains('hide')"))
-    pg.click('#alert'); ev('LN.UI.lastHud=0;LN.frame()'); pg.click('#aimBtn'); print('aimed ->', ev("LN.SP[LN.G.clades[0].sp[LN.G.sel.sp].specT].id"))
+    T = "(()=>{const v=LN.G.clades[0].sp[LN.G.sel.sp].specT;return v<0?'none':LN.SP[v].id})()"
+    print('species target at the start', ev(T), 'options', ev("document.getElementById('spcSel').options.length"))
+    ev("LN.UI.later=null;LN.UI.lastSlow=0;LN.UI.lastHud=0"); ev('LN.play(.2)')
+    if ev('LN.UI.open.fork'): pg.click('#fLater'); print('choice came up by itself; decided later')
+    ev("LN.UI.later=null"); ev('LN.play(.2)'); print('alert:', ev("document.getElementById('alert').textContent"))
+    pg.click('#alert'); assert ev('LN.UI.open.fork'), 'alert should open the choice'; pg.click('.fk'); print('chosen from the cards ->', ev(T)); assert ev(T) != 'none'
+    pg.select_option('#spcSel', '-1'); print('cleared in the Species window ->', ev(T)); assert ev(T) == 'none'; ev('LN.UI.lastHud=0;LN.frame()')
+    pg.click('#aimBtn'); print('aimed with the button ->', ev(T)); assert ev(T) != 'none'
     ev("const e=document.getElementById('a0');e.value=60;e.dispatchEvent(new Event('input'))"); print('alloc', ev("LN.G.clades[0].sp[LN.G.sel.sp].alloc.map(v=>v.toFixed(2)).join('/')"))
     # tree
     pg.click('#treeBtn'); print('tree open', ev('LN.UI.open.tree'), 'nodes', ev("document.querySelectorAll('.nd').length"), 'paused', ev('LN.UI.modal()'))

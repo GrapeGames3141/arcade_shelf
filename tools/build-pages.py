@@ -44,6 +44,7 @@ BYTE_EXACT_EXPERIMENTS = tuple(BYTE_EXACT_EXPERIMENT_ENCODINGS)
 SOURCE_ONLY_FILES = {
     "prism-swarm": {"voice_samples.wav", "voice_samples_before_voice_upgrade.wav", "voice-before-then-after.mp3"},
     "redline": {"src/core.js", "redline-1k.js"},
+    "lineage": {"art/leaf_a.webp", "art/leaf_rgb.webp", "art/surf_h.webp", "art/surf_rgb.webp"},
 }
 # Intentional direct launchers must be explicit: experiments are otherwise not Pages content.
 # Byte-exact entries are copied without modification, including no Arcade Shelf home tab.
@@ -139,6 +140,9 @@ def runtime_files(folder):
         # A backup or mockup must never become an alternate, unguarded game.
         if path.suffix.lower() in {".html", ".htm"} and rel.as_posix() != entry: continue
         if path.is_symlink() or not path.is_file(): continue
+        if folder.name == "lineage" and rel.as_posix() == "art/CREDITS.txt":
+            yield path
+            continue
         if path.suffix.lower() in EXTENSIONS and path.name.lower() != "game.json": yield path
 
 # A small "back to The Arcade Shelf" tab added to packaged game pages that have no home link of their own. It sits faded on the left edge,

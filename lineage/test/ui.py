@@ -17,7 +17,7 @@ with sync_playwright() as p:
         ctx = b.new_context(**opt); pg = ctx.new_page(); logs = []
         pg.on('console', lambda m: logs.append(m.type + ': ' + m.text) if m.type == 'error' and 'ReadPixels' not in m.text else None)
         pg.on('pageerror', lambda e: logs.append('PAGEERROR: ' + str(e)))
-        pg.goto(url + '?test&q=' + os.environ.get('Q', 'medium')); pg.wait_for_function('window.LN')
+        pg.goto(url + '?test&q=' + os.environ.get('Q', 'medium')); pg.wait_for_function('window.LN', timeout=90000)
         def shot(n):
             e = pg.evaluate('LN.frame()'); pg.screenshot(path=str(out / (name + '-' + n + '.png'))); print(name, n, 'glError', e)
         shot('menu')

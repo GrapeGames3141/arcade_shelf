@@ -1,11 +1,11 @@
 // ===== interface: 1990s windows. Creature Command, Species, Tree of Life, Clades, Field Notes, World Map =====
 const $=id=>document.getElementById(id);
 const rgbs=c=>'rgb('+c.map(v=>Math.round(clamp(v,0,1)*255)).join(',')+')';
-const UI={order:null,open:{creature:true,species:true,clades:true,notes:true,map:true,tree:false,game:false,end:false},tab:'creature',treeSel:null,tile:null,hover:null,
+const UI={order:null,open:{creature:true,species:true,clades:true,notes:true,map:true,tree:false,game:false,end:false,fork:false},tab:'creature',treeSel:null,tile:null,hover:null,
   mo:{scen:0,rivals:2,diff:1,starter:null},endShown:false,lastHud:0,lastOwn:null,all:false,phone:false,land:false,mapMode:0,spKey:'',cKey:'',scroll:'drag',z:10,tick:0,tl:null,drag:false};
 try{UI.scroll=localStorage.getItem('lineage.scroll')==='joy'?'joy':'drag'}catch(e){}
-const BIG=['tree','game','end'];
-const SCN_TIP=['Carboniferous swamps, and everyone starts with an amphibian. About an hour at 1x.','Triassic: synapsids and archosaurs both want the job. About 40 minutes at 1x.','Paleogene: small mammals, birds and a very empty sky. A sprint of about 11 minutes at 1x, usually settled on points.'];
+const BIG=['tree','game','end','fork'];
+const SCN_TIP=['Carboniferous swamps, and everyone starts with an amphibian. About an hour and a quarter at 1x; 2x is a good pace once you know it.','Triassic: synapsids and archosaurs both want the job. About 50 minutes at 1x.','Paleogene: small mammals, birds and a very empty sky. A sprint of about 13 minutes at 1x, and the finish is usually close.'];
 const DIFFN=['Gentle rivals','Normal','Fierce'];
 const HABN={swamp:'swamp',shore:'shores and shallows',forest:'forest',plains:'plains',desert:'desert',cold:'cold country',alpine:'mountains',any:'almost anywhere',sea:'open sea',coast:'coast',air:'air'};
 const DIETN={H:'Plant eater',C:'Meat eater',I:'Insect eater',O:'Omnivore'};
@@ -15,11 +15,11 @@ function seg(el,items,cur,fn){el.innerHTML='';items.forEach((t,i)=>{const b=docu
 function starters(scen){return SP.filter(s=>s.start.includes(SCENARIOS[scen].start))}
 function defStarter(scen){const l=starters(scen),pref={0:'eucritta',1:'lystrosaurus',2:'purgatorius'}[scen];return(SPI[pref]&&l.includes(SPI[pref])?SPI[pref]:l[0]).idx}
 // ---- layout: floating windows on a desktop, a docked panel with tabs on a phone ----
-UI.modal=()=>!!(UI.open.tree||UI.open.game||UI.open.end);
+UI.modal=()=>!!(UI.open.tree||UI.open.game||UI.open.end||UI.open.fork);
 UI.layout=function(){const w=innerWidth,h=innerHeight,ph=w<720||h<560,b=document.body.classList;UI.phone=ph;UI.land=ph&&w>h;b.toggle('phone',ph);b.toggle('land',UI.land);b.toggle('touch',INPUT.touch);UI.syncWins()};
 UI.syncWins=function(){const ph=UI.phone,play=G.state!=='menu';
   for(const el of document.querySelectorAll('.win[data-w]')){const k=el.dataset.w,big=BIG.includes(k);let on=!!UI.open[k];if(ph&&!big&&k!=='map')on=UI.tab===k;if(ph&&k==='map')on=true;el.classList.toggle('open',on&&play)}
-  document.body.classList.toggle('dock',ph&&!!UI.tab&&play);
+  document.body.classList.toggle('dock',ph&&!!UI.tab&&play);document.body.style.setProperty('--cladew',!ph&&UI.open.clades?'306px':'0px');
   for(const b of document.querySelectorAll('#tabs button,#wbtns button,#bGame')){const k=b.dataset.w;b.classList.toggle('on',BIG.includes(k)?!!UI.open[k]:ph?UI.tab===k:!!UI.open[k])}
   if(typeof resize==='function')resize()};
 UI.render=function(k){if(k==='creature')UI.cmdUpdate(true);else if(k==='species')UI.spRender(true);else if(k==='tree')UI.treeRender();else if(k==='clades')UI.clRender();else if(k==='game')UI.gameRender();else if(k==='end')UI.endRender();else if(k==='map')UI.mapDraw();else if(k==='notes')$('nDot').classList.remove('on')};
@@ -41,7 +41,7 @@ UI.menu=function(){G.state='menu';$('menu').classList.remove('hide');$('hud').cl
   seg($('mScen'),SCENARIOS.map(s=>{const n=s.name.replace('The ','');return n[0].toUpperCase()+n.slice(1)}),UI.mo.scen,i=>{UI.mo.scen=i;UI.mo.starter=defStarter(i);UI.menu()});
   seg($('mDiff'),DIFFN,UI.mo.diff,i=>{UI.mo.diff=i;UI.menu()});$('rN').textContent=UI.mo.rivals;
   const st=starters(UI.mo.scen);seg($('mStart'),st.map(s=>s.name),st.findIndex(s=>s.idx===UI.mo.starter),i=>{UI.mo.starter=st[i].idx;UI.menu()});
-  const s=SP[UI.mo.starter];$('mBlurb').innerHTML='<b>'+s.name+'</b>: '+DIETN[s.diet].toLowerCase()+' of '+HABN[s.hab]+', likes '+fmtTemp(s)+'. '+SCN_TIP[UI.mo.scen]+' The nearest sapient species is '+s.dist+' evolutions away.'+(s.idx===defStarter(UI.mo.scen)?' A good first choice.':'');
+  const s=SP[UI.mo.starter];$('mBlurb').innerHTML='<canvas width="340" height="216"></canvas><b>'+s.name+'</b>: '+DIETN[s.diet].toLowerCase()+' of '+HABN[s.hab]+', likes '+fmtTemp(s)+'. '+SCN_TIP[UI.mo.scen]+' The nearest sapient species is '+s.dist+' evolutions away.'+(s.idx===defStarter(UI.mo.scen)?' A good first choice.':'');portrait($('mBlurb').querySelector('canvas'),s);
   $('bQual').textContent='Quality: '+Q.name;$('bSound').textContent='Sound: '+(AU.on?'on':'off');
   $('how').textContent=INPUT.touch?'Drag to scroll the map, pinch to zoom and turn, tap a creature to select it, then tap the ground to send it there.':'Drag to scroll, right-drag to turn, wheel to zoom. Click a creature to select it, then click the ground to send it there. Space pauses, 1 to 4 set the speed, T opens the tree.';UI.layout()};
 $('rMinus').onclick=()=>{UI.mo.rivals=Math.max(0,UI.mo.rivals-1);$('rN').textContent=UI.mo.rivals;sfx('tap')};$('rPlus').onclick=()=>{UI.mo.rivals=Math.min(5,UI.mo.rivals+1);$('rN').textContent=UI.mo.rivals;sfx('tap')};
@@ -51,8 +51,8 @@ $('bSound').onclick=()=>{auSet(!AU.on);$('bSound').textContent='Sound: '+(AU.on?
 $('bBegin').onclick=()=>{auInit();UI.begin()};
 UI.begin=function(){$('nBody').innerHTML='';$('ticker').classList.add('hide');newGame({scen:UI.mo.scen,rivals:UI.mo.rivals,diff:UI.mo.diff,starter:UI.mo.starter});G.speed=1;G.vegDirty=true;
   Object.assign(UI,{order:null,endShown:false,lastOwn:null,all:false,treeSel:null,spKey:'',cKey:'',hover:null,tile:null});for(const k of BIG)UI.open[k]=false;if(UI.phone)UI.tab='creature';
-  $('menu').classList.add('hide');$('hud').classList.remove('hide');for(const k in G.clades[0].sp)aimHuman(+k);CAM.dist=UI.phone?40:52;CAM.pitch=.92;UI.layout();UI.select(G.sel);UI.lastSlow=0;UI.clRender();UI.mapDraw();
-  narrate((INPUT.touch?'Tap':'Click')+' a creature to select it, then the ground to send it somewhere. The Species window decides how its evolution points are spent.','era');
+  $('menu').classList.add('hide');$('hud').classList.remove('hide');PLAY.autoFork=!UI.ask;UI.later=null;UI.forkAt=(UI.t0||0)+3.2;UI.panH='';$('spots').innerHTML='';G.cine=null;document.body.classList.remove('cine');CAM.dist=UI.phone?33:36;CAM.pitch=.72;UI.layout();UI.select(G.sel);UI.lastSlow=0;UI.clRender();UI.mapDraw();
+  narrate((INPUT.touch?'Tap':'Click')+' a creature, then the ground, to send it somewhere. Tap a sign to send the nearest herd to a feeding spot.','era');
   if(G.eraFirst){narrate(ERALINE[G.eraFirst]||G.eraFirst,'era');G.eraFirst=null}};
 UI.fullClear=function(){$('nBody').innerHTML='';$('ticker').classList.add('hide')};
 // ---- field notes and the ticker ----
@@ -63,11 +63,14 @@ UI.narr=function(txt,kind){const n=$('nBody'),d=document.createElement('div');if
   if(kind==='good')sfx('evolve');else if(kind==='bad')sfx('bad')};
 // ---- selection and the Creature Command window ----
 function ownList(){return G.cr.filter(c=>!c.dead&&c.cl===0).sort((a,b)=>a.sp-b.sp||a.id-b.id)}
-UI.select=function(c){G.sel=c&&!c.dead?c:null;UI.order=null;if(G.sel){sfx('select');if(G.sel.cl===0)UI.lastOwn=G.sel;if(UI.phone&&UI.tab!=='creature'&&UI.tab!=='species'){UI.tab='creature';UI.syncWins()}}UI.cmdUpdate(true);UI.spRender(true)};
+UI.select=function(c){const old=G.sel;G.sel=c&&!c.dead?c:null;UI.order=null;if(G.sel){sfx('select');if(G.sel!==old&&!G.cine)creatureCall(SP[G.sel.sp],.6);if(G.sel.cl===0)UI.lastOwn=G.sel;if(UI.phone&&UI.tab!=='creature'&&UI.tab!=='species'){UI.tab='creature';UI.syncWins()}}UI.cmdUpdate(true);UI.spRender(true)};
 UI.cycle=function(d){const l=ownList();if(!l.length)return;const i=l.indexOf(G.sel),c=l[((i<0?(d>0?-1:0):i)+d+l.length)%l.length];UI.select(c);G.focus={x:c.x,z:c.z}};
 UI.group=function(c){return UI.all?G.cr.filter(o=>!o.dead&&o.cl===0&&o.sp===c.sp):[c]};
 UI.give=function(fn){const c=G.sel;if(!c||c.cl!==0||c.dead)return;for(const o of UI.group(c))fn(o);sfx('cmd')};
 const ORDN={roam:'Roaming and feeding as it likes',stay:'Staying put'};
+// what the calendar means for this animal: time left, or what becomes of it
+function eraNote(s,c,ef){const cs=csOf(G.clades[c.cl],c.sp),l=G.mya-eraEnd(s,cs);if(s.sap||eraEnd(s,cs)<=0||l>12)return'';if(l>0)return'. <span class="mid">Its era ends in '+Math.max(1,Math.round(l))+' My</span>';const h=cs.heirs;
+  return h?'. <span class="mid">Its era is over. Its herds are turning into '+h.slice(0,2).map(t=>t.name).join(' or ')+' where the land suits it</span>':'. <span class="bad">Its era is over'+(ef<.95?', and it feeds at '+pct(ef):'')+'. '+(c.cl===0?'Evolve it, or it will fade':'It is fading')+'</span>'}
 UI.cmdUpdate=function(force){const c=G.sel,has=!!(c&&!c.dead);$('cNone').classList.toggle('hide',has);$('cHas').classList.toggle('hide',!has);
   if(!has){const t=UI.tile;$('cTile').textContent=t?UI.tileText(t):'';return}
   const s=SP[c.sp],cl=G.clades[c.cl],mine=c.cl===0,k=c.j*N+c.i,own=UI.lastOwn&&!UI.lastOwn.dead?UI.lastOwn:null,key=c.id+':'+c.sp+':'+(own?own.id:0);
@@ -75,7 +78,7 @@ UI.cmdUpdate=function(force){const c=G.sel,has=!!(c&&!c.dead);$('cNone').classLi
     $('cStats').textContent=DIETN[s.diet]+'. Size '+s.size+', speed '+s.spd+', attack '+s.atk+', defence '+s.def+'.';$('cOpt').textContent=HABN[s.hab]+', '+fmtTemp(s)+', '+eraSpan(s);
     drawPortrait($('cPic'),s);$('cMine').classList.toggle('hide',!mine);$('cFoe').classList.toggle('hide',mine||!own);
     if(!mine&&own){const os=SP[own.sp];$('cAtk').textContent='Attack it with your '+os.name+(UI.all?' (all of them)':' no. '+own.id);$('cTrain').textContent='Train your '+os.name+' to fight '+s.name}}
-  const fit=tileFit(s,k),ef=eraFit(s,G.mya);$('cHere').innerHTML=BNAME[CB[k]]+', '+Math.round(CT[k])+' C. This <span class="'+fitCls(fit)+'">'+fitWord(fit)+' ('+pct(fit)+')</span>'+(ef<.99?'. <span class="bad">Its era is over: it feeds at '+pct(ef)+'</span>':'');
+  const fit=tileFit(s,k),ef=Math.pow(eraFit(s,G.mya,csOf(G.clades[c.cl],c.sp)),1/(1+c.age/150));$('cHere').innerHTML=BNAME[CB[k]]+', '+Math.round(CT[k])+' C. This <span class="'+fitCls(fit)+'">'+fitWord(fit)+' ('+pct(fit)+')</span>'+eraNote(s,c,ef);
   $('bPop').style.width=pct(c.pop);$('oPop').textContent=pct(c.pop);$('bFeed').style.width=pct(c.feed);$('oFeed').textContent=pct(c.feed);
   let o=ORDN[c.cmd]||'';if(c.cmd==='move')o='Walking to the '+BNAME[CB[c.tj*N+c.ti]].toLowerCase()+' you chose';else if(c.cmd==='attack'){const t=CMAP.get(c.tgt);o=t?'Attacking '+G.clades[t.cl].name+"'s "+SP[t.sp].name:'Attacking'}
   if(mine&&UI.order)o=UI.order==='move'?'Move: now tap where it should go':'Attack: now tap a rival creature';
@@ -88,8 +91,9 @@ $('cAll').onclick=()=>{UI.all=!UI.all;sfx('tap');UI.cmdUpdate(true)};
 $('cAtk').onclick=()=>{const t=G.sel,o=UI.lastOwn;if(!t||t.dead||!o||o.dead)return;for(const q of UI.group(o)){q.cmd='attack';q.tgt=t.id}sfx('cmd');narrate('Your '+SP[o.sp].name+' go after '+G.clades[t.cl].name+"'s "+SP[t.sp].name+'.','')};
 $('cTrain').onclick=()=>{const t=G.sel,o=UI.lastOwn;if(!t||!o||o.dead)return;const cs=csOf(G.clades[0],o.sp);cs.cmbT=t.sp;if(cs.alloc[1]<.25)setAlloc(G.clades[0],o.sp,1,.3);UI.spKey='';sfx('cmd');narrate('Your '+SP[o.sp].name+' will spend evolution points on fighting '+SP[t.sp].name+'.','')};
 UI.tileText=function(t){const k=t.j*N+t.i;return BNAME[CB[k]]+', '+Math.round(CT[k])+' C, plants '+pct(CPL[k])+', prey '+pct(CPY[k])};
-// a field-guide sketch of the body plan, side on
-function drawPortrait(cvs,s){const x=cvs.getContext('2d'),W=cvs.width,Hh=cvs.height,f=s.f,fl=f.f,up=fl.includes('U'),fly=s.fly,wat=s.water;
+function drawPortrait(cvs,s){portrait(cvs,s)}
+// a field-guide sketch of the body plan, side on: stands in until the 3D portrait is ready
+function drawSketch(cvs,s){const x=cvs.getContext('2d'),W=cvs.width,Hh=cvs.height,f=s.f,fl=f.f,up=fl.includes('U'),fly=s.fly,wat=s.water;
   x.setTransform(1,0,0,1,0,0);x.fillStyle=wat?'#cfe3ee':'#dfe8d8';x.fillRect(0,0,W,Hh);x.fillStyle=wat?'#8fb9d2':'#b9c7a0';x.fillRect(0,wat?Hh*.3:Hh-26,W,wat?Hh*.7:26);
   const tl=f.tl*.3*(1+f.L*.15),bodyL=up?f.W*1.2:f.L,ext=f.nk*(up?.2:.85)+f.hd*.6+f.sn*.55,totW=bodyL+(up?tl*.6:tl)+ext+.25,totH=f.lg+(up?f.L*.9+f.hd:f.H)+f.nk*.8+(fl.includes('S')||fl.includes('P')?.5:0)+(fly?.6:0)+.25;
   const k=Math.min((W-36)/totW,(Hh-48)/totH),col=rgbs(s.col),dk=rgbs(s.col.map(v=>v*.55)),lt=rgbs(s.col.map(v=>v*.5+.45));
@@ -118,7 +122,7 @@ function drawPortrait(cvs,s){const x=cvs.getContext('2d'),W=cvs.width,Hh=cvs.hei
   if(fl.includes('X')){line(bx+bw*.55,gy,bx+bw*.7,by-bh*.95,3,'#6b4a22');line(bx+bw*.7,by-bh*.95,bx+bw*.72,by-bh*1.1,5,'#99a')}}
 // ---- Species window: where the evolution points go ----
 function rivalSpecies(){const m=new Set();for(const c of G.cr)if(!c.dead&&c.cl!==0)m.add(c.sp);return[...m].map(i=>SP[i]).sort((a,b)=>a.name<b.name?-1:1)}
-function tgLabel(o){const t=o.t;return t.name+': '+Math.round(o.cost*COSTK)+' EP'+(o.via?', leap':'')+(speciesLate(t,G.mya)?', late':'')+(t.sap?', SAPIENT':t.dist<99?', '+t.dist+' to go':', dead end')}
+function tgLabel(o){const t=o.t;return t.name+': '+Math.round(o.cost*COSTK)+' EP'+(o.back?', new branch':o.via?', leap':'')+(speciesLate(t,G.mya)?', late':'')+(t.sap?', SAPIENT':t.dist<99?', '+t.dist+' to go':', dead end')}
 UI.spRender=function(force){const c=G.sel,b=$('sBody');
   if(!c||c.dead){if(UI.spKey!=='none'){UI.spKey='none';$('sTitle').textContent='Species';b.innerHTML='<p>Select a creature to see its species: what it eats, how its evolution points are spent and what it can become.</p>'}return}
   const s=SP[c.sp],cl=G.clades[c.cl],mine=c.cl===0,cs=csOf(cl,c.sp),tg=mine?evoTargets(cl,s).sort((a,b)=>(a.t.dist-b.t.dist)||(a.cost-b.cost)):[],foes=mine?rivalSpecies():[];
@@ -141,13 +145,13 @@ UI.spRender=function(force){const c=G.sel,b=$('sBody');
   $('treeBtn').onclick=()=>{UI.treeSel=cs.specT>=0?cs.specT:s.idx;UI.show('tree')};UI.spTick()};
 addEventListener('pointerup',()=>{UI.drag=false});addEventListener('pointercancel',()=>{UI.drag=false});
 UI.spTick=function(){const c=G.sel;if(!c||c.dead||c.cl!==0||!$('a0'))return;const cl=G.clades[0],cs=csOf(cl,c.sp);
-  const n=G.cr.reduce((a,x)=>a+(!x.dead&&x.cl===0&&x.sp===c.sp?1:0),0),rate=cs.rateS||0;$('spN').textContent=n+(n===1?' population':' populations');$('spR').textContent=(rate/MYA_PS).toFixed(1);$('fl').textContent=Math.sqrt(cs.feedLvl/6).toFixed(1);
+  const n=G.cr.reduce((a,x)=>a+(!x.dead&&x.cl===0&&x.sp===c.sp?1:0),0),rate=cs.rateS||0;$('spN').textContent=n+(n===1?' population':' populations');$('spR').textContent=(rate/MYA_PS/PACE()).toFixed(1);$('fl').textContent=Math.sqrt(cs.feedLvl/6).toFixed(1);
   [0,1,2].forEach(i=>{const v=Math.round(cs.alloc[i]*100);if(!UI.drag)$('a'+i).value=v;$('o'+i).textContent=v+'%'});
   const cmbN=cs.cmbT>=0?cs.cmb[cs.cmbT]||0:0;$('cmbInfo').textContent=cs.cmbT>=0?'Against '+SP[cs.cmbT].name+' it now fights '+Math.round(90*(1-Math.exp(-cmbN/70)))+'% better.':'Pick a rival species to train against. Until then these points go to feeding.';
   const bar=$('spBar'),inf=$('spInfo');if(cs.specT<0){bar.style.width='0%';inf.textContent='Pick what it should become. Until then the points are shared with the rest of your clade.';return}
-  const t=SP[cs.specT],cost=specCost(cs),o=OWN[t.idx];bar.style.width=pct(cs.specProg/cost);
-  if(o>0){inf.innerHTML='<span class="bad">'+G.clades[o].name+' got there first. Pick something else, or the points are wasted.</span>';return}
-  const tf=targetFit(cl,c.sp,t),left=Math.max(0,cost-cs.specProg-(t.sap?0:cl.pool||0)),per=rate*cs.alloc[2]+(t.sap?Math.min(6,cl.pool||0):0),my=per>0?left/per*MYA_PS:Infinity;
+  const t=SP[cs.specT],cost=specCost(cs,cl),o=OWN[t.idx];bar.style.width=pct(cs.specProg/cost);
+  if(o>0){inf.innerHTML='<span class="bad">'+G.clades[o].name+' got there first. Pick something else: most of the points carry over.</span>';return}
+  const tf=targetFit(cl,c.sp,t),left=evoLeft(cl,cost,cs.specProg,t),per=evoPer(cl,c.sp,t),my=per>0?left/per*MYA_PS*PACE():Infinity;
   inf.innerHTML=Math.round(cs.specProg)+' of '+Math.round(cost)+' EP'+(isFinite(my)?', about '+(my<1?'under 1':Math.round(my))+' My to go':', no points going here')+'. '+
     (tf<.2?'<span class="bad">It could not live anywhere near your populations: it likes '+HABN[t.hab]+' at '+Math.round(t.T)+' C. Move some there first.</span>':'Near your populations the land <span class="'+fitCls(tf)+'">'+fitWord(tf)+' ('+pct(tf)+')</span>.')};
 // ---- Tree of Life: a real tree, laid out by time ----
@@ -177,16 +181,16 @@ UI.treeInfo=function(){const el=$('treeInfo'),cl=G.clades[0];
   else if(!speciesOk(s,G.mya))h+='Not possible before '+Math.round(s.e0+(s.sap?0:SLACK))+' Mya.';
   else{const opts=[];for(const k in aliveSpecies(cl))for(const e of evoTargets(cl,SP[k]))if(e.t.idx===s.idx)opts.push(Object.assign({from:+k},e));opts.sort((a,b)=>a.cost-b.cost);
     if(!opts.length)h+='None of your species leads to it yet.';
-    else{if(speciesLate(s,G.mya))h+='Its time has passed, so it would feed poorly. ';h+='<div class="row">'+opts.slice(0,3).map(e=>'<button data-aim="'+e.from+','+s.idx+'"'+(csOf(cl,e.from).specT===s.idx?' class="on"':'')+'>Evolve '+SP[e.from].name+' into it: '+Math.round(e.cost*COSTK)+' EP'+(e.via?' (a leap)':'')+'</button>').join('')+'</div>'}}
+    else{if(speciesLate(s,G.mya))h+='Its era is over, so it would feed poorly and fade. ';h+='<div class="row">'+opts.slice(0,3).map(e=>'<button data-aim="'+e.from+','+s.idx+'"'+(csOf(cl,e.from).specT===s.idx?' class="on"':'')+'>Evolve '+SP[e.from].name+' into it: '+Math.round(e.cost*COSTK)+' EP'+(e.via?' (a leap)':'')+'</button>').join('')+'</div>'}}
   el.innerHTML=h;el.querySelectorAll('[data-aim]').forEach(b=>b.onclick=()=>{const[p,t]=b.dataset.aim.split(',').map(Number);if(setTarget(cl,p,t)){narrate('Your '+SP[p].name+' will try to become '+SP[t].name+'.','');UI.spKey='';sfx('cmd');UI.treeRender(true)}})};
 // ---- Clades, Game and Result windows ----
-UI.clRender=function(){let t='<table class="t"><tr><th></th><th>Clade</th><th>Pop.</th><th>Species</th><th>Score</th></tr>';
-  for(const c of sortedClades())t+='<tr class="'+(c.id===0?'me':'')+(c.alive===false?' dead':'')+'"><td><i class="dot" style="background:'+rgbs(c.col)+'"></i></td><td>'+c.name+(c.sapient?' (sapient)':'')+'</td><td>'+c.cnt+'</td><td>'+Object.keys(aliveSpecies(c)).length+'</td><td>'+c.score.tot+'</td></tr>';
-  $('clBody').innerHTML=t+'</table><p class="dim">Score is milestones, living mass and number of species. The first sapient species ends the game.</p>'};
-const HELP='<fieldset><legend>How it works</legend><p>Every creature on the map is one population. Its Population bar fills while it is fed, and when it is full it splits in two.</p><p>Each population earns evolution points for its species. The Species window sets how they are spent: on feeding better, on fighting one named rival species, or on evolving into a new species.</p><p>A species belongs to one clade at a time. If a rival gets there first, your points are wasted. You can leap past a rival\'s species, for the price of every step on the way.</p><p>Climate, drifting continents and the odd catastrophe move the good land around. Keep populations where the land suits them.</p><p>The first clade to evolve a sapient species wins. If every rival dies out first, the surviving clade wins instead.</p></fieldset>';
-UI.gameRender=function(){$('gBody').innerHTML='<p class="quote">The fossil record will wait. It has had practice.</p><div class="row"><button class="def" id="pRes">Resume</button><button id="pQual">Quality: '+Q.name+'</button><button id="pSound">Sound: '+(AU.on?'on':'off')+'</button><button id="pScroll">Touch scrolling: '+(UI.scroll==='joy'?'joystick':'drag the map')+'</button><button id="pNew">Quit to the menu</button></div>'+HELP;
+UI.clRender=function(){let t='<table class="t"><tr><th></th><th>Clade</th><th>Pop.</th><th>Species</th><th title="Steps to the nearest sapient species">To go</th><th>Score</th></tr>';
+  for(const c of sortedClades()){const ri=raceInfo(c);t+='<tr class="'+(c.id===0?'me':'')+(c.alive===false?' dead':'')+'"><td><i class="dot" style="background:'+rgbs(c.col)+'"></i></td><td>'+c.name+(c.sapient?' (sapient)':'')+'</td><td>'+c.cnt+'</td><td>'+Object.keys(aliveSpecies(c)).length+'</td><td>'+(ri.d>=99?'-':ri.d+(ri.p>0?' ('+pct(ri.p)+')':''))+'</td><td>'+c.score.tot+'</td></tr>'}
+  $('clBody').innerHTML=t+'</table><p class="dim">Score is milestones, living mass and number of species. To go counts the steps to a sapient species: the first one ends the game.</p>'};
+const HELP='<fieldset><legend>How it works</legend><p>Every creature on the map is one herd. Its Population bar fills while it is fed, and when it is full it splits in two. The more herds you have, the slower they grow.</p><p>Herds earn evolution points. When a species is ready you choose what it becomes, and the points carry it there. If a rival takes that species first, most of your points carry over to your next choice.</p><p>Every species has an era. When it ends, its herds turn into a living descendant if you have one that suits the land. Without one, the species fades away.</p><p>Signs on the map are feeding spots: tap one and your nearest herd walks over for a meal and evolution points. Goals, new land and won fights pay points too.</p><p>Before a disaster you get a warning. Herds on land that suits them lose half as many, and an asteroid shows where it will land. The survivors grow faster for a while.</p><p>The first clade to evolve a sapient species wins. A rival that gets close can be raided. If nobody makes it by the present day, the score decides.</p><p>The Species window has the finer controls: how points are shared between feeding, fighting and evolving, and evolving a second branch at the same time.</p></fieldset>';
+UI.gameRender=function(){$('gBody').innerHTML='<p class="quote">The fossil record will wait. It has had practice.</p><div class="row"><button class="def" id="pRes">Resume</button><button id="pQual">Quality: '+Q.name+'</button><button id="pSound">Sound: '+(AU.on?'on':'off')+'</button><button id="pScroll">Touch scrolling: '+(UI.scroll==='joy'?'joystick':'drag the map')+'</button><button id="pAsk">Evolution: '+(UI.ask?'ask me':'choose for me')+'</button><button id="pScn">New species scenes: '+(UI.scenes?'on':'off')+'</button><button id="pNew">Quit to the menu</button></div>'+HELP;
   $('pRes').onclick=()=>UI.close('game');$('pQual').onclick=()=>{nextQuality();UI.gameRender()};$('pSound').onclick=()=>{auSet(!AU.on);UI.gameRender()};
-  $('pScroll').onclick=()=>{UI.scroll=UI.scroll==='joy'?'drag':'joy';try{localStorage.setItem('lineage.scroll',UI.scroll)}catch(e){}sfx('tap');UI.gameRender()};$('pNew').onclick=()=>UI.menu()};
+  $('pScroll').onclick=()=>{UI.scroll=UI.scroll==='joy'?'drag':'joy';try{localStorage.setItem('lineage.scroll',UI.scroll)}catch(e){}sfx('tap');UI.gameRender()};$('pAsk').onclick=()=>{UI.ask=!UI.ask;PLAY.autoFork=!UI.ask;try{localStorage.setItem('lineage.ask',UI.ask?'1':'0')}catch(e){}sfx('tap');UI.gameRender()};$('pScn').onclick=()=>{UI.scenes=!UI.scenes;try{localStorage.setItem('lineage.scenes',UI.scenes?'1':'0')}catch(e){}sfx('tap');UI.gameRender()};$('pNew').onclick=()=>UI.menu()};
 UI.endRender=function(){const o=G.over;if(!o)return;const w=o.winner>=0?G.clades[o.winner]:null,you=w&&w.id===0;let title,quote;
   if(o.winner===-1){title='Your clade is extinct';quote='Evolution thanks you for your participation.'}else if(o.bySurvival){title='You outlasted every rival';quote='No rival clade remains. The future belongs to your lineage.'}else if(o.byScore){title=you?'You win on points':w.name+' wins on points';quote='Nobody became sapient before the present, so the points decide it.'}
   else if(you){title='Your lineage is sapient';quote=o.sp.name+' looks around, and asks who owns the land.'}else{title=w.name+' wins the race';quote=o.sp.name+' got there first. Your clade can still be proud of its best work.'}
@@ -200,25 +204,22 @@ UI.mapDraw=function(){const cvs=$('mapC'),x=cvs.getContext('2d'),S=cvs.width/N,i
     if(suit&&sel.surv[b]>.1){const f=tileFit(sel,k);r=40+200*(1-f);g=50+190*f;bl=40}else if(b<=1){r=b?78:30;g=b?140:74;bl=b?170:124;if(suit){r*=.6;g*=.6;bl*=.6}}else{r=CCOL[k*3]*300;g=CCOL[k*3+1]*300;bl=CCOL[k*3+2]*300;if(suit){r=g=bl=70}}
     for(let yy=0;yy<S;yy++)for(let xx=0;xx<S;xx++){const o=((j*S+yy)*cvs.width+i*S+xx)*4;d[o]=r;d[o+1]=g;d[o+2]=bl;d[o+3]=255}}
   x.putImageData(img,0,0);for(const c of G.cr){if(c.dead)continue;x.fillStyle=rgbs(G.clades[c.cl].col);x.fillRect(c.i*S,c.j*S,S,S)}
+  for(const p of PLAY.spots){x.fillStyle='#fff';x.fillRect(p.i*S-2,p.j*S-2,S+4,S+4);x.fillStyle='#e0a000';x.fillRect(p.i*S-1,p.j*S-1,S+2,S+2)}if(PLAY.rock){x.strokeStyle='#ff3010';x.lineWidth=2;x.beginPath();x.arc((PLAY.rock.i+.5)*S,(PLAY.rock.j+.5)*S,ROCKR*S,0,TAU);x.stroke()}
   if(G.sel&&!G.sel.dead){x.strokeStyle='#fff';x.lineWidth=1;x.strokeRect(G.sel.i*S-1.5,G.sel.j*S-1.5,S+3,S+3)}
   const cx=CAM.tx/CS*S,cz=CAM.tz/CS*S,r=clamp(CAM.dist/CS*S*.42,8,88);x.strokeStyle='#ff0';x.lineWidth=2;x.strokeRect(cx-r+1,cz-r*.7+1,r*2,r*1.4)};
 (function(){const m=$('mapC');let down=false;const go=e=>{const r=m.getBoundingClientRect();manualCamera(clamp((e.clientX-r.left)/r.width,0,1)*WS,clamp((e.clientY-r.top)/r.height,0,1)*WS)};
   m.addEventListener('pointerdown',e=>{down=true;try{m.setPointerCapture(e.pointerId)}catch(_){}go(e)});m.addEventListener('pointermove',e=>{if(down)go(e)});m.addEventListener('pointerup',()=>{down=false});m.addEventListener('pointercancel',()=>{down=false});
   $('mapMode').onclick=()=>{UI.mapMode=1-UI.mapMode;$('mapMode').textContent=UI.mapMode?'Where it can live':'Terrain';sfx('tap');UI.mapDraw()}})();
-// ---- warning when one of your species is evolving toward nothing ----
-UI.alertTick=function(){const cl=G.clades[0],al=aliveSpecies(cl),el=$('alert');let idle=null;if(G.state==='play'&&!UI.modal())for(const k in al){if(csOf(cl,+k).specT<0&&bestNext(SP[k],cl)){idle=+k;break}}
-  if(idle==null){el.classList.add('hide');return}el.classList.remove('hide');el.textContent='! Your '+SP[idle].name+' has nothing to evolve toward. Choose';
-  el.onclick=()=>{const c=G.cr.find(o=>!o.dead&&o.cl===0&&o.sp===idle);if(c){UI.select(c);G.focus={x:c.x,z:c.z};UI.show('species')}}};
 // ---- per-frame: the bar, the windows and the bars drawn over the creatures ----
 function crPos(c){const x=c.rx==null?c.x:c.rx,z=c.rz==null?c.z:c.rz;return[x,Math.max(H(x,z),SEAL),z]}
 function pickCreature(sx,sy){let best=null,bd=1e9;const f=VIEW.h/2/Math.tan(CAM.fov*PI/360);
   for(const c of G.cr){if(c.dead)continue;const[x,y,z]=crPos(c),p=project(x,y+(c.th||2)*.45,z);if(!p)continue;const r=Math.max(INPUT.touch?26:14,CS*.55/p[2]*f),d=Math.hypot(p[0]-sx,p[1]-sy)/r;if(d<1&&d<bd){bd=d;best=c}}return best}
-UI.frame=function(){octx.clearRect(0,0,VIEW.w,VIEW.h);$('flash').style.opacity=G.flash>0?Math.min(.85,G.flash):0;if(G.state==='menu')return;const now=performance.now();
+UI.frame=function(dt){octx.clearRect(0,0,VIEW.w,VIEW.h);UI.playFrame(dt||.016);portraitTick();$('flash').style.opacity=G.flash>0?Math.min(.85,G.flash):0;if(G.state==='menu')return;const now=performance.now();if(G.cine)return;UI.spotTick();
   if(now-UI.lastHud>160){UI.lastHud=now;UI.tick++;const m=G.mya,me=G.clades[0];$('era').textContent=eraAt(m);$('mya').textContent=myaTxt(m)+' million years ago';$('prog').firstChild.style.width=Math.round((1-m/G.mya0)*100)+'%';
     document.querySelectorAll('#spd button').forEach(b=>b.classList.toggle('on',+b.dataset.s===(UI.modal()?0:G.speed)));
     let ep=0;for(const k in me.sp)ep+=me.sp[k].rateS||0;const sc=sortedClades();
-    $('cladeF').textContent=me.cnt+(me.cnt===1?' population, ':' populations, ')+Object.keys(aliveSpecies(me)).length+' species, '+(ep/MYA_PS).toFixed(1)+' EP/My, rank '+(sc.indexOf(me)+1)+'/'+sc.length;
-    if(G.sel&&G.sel.dead)UI.select(null);UI.cmdUpdate();UI.spRender();UI.spTick();
+    $('cladeF').textContent=me.cnt+(me.cnt===1?' population, ':' populations, ')+Object.keys(aliveSpecies(me)).length+' species, '+(ep/MYA_PS/PACE()).toFixed(1)+' EP/My, rank '+(sc.indexOf(me)+1)+'/'+sc.length;
+    if(G.sel&&G.sel.dead)UI.select(null);UI.cmdUpdate();UI.spRender();UI.spTick();UI.panTick();
     if(now-(UI.lastSlow||0)>450){UI.lastSlow=now;if(UI.phone?UI.tab==='clades':UI.open.clades)UI.clRender();UI.alertTick()}
     if(now-(UI.lastMap||0)>(CAM.mx!=null?80:450)){UI.lastMap=now;UI.mapDraw()}
     if(!UI.phone){const t=UI.tile,hc=UI.hover;$('tile').textContent=t?UI.tileText(t)+(hc&&!hc.dead?'  |  '+G.clades[hc.cl].name+': '+SP[hc.sp].name:''):'';
@@ -231,10 +232,10 @@ UI.frame=function(){octx.clearRect(0,0,VIEW.w,VIEW.h);$('flash').style.opacity=G
     if(mine||sel||hov){octx.fillStyle='#555';octx.fillRect(bx,by+hh+1,w,hh);octx.fillStyle='#e8a020';octx.fillRect(bx,by+hh+1,w*clamp(c.feed,0,1),hh)}
     if(sel||hov)lab.push([SP[c.sp].name,p[0],by-5,mine])}
   octx.font='700 '+Math.round(13*k)+'px Tahoma,Verdana,sans-serif';octx.lineWidth=3;octx.strokeStyle='#000';for(const[t,x,y,mine]of lab){octx.fillStyle=mine?'#fff':'#ffe9a8';octx.strokeText(t,x,y);octx.fillText(t,x,y)}
-  const s=G.sel;if(s&&!s.dead&&s.cl===0&&(s.cmd==='move'||s.cmd==='attack')){const[x,y,z]=crPos(s),a=project(x,y+.5,z),tx=(s.ti+.5)*CS,tz=(s.tj+.5)*CS,b=project(tx,Math.max(H(tx,tz),SEAL)+.4,tz);
+  UI.floatDraw();const s=G.sel;if(s&&!s.dead&&s.cl===0&&(s.cmd==='move'||s.cmd==='attack')){const[x,y,z]=crPos(s),a=project(x,y+.5,z),tx=(s.ti+.5)*CS,tz=(s.tj+.5)*CS,b=project(tx,Math.max(H(tx,tz),SEAL)+.4,tz);
     if(a&&b){octx.setLineDash([7,6]);octx.lineWidth=2.5;octx.strokeStyle=s.cmd==='attack'?'#ff5040':'#ffe040';octx.beginPath();octx.moveTo(a[0],a[1]);octx.lineTo(b[0],b[1]);octx.stroke();octx.setLineDash([])}}};
 // a tap on the map: select a creature, or give the selected one an order
-UI.tap=function(sx,sy){if(G.state!=='play'||UI.modal())return;const cr=pickCreature(sx,sy),p=pickTile(sx,sy);if(p)UI.tile=p;const sel=G.sel,own=sel&&!sel.dead&&sel.cl===0;
+UI.tap=function(sx,sy){if(G.cine){UI.cineEnd();return}if(G.state!=='play'||UI.modal())return;const cr=pickCreature(sx,sy),p=pickTile(sx,sy);if(p)UI.tile=p;const sel=G.sel,own=sel&&!sel.dead&&sel.cl===0;
   if(own&&UI.order==='attack'){if(cr&&cr.cl!==0){UI.give(o=>{o.cmd='attack';o.tgt=cr.id});UI.order=null}else sfx('bad');UI.cmdUpdate();return}
   if(own&&UI.order==='move'){if(p){UI.give(o=>cmdMove(o,p.i,p.j));UI.order=null;UI.cmdUpdate()}return}
   if(cr){UI.select(cr===sel?null:cr);return}

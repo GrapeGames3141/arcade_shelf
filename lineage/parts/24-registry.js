@@ -12,12 +12,18 @@ const SP=[],SPI={};
   for(const s of SP){s.anc=s.from.map(id=>{if(!SPI[id])throw new Error('unknown ancestor '+id+' of '+s.id);return SPI[id]});for(const a of s.anc)a.kids.push(s)}
   // steps to the nearest sapient species through the tree (used by the AI and by the hint arrows)
   for(const s of SP)s.dist=s.sap?0:99;let ch=true;while(ch){ch=false;for(const s of SP)for(const k of s.kids)if(k.dist+1<s.dist){s.dist=k.dist+1;ch=true}}})();
-const SLACK=35;   // a species can be evolved up to this many My before its era begins (with a feeding penalty until then)
+// Fossil ranges are often a few million years, which is a minute or two of play. Every kind gets a working era of at least SPAN My (e1);
+// h1 keeps the fossil date. Bigger animals that really ended with a mass extinction still end with it.
+const SPAN=50;for(const s of SP){s.h1=s.e1;if(s.sap)continue;let e=Math.min(s.e1,Math.max(0,s.e0-SPAN));for(const b of[252,66])if(s.size>=3&&s.e0>b&&s.h1>=b-5)e=Math.max(e,Math.min(s.h1,b));s.e1=e}
+const SLACK=50;   // a species can be evolved up to this many My before its era begins, at no cost: being early is the reward for evolving fast
 function speciesOk(s,mya){return mya<=s.e0+(s.sap?0:SLACK)}
 // past its time: can still be evolved (a lagging clade is never locked out), but it will feed poorly
-function speciesLate(s,mya){return mya<s.e1-25&&!s.sap}
-// how well the era suits a species: 1 inside its window, falling to .3 about 35 My outside it
-function eraFit(s,mya){const d=mya>s.e0?mya-s.e0:mya<s.e1?s.e1-mya:0;return d<=0?1:Math.max(.3,1-d/50)}
+function speciesLate(s,mya){return mya<s.e1&&!s.sap}
+// how well the era suits a species: 1 until its era ends, then falling to .3 over the next 42 My
+const FRESH=30,eraEnd=(s,cs)=>s.sap?0:cs&&cs.born!=null?Math.min(s.e1,Math.max(0,cs.born-FRESH)):s.e1;   // whatever a clade evolves has at least this long, however late it arrives
+function eraFit(s,mya,cs){const d=eraEnd(s,cs)-mya;return d<=0?1:Math.max(.3,1-d/60)}
+// everything that descends from a species, for succession
+const DESC=SP.map(s=>{const q=[s],d=new Set();while(q.length)for(const k of q.pop().kids)if(!d.has(k)){d.add(k);q.push(k)}return[...d].filter(k=>k!==s&&!k.sap)})
 const SCENARIOS=[{id:0,name:'The full 360 million years',mya:360,start:1,blurb:'Amphibians crawl out of Carboniferous swamps. You have a very long way to go.'},
   {id:1,name:'The Mesozoic',mya:250,start:2,blurb:'The Great Dying has just emptied the world. Synapsids and archosaurs are both applying for the job.'},
   {id:2,name:'The Cenozoic',mya:65,start:3,blurb:'The dinosaurs are gone. A few small animals are looking at an empty planet and thinking about it.'}];

@@ -35,11 +35,12 @@ function poseBones(c,s,P,t,ph,m,row){const tt=t+c.id*1.37,f=s.f,spr=P.spr,fly=P.
     case'legU':{const ps=ph+(P.n===4?LEGPH4[B.leg]:LEGPH2[B.leg]||0),sd=B.side;
       if(fly){pit=.25}
       else if(swimB&&s.water){pit=-.5*Math.sin(tt*3+B.leg*1.3)}
-      else if(spr>0){yaw=-sd*.55*Math.sin(ps)*m;rol=sd*.35*Math.max(0,Math.cos(ps))*m}
+      else if(spr>.5){yaw=-sd*.55*Math.sin(ps)*m;rol=sd*.35*Math.max(0,Math.cos(ps))*m}
       else pit=-(P.n===2?.55:.42)*Math.sin(ps)*m;break}
     case'legL':{const ps=ph+(P.n===4?LEGPH4[B.leg]:LEGPH2[B.leg]||0),sd=B.side;
-      if(fly)pit=-.35;else if(spr>0)rol=-sd*.3*Math.max(0,Math.cos(ps))*m;else pit=.7*Math.max(0,Math.cos(ps))*m*(B.front?.8:1);break}
-    case'armU':{const sd=B.side;if(B.small)pit=.12*Math.sin(tt*1.3+sd);else if(sd<0&&s.f.f.includes('X'))pit=-.12+.05*Math.sin(tt*1.1);
+      if(fly)pit=-.35;else if(spr>.5)rol=-sd*.3*Math.max(0,Math.cos(ps))*m;else pit=(B.front?-.62:.7)*Math.max(0,Math.cos(ps))*m;break}
+    case'legF':{const ps=ph+(P.n===4?LEGPH4[B.leg]:LEGPH2[B.leg]||0),sw=Math.max(0,Math.cos(ps))*m,st_=Math.max(0,-Math.cos(ps))*m;if(!fly&&spr<=.5)pit=(P.n===2?.55:.42)*Math.sin(ps)*m*.75+(B.front?1.0:-.35)*sw-.1*st_;else if(spr>.5)rol=0;break}
+    case'armU':{const sd=B.side;if(B.small)pit=.12*Math.sin(tt*1.3+sd);else if(sd<0&&s.sap)pit=-.12+.05*Math.sin(tt*1.1);
       else pit=.4*Math.sin(ph+(sd>0?PI:0))*m+.04*Math.sin(tt*1.2+sd);rol=sd*.06;break}
     case'armL':pit=B.small?-.2:-.28-.25*m;break;
     case'wingI':{const sd=B.side;rol=sd*(.08+Math.sin(tt*rate)*flapA);yaw=sd*.05*Math.sin(tt*rate+1);break}
@@ -51,66 +52,76 @@ function poseBones(c,s,P,t,ph,m,row){const tt=t+c.id*1.37,f=s.f,spr=P.spr,fly=P.
   const d=BT.data,ro=row*MAXB*12;
   for(let b=0;b<nb;b++){m34mul(WB,b*12,WM,0,PM,b*12);const o=ro+b*12,q=b*12;
     d[o]=WB[q];d[o+1]=WB[q+3];d[o+2]=WB[q+6];d[o+3]=WB[q+9];d[o+4]=WB[q+1];d[o+5]=WB[q+4];d[o+6]=WB[q+7];d[o+7]=WB[q+10];d[o+8]=WB[q+2];d[o+9]=WB[q+5];d[o+10]=WB[q+8];d[o+11]=WB[q+11]}}
-// the extras: world = bone world (3x4) x rest matrix (4x4)
-function drawExtras(P,minSz){const M=MS.s[0];MS.d=0;MS.m=M;
-  for(const a of P.acc){if(a.sz<minSz)continue;const q=a.bone*12,A=a.M;
-    for(let c=0;c<4;c++){const x=A[c*4],y=A[c*4+1],z=A[c*4+2],w=A[c*4+3];
-      M[c*4]=WB[q]*x+WB[q+3]*y+WB[q+6]*z+WB[q+9]*w;M[c*4+1]=WB[q+1]*x+WB[q+4]*y+WB[q+7]*z+WB[q+10]*w;M[c*4+2]=WB[q+2]*x+WB[q+5]*y+WB[q+8]*z+WB[q+11]*w;M[c*4+3]=w}
-    P_(a.pr,a.col,a.mat)}}
-const P_=(pr,c,m)=>P(pr,c,m);
 // ---- instances: grouped by species and level of detail, one row of bone matrices each ----
 const SKI={groups:new Map(),inst:new Float32Array(4*256),n:0};
 const SEE=[];function skinBegin(){SKI.groups.clear();SKI.n=0;BT.n=0;SEE.length=0}
-function skinAdd(si,lod,row,flash,sel){const key=si*3+lod;let g=SKI.groups.get(key);if(!g){g={si,lod,items:[]};SKI.groups.set(key,g)}g.items.push(row,flash,sel)}
-function skinUpload(){let n=0;for(const g of SKI.groups.values())n+=g.items.length/3;if(SKI.inst.length<n*4){SKI.inst=new Float32Array(Math.max(n*4,SKI.inst.length*2))}
-  let o=0;for(const g of SKI.groups.values()){g.start=o/4;for(let i=0;i<g.items.length;i+=3){SKI.inst[o++]=g.items[i];SKI.inst[o++]=g.items[i+1];SKI.inst[o++]=g.items[i+2];SKI.inst[o++]=0}g.count=g.items.length/3}
+function skinAdd(si,lod,row,flash,sel,ds){const key=si*3+lod;let g=SKI.groups.get(key);if(!g){g={si,lod,items:[]};SKI.groups.set(key,g)}g.items.push(row,flash,sel,ds)}
+function skinUpload(){let n=0;for(const g of SKI.groups.values())n+=g.items.length/4;if(SKI.inst.length<n*4){SKI.inst=new Float32Array(Math.max(n*4,SKI.inst.length*2))}
+  let o=0;for(const g of SKI.groups.values()){g.start=o/4;for(let i=0;i<g.items.length;i++)SKI.inst[o++]=g.items[i];g.count=g.items.length/4}
   SKI.n=n;if(n){gl.bindBuffer(gl.ARRAY_BUFFER,INSTBUF);gl.bufferData(gl.ARRAY_BUFFER,SKI.inst.subarray(0,n*4),gl.DYNAMIC_DRAW)}
-  if(BT.n){gl.bindTexture(gl.TEXTURE_2D,BT.tex);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,MAXB*3,BT.n,gl.RGBA,gl.FLOAT,BT.data.subarray(0,MAXB*12*BT.n))}}
+  if(BT.n){gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,BT.tex);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,MAXB*3,BT.n,gl.RGBA,gl.FLOAT,BT.data.subarray(0,MAXB*12*BT.n));gl.activeTexture(gl.TEXTURE0)}}
 // ---- shaders ----
+// Instance: bone row, hit flash, selected, detail scale (bigger animals have finer scales and hair for their size)
 const SKIN_VS_HEAD=`#version 300 es
-layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec4 aC;layout(location=3)in vec4 aB;layout(location=4)in vec4 aI;
-uniform mat4 uVP,uSVP;uniform highp sampler2D uBones;
-vec3 skinP(out vec3 n){int r=int(aI.x+.5),i0=int(aB.x+.5)*3,i1=int(aB.y+.5)*3;float w=aB.z;
+layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec4 aC;layout(location=3)in vec4 aB;layout(location=4)in vec4 aI;layout(location=5)in vec2 aF;
+uniform mat4 uVP,uSVP;uniform highp sampler2D uBones;uniform float uShell,uHair;
+mat3 gM;vec3 skinP(vec3 q){int r=int(aI.x+.5),i0=int(aB.x+.5)*3,i1=int(aB.y+.5)*3;float w=aB.z;
  vec4 r0=texelFetch(uBones,ivec2(i0,r),0)*w+texelFetch(uBones,ivec2(i1,r),0)*(1.-w),r1=texelFetch(uBones,ivec2(i0+1,r),0)*w+texelFetch(uBones,ivec2(i1+1,r),0)*(1.-w),r2=texelFetch(uBones,ivec2(i0+2,r),0)*w+texelFetch(uBones,ivec2(i1+2,r),0)*(1.-w);
- vec4 p=vec4(aP,1.);n=vec3(dot(r0.xyz,aN),dot(r1.xyz,aN),dot(r2.xyz,aN));return vec3(dot(r0,p),dot(r1,p),dot(r2,p));}
+ vec4 p=vec4(q,1.);gM=mat3(r0.x,r1.x,r2.x,r0.y,r1.y,r2.y,r0.z,r1.z,r2.z);return vec3(dot(r0,p),dot(r1,p),dot(r2,p));}
 `;
-const VS_SKIN=SKIN_VS_HEAD+`out vec3 vW,vN,vL,vR,vS,vX;out vec4 vC;
-void main(){vec3 n,w=skinP(n);vW=w;vN=n;vL=aP;vR=aN;vC=aC;vX=vec3(aB.w,aI.y,aI.z);vec4 s=uSVP*vec4(w,1.);vS=s.xyz*.5+.5;gl_Position=uVP*vec4(w,1.);}`;
-const VS_SKIN_D=SKIN_VS_HEAD+`void main(){vec3 n,w=skinP(n);gl_Position=uSVP*vec4(w,1.);}`;
+const VS_SKIN=SKIN_VS_HEAD+`out vec3 vW,vN,vL,vR,vS,vX,vAx,vAz;out vec4 vC;out vec3 vF;
+void main(){vec3 q=aP;if(uShell>0.){float l=uHair*aF.y;vec3 lie=aF.x>.5?vec3(0.,-1.,-.25):vec3(0.,-.35,-1.);lie=normalize(lie-aN*dot(lie,aN)*.9+1e-4);q+=(aN*.75+lie*uShell*.95)*l*uShell;}
+ vec3 w=skinP(q);vW=w;vN=gM*aN;vL=aP;vR=aN;vC=aC;vX=vec3(aB.w,aI.y,aI.z);vF=vec3(aF,aI.w);vAx=normalize(gM[0]);vAz=normalize(gM[2]);vec4 s=uSVP*vec4(w,1.);vS=s.xyz*.5+.5;gl_Position=uVP*vec4(w,1.);}`;
+const VS_SKIN_D=SKIN_VS_HEAD+`void main(){vec3 w=skinP(aP);gl_Position=uSVP*vec4(w,1.);}`;
+// materials: 0 bare skin, 3 horn and bone plate, 4 fur, 4.5 feathers, 5 glossy (eyes, teeth, beaks), 6.x small scales, 7.x wet skin, 8.x wrinkled hide.
+// the fraction of 6, 7 and 8 picks the pattern: mottled, spotted, banded, plain
 const FS_SKIN=`#version 300 es
 `+GLSL_COMMON+`
-in vec3 vW,vN,vL,vR,vS,vX;in vec4 vC;out vec4 o;
-void main(){vec3 N=normalize(vN),alb=vC.rgb;float m=vC.a,ao=vX.x,spec=.07,gs=18.;
- alb*=mix(1.16,.82,smoothstep(-.55,.8,vR.y));                       // paler belly, darker back
- if(m>5.5){float pt=fract(m)*4.;vec3 q=vL*5.;float nA=n3(q+vC.rgb*37.),k;
-  if(pt<.5)k=mix(.8,1.08,smoothstep(.3,.72,nA));                      // mottled
-  else if(pt<1.5)k=mix(.6,1.05,smoothstep(.36,.5,n3(q*1.7+3.)));       // spotted
-  else if(pt<2.5)k=mix(.66,1.06,smoothstep(-.25,.25,sin(vL.z*11.+nA*3.)));   // banded
-  else k=mix(.84,1.06,n3(vL*19.));                                     // fine scales
-  alb*=k*(.92+.16*n3(vL*46.));spec=m>6.9?.5:.14;gs=m>6.9?56.:26.;}
- else if(m>3.5&&m<4.5){alb*=.8+.32*n3(vL*vec3(36.,10.,36.));spec=.03;}   // fur and feathers
- else if(m>4.5&&m<5.5){spec=.9;gs=90.;}
- else if(m>2.5&&m<3.5){alb*=.86+.2*n3(vL*9.);spec=.18;}
- float sh=shadow(vS,dot(N,uSun))*cloud(vW);vec3 V=normalize(uCam-vW),Hh=normalize(uSun+V);
- float wrap=clamp((dot(N,uSun)+.3)/1.3,0.,1.);
- vec3 c=alb*(uAmb*(.5+.5*N.y)*ao+uSunC*wrap*sh*(.55+.45*ao));
- c+=uSunC*spec*sh*pow(max(dot(N,Hh),0.),gs)*(gs/40.);
- float rim=pow(1.-max(dot(N,V),0.),3.);c+=rim*(uAmb*.22*ao+vec3(1.,.86,.3)*vX.z);
- c=mix(c,vec3(.95,.18,.1),vX.y*.4);
+uniform sampler2DArray uSurfN;uniform float uShell,uHair,uPat;in vec3 vW,vN,vL,vR,vS,vX,vAx,vAz,vF;in vec4 vC;out vec4 o;
+vec3 gW;float gH;
+// a surface texture laid on from three sides in the animal's own space, so it stays put as the body bends
+vec3 tri(float L,float sc,float sm){vec3 q=vL*sc;vec2 ux=vF.x>.5?q.zy:q.yz;vec4 a=texture(uSurfN,vec3(ux,L)),b=texture(uSurfN,vec3(q.xz,L)),c=texture(uSurfN,vec3(q.xy,L));
+ vec2 da=a.xy*2.-1.,db=b.xy*2.-1.,dc=c.xy*2.-1.;gH=a.b*gW.x+b.b*gW.y+c.b*gW.z;vec3 d=(vF.x>.5?vec3(0.,da.y,da.x):vec3(0.,da.x,da.y))*gW.x+vec3(db.x,0.,db.y)*gW.y+vec3(dc.x,dc.y,0.)*gW.z;return d*sm;}
+void main(){vec3 N=normalize(vN),V=normalize(uCam-vW),alb=lin(vC.rgb),AY=normalize(cross(vAz,vAx));float m=vC.a,ao=vX.x,rough=.75,f0=.035,ds=vF.z;gW=pow(abs(vR),vec3(5.));gW/=gW.x+gW.y+gW.z;vec3 d=vec3(0.);float sss=0.;
+ bool body=m>3.5&&m<4.9||m>5.5||m<.5;
+ if(uShell>0.){ // one layer of the coat: a strand reaches this layer if its length allows
+  if(m<3.9||m>4.3||vF.y<.05)discard;vec3 qf=vL*(vF.x>.5?vec3(1.,.4,1.):vec3(1.,1.,.4));float fr=clamp(4.6/uHair,70.,170.),st=n3(qf*fr)*.7+n3(qf*fr*1.9+7.)*.4;float cl=n3(vL*ds*9.);if(st<uShell*.9+.1-cl*.14)discard;ao*=.5+.5*uShell;alb*=.7+.5*uShell;}
+ if(body){float up=vR.y,k=1.;alb=mix(alb,mix(alb*1.9,vec3(dot(alb,vec3(.34))*1.9),.35),smoothstep(-.1,-.85,up)*.75);alb*=mix(1.,.74,smoothstep(.35,.95,up));   // pale belly, darker back
+  float pt=fract(m)*4.,nA=n3(vL*3.1+uPat*31.),nB=n3(vL*8.7+uPat*17.),bk=smoothstep(-.75,.1,up);
+  if(m>5.5){if(pt<.5)k=mix(.62,1.14,smoothstep(.3,.7,nA*.6+nB*.4));else if(pt<1.5)k=mix(.48,1.1,smoothstep(.43,.57,nA*.55+n3(vL*5.6+uPat*9.)*.45));
+   else if(pt<2.5)k=mix(.52,1.1,smoothstep(-.4,.45,sin(vL.z*13.+vL.y*2.+(nA-.5)*4.)+(nB-.5)*1.5));else k=.86+.26*nA;}
+  else if(m>3.5){k=.82+.34*nA;if(uPat>.62&&uPat<.8)k*=mix(.42,1.05,smoothstep(-.1,.35,sin(vL.z*11.+(nA-.5)*3.)+(nB-.5)));else if(uPat>.8)k*=mix(.5,1.05,smoothstep(.42,.54,n3(vL*7.+uPat*5.)));}
+  else k=.94+.12*nA;
+  alb*=mix(1.,k,bk);alb*=.94+.12*nB;}
+ if(m<.5){d=tri(13.,ds*2.4,.12);rough=.55;sss=.25;}
+ else if(m<3.5){d=tri(13.,ds*.9,.45);alb*=.55+.75*gH;rough=.6;f0=.045;}
+ else if(m<4.3){d=tri(14.,ds*2.4,.5);alb*=.72+.5*gH;rough=.8;f0=.02;sss=.1;}
+ else if(m<4.9){d=tri(15.,ds*2.1,.4);alb*=.78+.38*gH;rough=.62;f0=.03;sss=.12;}
+ else if(m<5.5){rough=.12;f0=.05;}
+ else if(m<6.9){d=tri(12.,ds*1.7,.42);float h1=gH;alb*=.7+.5*h1;vec3 e=tri(13.,ds*1.0,.22);d+=e;rough=mix(.72,.5,h1);f0=.045;}
+ else if(m<7.9){d=tri(13.,ds*1.5,.26);alb*=.75+.4*gH;rough=.3;f0=.05;sss=.15;}
+ else{d=tri(13.,ds*1.35,.5);float h1=gH;alb*=.66+.55*h1;vec3 e=tri(12.,ds*2.6,.22);d+=e;alb*=.85+.25*gH;rough=.78;}
+ float near=1.-smoothstep(60.,150.,length(uCam-vW));vec3 dw=vAx*d.x+AY*d.y+vAz*d.z;N=normalize(N+(dw-N*dot(dw,N))*mix(.25,1.,near));
+ // light bounces about in hide and fur, so a shadow on an animal is never as black or as sharp as one on the ground
+ float sh=mix(m<4.4?.36:.24,1.,shadow(vS,dot(N,uSun)))*cloud(vW);if(vW.y<uSea+.25&&m>5.5)rough=min(rough,.35);
+ vec3 c=lit(alb,N,V,rough,f0,sh,ao);c+=alb*uSunC*sss*sh*clamp(dot(N,uSun)*.5+.5,0.,1.)*vec3(1.2,.75,.55);c+=alb*alb*uSunC*.075*ao;
+ if(m>3.9&&m<4.3){float rm=pow(1.-max(dot(N,V),0.),3.);c+=(skyAmb(N)*.5+uSunC*sh*max(dot(-V,uSun)*.6+.4,0.)*.35)*rm*alb*1.6*ao;}
+ float rim=pow(1.-max(dot(normalize(vN),V),0.),3.);c+=rim*vec3(1.6,1.25,.35)*vX.z*.8;c=mix(c,vec3(1.1,.1,.05),vX.y*.4);
  o=vec4(fin(c,vW),1.);}`;
 PG.skin=mkProg(VS_SKIN,FS_SKIN);PG.skinD=mkProg(VS_SKIN_D,FS_DEPTH);
-function drawSkins(depth){if(!SKI.n)return;const p=depth?PG.skinD:PG.skin;gl.useProgram(p);
-  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,BT.tex);gl.uniform1i(p.u.uBones,1);gl.activeTexture(gl.TEXTURE0);
-  if(depth)gl.uniformMatrix4fv(p.u.uSVP,false,CAM.SVP);
-  for(const g of SKI.groups.values()){const sk=SKIN[g.si],l=sk&&sk.lods[g.lod];if(!l)continue;gl.bindVertexArray(l.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER,INSTBUF);gl.vertexAttribPointer(4,4,gl.FLOAT,false,16,g.start*16);gl.drawElementsInstanced(gl.TRIANGLES,l.n,l.it,0,g.count)}
-  gl.bindVertexArray(null)}
+function skinGroups(p,fn){for(const g of SKI.groups.values()){const sk=SKIN[g.si],l=sk&&sk.lods[g.lod];if(!l||fn&&!fn(g))continue;gl.bindVertexArray(l.vao);if(p.u.uPat)gl.uniform1f(p.u.uPat,hash2(g.si*5.3,1.9));
+    gl.bindBuffer(gl.ARRAY_BUFFER,INSTBUF);gl.vertexAttribPointer(4,4,gl.FLOAT,false,16,g.start*16);gl.drawElementsInstanced(gl.TRIANGLES,l.n,l.it,0,g.count)}}
+function drawSkins(depth){if(!SKI.n)return;const p=depth?PG.skinD:PG.skin;gl.useProgram(p);gl.uniform1i(p.u.uBones,1);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,BT.tex);gl.activeTexture(gl.TEXTURE0);
+  if(p.u.uShell){gl.uniform1f(p.u.uShell,0);gl.uniform1f(p.u.uHair,0)}if(depth)gl.uniformMatrix4fv(p.u.uSVP,false,CAM.SVP);skinGroups(p);gl.bindVertexArray(null)}
+// fur: the skin drawn again as a stack of thin shells with more and more strands missing
+function drawFur(T){const n=Q.fur|0;if(!n||!SKI.n)return;const p=PG.skin;gl.useProgram(p);const H_=g=>{const s=SP[g.si];return g.lod===0&&(s.fur||s.form==='human')};let any=false;for(const g of SKI.groups.values())if(H_(g))any=true;if(!any)return;
+  for(let i=1;i<=n;i++){gl.uniform1f(p.u.uShell,i/n);skinGroups(p,g=>{if(!H_(g))return false;gl.uniform1f(p.u.uHair,SKIN[g.si].P.hair||.04);return true})}gl.uniform1f(p.u.uShell,0);gl.bindVertexArray(null)}
 // ---- one creature on the map ----
 const _tilt=[0,0];
 function slopeTilt(x,z,rh){const e=CS*.35,fx=Math.sin(rh),fz=Math.cos(rh),lx=Math.cos(rh),lz=-Math.sin(rh);
   _tilt[0]=-Math.atan((H(x+fx*e,z+fz*e)-H(x-fx*e,z-fz*e))/(2*e))*.7;_tilt[1]=Math.atan((H(x+lx*e,z+lz*e)-H(x-lx*e,z-lz*e))/(2*e))*.7;return _tilt}
 function worldMat(x,y,z,rh,tp,tr,k){boneLocal(WM,0,0,0,0,x,y,z,rh,tp,tr);for(let i=0;i<9;i++)WM[i]*=k}
-function lodFor(P,k,x,y,z){const d=Math.hypot(x-CAM.x,y-CAM.y,z-CAM.z),px=k*P.size/Math.max(d,1)*VIEW.h/(2*Math.tan(CAM.fov*PI/360));return px>60?0:px>18?1:2}
+function lodFor(P,k,x,y,z){const d=Math.hypot(x-CAM.x,y-CAM.y,z-CAM.z),px=k*P.size/Math.max(d,1)*VIEW.h/(2*Math.tan(CAM.fov*PI/360));return px>(Q.name==='MAX'?40:64)?0:px>20?1:2}
 function bestLOD(sk,want){for(let l=want;l<3;l++)if(sk.lods[l])return l;for(let l=want-1;l>=0;l--)if(sk.lods[l])return l;return-1}
 function poseCreature(c,t,dt){const s=SP[c.sp],cl=G.clades[c.cl],sk=skinOf(s),P=sk.P,tgt=c.mp>0?Math.atan2(c.ni-c.i,c.nj-c.j):c.hd;
   let da=tgt-(c.rh==null?tgt:c.rh);da=Math.atan2(Math.sin(da),Math.cos(da));c.rh=(c.rh==null?tgt:c.rh)+da*Math.min(1,dt*5);
@@ -126,9 +137,8 @@ function poseCreature(c,t,dt){const s=SP[c.sp],cl=G.clades[c.cl],sk=skinOf(s),P=
   for(let q=0;q<(c.pop>.72&&CAM.dist<170?2:1);q++){let px=x,pz=z,kk=k,ph=c.ph,rh=c.rh;
     if(q){const ca=Math.cos(c.rh),sa=Math.sin(c.rh),ox=CS*.32,oz=-CS*.24;px=x+ox*ca+oz*sa;pz=z-ox*sa+oz*ca;kk=k*.52;ph=c.ph*1.25+2;rh=c.rh+.45}
     btEnsure(BT.n+1);worldMat(px,q?groundY(c,s,px,pz):y,pz,rh,tl[0],tl[1],kk);poseBones(c,s,P,t,ph,c.gm,BT.n);
-    const ql=bestLOD(sk,q?Math.min(2,lod+1):lod);skinAdd(s.idx,ql,BT.n,c.hit>0?Math.min(1,c.hit*2.5):0,sel&&!q?1:0);BT.n++;
-    if(ql<2)drawExtras(P,ql===0?0:P.size*.07);else if(P.fly)drawExtras(P,P.size*.2)}
+    const ql=bestLOD(sk,q?Math.min(2,lod+1):lod);skinAdd(s.idx,ql,BT.n,c.hit>0?Math.min(1,c.hit*2.5):0,sel&&!q?1:0,.62+.16*s.size);BT.n++}
   // a ring in the clade colour under it, brighter when it is selected
-  if(sel)groundDisc(x,z,CS*.52+.12*Math.sin(t*5),.06,[1,.88,.3],2,RING);groundDisc(x,z,CS*.42,.04,cl.col.map(v=>v*.85),2,RING);
+  if(!G.cine&&G.state!=='menu'){if(sel)groundDisc(x,z,CS*.5+.1*Math.sin(t*4),.03,[.5,.42,.12],2,RING);groundDisc(x,z,CS*.42,.02,cl.col.map(v=>v*.42),2,RING)}
   SEE.push({x,y:y+c.th*.45,z,r:Math.max(CS*.58,k*P.len*.62,c.th*.7),p:sel?3:c.cl===0?2:1});
   if(c.hit>0&&Math.random()<.3)ptPut(x+(Math.random()-.5)*2,y+1,z+(Math.random()-.5)*2,.22,1,.25,.2,.8)}

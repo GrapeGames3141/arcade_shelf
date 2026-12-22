@@ -41,19 +41,14 @@ sapdino L1.2 W.4 H.5 lg.85 n2 nk.5 hd.3 sn.3 tl5 f:UXY
 sapparrot L.9 W.4 H.5 lg.6 n2 nk.3 hd.28 sn.25 tl1 f:UBX
 sapcrow L.9 W.4 H.5 lg.6 n2 nk.3 hd.28 sn.25 tl1 f:UBX
 sapeleph L2 W.95 H1 lg.9 n2 nk.1 hd.5 sn.3 tl1 f:URTXY`.split('\n').forEach(l=>{const w=l.split(' '),o={f:''};for(const t of w.slice(1)){if(t.startsWith('f:'))o.f=t.slice(2);else o[t.match(/^[a-z]+|^[A-Z]/)[0]]=+t.replace(/^[a-zA-Z]+/,'')}FORMS[w[0]]=o});
-function speciesLook(s){const f=FORMS[s.form],h=hash2(s.idx*3.1,7.7),fur=f.f.includes('Y');let hue,sat=.46,lig=.36;
-  if(s.water){hue=.55+h*.07;lig=.32}else if(s.diet==='H'){hue=.15+h*.17}else if(s.diet==='C'){hue=.015+h*.08;lig=.33}else if(s.diet==='I'){hue=.09+h*.13;lig=.4}else hue=.06+h*.14;
-  if(fur){hue=.05+h*.07;sat=.36}if(s.hab==='desert'){lig+=.09;sat-=.08}else if(s.hab==='forest'&&!fur)lig-=.03;
-  // skin: fur and feathers use the streaked material; bare skin gets one of four patterns, glossy for animals of wet places
-  s.mat=fur||f.f.includes('B')||f.f.includes('b')?4:(s.hab==='swamp'||s.hab==='shore'||s.hab==='sea'||s.hab==='coast'?7:6)+Math.floor(hash2(s.idx*1.7,3.3)*4)*.25;
-  if(f.f.includes('B')||f.f.includes('b')){hue=(hue+.4+h*.3)%1;sat=s.sap?.5:.34;lig=s.sap?lig:.4}
-  if(s.T<12){lig+=.26;sat-=.2}else if(s.T>31&&!s.water)sat+=.08;
-  s.col=hsl(hue,clamp(sat,.12,.8),clamp(lig,.18,.75));s.sc=.5+.1*s.size;s.f=f;
-  // a few animals everyone knows the colour of
-  if(s.form==='human'){s.col=hsl(.07+h*.02,.42,s.id==='homosapiens'?.5:.42);s.mat=0}
-  else if(s.id==='corvus'||s.id==='corvisapiens')s.col=[.09,.09,.12];
-  else if(s.id==='psittacus'||s.id==='psittacisapiens')s.col=[.12,.55,.22];
-  else if(s.id==='penguin')s.col=[.16,.17,.2];
-  else if(s.id==='orcinus')s.col=[.08,.08,.1]}
+const PAL={amph:[[.36,.31,.2],[.31,.33,.2],[.43,.35,.23],[.3,.3,.25]],rept:[[.49,.42,.28],[.41,.39,.26],[.54,.44,.3],[.39,.34,.26]],thero:[[.48,.35,.24],[.41,.35,.27],[.52,.4,.27],[.36,.32,.28]],herb:[[.45,.42,.34],[.43,.41,.29],[.5,.44,.34],[.4,.4,.34],[.52,.47,.38]],mam:[[.47,.36,.25],[.41,.32,.23],[.54,.43,.31],[.38,.32,.27],[.56,.46,.34]],sea:[[.31,.37,.43],[.28,.34,.38],[.35,.39,.41]],bird:[[.44,.35,.26],[.4,.39,.4],[.52,.44,.34]]};
+const COLOF={canis:[.5,.45,.38],ursus:[.33,.23,.15],smilodon:[.6,.46,.29],dinictis:[.56,.42,.27],equus:[.55,.42,.28],mammuthus:[.31,.2,.13],megatherium:[.4,.29,.19],mus:[.44,.36,.28],macropus:[.55,.4,.29],corvus:[.07,.07,.09],corvisapiens:[.07,.07,.09],psittacus:[.12,.5,.16],psittacisapiens:[.12,.5,.16],penguin:[.1,.11,.13],orcinus:[.05,.055,.065],homosapiens:[.56,.4,.3],homoerectus:[.38,.26,.19],australopithecus:[.24,.18,.14],proconsul:[.3,.22,.16],gomphotherium:[.42,.38,.34],elephasapiens:[.45,.42,.39],indricotherium:[.46,.42,.37],brontotherium:[.4,.35,.3],tyrannosaurus:[.4,.34,.26],velociraptor:[.5,.36,.22],troodon:[.4,.38,.36],saurosapiens:[.43,.42,.33],archaeopteryx:[.26,.24,.25],gastornis:[.36,.4,.42],phorusrhacos:[.42,.36,.3],icaronycteris:[.3,.21,.16],glyptodon:[.47,.4,.31],quetzalcoatlus:[.6,.55,.47],pteranodon:[.62,.56,.48]};
+// colour and hide of a species: muted, natural palettes by kind of animal; a few animals have a colour everyone knows
+function speciesLook(s){const f=FORMS[s.form],h=hash2(s.idx*3.1,7.7),h2=hash2(s.idx*1.7,3.3),F=s.form;s.f=f;s.sc=.5+.1*s.size;
+  s.fur=f.f.includes('Y')&&!'raptor sapdino elephant sapeleph bigung'.split(' ').includes(F)||s.id==='mammuthus'||s.id==='megatherium';const feath=f.f.includes('B')||f.f.includes('b')||s.id==='velociraptor'||s.id==='troodon';
+  const am=F==='amph'||F==='bigamph'||F==='eel'||F==='boom',th='raptor theropod tyrant sapdino'.includes(F),hb='prosauro sauro stego cerat anky hadro therap dicyn'.includes(F),pal=s.water?PAL.sea:s.fur||F==='bigung'?PAL.mam:feath?PAL.bird:am?PAL.amph:th?PAL.thero:hb?PAL.herb:PAL.rept;
+  let c=(COLOF[s.id]||pal[Math.floor(h*pal.length)%pal.length]).slice();if(!COLOF[s.id]){c=c.map((v,i)=>v*(.92+.16*hash2(s.idx,i+4)));if(s.hab==='desert')c=mix3(c,[.68,.56,.4],.35);if(s.T<12)c=mix3(c,[.75,.74,.72],.3);if(s.hab==='forest'&&!s.fur)c=mix3(c,[.31,.31,.23],.2)}{const l=c[0]*.3+c[1]*.55+c[2]*.15;c=c.map(v=>clamp(l+(v-l)*1.08,.03,.95));if(!s.water&&!COLOF[s.id]){c[1]=clamp(c[1],c[0]*.77,am?9:c[0]*.93);c[2]=Math.min(c[2],c[1]*.82)}}s.col=c;   // browns, tans and olives, never pink or leaf green
+  const big=s.size>=6&&!am&&F!=='croc'&&!th&&F!=='tyrant',pt=big?(h2<.4?0:.75):h2<.34?0:h2<.58?.25:h2<.82?.5:.75;
+  s.mat=F==='human'?0:s.fur?4:feath?4.5:F==='elephant'||F==='sapeleph'||F==='bigung'?8.75:big||F==='therap'?8+pt:am||s.water||F==='croc'&&s.hab==='swamp'?7+(s.id==='orcinus'?.75:pt):6+pt}
 SP.forEach(speciesLook);
 const FLAGC=[[.3,.6,.9],[.95,.55,.15],[.7,.35,.85],[.9,.25,.3],[.95,.85,.2],[.3,.8,.5]];  // clade colours

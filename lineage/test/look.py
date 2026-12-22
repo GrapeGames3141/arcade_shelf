@@ -12,12 +12,12 @@ with sync_playwright() as p:
     ctx = b.new_context(viewport={'width': 1280, 'height': 720}); pg = ctx.new_page(); logs = []
     pg.on('console', lambda m: logs.append(m.type + ': ' + m.text) if m.type == 'error' and 'ReadPixels' not in m.text else None)
     pg.on('pageerror', lambda e: logs.append('PAGEERROR: ' + str(e)))
-    pg.goto(url + '?test&q=' + q); pg.wait_for_function('window.LN')
+    pg.goto(url + '?test&q=' + q); pg.wait_for_function('window.LN', timeout=90000)
     pg.evaluate('LN.start({scen:%d,rivals:2})' % scen); pg.evaluate('LN.auto(true)'); pg.evaluate('LN.sim(%f,8)' % (simsec / 8)); pg.evaluate('LN.G.speed=1')
     pg.evaluate("document.getElementById('hud').style.display='none'")
     # look at the densest group of the player's creatures
     pg.evaluate("(()=>{const l=LN.G.cr.filter(c=>c.cl===0);let b=l[0],bn=-1;for(const c of l){const n=l.filter(o=>Math.hypot(o.i-c.i,o.j-c.j)<4).length;if(n>bn){bn=n;b=c}}if(b){LN.CAM.tx=b.x;LN.CAM.tz=b.z}LN.CAM.dist=%f;LN.CAM.pitch=%f;LN.G.sel=null})()" % (dist, pitch))
     pg.evaluate('LN.sim(.4)'); e = pg.evaluate('LN.frame()'); pg.evaluate('LN.sim(.1)'); e = pg.evaluate('LN.frame()')
-    pg.screenshot(path=str(out / (name + '.png'))); print(name, 'glError', e, json.dumps(pg.evaluate('LN.state()'))[:260])
+    pg.screenshot(path=str(out / (name + '.png'))); print(name, 'glError', e, json.dumps(pg.evaluate('LN.state()'))[:int(os.environ.get("ST","260"))])
     for l in logs: print(l)
     b.close()

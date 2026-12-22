@@ -10,7 +10,7 @@ with sync_playwright() as p:
         args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'])
     ctx = b.new_context(viewport={'width': 1280, 'height': 720}); pg = ctx.new_page(); logs = []
     pg.on('console', lambda m: logs.append(m.type + ': ' + m.text) if m.type in ('error',) else None); pg.on('pageerror', lambda e: logs.append('PAGEERROR: ' + str(e)))
-    pg.goto(url + '?test&q=' + os.environ.get('Q', 'medium')); pg.wait_for_function('window.LN')
+    pg.goto(url + '?test&q=' + os.environ.get('Q', 'medium')); pg.wait_for_function('window.LN', timeout=90000)
     pg.evaluate('LN.start({scen:0,rivals:0})')
     if mode == 'parade':
         ids = sys.argv[2]; dist = float(sys.argv[3]) if len(sys.argv) > 3 else 40; pitch = float(sys.argv[4]) if len(sys.argv) > 4 else .5

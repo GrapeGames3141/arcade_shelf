@@ -10,7 +10,7 @@ with sync_playwright() as p:
         args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'])
     ctx = b.new_context(viewport={'width': int(os.environ.get('W', 1280)), 'height': int(os.environ.get('H', 720))}); pg = ctx.new_page(); logs = []
     pg.on('console', lambda m: logs.append(m.type + ': ' + m.text) if m.type == 'error' and 'ReadPixels' not in m.text else None); pg.on('pageerror', lambda e: logs.append('PAGEERROR: ' + str(e)))
-    pg.goto(url + '?test&q=' + os.environ.get('Q', 'high')); pg.wait_for_function('window.LN')
+    pg.goto(url + '?test&q=' + os.environ.get('Q', 'high')); pg.wait_for_function('window.LN', timeout=90000)
     pg.evaluate('LN.start({scen:0,rivals:0})'); pg.evaluate('LN.flat()'); pg.evaluate("document.getElementById('hud').style.display='none'")
     n = pg.evaluate('LN.parade(%s)' % json.dumps(ids.split(',')))
     if os.environ.get('MOVE'): pg.evaluate("LN.G.cr.forEach(c=>{c.gm=1;c.rx=c.x-.3})")

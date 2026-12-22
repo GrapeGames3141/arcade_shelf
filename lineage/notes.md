@@ -37,3 +37,31 @@ The user asked to upgrade the graphics. No rule changes; everything is in the re
 - Post-processing: 4x multisampling, ambient occlusion (contact shadows under animals and plants, darker valleys when zoomed out), bloom on sun glints, fire and lava, era colour grading.
 - Ground and water: sand ripples, mud with standing water, leaf litter, snow on flat ground, rock strata, darker hollows; sunlight caustics on shallow sea floors; surf lines, ragged shore foam and sun glitter on the water.
 - Plants: leafy foliage with ragged edges and dappled shadows, fern fronds, grass tufts, feathery conifer tiers, forked scale-tree crowns. A ground-cover layer near the camera follows the eras (fronds before grasses, grass after about 66 Mya) and thins where animals graze. Far plants are drawn coarser to keep phones usable.
+
+## Fourth pass (2026-12-21): realism and something to do
+The user: "try again to make the graphics more realistic", and "fix anything you see on gameplay too, it's still kinda mid".
+
+Graphics
+- The look came from shapes and colours made in code. Now the ground, leaves, bark and hides use photo textures (openly licensed, `art/CREDITS.txt`), light is computed in linear high dynamic range, and plants are leaf cards on trunks instead of lumps.
+- Creatures were rebuilt with proper body profiles, finer heads, fur and feathers, wrinkled hides, and natural colours.
+- Windows show a photo of the actual animal instead of a drawing.
+
+Gameplay: what was wrong
+- Measured minute by minute, a player who accepted the game's suggestions could go 50 minutes without evolving anything: a rival took the same first species about ten seconds sooner, all points were lost, and nothing said what to do next.
+- Between evolutions there was nothing to do and nothing to look forward to, and the ending was usually a points table.
+
+What changed
+- Evolving is a decision with pictures, and the new animal gets a short scene. Losing a race costs 20% and brings the choice back.
+- Feeding spots, goals, first footprints on new land, warnings before disasters, raids on a rival that is about to win.
+- The last 25 million years run at half speed. Most games now end with a thinking species.
+- The short Cenozoic game no longer starts a rival one step from winning (Psittacus and Moeritherium were starters; Hesperornis and Gastornis replace them).
+- The 1997 rules underneath are the same: populations, three shares of evolution points, one owner per species, climate, drift, extinctions.
+
+## Fifth pass (2026-12-22): eras and gaps
+The user, after playing: most creatures are "its era is over" despite evolving fast, also right after evolving; slow the time down. And: clear cuts in the models near the head, gaps in other parts.
+
+- The calendar runs a quarter slower while evolution keeps its speed. Real fossil ranges are too short to play with, so each species has a working era of at least 50 million years, and whatever you evolve has at least 30.
+- The label was also wrong: it said "its era is over" for animals that had arrived before their era, so evolving fast made it appear more. Being early now costs nothing.
+- When a kind's time is over its herds turn into their living descendants. Old kinds no longer pile up.
+- A clade of nothing but end-of-line species can branch off from its ancestors, and the game asks about the lineage that has a future.
+- Necks: head and body are two meshes of different fineness that met edge to edge; they now overlap and bend together. Horns, tusks and fangs are single curved shapes. The ceratopsian frill stands up behind the head. Leaf-green dinosaurs are gone.
