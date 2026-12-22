@@ -106,6 +106,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Formicarium | `formicarium/formicarium.html` | `http://127.0.0.1:8000/formicarium/formicarium.html` |
 | Lily Lasso | `lilylasso/lilylasso.html` | `http://127.0.0.1:8000/lilylasso/lilylasso.html` |
 | Find the Frog | `experiments/find-the-frog/find-the-frog.html` | `http://127.0.0.1:8000/experiments/find-the-frog/find-the-frog.html` |
+| Downhill | `experiments/downhill/downhill.html` | `http://127.0.0.1:8000/experiments/downhill/downhill.html` |
 | Crown & Compass | `crown-and-compass/crown-and-compass.html` | `http://127.0.0.1:8000/crown-and-compass/crown-and-compass.html` |
 | Evergroove | `evergroove/evergroove.html` | `http://127.0.0.1:8000/evergroove/evergroove.html` |
 
@@ -113,7 +114,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 
 ## Experiments
 
-Development prototypes live under [`experiments/`](experiments/), outside the arcade catalog and Pages package unless explicitly curated. `experiments/Astra-demo/Astra-demo.html`, `experiments/demo/demo.html`, `experiments/procedural-demo/procedural-demo.html`, `experiments/art-demo/art-demo.html`, `experiments/rain-dragon-express/fable.html`, `experiments/aurora-slipway/aurora-slipway.html`, `experiments/astra-6-3-test/astra-6-3-test.html`, `experiments/hearthfire/hearthfire.html`, `experiments/dawnbound/dawnbound.html`, and `experiments/find-the-frog/find-the-frog.html` are the ten curated nested experiment entrypoints. Rain Dragon Express and Aurora Slipway are copied byte-for-byte without the shared home tab. Aurora Slipway is ISO-8859-15 (`l9`) and relies on its Pages headers for `no-transform` caching and its declared charset. The [Humanoid Model Experiment](experiments/humanoid-model-experiment/README.md) remains intentionally excluded.
+Development prototypes live under [`experiments/`](experiments/), outside the arcade catalog and Pages package unless explicitly curated. `experiments/Astra-demo/Astra-demo.html`, `experiments/demo/demo.html`, `experiments/procedural-demo/procedural-demo.html`, `experiments/art-demo/art-demo.html`, `experiments/rain-dragon-express/fable.html`, `experiments/aurora-slipway/aurora-slipway.html`, `experiments/astra-6-3-test/astra-6-3-test.html`, `experiments/hearthfire/hearthfire.html`, `experiments/dawnbound/dawnbound.html`, `experiments/find-the-frog/find-the-frog.html`, and `experiments/downhill/downhill.html` are the eleven curated nested experiment entrypoints. Rain Dragon Express and Aurora Slipway are copied byte-for-byte without the shared home tab. Aurora Slipway is ISO-8859-15 (`l9`) and relies on its Pages headers for `no-transform` caching and its declared charset. The [Humanoid Model Experiment](experiments/humanoid-model-experiment/README.md) remains intentionally excluded.
 
 ## Arcade website
 
