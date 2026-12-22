@@ -1,0 +1,7 @@
+// Node: how much of each arena's floor is safe to stand on. usage: node test/danger.js [arena|all] [map.json]
+// safe: a hit from any side it can be seen from costs little. deadly: most hits cost the tank.
+const Core = require('./load.js'), fs = require('fs'); const [, , arena = 'all', out] = process.argv, dump = {};
+for (const a of arena === 'all' ? Object.keys(Core.ARENAS) : arena.split(',')) { if (Core.ARENAS[a].test) continue;
+  const t0 = Date.now(), g = new Core.Game({ arena: a }), nav = Core.buildNav(g.world, g.A.bounds, g.killY), N = nav.nodes.filter(n => n.on).map(nav.rate), pc = f => (100 * N.filter(f).length / N.length).toFixed(0).padStart(3) + '%'; const near = N.map(n => { let d = 99; for (const m of N) if (m.danger < 0.1) { const q = Math.hypot(m.x - n.x, m.z - n.z); if (q < d) d = q; } return d; });
+  console.log(a.padEnd(11), 'safe', pc(n => n.danger < 0.1), 'watch', pc(n => n.danger >= 0.1 && n.danger < 0.3), 'deadly', pc(n => n.danger >= 0.3), ' seen from', (100 * N.reduce((s, n) => s + n.open, 0) / N.length).toFixed(0) + '% of the round', ' run to safety', (near.reduce((s, v) => s + v, 0) / N.length).toFixed(1) + ' m', ' build', Date.now() - t0 + 'ms'); dump[a] = { b: g.A.bounds, n: N.map(n => [n.x, +n.y.toFixed(1), n.z, +n.danger.toFixed(2), +n.open.toFixed(2)]), pads: g.world.pads.map(p => p.p), spawns: g.world.spawns.flat().map(p => p.p) }; }
+if (out) fs.writeFileSync(out, JSON.stringify(dump));

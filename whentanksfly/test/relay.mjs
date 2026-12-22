@@ -1,0 +1,3 @@
+// Runs the real Arcade Shelf relay worker locally for tests. usage: node test/relay.mjs <path to arcade-relay> [port]   (needs: npm i miniflare)
+import { createRequire } from 'module'; import path from 'path'; const dir = path.resolve(process.argv[2]), port = +(process.argv[3] || 8787); const { Miniflare } = createRequire(path.join(dir, 'package.json'))('miniflare');
+const mf = new Miniflare({ port, host: '127.0.0.1', modules: true, rootPath: dir, modulesRoot: dir, scriptPath: 'src/worker.js', compatibilityDate: '2025-09-01', durableObjects: { ROOMS: { className: 'Room', useSQLite: true }, BOARDS: { className: 'Board', useSQLite: true } } }); await mf.ready; console.log('relay ready on', port);

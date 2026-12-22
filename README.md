@@ -111,6 +111,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Evergroove | `evergroove/evergroove.html` | `http://127.0.0.1:8000/evergroove/evergroove.html` |
 | Gaffer | `experiments/gaffer/gaffer.html` | `http://127.0.0.1:8000/experiments/gaffer/gaffer.html` |
 | Waggle | `experiments/waggle/waggle.html` | `http://127.0.0.1:8000/experiments/waggle/waggle.html` |
+| When Tanks Fly | `whentanksfly/whentanksfly.html` | `http://127.0.0.1:8000/whentanksfly/whentanksfly.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 
