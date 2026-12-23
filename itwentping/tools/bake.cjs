@@ -85,7 +85,9 @@ function bake(id) {
 
 if (!isMainThread) parentPort.postMessage(bake(workerData));
 else (async () => {
-  const arg = process.argv.slice(2), check = arg.includes('--check'), all = core().ORDER, ids = arg.filter(a => !a.startsWith('--')), todo = (ids.length ? ids : all).slice().reverse();
+  const arg = process.argv.slice(2), check = arg.includes('--check'), all = core().ORDER, ids = arg.filter(a => a !== '--check'), todo = (ids.length ? ids : all).slice().reverse();
+  const odd = ids.filter(a => !all.includes(a));
+  if (odd.length) { console.log('I do not know ' + odd.join(', ') + '. Nothing was written.\nUse: node itwentping/tools/bake.cjs [--check] [' + all.join(' ') + ']'); process.exit(1); }
   let s = fs.readFileSync(FILE, 'utf8'), fail = 0, changed = 0;
   const one = async () => {
     while (todo.length) {
