@@ -35,6 +35,7 @@ SOURCE_ONLY_DIRS = {
     "formicarium": {"parts", "test"},
     "blockquest": {"test", "tools"},
     "whentanksfly": {"fonts", "parts", "test"},
+    "marrowdeep": {"art", "parts", "test"},
 }
 BYTE_EXACT_EXPERIMENT_ENCODINGS = {
     Path("experiments/rain-dragon-express/fable.html"): "utf-8-sig",

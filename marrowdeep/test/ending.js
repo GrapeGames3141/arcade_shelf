@@ -1,0 +1,1 @@
+MD.start(4, { power: true }); G.flags.mast = G.flags.mastOn = G.flags.pre = G.flags.boss5 = 1; LEVELS[4].restore(G.flags); PL.p = [112, floorY(112, 36), 36]; MD.film = true; for (const l of W.lights) if (l.tag === 'pad') l.lvl = l.k = 1; endGame(); 0
