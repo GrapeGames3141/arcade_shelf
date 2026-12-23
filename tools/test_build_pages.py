@@ -98,7 +98,7 @@ class PagesTests(unittest.TestCase):
         out = builder.build(self.root)
         self.assertNotIn('id="arcade-home"', (out / 'homey/homey.html').read_text(encoding='utf-8'))
     def test_discovery_metadata_assets_and_rebuild(self):
-        fixture_count = len(builder.CURATED) + len(builder.PROMOTED_EXPERIMENTS) + len(builder.EXTERNAL_LOBBY_URLS)
+        fixture_count = len(builder.CURATED) + len(builder.PROMOTED_EXPERIMENTS)
         active_count = fixture_count + 1
         game = self.root / 'future fields'
         (game / 'nested').mkdir(parents=True)
@@ -199,13 +199,14 @@ class PagesTests(unittest.TestCase):
 
     def test_allowlisted_external_lobby_card_is_preserved_once(self):
         url = next(iter(builder.EXTERNAL_LOBBY_URLS))
+        index = self.root / 'index.html'
+        source = index.read_text(encoding='utf-8')
+        article = f'<article class="game-card" data-id="external-test" data-category="action" data-search="external"><a class="play-link" href="{url}">External test</a></article>'
+        index.write_text(source.replace('</div><div id="empty-state"', article + '</div><div id="empty-state"'), encoding='utf-8')
         out = builder.build(self.root)
         lobby = (out / 'index.html').read_text(encoding='utf-8')
         self.assertEqual(lobby.count(f'href="{url}"'), 1)
-        index = self.root / 'index.html'
-        source = index.read_text(encoding='utf-8')
-        article = next(item for item in re.findall(r'<article class="game-card".*?</article>', source, flags=re.S) if url in item)
-        index.write_text(source.replace('</div><div id="empty-state"', article + '</div><div id="empty-state"'), encoding='utf-8')
+        index.write_text(source.replace('</div><div id="empty-state"', article + article + '</div><div id="empty-state"'), encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'Duplicate external lobby card'):
             builder.build(self.root)
 
