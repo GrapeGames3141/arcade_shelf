@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Knightcycle</title>
+<meta name="claude:search" content="Knightcycle is a phone game about jousting on bicycles at night, with a broom for a lance and a trash can lid for a shield. Hold and release one thumb to lower the broom, tap the other to raise the lid in time, and knock four neighbors off their bikes: a paper boy, a grandma with a guard dog, a gentleman on a penny-farthing and a bickering couple on a tandem. Cartoon side view of a dark cul-de-sac with streetlights and neighbors in bathrobes. A timing game, also described as bike jousting.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#14133a">
+<style>
+@font-face{font-family:"Grenze Gotisch";font-weight:700;src:url(data:font/woff2;base64,@@FONT:grenze-gotisch-700@@) format("woff2")}
+@font-face{font-family:Grenze;font-weight:500;src:url(data:font/woff2;base64,@@FONT:grenze-500@@) format("woff2")}
+@font-face{font-family:Grenze;font-weight:700;src:url(data:font/woff2;base64,@@FONT:grenze-700@@) format("woff2")}
+@font-face{font-family:Grenze;font-weight:700;font-style:italic;src:url(data:font/woff2;base64,@@FONT:grenze-700i@@) format("woff2")}
+:root{--ink:#17122b;--moon:#ffefcb;--gold:#ffd75e;--red:#d8485a;--paper:#f6f0e0}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#14133a;color:var(--moon);font:500 18px/1.3 Grenze,Georgia,serif;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:700 20px/1 Grenze,Georgia,serif;color:var(--ink);background:var(--moon);border:3px solid var(--ink);border-radius:12px;min-height:48px;padding:8px 18px 10px;cursor:pointer;box-shadow:0 4px 0 var(--ink);touch-action:manipulation}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+button.go{background:var(--gold);font-size:26px;padding:10px 34px 13px}
+button.quiet{background:#3b3670;color:var(--moon)}
+.screen{position:fixed;inset:0;display:none;pointer-events:none}
+.screen.on{display:flex}
+.screen button,.screen .hit{pointer-events:auto}
+#title{flex-direction:column;align-items:center;justify-content:space-between;padding:max(5vh,14px) 16px max(3vh,14px)}
+#title h1{font:700 clamp(58px,19vw,132px)/.8 "Grenze Gotisch",serif;color:var(--moon);text-shadow:0 5px 0 var(--ink),3px 0 0 var(--ink),-3px 0 0 var(--ink),0 -3px 0 var(--ink);text-align:center}
+#title p{font:italic 700 clamp(20px,5.6vw,30px)/1.1 Grenze,serif;text-align:center;margin-top:16px;color:#f4c7d3;text-shadow:0 3px 0 var(--ink),2px 0 0 var(--ink),-2px 0 0 var(--ink),0 -2px 0 var(--ink),2px 2px 0 var(--ink),-2px 2px 0 var(--ink)}
+#title #versus{font:700 18px/1.2 Grenze,serif;color:var(--moon);margin-top:8px}
+#title #versus b{color:var(--gold)}
+#picker{display:flex;gap:8px;justify-content:center;flex:1 0 100%}
+#picker button{position:relative;width:72px;height:72px;min-height:0;padding:0;background:#3b3670;border-radius:14px;overflow:hidden;flex:none}
+#picker button.sel{background:#6a5fae;border-color:var(--gold)}
+#picker canvas{width:100%;height:100%;display:block}
+#picker button.won::after{content:"";position:absolute;right:5px;top:5px;width:16px;height:16px;background:var(--gold);clip-path:polygon(50% 0,62% 35%,100% 38%,70% 60%,80% 98%,50% 76%,20% 98%,30% 60%,0 38%,38% 35%)}
+#title .btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;max-width:560px}
+[hidden]{display:none!important}
+#title .btns .go{flex:1 0 100%}
+#title .btns .quiet{padding:8px 13px 10px;font-size:19px}
+@media (max-height:600px) and (orientation:portrait){#title .btns{gap:8px}#picker button{width:62px;height:62px}#title .btns .go{padding:6px 34px 9px}}
+#pausebtn{position:fixed;top:8px;left:50%;margin-left:-24px;width:48px;height:44px;min-height:44px;padding:0;background:#2b2763;color:var(--moon);display:none;box-shadow:none;border-width:2px}
+#pausebtn i{display:inline-block;width:14px;height:16px;border:solid var(--moon);border-width:0 5px;vertical-align:middle}
+#pause{align-items:center;justify-content:center;background:rgba(15,12,40,.72)}
+#pause>div{display:grid;gap:12px;width:min(300px,86vw)}
+#pause h2{font:700 44px/1 "Grenze Gotisch",serif;text-align:center;margin-bottom:4px}
+#tip{position:fixed;left:50%;transform:translateX(-50%);max-width:min(440px,92vw);width:max-content;background:var(--moon);color:var(--ink);border:3px solid var(--ink);border-radius:14px;padding:9px 18px 12px;font-weight:700;font-size:21px;line-height:1.15;text-align:center;pointer-events:none;display:none;z-index:3}
+#news{align-items:center;justify-content:center;background:rgba(15,12,40,.62);padding:10px;z-index:4}
+#sheet{pointer-events:auto;background:var(--paper);color:#221c33;width:min(460px,100%);max-height:100%;overflow:auto;touch-action:pan-y;padding:12px 18px 16px;box-shadow:0 10px 0 rgba(0,0,0,.35);transform:rotate(-1.2deg)}
+#news.on #sheet{animation:deliver .55s cubic-bezier(.2,1.3,.4,1) both}
+@keyframes deliver{from{transform:translateY(-110vh) rotate(-540deg) scale(.4)}to{transform:rotate(-1.2deg)}}
+@media (prefers-reduced-motion:reduce){#news.on #sheet{animation:none}}
+#sheet .mast{font:700 clamp(27px,8.2vw,37px)/1 "Grenze Gotisch",serif;text-align:center;border-bottom:3px double #221c33;padding-bottom:7px}
+#sheet .date{display:flex;justify-content:space-between;font-size:14px;border-bottom:1px solid #221c33;padding:2px 0 3px}
+#sheet h2{font:700 clamp(25px,7.6vw,34px)/1 Grenze,serif;margin:9px 0 8px;text-align:center;text-wrap:balance}
+#sheet .row{display:grid;grid-template-columns:1.25fr 1fr;gap:12px}
+#photo{width:100%;display:block;border:2px solid #221c33;background:#ccc}
+#sheet .cap{font-style:italic;font-weight:700;font-size:14px;line-height:1.1;margin-top:4px}
+#sheet table{width:100%;border-collapse:collapse;font-size:17px;line-height:1.2}
+#sheet td{padding:3px 0;border-bottom:1px solid #b9ae98}
+#sheet td:last-child{text-align:right;font-weight:700}
+#story{font-size:17px;line-height:1.22;margin:9px 0 12px}
+#sheet .btns{display:flex;gap:10px}
+#sheet .btns .go{flex:1;font-size:21px;padding:8px 8px 11px}
+#sheet .btns .go.quiet{flex:0 1 auto;font-size:20px}
+@media (orientation:landscape) and (max-height:520px){
+ #title{padding:8px 16px 12px}
+ #title h1{font-size:min(15vw,84px)}#title p{margin-top:8px;font-size:20px}
+ #title .btns{flex-wrap:nowrap;max-width:none;gap:8px}#title .btns .go{flex:none;padding:8px 22px 11px}#title .btns .quiet{padding:8px 12px 10px;font-size:18px}
+ #picker{flex:none;gap:6px}#picker button{width:54px;height:54px}#title #versus{margin-top:4px;font-size:17px}
+ #sheet{width:min(720px,100%);padding:8px 18px 12px}
+ #sheet .mast{font-size:26px;padding-bottom:3px}#sheet h2{font-size:24px;margin:5px 0}
+ #sheet .row{grid-template-columns:1fr 1fr 1.25fr}#story{margin:0;grid-column:3;grid-row:1;font-size:16px}#sheet .btns{margin-top:9px}
+}
+@media (max-width:460px) and (orientation:portrait){#sheet .row #story,#story{grid-column:1/-1}}
+@media (orientation:portrait),(min-height:521px){#story{grid-column:1/-1;margin:0 0 10px}}
+</style>
+</head>
+<body>
+<canvas id="stage" aria-label="Bicycle joust on a dark street"></canvas>
+<div id="title" class="screen on">
+  <div><h1>Knightcycle</h1><p>Pedal to the Medieval</p><p id="versus"></p></div>
+  <div class="btns"><div id="picker" role="group" aria-label="Opponent"></div><button class="go" id="play">Joust</button><button class="quiet" id="level">Normal</button><button class="quiet" id="sound">Sound on</button><button class="quiet" id="learn">How to play</button></div>
+</div>
+<button id="pausebtn" aria-label="Pause"><i></i></button>
+<div id="tip" role="status"></div>
+<div id="pause" class="screen"><div><h2>Paused</h2><button class="go" id="resume">Keep going</button><button class="quiet" id="sound2">Sound on</button><button class="quiet" id="quit">Go home</button></div></div>
+<div id="news" class="screen"><div id="sheet">
+  <div class="mast">The Cul-de-Sac Courier</div><div class="date"><span>Late, late edition</span><span id="edition"></span></div>
+  <h2 id="headline"></h2>
+  <div class="row"><div><canvas id="photo" width="360" height="250"></canvas><div class="cap" id="caption"></div></div><table id="stats"></table><p id="story"></p></div>
+  <div class="btns"><button class="go" id="next">Next</button><button class="go" id="again">Joust again</button><button class="quiet" id="home">Home</button></div>
+</div></div>
