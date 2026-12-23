@@ -114,6 +114,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | When Tanks Fly | `whentanksfly/whentanksfly.html` | `http://127.0.0.1:8000/whentanksfly/whentanksfly.html` |
 | Knightcycle | `experiments/knightcycle/knightcycle.html` | `http://127.0.0.1:8000/experiments/knightcycle/knightcycle.html` |
 | Marrowdeep | `marrowdeep/marrowdeep.html` | `http://127.0.0.1:8000/marrowdeep/marrowdeep.html` |
+| It Went Ping | `itwentping/itwentping.html` | `http://127.0.0.1:8000/itwentping/itwentping.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 

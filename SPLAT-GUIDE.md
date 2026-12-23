@@ -160,6 +160,20 @@ The technique demo renders to off-screen buffers and runs several simulations. T
 
 Rebuilt in December 2026 around the Godot project's own paintings (embedded; no splats, no meshes). Every object is a textured quad in a real perspective space, drawn back to front with soft edges in one draw call of a few hundred quads. Painted birds and people are cut into parts at build time and jointed in the game: wings are sheets hinged at the shoulder that foreshorten as they beat, limbs bend at the elbow and knee with a smooth weight along the sprite. Ground textures, haze by depth, silhouettes laid on the ground as cast shadows, mirrored quads for river reflections. Details, tools and findings: `pigeon/AGENTS.md`.
 
+## Machines modelled in code (It Went Ping)
+
+`itwentping/itwentping.html` draws seven working machines (14 to 54 parts, up to 131,000 triangles) from 6 to 14 KB of code each, with no textures except printed labels. These ideas carry over to any hard-surface model.
+
+- **One description, four uses.** Every modelling tool (turned profile, cut plate with holes, box, ball, swept wire) writes its triangles and, from the same numbers, an exact "is this point inside?" test in the part's own space. Collisions, the pointer, the choice of camera side and the puzzle rules all ask those tests, so there are no collision meshes to keep in step. Hollows are a second list that is subtracted.
+- **Bevels sell it.** Give every edge a small bevel (about half a percent of the machine's height) and smooth normals only below a crease angle of about 30 degrees. The thin highlight along the edges is most of what makes metal read as metal.
+- **Finishes in the shader.** Turned, brushed, sunburst, pearled and striped metal, wood, leather and knurling are small changes to the normal and roughness, worked out from the part's own coordinates. They stay sharp at any zoom and stick to the part when it moves.
+- **Moving parts in one draw.** The whole machine is one mesh whose vertices carry a part number. Part positions live in a 3 x 256 `RGBA32F` texture (three rows of a matrix), so taking apart 54 pieces costs one small texture upload.
+- **Gears by numbers.** Pick one module for a train and give each wheel a tooth count; the distance between two axles is half the sum of their pitch diameters. Work out the starting angle of the second wheel from the first, so that a tooth meets a gap, and drive its turn by the ratio of teeth.
+- **Coming apart.** Each part has a way out and a stretch of the lever in which it moves (`[dx, dy, dz, from, to]`). Children follow their parents. To find parts that stick into each other, sample points inside one part and test them against the others at several lever places.
+- **Puzzles from real distances.** For each place and lever position, measure the free room above it; join neighbouring positions into cells; test the hops between cells against the shapes; then search backwards from the goal for the shortest way and for dead ends. Do this once with a script and store the table. `itwentping/tools/bake.cjs` shows how.
+- **Prints.** Labels lie a hair above their part. Leave them out of the shadow and depth passes, or they shade themselves.
+- **Saving as glTF.** The same buffers become a `.glb` with one node per part. Check the result with `gltf-validator`, and leave out matrices that change nothing.
+
 ## Repo rules (summary)
 
 - Every new game gets its own folder with a meaningful file name, never `index.html`.
