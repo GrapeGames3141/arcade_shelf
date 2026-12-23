@@ -159,6 +159,9 @@ def runtime_files(folder):
         if folder.name == "lineage" and rel.as_posix() == "art/CREDITS.txt":
             yield path
             continue
+        if folder.name == "tricktype" and rel.as_posix() == "fonts/CREDITS.txt":
+            yield path
+            continue
         if path.suffix.lower() in EXTENSIONS and path.name.lower() != "game.json": yield path
 
 # A small "back to The Arcade Shelf" tab added to packaged game pages that have no home link of their own. It sits faded on the left edge,
