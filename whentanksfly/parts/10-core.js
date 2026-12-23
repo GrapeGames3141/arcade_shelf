@@ -11,12 +11,12 @@ function rng(seed) { let s = seed >>> 0 || 1; return () => { s = s + 0x6D2B79F5 
 // ---------- tuning ----------
 const T = {
   dt: 1 / 120, g: 16,
-  topSpeed: 14.5, reverse: 9.5, accel: 15, brake: 13, turn: 2.15, mu: 0.95, latMu: 1.05,
-  turboSpeed: 26, turboForce: 34, airLift: 0.13, turboDrain: 0.62, turboFill: 0.16, turboMin: 0.12,
-  rack: 3, reload: 3, cooldown: 0.8,
-  missileSpeed: 66, missileLife: 3.2, shove: 14.4, lift: 3.4, spin: 0.85, splashR: 6.2, splash: 9.2, ramp: 2.15, rampBest: 3, rampMax: 56, slideRamp: 2, shockTime: 0.8, shockGrip: 0.24,
-  hurtV: 9, killV: 15.5, turretYaw: 4.6, turretPitch: 3.0, pitchMin: -0.26, pitchMax: 0.95,
-  clampIn: 0.55, clampFor: 4, respawn: 2.6, shield: 1.6, credit: 7.5, panelBreak: 5.2, panelBack: 38,
+  topSpeed: 19, reverse: 12, accel: 17, brake: 15, turn: 2.15, mu: 0.95, latMu: 1.05,
+  turboSpeed: 33, turboForce: 38, airLift: 0.13, turboDrain: 0.62, turboFill: 0.16, turboMin: 0.12,
+  rack: 5, cooldown: 0.8, // no recharge: missiles come from pads only
+  missileSpeed: 95, missileLife: 3, shove: 24, lift: 3.4, spin: 0.85, splashR: 6.2, splash: 13, rampReach: 7.4, rampSlope: 0.2, flight: 1.45, shockTime: 0.8, shockGrip: 0.24,
+  hurtV: 10, killV: 19, turretYaw: 4.6, turretPitch: 3.0, pitchMin: -0.26, pitchMax: 0.95,
+  respawn: 2.6, shield: 2, credit: 9, panelBreak: 5.2, panelBack: 38,
 };
 // tank dimensions: hull box, turret box, wheels
 const TANK = {
@@ -52,13 +52,14 @@ const norm = a => { const l = hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[
 const dist = (a, b) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 // ---------- world of oriented boxes ----------
-const CELL = 6;
+const CELL = 8;
 class World {
-  constructor() { this.boxes = []; this.panels = []; this.lights = []; this.deco = []; this.pads = []; this.jumps = []; this.spawns = [[], [], [], []]; this.rot = 0; this.rc = 1; this.rs = 0; this.grid = null; this.stamp = 0; this.liquid = null; }
+  constructor(k = 1, ky = 1) { this.k = k; this.ky = ky; this.boxes = []; this.panels = []; this.lights = []; this.deco = []; this.pads = []; this.jumps = []; this.spawns = [[], [], [], []]; this.rot = 0; this.rc = 1; this.rs = 0; this.grid = null; this.stamp = 0; this.liquid = null; }
   xf(x, y, z) { const c = this.rc, s = this.rs; return this.rot ? [c * x + s * z, y, -s * x + c * z] : [x, y, z]; }
   sym(n, fn) { for (let k = 0; k < n; k++) { this.rot = k * TAU / n; this.rc = cos(this.rot); this.rs = sin(this.rot); if (abs(this.rc) < 1e-9) this.rc = 0; if (abs(this.rs) < 1e-9) this.rs = 0; if (k === 0) { this.rot = 0; this.rc = 1; this.rs = 0; } this.rot = k ? this.rot : 0; fn(k); } this.rot = 0; this.rc = 1; this.rs = 0; }
   // center, full size, local rotation matrix, properties
-  box(x, y, z, w, h, d, p = {}) {
+  box(x, y, z, w, h, d, p = {}) { const k = this.k, q = this.ky; return this.raw(x * k, y * q, z * k, w * k, h * q, d * k, p); }
+  raw(x, y, z, w, h, d, p = {}) { // the same in real meters
     let R = p.R || [1, 0, 0, 0, 1, 0, 0, 0, 1];
     if (p.ry) { const c = cos(p.ry), s = sin(p.ry); R = [c, 0, s, 0, 1, 0, -s, 0, c]; }
     if (this.rot) { const c = this.rc, s = this.rs; R = [c * R[0] + s * R[6], c * R[1] + s * R[7], c * R[2] + s * R[8], R[3], R[4], R[5], -s * R[0] + c * R[6], -s * R[1] + c * R[7], -s * R[2] + c * R[8]]; }
@@ -72,34 +73,38 @@ class World {
   }
   // solid parapets along the edges of a slab. A shoved tank stops against them. g: 'ac' for whole sides or [[side, from, to], ...] in meters along the side
   guard(b, g, p = {}) { // sides: a +x, b -x, c +z, d -z
-    for (const q of typeof g === 'string' ? g.split('') : g) { const e = typeof q === 'string' ? [q] : q, X = e[0] === 'a' || e[0] === 'b', sg = e[0] === 'a' || e[0] === 'c' ? 1 : -1, L = X ? b.h[2] : b.h[0], u0 = e[1] ?? -L, u1 = e[2] ?? L, h = p.gh || 1.45, t = 0.55, lx = X ? sg * (b.h[0] - t / 2) : (u0 + u1) / 2, lz = X ? (u0 + u1) / 2 : sg * (b.h[2] - t / 2), c = mv(b.R, lx, b.h[1] + h / 2 - 0.05, lz), r = this.rot; this.rot = 0; const m = p.gmat || this.gmat || 'hull'; this.box(b.c[0] + c[0], b.c[1] + c[1], b.c[2] + c[2], X ? t : u1 - u0, h, X ? u1 - u0 : t, { R: b.R, mat: m === 'hull' ? 'hazard' : m, side: m, team: b.team, kind: 'guard', bevel: 0.12 }); this.rot = r; }
+    for (const q of typeof g === 'string' ? g.split('') : g) { const e = typeof q === 'string' ? [q] : q, X = e[0] === 'a' || e[0] === 'b', sg = e[0] === 'a' || e[0] === 'c' ? 1 : -1, L = X ? b.h[2] : b.h[0], u0 = max(-L, e[1] === undefined ? -L : e[1] * this.k), u1 = min(L, e[2] === undefined ? L : e[2] * this.k), h = p.gh || 1.45, t = 0.55, lx = X ? sg * (b.h[0] - t / 2) : (u0 + u1) / 2, lz = X ? (u0 + u1) / 2 : sg * (b.h[2] - t / 2), c = mv(b.R, lx, b.h[1] + h / 2 - 0.05, lz), r = this.rot; this.rot = 0; const m = p.gmat || this.gmat || 'hull'; this.raw(b.c[0] + c[0], b.c[1] + c[1], b.c[2] + c[2], X ? t : u1 - u0, h, X ? u1 - u0 : t, { R: b.R, mat: m === 'hull' ? 'hazard' : m, side: m, team: b.team, kind: 'guard', bevel: 0.12 }); this.rot = r; }
   }
   // a ridge to drive over: up one side, down the other. axis 'x' or 'z' is the way across, len the length of its crest
   ridge(x, y, z, axis, h, len, run, p = {}) { const X = axis === 'x', o = { mat: 'hazard', ...p }; X ? this.plat(x, y + h, z, 2.2, len, { t: h + 0.5, ...o, kind: 'ridge' }) : this.plat(x, y + h, z, len, 2.2, { t: h + 0.5, ...o, kind: 'ridge' }); for (const s of [-1, 1]) X ? this.ramp(x + s * (1 + run), y, z, x + s, y + h, z, len, { ...o, t: 2 }) : this.ramp(x, y, z + s * (1 + run), x, y + h, z + s, len, { ...o, t: 2 }); }
   // a free-standing wall to hide behind, h tall
-  wall(x0, z0, x1, z1, y, h = 2.9, p = {}) { const L = hypot(x1 - x0, z1 - z0), m = p.mat || this.gmat || 'hull'; return this.box((x0 + x1) / 2, y + h / 2 - 0.1, (z0 + z1) / 2, p.t || 0.9, h + 0.2, L, { ry: atan2(x1 - x0, z1 - z0), kind: 'blast', bevel: 0.14, ...p, mat: m === 'hull' ? 'hazard' : m, side: p.side || m }); }
+  wall(x0, z0, x1, z1, y, h = 2.9, p = {}) { const k = this.k; if (p.kind !== 'guard') h *= k > 1 ? 1.2 : 1; const L = hypot(x1 - x0, z1 - z0) * k, m = p.mat || this.gmat || 'hull'; return this.raw((x0 + x1) / 2 * k, y * this.ky + h / 2 - 0.1, (z0 + z1) / 2 * k, p.kind === 'guard' ? 0.7 : (p.t || 0.9) * (k > 1 ? 1.4 : 1), h + 0.2, L, { ry: atan2(x1 - x0, z1 - z0), kind: 'blast', bevel: 0.14, ...p, mat: m === 'hull' ? 'hazard' : m, side: p.side || m }); }
   plat(x, top, z, w, d, p = {}) { const t = p.t || 1.6; return this.box(x, top - t / 2, z, w, t, d, { mat: 'deck', side: 'hull', ...p }); }
   span(x0, x1, top, z0, z1, p) { return this.plat((x0 + x1) / 2, top, (z0 + z1) / 2, x1 - x0, z1 - z0, p); }
   ramp(x0, y0, z0, x1, y1, z1, width, p = {}) {
-    const t = p.t || 1.1, dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, L = hypot(dx, dy, dz), H = hypot(dx, dz);
+    { const k = this.k, q = this.ky; x0 *= k; x1 *= k; z0 *= k; z1 *= k; y0 *= q; y1 *= q; width *= k; }
+    const t = (p.t || 1.1) * this.ky, dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, L = hypot(dx, dy, dz), H = hypot(dx, dz);
     const f = [dx / L, dy / L, dz / L], r = [dz / H, 0, -dx / H], u = cross(f, r); // x=r, y=u, z=f (right-handed)
     const R = [r[0], u[0], f[0], r[1], u[1], f[1], r[2], u[2], f[2]];
-    return this.box((x0 + x1) / 2 - u[0] * t / 2, (y0 + y1) / 2 - u[1] * t / 2, (z0 + z1) / 2 - u[2] * t / 2, width, t, L, { mat: 'ramp', side: 'hull', kind: 'ramp', ...p, R });
+    return this.raw((x0 + x1) / 2 - u[0] * t / 2, (y0 + y1) / 2 - u[1] * t / 2, (z0 + z1) / 2 - u[2] * t / 2, width, t, L, { mat: 'ramp', side: 'hull', kind: 'ramp', ...p, R });
   }
   rail(x0, y0, z0, x1, y1, z1, p = {}) { // breakable glass panels along an edge
+    { const k = this.k, q = this.ky; x0 *= k; x1 *= k; z0 *= k; z1 *= k; y0 *= q; y1 *= q; }
     const L = hypot(x1 - x0, z1 - z0), n = max(1, round(L / 3.1)), ry = atan2(x1 - x0, z1 - z0);
     for (let i = 0; i < n; i++) {
-      const t = (i + 0.5) / n; this.box(lerp(x0, x1, t), lerp(y0, y1, t) + 0.66, lerp(z0, z1, t), 0.12, 1.06, L / n - 0.16, { ry, mat: 'glass', panel: true, cast: false, gi: false, vis: false });
+      const t = (i + 0.5) / n; this.raw(lerp(x0, x1, t), lerp(y0, y1, t) + 0.66, lerp(z0, z1, t), 0.12, 1.06, L / n - 0.16, { ry, mat: 'glass', panel: true, cast: false, gi: false, vis: false });
     }
-    for (let i = 0; i <= n; i++) { const t = i / n; this.box(lerp(x0, x1, t), lerp(y0, y1, t) + 0.55, lerp(z0, z1, t), 0.16, 1.2, 0.16, { ry, mat: 'steel', side: 'steel', solid: false, gi: false, bevel: 0.03 }); }
+    for (let i = 0; i <= n; i++) { const t = i / n; this.raw(lerp(x0, x1, t), lerp(y0, y1, t) + 0.55, lerp(z0, z1, t), 0.16, 1.2, 0.16, { ry, mat: 'steel', side: 'steel', solid: false, gi: false, bevel: 0.03 }); }
   }
-  pad(x, y, z) { const p = this.xf(x, y, z); this.pads.push({ p, r: 3.1 }); if (this.T) this.level(p[0], p[2], 3.4, 2.4); }
+  pad(x, y, z) { const k = this.k, p = this.xf(x * k, y * this.ky, z * k), r = k > 1 ? 4.2 : 3.1; this.pads.push({ p, r }); if (this.T) this.level(p[0], p[2], r + 0.4, 3); }
   level(x, z, r, f) { const T = this.T, h = this.hAt(x, z), s = T.step; for (let k = 0; k < T.n; k++) for (let i = 0; i < T.n; i++) { const d = hypot(i * s - T.half - x, k * s - T.half - z); if (d < r + f) { const q = clamp((d - r) / f, 0, 1), o = k * T.n + i; T.H[o] = lerp(h, T.H[o], q * q * (3 - 2 * q)); } } }
-  jump(x, y, z, tx, ty, tz) { this.jumps.push({ p: this.xf(x, y, z), to: this.xf(tx, ty, tz), r: 2.3 }); } // launch pad
-  spawn(team, x, y, z, yaw) { this.spawns[team].push({ p: this.xf(x, y, z), yaw: yaw + this.rot }); }
-  light(x, y, z, r, g, b, rad) { this.lights.push({ p: this.xf(x, y, z), c: [r, g, b], r: rad }); }
+  jump(x, y, z, tx, ty, tz) { const k = this.k, q = this.ky; this.jumps.push({ p: this.xf(x * k, y * q, z * k), to: this.xf(tx * k, ty * q, tz * k), r: k > 1 ? 3.3 : 2.3 }); } // launch pad
+  spawn(team, x, y, z, yaw) { this.spawns[team].push({ p: this.xf(x * this.k, y * this.ky, z * this.k), yaw: yaw + this.rot }); } // set down on the floor by finish()
+  light(x, y, z, r, g, b, rad) { const k = this.k, u = k > 1 ? 2 : 1; this.lights.push({ p: this.xf(x * k, y * this.ky, z * k), c: [r * u, g * u, b * u], r: rad * k * 0.95 }); }
+  h(x, z) { return this.hAt(x * this.k, z * this.k) / this.ky; } // ground height in design meters
   // sculpted ground: a height function baked to a grid. o: {half, step, blur, facet, mat, mat2, tint, skirt}
-  terrain(o, fn) {
+  terrain(o, fn0) {
+    const K = this.k, KY = this.ky, fn = (x, z) => fn0(x / K, z / K) * KY, tint0 = o.tint; o = { ...o, half: o.half * K, step: (o.step || 0.5) * K, skirt: o.skirt ? o.skirt * KY : 0, tint: tint0 ? h => tint0(h / KY) : null };
     const s = o.step || 0.5, n = round(o.half * 2 / s) + 1; let H = new Float32Array(n * n); for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) H[k * n + i] = fn(i * s - o.half, k * s - o.half);
     for (let q = 0; q < (o.blur || 0); q++) { const G = new Float32Array(n * n); for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) { let a = 0, c = 0; for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) { const u = i + x, v = k + y; if (u < 0 || v < 0 || u >= n || v >= n) continue; a += H[v * n + u]; c++; } G[k * n + i] = a / c; } H = G; }
     const C = o.facet ? new Float32Array(n * n) : null; if (C) for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) C[k * n + i] = fn((i + 0.5) * s - o.half, (k + 0.5) * s - o.half);
@@ -113,9 +118,20 @@ class World {
     if (hs < 0.02) { const t = a + fa / -d[1]; return d[1] < 0 && t <= tmax ? t : -1; } // straight down
     const st = min(0.5 / hs, 1.2); for (let t = a + st; ; t += st) { const e = min(t, tmax), fe = f(e); if (fe < 0) { let lo = a, hi = e; for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; if (f(m) < 0) hi = m; else lo = m; } return hi; } if (e >= tmax || d[1] >= 0 && o[1] + d[1] * e > T.hi) return -1; a = e; }
   }
+  // Solid footing under the low end of every ramp that rises off a floor, so no tank gets wedged beneath it
+  footings() {
+    for (const b of this.boxes.slice()) {
+      if (b.kind !== 'ramp' && b.kind !== 'kicker' || b.R[4] > 0.995 || b.fill === false) continue; const s = b.R[5] > 0 ? 1 : -1, f = [b.R[2] * s, b.R[5] * s, b.R[8] * s], L = b.h[2], up = b.R[4], n = max(1, Math.ceil(2 * L * f[1] / 1.1)), ry = atan2(f[0], f[2]);
+      const top = q => { const g = -L + q * 2 * L; return [b.c[0] + f[0] * g + b.R[1] * b.h[1], b.c[1] + f[1] * g + b.R[4] * b.h[1], b.c[2] + f[2] * g + b.R[7] * b.h[1]]; };
+      for (let i = 0; i < n; i++) { const a = top(i / n), z = top((i + 1) / n), m = top((i + 0.5) / n), bot = m[1] - 2 * b.h[1] / up - 0.06, h = this.ray([m[0], bot, m[2]], [0, -1, 0], 14, true); if (!h || h.t < 0.05) continue; if (h.t > 2.7) break; const fl = bot - h.t; this.raw(m[0], (fl - 0.2 + a[1] - 0.05) / 2, m[2], b.h[0] * 2 - 0.3, a[1] - 0.05 - fl + 0.2, hypot(z[0] - a[0], z[2] - a[2]) + 0.02, { ry, mat: b.side, side: b.side, kind: 'footing', bevel: 0.03 }); }
+    }
+  }
   finish() {
+    if (this.k !== 1) this.footings();
+    if (this.liquid && this.k !== 1) this.liquid = { ...this.liquid, y: this.liquid.y * this.ky, r: (this.liquid.r || 0) * this.k };
     this.grid = new Map();
     for (const b of this.boxes) for (let i = floor((b.lo[0] - 0.5) / CELL); i <= floor((b.hi[0] + 0.5) / CELL); i++) for (let k = floor((b.lo[2] - 0.5) / CELL); k <= floor((b.hi[2] + 0.5) / CELL); k++) { const key = i * 4096 + k; let a = this.grid.get(key); if (!a) this.grid.set(key, a = []); a.push(b); }
+    if (this.k !== 1) for (const L of this.spawns) for (const q of L) { const h = this.ray([q.p[0], q.p[1] + 3, q.p[2]], [0, -1, 0], 13, true); if (h) q.p[1] += 3 - h.t + 1.1; }
     return this;
   }
   near(x0, y0, z0, x1, y1, z1, out) {
@@ -129,7 +145,7 @@ class World {
   // returns {t, n, b} or null. skipPanels lets sight lines pass through glass
   ray(o, d, tmax, skipPanels = false, pad = 0) {
     let list = this.boxes;
-    if (tmax < 14) list = this.near(min(o[0], o[0] + d[0] * tmax) - pad, min(o[1], o[1] + d[1] * tmax) - pad, min(o[2], o[2] + d[2] * tmax) - pad, max(o[0], o[0] + d[0] * tmax) + pad, max(o[1], o[1] + d[1] * tmax) + pad, max(o[2], o[2] + d[2] * tmax) + pad, this._rl || (this._rl = []));
+    if (this.grid && max(abs(d[0]), abs(d[2])) * tmax < 34) list = this.near(min(o[0], o[0] + d[0] * tmax) - pad, min(o[1], o[1] + d[1] * tmax) - pad, min(o[2], o[2] + d[2] * tmax) - pad, max(o[0], o[0] + d[0] * tmax) + pad, max(o[1], o[1] + d[1] * tmax) + pad, max(o[2], o[2] + d[2] * tmax) + pad, this._rl || (this._rl = []));
     let best = tmax, hit = null, hn = 0, hs = 0;
     for (const b of list) {
       if (b.panel >= 0 && (skipPanels || !b.up)) continue;
@@ -248,35 +264,33 @@ function solve(dt, iters, mu, rest) {
 
 // ---------- arenas ----------
 const pw = (v, x0, y0, x1, y1) => v <= x0 ? y0 : v >= x1 ? y1 : lerp(y0, y1, (v - x0) / (x1 - x0)); // straight ramp between two levels
-const rotY = a => { const c = cos(a), s = sin(a); return [c, 0, s, 0, 1, 0, -s, 0, c]; };
 const wedge = (x, z) => z >= abs(x) ? [x, z] : -z >= abs(x) ? [-x, -z] : x > 0 ? [-z, x] : [z, -x]; // the same quarter of the map for all four sides: [sideways, outward]
 const ARENAS = {
   skyhook: {
-    name: 'Skyhook', blurb: 'Walls where you need them, gaps where you do not.', g: 16, killY: -34, void: 'fell into the clouds', bounds: 66,
+    k: 1.75, ky: 1.35, name: 'Skyhook', blurb: 'Walls where you need them, gaps where you do not.', g: 16, killY: -34, void: 'fell into the clouds', bounds: 66,
     build(w) {
       w.sym(4, k => {
-        w.span(-4.5, 20, 0, 4.5, 20, { trim: 'pz', guard: [['c', -1.1, 2.7], ['a', -5.6, 4.2]] }); w.wall(-3, 13.2, 3, 13.2, 0); w.rail(-4.2, 0, 4.7, 4.2, 0, 4.7);                                      // plaza around the open shaft
+        w.span(-4.5, 20, 0, 4.5, 20, { trim: 'pz', guard: [['c', -1.1, 1.2], ['a', -5.6, 0.6]] }); w.wall(-3, 13.2, 3, 13.2, 0); w.rail(-4.2, 0, 4.7, 4.2, 0, 4.7);                                      // plaza around the open shaft
         w.box(5.3, 2.4, 5.3, 1.5, 8, 1.5, { ry: PI / 4, mat: 'hull', side: 'hull', kind: 'col' });   // columns that carry the crown
-        w.ramp(16.6, 0, 16.6, 4.9, 8, 4.9, 6.2, { trim: 'sides' });                         // ramps to the crown
-        w.ramp(0, 0, 19.8, 0, 3, 40.2, 13, { trim: 'sides', guard: [['a', -9, 1.5], ['b', -1.5, 9]] });  // bridge to the base: a wall on one side at a time
-        w.wall(-1.6, 30, 1.6, 30, 1.45, 2.8);
-        w.span(-13, 13, 3, 40, 60, { trim: 'xz', team: k, guard: [['c'], ['b', -5.2, 10], ['a', -4.6, 10], ['d', -13, -6.6], ['d', 6.6, 8.6]] }); w.wall(-4.4, 47.5, 4.4, 47.5, 3); // base
-        w.box(-10.85, 4.6, 54, 3.2, 3.2, 3.2, { mat: 'hull', side: 'hull', team: k, kind: 'crate' }); w.box(11.25, 4.1, 50, 2.4, 2.2, 4.6, { mat: 'hull', side: 'hull', team: k, kind: 'crate' });
-        w.ramp(12.8, 3, 42.3, 28.2, 1.5, 41.4, 6, { trim: 'sides', guard: 'b' });                       // link to the corner island
-        w.span(27, 45, 1.5, 27, 45, { trim: 'xz', guard: [['a'], ['c'], ['b', -5.4, 1.6], ['d', -5.4, 1.6]] }); w.wall(35.8, 30.4, 30.4, 35.8, 1.5);
-        w.ramp(41.4, 1.5, 28.2, 42.3, 3, 12.8, 6, { trim: 'sides', guard: 'b' });
-        w.ramp(28.8, 1.5, 28.8, 19.2, 0, 19.2, 3.6, { trim: 'sides' });                     // narrow diagonal catwalk
-        w.pad(37.5, 1.5, 37.5);
-        w.ramp(13.2, 0, 17.2, 13.2, 2.9, 22.6, 4.4, { trim: 'sides', mat: 'hazard', kind: 'kicker' });  // kickers that end in thin air
-                for (let i = 0; i < 5; i++) w.spawn(k, -7 + i * 3.6, 4.2, 56.2 - (i % 2) * 4.4, PI);
+        w.ramp(16.8, 0, 16.8, 4.9, 8, 4.9, 7.4, { trim: 'sides' });                         // ramps to the crown
+        w.ramp(0, 0, 19.8, 0, 3, 40.2, 13, { trim: 'sides', guard: [['a', -9.5, 9.5], ['b', -9.5, 9.5]] });  // bridge to the base: a wall on one side at a time
+        w.ridge(0, 0.45, 30, 'z', 3.2, 11.6, 5.4);
+        w.span(-13, 13, 3, 40, 60, { trim: 'xz', team: k, guard: [['c'], ['b', 0.3, 10], ['a', 0.3, 10], ['d', -13, -6.8], ['d', 6.8, 13]] }); w.wall(-4.4, 47.5, 4.4, 47.5, 3); // base
+        w.box(-10.85, 4.6, 54, 3.2, 3.2, 3.2, { mat: 'hull', side: 'hull', team: k, kind: 'crate' }); w.box(11.25, 4.1, 57.1, 2.4, 2.2, 4.6, { mat: 'hull', side: 'hull', team: k, kind: 'crate' });
+        w.ramp(12.8, 3, 45, 26.2, 1.5, 43, 9.4, { trim: 'sides', guard: 'b' });                       // link to the corner island
+        w.span(26, 48, 1.5, 26, 48, { trim: 'xz', guard: [['a'], ['c'], ['b', -4.4, 0.8], ['d', -4.4, 0.8]] }); w.wall(38, 32, 32, 38, 1.5);
+        w.ramp(43, 1.5, 26.2, 45, 3, 12.8, 9.4, { trim: 'sides', guard: 'b' });
+        w.ramp(27.6, 1.5, 27.6, 18.6, 0, 18.6, 9, { trim: 'sides' });                       // diagonal road
+        w.ridge(34.5, 1.5, 43, 'x', 1.6, 8.4, 3.6); w.wall(40.2, 36, 45.4, 36, 1.5, 2.9); w.pad(29.8, 1.5, 29.8); // the pad sits where three roads meet, on the lip
+        for (let i = 0; i < 5; i++) w.spawn(k, -7 + i * 3.6, 4.2, 56.2 - (i % 2) * 4.4, PI);
         w.light(0, 9.5, 58, 1, 1, 1, 0); // tinted by team in the renderer
       });
-      w.box(0, 7.2, 0, 14.4, 1.6, 14.4, { ry: PI / 4, mat: 'deck', side: 'hull', trim: 'xz', kind: 'crown', guard: [['a', 3.4, 7.2], ['b', -7.2, -3.4], ['c', -7.2, -3.4], ['d', 3.4, 7.2], ['a', -7.2, -3.4], ['b', 3.4, 7.2], ['c', 3.4, 7.2], ['d', -7.2, -3.4]] });
+      w.box(0, 7.2, 0, 14.4, 1.6, 14.4, { ry: PI / 4, mat: 'deck', side: 'hull', trim: 'xz', kind: 'crown', guard: [['a', 4, 7.2], ['b', -7.2, -4], ['c', -7.2, -4], ['d', 4, 7.2]] });
       w.pad(0, 8, 0);
     },
   },
   crucible: {
-    name: 'Crucible', blurb: 'Low floor, high ceiling, ramps in between.', g: 16, killY: -4.2, void: 'took a lava bath', bounds: 46, liquid: { y: -5, r: 13 },
+    k: 2.1, ky: 1.45, name: 'Crucible', blurb: 'Low floor, high ceiling, ramps in between.', g: 16, killY: -4.2, void: 'took a lava bath', bounds: 46, liquid: { y: -5, r: 13 },
     build(w) {
       w.liquid = { y: -5, r: 13.5 };
       w.sym(4, k => {
@@ -290,7 +304,7 @@ const ARENAS = {
         w.wall(-21.5, 22, -13, 26, 0, 3.2); w.wall(9, 24, 9, 30.4, 0, 3.2);
         w.ramp(12, 0, 18, 12, 2.7, 13, 4.6, { mat: 'hazard', kind: 'kicker', trim: 'sides' });   // kicker over the lava
         w.box(14, 1.3, 36, 5, 2.6, 2.2, { mat: 'hull', side: 'hull', kind: 'crate' });
-        w.ridge(28.5, 0, 40, 'x', 2.8, 7.8, 4.8); w.pad(0, 0, 36); w.pad(0, 12.5, 36.2);
+        w.ridge(28.5, 0, 40, 'x', 2.8, 7.8, 4.8); w.ridge(-2, 0, 17.4, 'x', 1.7, 8, 4); w.ridge(18.6, 0, 29.8, 'z', 1.8, 8, 3.8); w.pad(6, 0, 14.6); w.pad(-1.5, 12.5, 36.8);
         for (let i = 0; i < 5; i++) w.spawn(k, -40.5 + i * 4, 1.2, 40.4, PI * 0.8);
         w.box(-27, 9, 43.7, 3.6, 16, 0.5, { mat: 'lava', side: 'lava', solid: false, glow: [9, 2.6, 0.5], kind: 'fall', cast: false }); // glowing vents
         w.light(-27, 7, 40, 9, 3, 0.7, 20);
@@ -303,131 +317,130 @@ const ARENAS = {
     },
   },
   orbit: {
-    name: 'Low Orbit', blurb: 'Half gravity. Every shove goes further.', g: 7.2, mag: 8.8, killY: -30, void: 'drifted off into space', bounds: 72,
+    k: 1.7, ky: 1.4, name: 'Low Orbit', blurb: 'Half gravity. Every shove goes further.', g: 7.2, mag: 8.8, killY: -30, void: 'drifted off into space', bounds: 72,
     build(w) {
       const seg = (r0, r1, len, y, o) => w.span(-len / 2, len / 2, y, r0, r1, o);
       w.sym(4, k => {
-        seg(28.5, 40, 33.2, 0, { trim: 'z', guard: [['c', -16.6, -5.4], ['d', -16.6, -5.2]] }); w.wall(-10.5, 33.8, -10.5, 39.4, 0, 2.7); // ring, straight parts
-        w.ramp(0, 0, 28.9, 0, 5, 10.8, 9, { trim: 'sides', guard: [['a', -8, 1], ['b', -1, 8]] }); // spokes up to the hub
-        w.ramp(0, 0, 39.8, 0, 1.2, 49.2, 9.5, { trim: 'sides', guard: 'ab' });
-        w.span(-11.5, 11.5, 1.2, 49, 66, { trim: 'xz', team: k, guard: [['c'], ['a'], ['b'], ['d', -11.5, -5], ['d', 5, 11.5]] }); w.wall(-3.6, 55, 3.6, 55, 1.2);  // outposts
-        w.box(-9.55, 2.6, 60, 2.8, 2.8, 4.2, { mat: 'hull', side: 'hull', team: k, kind: 'crate' }); 
-        for (let i = 0; i < 5; i++) w.spawn(k, -5.6 + i * 3.5, 2.5, 62.6 - (i % 2) * 4, PI);
+        seg(26, 43, 35.7, 0, { trim: 'z', guard: [['c', -17.8, -6], ['c', 9, 17.8], ['d', -10.6, -5.4]] }); w.wall(-11, 37, -11, 42.4, 0, 2.7); w.ridge(11, 0, 34.5, 'x', 2, 11, 4); w.pad(1.5, 0, 30); // ring, straight parts
+        w.ramp(0, 0, 26.4, 0, 5, 10.8, 10, { trim: 'sides', guard: [['a', -8, 1], ['b', -1, 8]] }); // spokes up to the hub
+        w.ramp(0, 0, 42.8, 0, 1.2, 51.2, 11.5, { trim: 'sides', guard: 'ab' });
+        w.span(-13, 13, 1.2, 51, 70, { trim: 'xz', team: k, guard: [['c'], ['a'], ['b'], ['d', -13, -6], ['d', 6, 13]] }); w.wall(-3.8, 58, 3.8, 58, 1.2);  // outposts
+        w.box(-11, 2.6, 62.5, 2.8, 2.8, 4.2, { mat: 'hull', side: 'hull', team: k, kind: 'crate' });
+        for (let i = 0; i < 5; i++) w.spawn(k, -5.6 + i * 3.5, 2.5, 66.5 - (i % 2) * 4, PI);
         
         w.light(0, 8, 60, 1, 1, 1, 0);
       });
       w.sym(8, k => {
         if (!(k & 1)) return;
-        seg(28.5, 40, 33.2, -0.03, { trim: 'z', guard: [['d', -6, 14], ['c', 6, 16.6]] }); w.wall(10, 33.8, 10, 39.4, 0, 2.7);
-        w.pad(0, 0, 32);
-        let y = 0, z = 36.2; const L = 2.5; for (let i = 1; i < 6; i++) { const a = i * 0.21, y1 = y + sin(a) * L, z1 = z + cos(a) * L; w.ramp(0, y, z, 0, y1, z1, 11, { mat: 'hazard', kind: 'kicker', t: 0.8, trim: i === 5 ? 'end' : 'sides' }); y = y1 - 0.01; z = z1 - 0.02; } // curved kicker
+        seg(26, 43, 35.7, -0.03, { trim: 'z', guard: [['d', -4, 10.6], ['c', 7, 17.8]] }); w.wall(11.5, 37, 11.5, 42.4, 0, 2.7);
+        let y = 0, z = 37.6; const L = 2.5; for (let i = 1; i < 6; i++) { const a = i * 0.21, y1 = y + sin(a) * L, z1 = z + cos(a) * L; w.ramp(0, y, z, 0, y1, z1, 11, { mat: 'hazard', kind: 'kicker', t: 0.8, trim: i === 5 ? 'end' : 'sides' }); y = y1 - 0.01; z = z1 - 0.02; } // curved kicker
       });
-      { const q = []; for (const e of 'abcd') q.push([e, -11.5, -5], [e, 5, 11.5]); w.box(0, 4.2, 0, 23, 1.6, 23, { trim: 'xz', kind: 'hub', guard: q }); }
-      w.box(0, 6.4, 0, 3.6, 2.8, 3.6, { ry: PI / 4, mat: 'hull', side: 'hull', kind: 'crate' });
+      { const q = []; for (const e of 'abcd') q.push([e, 'ad'.includes(e) ? 6 : -11.5, 'ad'.includes(e) ? 11.5 : -6]); w.box(0, 4.2, 0, 23, 1.6, 23, { trim: 'xz', kind: 'hub', guard: q }); }
+      w.pad(0, 5, 0);
     },
   },
   rooftops: {
-    name: 'Rooftops', blurb: 'Launch pads fling you from tower to tower.', g: 16, killY: -42, void: 'met the street', bounds: 66,
+    k: 1.75, ky: 1.3, name: 'Rooftops', blurb: 'Launch pads fling you from tower to tower.', g: 16, killY: -42, void: 'met the street', bounds: 66,
     build(w) {
       const T = { t: 70, side: 'city' };
-      { const q = []; for (const e of 'abcd') q.push([e, -13.5, -6.6], [e, 6.6, 13.5]); w.box(0, -31, 0, 27, 70, 27, { mat: 'deck', side: 'city', trim: 'xz', guard: q, gmat: 'hull' }); }                 // middle tower
+      { const q = []; for (const e of 'abcd') q.push([e, 'ad'.includes(e) ? 7 : -13.5, 'ad'.includes(e) ? 13.5 : -7]); w.box(0, -31, 0, 27, 70, 27, { mat: 'deck', side: 'city', trim: 'xz', guard: q, gmat: 'hull' }); }                 // middle tower
       w.box(0, 5.2, 0, 7, 2.4, 7, { ry: PI / 4, mat: 'hull', side: 'hull', kind: 'crate' });
       w.sym(4, k => {
-        w.span(-12.5, 12.5, 1, 40, 60, { ...T, trim: 'xz', team: k, gmat: 'hull', guard: [['c'], ['a', -1.6, 10], ['b', -1.6, 10], ['d', 6.6, 9]] }); w.wall(-3.4, 48.5, 3.4, 48.5, 1);                         // home towers
-        w.ramp(0, 4, 13.3, 0, 1, 40.2, 13, { trim: 'sides', guard: [['a', -11, 1], ['b', -1, 11]] }); w.wall(-1.6, 26.8, 1.6, 26.8, 2.45, 2.7);
-        w.span(27, 43, 8, 27, 43, { ...T, trim: 'xz', gmat: 'hull', guard: [['a'], ['c'], ['b', -8, -0.6], ['d', -8, -0.6]] });                                       // tall corner towers
-        w.ramp(12.3, 1, 44.5, 27.3, 8, 38, 6.4, { trim: 'sides', guard: 'b' });
-        w.ramp(38, 8, 27.3, 44.5, 1, 12.3, 6.4, { trim: 'sides', guard: 'a' });
-        w.jump(10.6, 4, 10.6, 33, 8, 33); w.jump(29.6, 8, 29.6, 7, 4, 7);
-        w.jump(-9.5, 1, 43, -9, 4, 8.5);
+        w.span(-12.5, 12.5, 1, 40, 60, { ...T, trim: 'xz', team: k, gmat: 'hull', guard: [['c'], ['a', 0.4, 10], ['b', 0.4, 10], ['d', 6.8, 12.5]] }); w.wall(-3.4, 48.5, 3.4, 48.5, 1);                         // home towers
+        w.ramp(0, 4, 13.3, 0, 1, 40.2, 13, { trim: 'sides', guard: [['a', -13, 13], ['b', -13, 13]] }); w.ridge(0, 1.6, 26.8, 'z', 3.1, 11.6, 5.4);
+        w.span(26, 47, 8, 26, 47, { ...T, trim: 'xz', gmat: 'hull', guard: [['a'], ['c'], ['b', -10.5, -7], ['d', -10.5, -7]] });                                       // tall corner towers
+        w.ramp(12.3, 1, 45.4, 26.3, 8, 40.6, 9.2, { trim: 'sides', guard: 'b' });
+        w.ramp(40.6, 8, 26.3, 45.4, 1, 12.3, 9.2, { trim: 'sides', guard: 'a' });
+        w.jump(10.6, 4, 10.6, 40, 8, 40); w.jump(43.6, 8, 43.6, 7, 4, 7);
+        w.jump(-9.5, 1, 44, -9, 4, 8.5);
         w.box(-10.25, 2.4, 54, 3.4, 2.8, 5, { mat: 'hull', side: 'hull', team: k, kind: 'crate' }); w.box(10.45, 2, 57.95, 3, 2, 3, { mat: 'hull', side: 'hull', team: k, kind: 'crate' });
-        w.box(40.95, 9.4, 40.95, 3, 2.8, 3, { mat: 'hull', side: 'hull', kind: 'crate' }); w.pad(31, 8, 39.4);
+        w.ridge(34, 8, 41, 'x', 1.7, 8.6, 3.6); w.wall(38.6, 35.4, 44, 35.4, 8, 3); w.pad(31.6, 8, 31.6);
         for (let i = 0; i < 5; i++) w.spawn(k, -6.6 + i * 3.4, 2.4, 56.6 - (i % 2) * 4.4, PI);
         w.light(...[[14.5, 8, 14.5, 7, 0.5, 3.4, 26], [35, 14, 35, 0.4, 3.6, 7, 30]][k & 1]);
         w.light(0, 9, 61.5, 1, 1, 1, 0);
       });
-      w.pad(9, 4, -9);
+      w.pad(9, 4, -9); w.pad(-9, 4, 9);
     },
   },
   coldshelf: {
-    name: 'Cold Shelf', blurb: 'Sheet ice. Nothing stops when you want it to.', g: 16, grip: 0.46, killY: -36, void: 'went down a crevasse', bounds: 64,
+    k: 1.8, ky: 1.5, name: 'Cold Shelf', blurb: 'Sheet ice. Nothing stops when you want it to.', g: 16, grip: 0.46, killY: -36, void: 'went down a crevasse', bounds: 64,
     build(w) {
       w.gmat = 'snow'; const I = { t: 34, mat: 'ice', side: 'glacier' };
-      w.box(0, -17, 0, 12.4, 34, 12.4, { ry: PI / 4, ...I }); w.pad(0, 0, 0);
+      w.box(0, -17, 0, 12.4, 34, 12.4, { ry: PI / 4, ...I });
       w.sym(4, k => {
-        w.span(3.2, 26, 0, 3.2, 26, { ...I, trim: 'acd', guard: [['c', -2.8, 4.6], ['a', -2.8, 4.6], ['c', 8.6, 11.4], ['a', 8.6, 11.4]] }); w.wall(14.4, 9, 9.2, 14.2, 0, 3.2, { mat: 'ice', side: 'glacier', t: 1.3 }); w.wall(21, 13.6, 21, 8.4, 0, 3, { mat: 'ice', side: 'glacier', t: 1.3 });                                    // four floes split by a cross of crevasses
-        w.box(0, -1, 15.5, 7, 2, 5.6, { mat: 'snow', side: 'glacier' });                       // snow bridges over the cracks
-        w.span(-11.5, 11.5, 1.5, 41, 59, { ...I, trim: 'xz', team: -1, guard: [['c'], ['b', -5.6, 9], ['a', -0.2, 9], ['d', -4.6, 4.6]] });
-        w.ramp(8, 0, 25.6, 8, 1.5, 41.4, 7, { mat: 'snow', side: 'glacier', t: 1.6, trim: 'sides', guard: 'a' }); w.ramp(-8, 0, 25.6, -8, 1.5, 41.4, 7, { mat: 'snow', side: 'glacier', t: 1.6, trim: 'sides', guard: 'b' });
-        w.ramp(18.4, 0, 18.4, 25.6, 3.7, 25.6, 8, { mat: 'snow', side: 'glacier', kind: 'kicker', t: 1.4, trim: 'sides' }); // berm: a jump if you mean it, a launch if you do not
-        w.span(29.5, 45.5, 0.6, 29.5, 45.5, { ...I, trim: 'xz', guard: [['a'], ['c'], ['b', -8, -0.8], ['d', -8, -0.8]] }); w.pad(38.5, 0.6, 38.5);
-        w.ramp(11.2, 1.5, 47, 30.8, 0.6, 40.4, 6, { mat: 'snow', side: 'glacier', t: 1.6, trim: 'sides', guard: 'b' }); w.ramp(40.4, 0.6, 30.8, 47, 1.5, 11.2, 6, { mat: 'snow', side: 'glacier', t: 1.6, trim: 'sides', guard: 'b' });
+        w.span(3.2, 26, 0, 3.2, 26, { ...I, trim: 'acd', guard: [['c', -2.1, 4], ['a', -2.1, 4]] }); w.wall(14.4, 9, 9.2, 14.2, 0, 3.2, { mat: 'ice', side: 'glacier', t: 1.3 }); w.ridge(19.4, 0, 8.4, 'x', 2.2, 9, 4.6, { mat: 'snow', side: 'glacier' });                                    // four floes split by a cross of crevasses
+        w.box(0, -1, 14.6, 7, 2, 9.6, { mat: 'snow', side: 'glacier' });                       // snow bridges over the cracks
+        w.span(-14, 14, 1.5, 41, 60, { ...I, trim: 'xz', team: -1, guard: [['c'], ['b', 4.4, 9.5], ['a', 4.4, 9.5], ['b', -9.5, -5.6], ['a', -9.5, -5.6], ['d', -3.2, 3.2], ['d', 12.5, 14], ['d', -14, -12.5]] });
+        w.ramp(8, 0, 25.6, 8, 1.5, 41.4, 9, { mat: 'snow', side: 'glacier', t: 1.6, trim: 'sides', guard: 'a' }); w.ramp(-8, 0, 25.6, -8, 1.5, 41.4, 9, { mat: 'snow', side: 'glacier', t: 1.6, trim: 'sides', guard: 'b' });
+        w.ramp(18.4, 0, 18.4, 25.6, 3.7, 25.6, 10, { mat: 'snow', side: 'glacier', kind: 'kicker', t: 1.4, trim: 'sides' }); // berm: a jump if you mean it, a launch if you do not
+        w.span(28, 49, 0.6, 28, 49, { ...I, trim: 'xz', guard: [['a'], ['c'], ['b', -10.5, 0], ['d', -10.5, 0]] }); w.pad(0, 0, 15.4); w.ridge(35, 0.6, 44.2, 'x', 1.5, 8, 3.8, { mat: 'snow', side: 'glacier' }); w.wall(40.4, 36.4, 46, 36.4, 0.6, 3, { mat: 'ice', side: 'glacier', t: 1.3 });
+        w.ramp(13.7, 1.5, 49.4, 28.3, 0.6, 43.6, 9, { mat: 'snow', side: 'glacier', t: 1.6, trim: 'sides', guard: 'b' }); w.ramp(43.6, 0.6, 28.3, 49.4, 1.5, 13.7, 9, { mat: 'snow', side: 'glacier', t: 1.6, trim: 'sides', guard: 'b' });
         
-        w.box(-8.9, 3, 57, 4, 3.4, 2.6, { ry: 0.05, mat: 'snow', side: 'glacier', kind: 'berg', bevel: 0.35 }); w.box(43.4, 2.4, 43.4, 2.8, 4, 2.8, { ry: 0.5, mat: 'ice', side: 'glacier', kind: 'berg', bevel: 0.35 });
-        for (let i = 0; i < 5; i++) w.spawn(k, -7 + i * 3.6, 2.8, 50 + (i % 2) * 6 - (i === 0 ? 3 : 0), PI);
+        w.box(-11.2, 3, 58, 4, 3.4, 2.6, { ry: 0.05, mat: 'snow', side: 'glacier', kind: 'berg', bevel: 0.35 }); w.box(47.3, 2.4, 47.3, 3.4, 4, 3.4, { ry: 0.5, mat: 'ice', side: 'glacier', kind: 'berg', bevel: 0.35 });
+        for (let i = 0; i < 5; i++) w.spawn(k, -7 + i * 3.6, 2.8, 57 - (i % 2) * 5, PI);
       });
     },
   },
   stormrig: {
-    name: 'Storm Rig', blurb: 'Gusts shove anything that leaves the deck.', g: 16, grip: 0.82, gust: 7.5, killY: -21, void: 'went overboard', bounds: 60, liquid: { y: -20, kind: 'water' },
+    k: 1.85, ky: 1.4, name: 'Storm Rig', blurb: 'Gusts shove anything that leaves the deck.', g: 16, grip: 0.82, gust: 7.5, killY: -21, void: 'went overboard', bounds: 60, liquid: { y: -20, kind: 'water' },
     build(w) {
       w.liquid = { y: -20, kind: 'water' };
-      { const q = []; for (const e of 'abcd') q.push([e, -8.4, -4.8], [e, 4.8, 8.4]); w.box(0, 5.2, 0, 26, 1.6, 26, { trim: 'xz', guard: q }); }                                           // drill deck
+      { const q = []; for (const e of 'abcd') q.push([e, -9, -6.4], [e, 6.4, 9]); w.box(0, 5.2, 0, 30, 1.6, 30, { trim: 'xz', guard: q }); } w.pad(0, 6, 0);                        // drill deck
       w.sym(4, k => {
         w.box(4.6, 9.6, 4.6, 1.3, 7.4, 1.3, { mat: 'steel', side: 'steel', kind: 'col' });     // derrick legs
-        w.span(-11.5, 11.5, 0, 35, 54, { trim: 'xz', team: k, guard: [['c'], ['a', -1, 9.5], ['b', -1, 9.5], ['d', -11.5, -4.8], ['d', 4.8, 11.5]] }); w.wall(-3.4, 43, 3.4, 43, 0);
-        w.ramp(0, 0, 35.2, 0, 6, 12.8, 9.4, { trim: 'sides', guard: [['a', -11, 1], ['b', -1, 11]] });
-        w.box(32, 2.2, 32, 18, 1.6, 18, { ry: PI / 4, trim: 'xz', guard: [['c'], ['a', -9, -4.4], ['b', -9, -4.4], ['a', 4.8, 9], ['b', 4.8, 9], ['d', -9, -3.4], ['d', 3.4, 9]] }); w.pad(32, 3, 32);          // helidecks
-        w.ramp(11.3, 0, 40, 25.2, 3, 36.6, 6.4, { trim: 'sides', guard: 'b' }); w.ramp(36.6, 3, 25.2, 40, 0, 11.3, 6.4, { trim: 'sides', guard: 'a' });
-        w.ramp(11.8, 6, 11.8, 27, 3, 27, 6.4, { trim: 'sides', guard: [['a', -7, 0.5]] });
-        w.ramp(-9.5, 6, 9.5, -14.6, 8.6, 14.6, 5, { mat: 'hazard', kind: 'kicker', trim: 'sides' });
-        w.box(-9.45, 1.5, 47.5, 3, 3, 6.4, { mat: 'hull', side: 'hull', team: k, kind: 'crate' }); w.box(8.45, 1.2, 52.25, 5, 2.4, 2.4, { mat: 'hull', side: 'hull', team: k, kind: 'crate' });
-        for (let i = 0; i < 5; i++) w.spawn(k, i < 4 ? -5.5 + i * 3.6 : -3.8, 1.3, i < 4 ? 47.6 : 51.7, PI);
+        w.span(-13, 13, 0, 35, 55, { trim: 'xz', team: k, guard: [['c'], ['a', 2, 10], ['b', 2, 10], ['a', -10, -8.4], ['b', -10, -8.4], ['d', -13, -6.4], ['d', 6.4, 13]] }); w.wall(-3.4, 43, 3.4, 43, 0);
+        w.ramp(0, 0, 35.2, 0, 6, 14.8, 12.4, { trim: 'sides', guard: [['a', -10, 0], ['b', 0, 10]] });
+        w.box(33, 2.2, 33, 21, 1.6, 21, { ry: PI / 4, trim: 'xz', guard: [['c', -10.5, -4], ['c', 4, 10.5], ['a', -10.5, -5], ['b', -10.5, -5], ['d', -10.5, -4.6], ['d', 4.6, 10.5]] }); w.pad(36.6, 3, 36.6);          // helidecks
+        w.ramp(12.8, 0, 41.2, 25.9, 3, 40.1, 9.2, { trim: 'sides', guard: 'b' }); w.ramp(40.1, 3, 25.9, 41.2, 0, 12.8, 9.2, { trim: 'sides', guard: 'a' });
+        w.ramp(13.6, 6, 13.6, 25.9, 3, 25.9, 8.4, { trim: 'sides', guard: [['a', -6, 0.5]] });
+        w.ridge(8.8, 6, 0, 'z', 2, 5.4, 4);
+        w.box(-10.95, 1.5, 51.2, 3, 3, 6.4, { mat: 'hull', side: 'hull', team: k, kind: 'crate' }); w.box(-3, 1.2, 53.2, 5, 2.4, 2.4, { mat: 'hull', side: 'hull', team: k, kind: 'crate' });
+        for (let i = 0; i < 5; i++) w.spawn(k, -5.6 + i * 3.6, 1.3, 49.4 - (i % 2) * 3, PI);
         w.light(0, 9.5, 52, 7.5, 5.4, 3, 30); w.light(12.4, 11, 12.4, 6.5, 5, 3, 24);
       });
     },
   },
   redmesa: {
-    name: 'Red Mesa', blurb: 'High ground, thin bridges, no shade.', g: 16, killY: -44, void: 'found the canyon floor', bounds: 70,
+    k: 1.65, ky: 1.4, name: 'Red Mesa', blurb: 'High ground, thin bridges, no shade.', g: 16, killY: -44, void: 'found the canyon floor', bounds: 70,
     build(w) {
       w.gmat = 'sand'; const S = { t: 60, mat: 'sand', side: 'cliff' };
       w.box(0, -30, 0, 36, 60, 36, { mat: 'sand', side: 'cliff', trim: 'xz' }); w.box(0, -30.02, 0, 32, 60, 32, { ry: PI / 4, mat: 'sand', side: 'cliff' });
-      w.box(0, 1.9, 0, 9.6, 4.2, 9.6, { mat: 'sand', side: 'cliff' }); w.pad(0, 4, 0);  // a hill in the middle, a ramp up every side
+      w.box(0, 1.9, 0, 12, 4.2, 12, { mat: 'sand', side: 'cliff' }); w.pad(0, 4, 0);  // a hill in the middle, a ramp up every side
       w.sym(4, k => {
-        w.ramp(0, -0.05, 15.4, 0, 4, 4.6, 6, { mat: 'sand', side: 'cliff', t: 2.4 });
-        w.span(-14, 14, 5, 42, 64, { ...S, trim: 'xz', team: -1, guard: [['c'], ['a', -1.6, 11], ['b', -1.6, 11], ['d', -14, -7.1], ['d', 7.1, 14]] }); w.wall(-3.6, 50, 3.6, 50, 5, 3, { t: 1.3 }); w.wall(-14.6, 16.6, -7.4, 16.6, 0, 2.2, { t: 1.2 }); w.wall(8.7, 10.9, 11.3, 8.1, 0, 3, { t: 1.4 });
-        w.ramp(0, 0, 17.6, 0, 5, 42.4, 14, { mat: 'sand', side: 'cliff', t: 3, trim: 'sides', guard: [['a', -10.4, 1], ['b', -1, 10.4]] }); w.wall(-1.7, 30, 1.7, 30, 2.4, 2.8, { t: 1.3 });
-        w.box(38, -27, 38, 16, 66, 16, { ry: PI / 4, mat: 'sand', side: 'cliff', trim: 'xz', guard: [['c'], ['a', -8, -4], ['b', -8, -4], ['a', 3, 8], ['b', 3, 8], ['d', -8, -2.6], ['d', 2.6, 8]] }); w.pad(38, 6, 38);
-        w.ramp(13.8, 5, 49, 33.4, 6, 42, 5, { trim: 'sides', guard: 'b', gmat: 'hull' }); w.ramp(42, 6, 33.4, 49, 5, 13.8, 5, { trim: 'sides', guard: 'a', gmat: 'hull' }); // plank bridges with one railing
-        w.ramp(16.6, 0, 16.6, 33, 6, 33, 4.6, { trim: 'sides' });
-        w.box(-10.7, 6.6, 61.4, 5, 3.4, 3.4, { ry: 0.1, mat: 'sand', side: 'cliff', kind: 'rock', bevel: 0.5 }); w.box(11.7, 6.2, 52, 3, 2.8, 4, { ry: -0.08, mat: 'sand', side: 'cliff', kind: 'rock', bevel: 0.5 });
-        w.ramp(-14, 0, 5, -21.5, 3.3, 5, 6, { mat: 'hazard', kind: 'kicker', trim: 'sides' });
+        w.ramp(0, -0.05, 16.4, 0, 4, 5.8, 9, { mat: 'sand', side: 'cliff', t: 2.4 });
+        w.span(-14, 14, 5, 42, 64, { ...S, trim: 'xz', team: -1, guard: [['c'], ['a', 2.4, 11], ['b', 2.4, 11], ['d', -14, -7.8], ['d', 7.8, 14]] }); w.wall(-3.6, 50, 3.6, 50, 5, 3, { t: 1.3 }); w.wall(-15.4, 15.6, -9.8, 15.6, 0, 2.4, { t: 1.2 }); w.wall(8.7, 10.9, 11.3, 8.1, 0, 3, { t: 1.4 });
+        w.ramp(0, 0, 17.6, 0, 5, 42.4, 15.4, { mat: 'sand', side: 'cliff', t: 3, trim: 'sides', guard: [['a', -11.6, 11.6], ['b', -11.6, 11.6]] }); w.ridge(0, 1, 30, 'z', 3.9, 14, 5.8);
+        w.box(39, -27, 39, 21, 66, 21, { ry: PI / 4, mat: 'sand', side: 'cliff', trim: 'xz', guard: [['c'], ['a', -10.5, -5], ['b', -10.5, -5], ['a', 5, 10.5], ['b', 5, 10.5], ['d', -10.5, -4.6], ['d', 4.6, 10.5]] }); w.pad(34.6, 6, 34.6);
+        w.ramp(13.8, 5, 49.6, 31.8, 6, 46.2, 9.2, { trim: 'sides', guard: 'b', gmat: 'hull' }); w.ramp(46.2, 6, 31.8, 49.6, 5, 13.8, 9.2, { trim: 'sides', guard: 'a', gmat: 'hull' }); // plank bridges with one railing
+        w.ramp(16.6, 0, 16.6, 31.8, 6, 31.8, 8.4, { trim: 'sides' });
+        w.box(-10.9, 6.6, 61.9, 5, 3.4, 3.4, { ry: 0.1, mat: 'sand', side: 'cliff', kind: 'rock', bevel: 0.5 }); w.box(11.9, 6.2, 61.4, 3, 2.8, 4, { ry: -0.08, mat: 'sand', side: 'cliff', kind: 'rock', bevel: 0.5 });
+        w.ramp(-14, 0, 6, -21.5, 3.3, 6, 8, { mat: 'hazard', kind: 'kicker', trim: 'sides' });
         for (let i = 0; i < 5; i++) w.spawn(k, -5 + i * 3, 6.3, 60 - (i % 2) * 6, PI);
       });
     },
   },
   scrapline: {
-    name: 'Scrapline', blurb: 'The floor moves, and it all ends in the grinder.', g: 16, killY: -11, void: 'got recycled', bounds: 62, liquid: { y: -12, kind: 'grind' },
+    k: 1.8, ky: 1.4, name: 'Scrapline', blurb: 'The floor moves, and it all ends in the grinder.', g: 16, killY: -11, void: 'got recycled', bounds: 62, liquid: { y: -12, kind: 'grind' },
     build(w) {
       w.liquid = { y: -12, kind: 'grind' };
-      { const q = []; for (const e of 'abcd') q.push([e, -8.5, -3.6], [e, 3.6, 8.5]); w.box(0, 4.2, 0, 17, 1.6, 17, { ry: PI / 4, trim: 'xz', guard: q }); } w.pad(0, 5, 0);                // sorting deck over the grinder
+      { const q = []; for (const e of 'abcd') q.push([e, 'ad'.includes(e) ? 5 : -10.5, 'ad'.includes(e) ? 10.5 : -5]); w.box(0, 4.2, 0, 21, 1.6, 21, { ry: PI / 4, trim: 'xz', guard: q }); } w.pad(0, 5, 0);                // sorting deck over the grinder
       w.sym(4, k => {
-        w.span(-18, 32, 0, 18, 32, { mat: 'belt', side: 'hull', t: 2.2, belt: [4, 0], trim: 'cd', guard: [['c', -25, -12.8], ['c', 11, 25], ['a', -7, 0.8], ['d', -3, 4]] }); w.wall(-13.5, 24.2, -8, 24.2, 0, 2.8); w.wall(20.6, 20.6, 20.6, 26, 0, 2.8); // belts chase each other around the pit
-        w.ramp(-12.6, 0, 18.6, -5.4, 5, 8.2, 5.4, { trim: 'sides' });
-        w.span(-11, 11, 2.6, 42, 60, { trim: 'xz', team: k, guard: [['c'], ['a', 2, 9], ['b', 2, 9], ['a', -9, -3.8], ['b', -9, -3.8], ['d', -11, -5.6], ['d', 5.6, 11]] });
-        w.ramp(0, 0, 31.8, 0, 2.6, 42.2, 11, { trim: 'sides', guard: 'ab' }); w.wall(-3.2, 47.4, 3.2, 47.4, 2.6, 2.7);
-        w.span(33, 47, 4, 33, 47, { trim: 'xz', guard: [['a'], ['c'], ['b', -7, -0.4], ['d', -7, -0.4]] }); w.pad(40.3, 4, 40.3);
-        w.ramp(10.8, 2.6, 50, 33.2, 4, 43, 5.4, { trim: 'sides', guard: 'b' }); w.ramp(43, 4, 33.2, 50, 2.6, 10.8, 5.4, { trim: 'sides', guard: 'a' });
+        w.span(-18, 32, 0, 18, 32, { mat: 'belt', side: 'hull', t: 2.2, belt: [4, 0], trim: 'cd', guard: [['c', -25, -14], ['c', 11.4, 25], ['a', -7, 0.8], ['d', -1, 8]] }); w.wall(-13.5, 24.2, -8, 24.2, 0, 2.8); w.wall(20.6, 20.6, 20.6, 26, 0, 2.8); // belts chase each other around the pit
+        w.ramp(-19.4, 0, 19.4, -7.2, 5, 7.2, 9, { trim: 'sides' });
+        w.span(-13, 13, 2.6, 42, 61, { trim: 'xz', team: k, guard: [['c'], ['a', 3.6, 9.5], ['b', 3.6, 9.5], ['a', -9.5, -6.4], ['b', -9.5, -6.4], ['d', -13, -7.2], ['d', 7.2, 13]] });
+        w.ramp(0, 0, 31.8, 0, 2.6, 42.2, 14, { trim: 'sides', guard: 'ab' }); w.wall(-3.2, 47.4, 3.2, 47.4, 2.6, 2.7);
+        w.span(31, 50, 4, 31, 50, { trim: 'xz', guard: [['a'], ['c'], ['b', -9.5, -0.6], ['d', -9.5, -0.6]] }); w.pad(-4, 0, 22.6); w.ridge(37, 4, 45.2, 'x', 1.7, 8, 3.8); w.wall(41, 37.6, 46.4, 37.6, 4, 2.8); w.ridge(4, 0, 23, 'x', 1.6, 8, 3.8);
+        w.ramp(12.8, 2.6, 50, 31.3, 4, 45, 9, { trim: 'sides', guard: 'b' }); w.ramp(45, 4, 31.3, 50, 2.6, 12.8, 9, { trim: 'sides', guard: 'a' });
         w.ramp(14, 0, 29.5, 14, 3.6, 36, 6, { mat: 'hazard', kind: 'kicker', trim: 'sides' });
-        w.box(8.95, 3.9, 58.2, 3, 2.6, 2.4, { mat: 'hull', side: 'hull', team: k, kind: 'crate' });
-        for (let i = 0; i < 5; i++) w.spawn(k, -7.6 + i * 3.8, 3.9, 52.4, PI);
+        w.box(10.9, 3.9, 59.2, 3, 2.6, 2.4, { mat: 'hull', side: 'hull', team: k, kind: 'crate' });
+        for (let i = 0; i < 5; i++) w.spawn(k, -7.6 + i * 3.8, 3.9, 55.4, PI);
         w.light(0, 9, 25, 7.4, 5.6, 2.4, 30);
       });
       w.light(0, -6, 0, 16, 4.5, 1, 22);
     },
   },
   proving: {
-    name: 'Proving Ground', blurb: 'A sunken pit, a ridge at every gate. Pick your moment to cross.', ramps: 1, g: 16, killY: -30, out: 64, void: 'left the building', bounds: 58,
+    k: 1.85, ky: 1.5, name: 'Proving Ground', blurb: 'A sunken pit, a ridge at every gate. Pick your moment to cross.', ramps: 1, g: 16, killY: -30, out: 64, void: 'left the building', bounds: 58,
     build(w) {
       w.gmat = 'hull';
       w.terrain({ half: 60, step: 0.5, facet: true, mat: 'concrete', mat2: 'concrete', tint: h => h < -0.3 ? [0.4, 0.82, 0.86] : h > 0.3 ? [1, 0.6, 0.3] : [0.86, 0.87, 0.88] }, (x, z) => { const [u, v] = wedge(x, z); return v < 21 ? -5 : abs(u) < 5.25 ? pw(v, 20.5, -5, 29.5, 0) : v < 21.5 ? -5 : 0; }); // the pit and its four sunken lanes
@@ -437,11 +450,10 @@ const ARENAS = {
         for (const s of [-1, 1]) { w.box(s * 13.1, -2.5, 21.5, 17, 5.04, 1.4, { mat: 'panel', side: 'panel', kind: 'retain', bevel: 0.05 }); w.box(s * 5.15, -2.5, 25.8, 1.2, 5.04, 8.4, { mat: 'panel', side: 'panel', kind: 'retain', bevel: 0.05 }); } // retaining walls
         w.wall(5.15, 22, 5.15, 29.6, 0, 1.4, { t: 0.55, kind: 'guard' }); w.wall(5.3, 21.5, 14.5, 21.5, 0, 1.4, { t: 0.55, kind: 'guard' }); w.wall(-20, 21.5, -12, 21.5, 0, 1.4, { t: 0.55, kind: 'guard' });
         w.wall(8.2, -2, 8.2, 6, -5, 3.1); w.wall(12.2, 15.4, 16.2, 11.4, -5, 1.5);                    // cover in the pit
-        w.plat(0, 2.9, 39.5, 34, 3, { t: 3.3, mat: 'paint', side: 'hull', kind: 'ridge' });             // a ridge in front of each gate, one ramp over it
+        w.plat(0, 2.9, 39.5, 34, 3, { t: 3.3, mat: 'paint', side: 'hull', kind: 'ridge', guard: [['d', -17, -6.7], ['d', 6.7, 17]] });             // a ridge in front of each gate, one ramp over it
         w.ramp(0, 0, 33.2, 0, 2.9, 38.1, 13, { mat: 'paint', t: 2.4 }); w.ramp(0, 0, 45.8, 0, 2.9, 40.9, 13, { mat: 'paint', t: 2.4 });
-        w.guard({ c: w.xf(0, 1.4, 39.5), h: [17, 1.5, 1.5], R: rotY(w.rot), team: -1 }, [['d', -17, -6.7], ['d', 6.7, 17]]);
         w.ridge(-28, 0, 40, 'x', 2.8, 11, 4.9, { mat: 'paint' }); w.wall(25, 31.4, 31.4, 25, 0, 3.1);                                                       // blast wall between pit and corner
-        w.span(39, 60, 3.4, 39, 60, { t: 3.8, mat: 'deck', guard: [['b', -10.5, -2.6], ['d', -10.5, -2.6]] }); w.ramp(32.9, 0, 53, 39.2, 3.4, 53, 11, { mat: 'paint', t: 3 }); w.ramp(53, 0, 32.9, 53, 3.4, 39.2, 11, { mat: 'paint', t: 3 }); w.pad(54, 3.4, 54); w.wall(46.4, 50.4, 50.4, 46.4, 3.4, 2.8); // corner stands
+        w.span(39, 60, 3.4, 39, 60, { t: 3.8, mat: 'deck', guard: [['b', -10.5, -2.6], ['d', -10.5, -2.6]] }); w.ramp(32.9, 0, 53, 39.2, 3.4, 53, 11, { mat: 'paint', t: 3 }); w.ramp(53, 0, 32.9, 53, 3.4, 39.2, 11, { mat: 'paint', t: 3 }); w.pad(-8.3, 0, 24.8); w.wall(46.4, 50.4, 50.4, 46.4, 3.4, 2.8); // corner stands
         w.box(17, 1.2, 57, 3, 2.6, 6, { mat: 'hull', side: 'hull', team: k, kind: 'crate' }); w.box(-17, 1.2, 51, 3, 2.6, 6, { mat: 'hull', side: 'hull', team: k, kind: 'crate' });
         for (let i = 0; i < 5; i++) w.spawn(k, -9 + i * 4.5, 1.2, 56.5 - (i % 2) * 4, PI);
         w.light(0, 13, 47, 6.4, 6.8, 7.4, 34); w.light(34, 13, 34, 6.4, 6.8, 7.4, 34);
@@ -450,7 +462,7 @@ const ARENAS = {
     },
   },
   quarry: {
-    name: 'Quarry', blurb: 'Streets of cut stone, two ways down on every side.', ramps: 1, g: 16, killY: -30, out: 71, void: 'cleared the quarry wall', bounds: 60,
+    k: 1.8, ky: 1.4, name: 'Quarry', blurb: 'Streets of cut stone, two ways down on every side.', ramps: 1, g: 16, killY: -30, out: 71, void: 'cleared the quarry wall', bounds: 60,
     build(w) {
       w.gmat = 'stone'; const Q = { mat: 'stone', side: 'stone' };
       w.terrain({ half: 63, step: 0.5, facet: true, mat: 'stone', mat2: 'dirt', tint: h => { const q = clamp((h + 6.5) / 8, 0, 1); return [lerp(0.7, 0.98, q), lerp(0.75, 0.95, q), lerp(0.73, 0.88, q)]; } }, (x, z) => { const [u, v] = wedge(x, z); return v < 33 ? -6 : u > 7.4 && u < 17.6 ? pw(v, 32.5, -6, 43.5, 0) : v < 33.5 ? -6 : 0; });
@@ -461,26 +473,26 @@ const ARENAS = {
         w.wall(18.6, 33.5, 32, 33.5, 0, 1.3, { t: 0.7, kind: 'guard' }); w.wall(-13, 33.5, 6.6, 33.5, 0, 1.3, { t: 0.7, kind: 'guard' });
         w.ramp(-8.6, -6, 29.6, -20, 0, 29.6, 6.4, { mat: 'dirt', side: 'stone', kind: 'ramp', t: 3 }); w.span(-27, -19.8, 0, 26.4, 33.6, { ...Q, t: 6 });            // the ramp along the face
         w.ramp(4.2, -6, 14, 4.2, -3, 8.2, 6.4, { mat: 'dirt', side: 'stone', kind: 'ramp', t: 2 });                                                                 // up to the middle block
-        w.box(20, -3.2, 19.8, 7, 6, 6, { ...Q, kind: 'block', bevel: 0.2 }); w.box(-7.5, -4, 20.5, 9, 4.2, 3, { ...Q, kind: 'block', bevel: 0.2 }); w.box(31, -4.6, 31, 3.4, 3, 3.4, { ...Q, kind: 'rock', bevel: 0.2 }); // stacks on the floor
-        w.ridge(-21, -6, 11.4, 'x', 2.6, 7.6, 4.6, { mat: 'dirt', side: 'stone' }); w.box(-3, 1.4, 45.6, 16, 3.4, 2.4, { ...Q, kind: 'block', bevel: 0.2 }); w.box(27, 1.3, 47, 2.4, 3, 9, { ...Q, kind: 'block', bevel: 0.2 });
+        w.box(20, -3.2, 19.8, 7, 6, 6, { ...Q, kind: 'block', bevel: 0.2 }); w.box(-7.5, -4, 20.5, 9, 4.2, 3, { ...Q, kind: 'block', bevel: 0.2 }); w.box(31, -4.6, 31, 4.4, 3, 4.4, { ...Q, kind: 'rock', bevel: 0.2 }); // stacks on the floor
+        w.ridge(-21, -6, 11.4, 'x', 2.6, 7.6, 4.6, { mat: 'dirt', side: 'stone' }); w.box(-4.4, 1.4, 45.6, 16, 3.4, 2.4, { ...Q, kind: 'block', bevel: 0.2 }); w.box(27, 1.3, 47, 2.4, 3, 9, { ...Q, kind: 'block', bevel: 0.2 });
         w.span(-40, -37, 2.9, 45.5, 63, { ...Q, t: 3.6, kind: 'ridge' }); w.ramp(-32, 0, 54.5, -37.2, 2.9, 54.5, 11, { mat: 'dirt', side: 'stone', kind: 'ramp', t: 2.4 }); w.ramp(-45, 0, 54.5, -39.8, 2.9, 54.5, 11, { mat: 'dirt', side: 'stone', kind: 'ramp', t: 2.4 }); // a ridge across the haul road
-        w.pad(50, 0, 50); w.wall(43, 48.6, 48.6, 43, 0, 2.8, { t: 1.4 });
+        w.pad(-23.4, 0, 30); w.wall(43, 48.6, 48.6, 43, 0, 2.8, { t: 1.4 });
         for (let i = 0; i < 5; i++) w.spawn(k, -9 + i * 4, 1.2, 58 - (i % 2) * 5, PI);
       });
     },
   },
   earthworks: {
-    name: 'Earthworks', blurb: 'Down in the trench nothing can touch you. Then you have to climb out.', ramps: 1, g: 16, killY: -13, void: 'rolled off the hill', bounds: 64,
+    k: 1.75, ky: 1.45, name: 'Earthworks', blurb: 'Down in the trench nothing can touch you. Then you have to climb out.', ramps: 1, g: 16, killY: -13, void: 'rolled off the hill', bounds: 64,
     build(w) {
       w.gmat = 'timber'; const N = (x, z) => sin(x * 0.31 + 1.7 * sin(z * 0.13)) * sin(z * 0.27 + 1.3 * sin(x * 0.17)), W = { mat: 'timber', side: 'timber', kind: 'retain', bevel: 0.06 };
       w.terrain({ half: 66, step: 0.5, mat: 'grass', mat2: 'dirt', skirt: 19, tint: h => { const q = clamp((h + 4) / 6, 0, 1); return [lerp(0.74, 1.02, q), lerp(0.8, 1, q), lerp(0.75, 0.92, q)]; } }, (x, z) => {
         const [u, v] = wedge(x, z), U = abs(u); if (v > 24.4 && v < 32.6 && U < 24.4) return U < 15 ? -3.4 : pw(U, 15, -3.4, 24, 0); if (v > 15.5 && v <= 24.4 && U < 4.4) return pw(v, 15.5, 0, 24, -3.4); // trench, two ways out at the ends, one toward the middle
         const X = abs(x), Z = abs(z), d = abs(X + Z - 84) / 1.4142, e = abs(X - Z) / 1.4142, berm = clamp(3 - max(0, d - 1.6) * 0.5, 0, 3) * clamp((14 - e) / 3, 0, 1); return berm + 0.09 * N(x, z) * clamp((v - 34) / 4, 0, 1); });
-      w.plat(0, 2.5, 0, 14, 14, { mat: 'turf', side: 'timber', t: 3, guard: [['a', -7, -3.4], ['a', 3.4, 7], ['b', -7, -3.4], ['b', 3.4, 7], ['c', -7, -3.4], ['c', 3.4, 7], ['d', -7, -3.4], ['d', 3.4, 7]] }); w.pad(0, 2.5, 0);
+      w.plat(0, 2.5, 0, 14, 14, { mat: 'turf', side: 'timber', t: 3, guard: [['a', -7, -4.8], ['a', 4.8, 7], ['b', -7, -4.8], ['b', 4.8, 7], ['c', -7, -4.8], ['c', 4.8, 7], ['d', -7, -4.8], ['d', 4.8, 7]] }); w.pad(0, 2.5, 0);
       w.sym(4, k => {
-        w.ramp(0, 0, 13.6, 0, 2.5, 6.8, 6.4, { mat: 'dirt', side: 'timber', t: 2 });
+        w.ramp(0, 0, 13.6, 0, 2.5, 6.8, 9, { mat: 'dirt', side: 'timber', t: 2 });
         w.box(0, -1.05, 32.9, 49, 4.9, 0.9, W); w.box(14.2, -1.05, 24.1, 20.6, 4.9, 0.9, W); w.box(-14.2, -1.05, 24.1, 20.6, 4.9, 0.9, W); for (const s of [-1, 1]) w.box(s * 4.35, -1.05, 20, 0.9, 4.9, 9, W); // revetments, chest high above the grass
-        w.wall(-12, 29, -12, 32.4, -3.4, 2.9, { t: 1.2, mat: 'timber' }); w.pad(9.5, -3.4, 28.5);
+        w.wall(-12, 29, -12, 32.4, -3.4, 2.9, { t: 1.2, mat: 'timber' }); w.pad(11.4, -3.4, 28.5);
         w.box(0, 1.3, 44, 17, 2.9, 2.4, { mat: 'timber', side: 'timber', kind: 'blast', bevel: 0.1 }); w.box(16.5, 1.1, 42.2, 2.4, 2.5, 8, { mat: 'timber', side: 'timber', kind: 'blast', bevel: 0.1 }); w.box(-20.5, 1.1, 46.5, 9, 2.5, 2.4, { mat: 'timber', side: 'timber', kind: 'blast', bevel: 0.1 }); // gabions
         w.wall(30, 34.5, 34.5, 30, 0, 2.7, { t: 1.4 }); w.wall(13.5, 13.5, 17, 10, 0, 2.6, { t: 1.2 });
         for (const [x0, x1] of [[-62, -27], [-13, 13], [27, 62]]) w.wall(x0, 65.2, x1, 65.2, 0, 1.5, { t: 0.8, kind: 'guard' });
@@ -489,15 +501,15 @@ const ARENAS = {
     },
   },
   crater: {
-    name: 'Crater', blurb: 'Weak gravity. Stay off the rims until it counts.', ramps: 1, g: 9, mag: 6.2, killY: -15, void: 'is still going', bounds: 64,
+    k: 1.8, ky: 1.5, name: 'Crater', blurb: 'Weak gravity. Stay off the rims until it counts.', ramps: 1, g: 9, mag: 6.2, killY: -15, void: 'is still going', bounds: 64,
     build(w) {
       w.gmat = 'hull'; const C = [[0, 0, 8.5, 18, 2.8, 1.3]]; for (const s of [-1, 1]) for (const t of [-1, 1]) C.push([s * 33, t * 33, 4.6, 11.5, 1.8, 1]); // center, floor radius, rim radius, depth, rim height
       const N = (x, z) => sin(x * 0.23 + 2 * sin(z * 0.11)) * sin(z * 0.21 + 1.6 * sin(x * 0.13));
       w.terrain({ half: 74, step: 0.5, blur: 2, mat: 'regolith', mat2: 'regolith', tint: h => { const q = clamp((h + 6) / 9, 0, 1); return [lerp(0.62, 1, q), lerp(0.62, 0.99, q), lerp(0.66, 0.96, q)]; } }, (x, z) => {
-        const X = abs(x), Z = abs(z); let h = 0.1 * N(X, Z); for (const [cx, cz, f, R, D, m] of C) { const d = hypot(x - cx, z - cz); if (d < R) h = lerp(-D, m, 0.5 - 0.5 * cos(PI * clamp((d - f) / (R - f), 0, 1))); else if (d < R + 4.6) h = max(h, m * (0.5 + 0.5 * cos(PI * (d - R) / 4.6))); } const r = hypot(x, z); return r > 62.5 ? h - (r - 62.5) * 1.15 : h; });
-      w.pad(0, w.hAt(0, 0), 0);
+        const X = abs(x), Z = abs(z); let h = 0.1 * N(X, Z); for (const [cx, cz, f, R, D, m] of C) { const d = hypot(x - cx, z - cz); if (d < R) h = lerp(-D, m, 0.5 - 0.5 * cos(PI * clamp((d - f) / (R - f), 0, 1))); else if (d < R + 4.6) h = max(h, m * (0.5 + 0.5 * cos(PI * (d - R) / 4.6))); } const r = hypot(x, z); return r > 62.5 ? h - (r - 62.5) * 1.7 : h; });
+      w.pad(0, w.h(0, 0), 0);
       w.sym(4, k => {
-        w.pad(33, w.hAt(33, 33), 33); const H = { mat: 'hull', side: 'hull' };
+        w.pad(33, w.h(33, 33), 33); const H = { mat: 'hull', side: 'hull' };
         w.box(0, 1.5, 43.5, 15, 3.4, 3.4, { ...H, team: k, kind: 'blast', bevel: 0.3 }); w.box(0, 1.2, 26, 9, 2.8, 2.6, { ...H, kind: 'blast', bevel: 0.3 }); w.box(19.5, 1.3, 44, 2.8, 3, 9, { ...H, kind: 'blast', bevel: 0.3 }); w.box(-15.5, 1.2, 33, 2.6, 2.8, 7, { ...H, kind: 'blast', bevel: 0.3 }); w.wall(17.4, 19.2, 19.2, 17.4, 0, 2.6, { t: 2.2 }); // modules to hide behind
         w.wall(-19, 60.4, 19, 60.4, 0, 1.7, { t: 0.8, kind: 'guard' }); w.wall(19, 60.4, 32, 54, 0, 1.7, { t: 0.8, kind: 'guard' }); w.wall(-19, 60.4, -32, 54, 0, 1.7, { t: 0.8, kind: 'guard' }); // the barrier stops short of the corners
         for (let i = 0; i < 5; i++) w.spawn(k, -7 + i * 3.5, 1.4, 56 - (i % 2) * 5, PI);
@@ -505,27 +517,29 @@ const ARENAS = {
     },
   },
 };
+for (const a of Object.values(ARENAS)) { a.bounds *= a.k; a.killY *= a.ky; if (a.out) a.out *= a.k; } // the layouts above are drawn at design size
 const TEAMS = [{ name: 'Red', c: [1, 0.13, 0.07] }, { name: 'Blue', c: [0.06, 0.32, 1] }, { name: 'Green', c: [0.12, 0.8, 0.16] }, { name: 'Gold', c: [1, 0.6, 0.03] }];
 const FFA = [[1, 0.13, 0.07], [0.06, 0.32, 1], [0.12, 0.8, 0.16], [1, 0.6, 0.03], [0.62, 0.12, 1], [0.05, 0.85, 0.85], [1, 0.25, 0.62], [0.85, 0.85, 0.85], [0.5, 0.25, 0.08], [0.45, 0.7, 0.05]];
 const BOTS = ['Oberon', 'Patches', 'Gristle', 'Marzipan', 'Clank', 'Dolores', 'Fumble', 'Sir Tips', 'Bricks', 'Wobble', 'Nadia', 'Hubcap', 'Skid', 'Tremor', 'Pickles', 'Vector'];
 
 // ---------- walkable map for the bots ----------
 // how much one missile would cost a tank standing at (x, y, z) and shoved along (dx, dz): 0 nothing, 1 the tank
+// (a ramp farther off is only half a threat: the shove parks the tank on it, and the next shot launches it)
 function shoveCost(w, x, y, z, dx, dz) {
-  const wall = w.ray([x, y + 1, z], [dx, 0, dz], 11, true), lim = wall && abs(wall.n[1]) < 0.4 ? wall.t : 11; if (lim < 2.9) return 0; // braced
-  let h = y, v = 0, p = 0; for (const d of [1, 2, 3, 4, 5.5, 7, 9, 10.8]) { if (d >= lim) break; const r = w.ray([x + dx * d, h + 1.5, z + dz * d], [0, -1, 0], 60, true), g = r ? h + 1.5 - r.t : -99;
-    if (h - g > 4.4) return max(v, d < 10 ? 1 : 0.6); if (h - g > 1.9 && (!r || r.n[1] > 0.95)) v = max(v, 0.35); if (g - h > 0.2 * (d - p) && r.n[1] < 0.985) return max(v, d <= 4 ? 0.95 : d < 8 ? 0.35 : 0.15); if (g - h > 0.4) break; h = g; p = d; }
+  const wall = w.ray([x, y + 1, z], [dx, 0, dz], 24.5, true), lim = wall && abs(wall.n[1]) < 0.4 ? wall.t : 24.5; if (lim < 2.9) return 0; // braced
+  { const u = w.ray([x, y + 1, z], [0, -1, 0], 3, true); if (u && u.n[1] < 0.98) return 0.9; } let h = y, v = 0, p = 0; for (const d of [1, 2, 3, 4, 5.5, 7.5, 10, 13, 16.5, 20, 24]) { if (d >= lim) break; const r = w.ray([x + dx * d, h + 1.5, z + dz * d], [0, -1, 0], 60, true), g = r ? h + 1.5 - r.t : -99;
+    if (h - g > 6) return max(v, d < 21 ? 1 : 0.6); if (h - g > 3.2 && (!r || r.n[1] > 0.95)) v = max(v, 0.35); if (g - h > 0.2 * (d - p) && r.n[1] < 0.985) return max(v, d <= 5.5 ? 0.95 : d < 9 ? 0.6 : d < 21 ? 0.3 : 0.15); if (g - h > 0.4) break; h = g; p = d; }
   return v;
 }
 // danger of a spot: the average cost over the directions someone could actually hit it from. open: how much of the round it can be seen from
 function rateSpot(w, n) {
-  let s = 0, o = 0, worst = 0; for (let q = 0; q < 8; q++) { const dx = sin(q * PI / 4), dz = cos(q * PI / 4), r = w.ray([n.x, n.y + 1.2, n.z], [-dx, 0, -dz], 13.9, true), e = r ? clamp((r.t - 5) / 9, 0, 1) : 1; o += e; if (e > 0.05) { const c = e * shoveCost(w, n.x, n.y, n.z, dx, dz); s += c; worst = max(worst, c); } }
+  let s = 0, o = 0, worst = 0; for (let q = 0; q < 8; q++) { const dx = sin(q * PI / 4), dz = cos(q * PI / 4), r = w.ray([n.x, n.y + 1.2, n.z], [-dx, 0, -dz], 26, true), e = r ? clamp((r.t - 6) / 18, 0, 1) : 1; o += e; if (e > 0.05) { const c = e * shoveCost(w, n.x, n.y, n.z, dx, dz); s += c; worst = max(worst, c); } }
   n.danger = s / 8; n.open = o / 8; n.worst = worst;
 }
 function buildNav(w, bounds, killY) {
-  const S = 2, nodes = [], cols = new Map(), N = floor(bounds / S) + 2, key = (i, k) => (i + 200) * 1000 + k + 200;
+  const S = w.k > 1 ? 3 : 2, nodes = [], cols = new Map(), N = floor(bounds / S) + 2, key = (i, k) => (i + 200) * 1000 + k + 200;
   for (let i = -N; i <= N; i++) for (let k = -N; k <= N; k++) {
-    const x = i * S, z = k * S; let y = 40, list = null;
+    const x = i * S, z = k * S; let y = 46, list = null;
     for (let n = 0; n < 8; n++) { // every surface below, top to bottom
       let best = null; for (const b of w.boxes) { if (b.panel >= 0 || b.lo[0] > x || b.hi[0] < x || b.lo[2] > z || b.hi[2] < z || b.lo[1] > y) continue; const t = rayBox(b.c, b.R, b.h, [x, y, z], [0, -1, 0], 80); if (t > 0.01 && (!best || t < best.t)) { const s = rbSign, a = rbAxis; best = { t, ny: b.R[a + 3] * s, b }; } }
       if (w.T) { const h = w.hAt(x, z); if (h > -90 && h < y && (!best || y - h < best.t)) best = { t: y - h, ny: w.nAt(x, z)[1], b: { ...w.land, kind: w.nAt(x, z)[1] < 0.965 ? 'ramp' : 'land' } }; }
@@ -543,10 +557,10 @@ function buildNav(w, bounds, killY) {
       const L = cols.get(key(i + D[d][0], k + D[d][1])), len = S * (d < 4 ? 1 : 1.4142); let ok = null;
       if (L) for (const b of L) if (abs(b.y - a.y) < 0.62 * len + 0.2) {
         const o = [a.x, a.y + 0.85, a.z], dv = [b.x - a.x, b.y - a.y, b.z - a.z], l = hypot(...dv); if (w.ray(o, dv.map(v => v / l), l, true, 0.25)) continue;
-        let py = a.y, good = true; for (let q = 1; q <= 6 && good; q++) { const u = q / 6, m = w.ray([lerp(a.x, b.x, u), max(py, lerp(a.y, b.y, u)) + 0.8, lerp(a.z, b.z, u)], [0, -1, 0], 2.2, true); if (!m) { good = false; break; } const y = max(py, lerp(a.y, b.y, u)) + 0.8 - m.t; if (abs(y - py) > 0.36 * (len / 2) + 0.06) good = false; py = y; } if (!good) continue; ok = b; break; // no kerbs a tank cannot climb
+        let py = a.y, good = true; const qn = Math.ceil(len / 0.35); for (let q = 1; q <= qn && good; q++) { const u = q / qn, m = w.ray([lerp(a.x, b.x, u), max(py, lerp(a.y, b.y, u)) + 0.8, lerp(a.z, b.z, u)], [0, -1, 0], 2.2, true); if (!m) { good = false; break; } const y = max(py, lerp(a.y, b.y, u)) + 0.8 - m.t; if (abs(y - py) > 0.4) good = false; py = y; } if (!good) continue; ok = b; break; // no kerbs a tank cannot climb
       }
       if (ok) a.e.push(ok.i, len);
-      else if (d < 4) { const dn = w.ray([a.x + D[d][0] * S, a.y + 0.6, a.z + D[d][1] * S], [0, -1, 0], 3.2, true), side = w.ray([a.x, a.y + 0.85, a.z], [D[d][0], 0, D[d][1]], S * 1.1, true); if (!side && !dn) { a.edge = 0; } else if (side) a.wall = 0; }
+      else if (d < 4) { const dn = w.ray([a.x + D[d][0] * S, a.y + 0.6, a.z + D[d][1] * S], [0, -1, 0], 4.2, true), side = w.ray([a.x, a.y + 0.85, a.z], [D[d][0], 0, D[d][1]], S > 2 ? 2.7 : 2.2, true); if (!side && !dn) { a.edge = 0; } else if (side) a.wall = 0; }
     }
   }
   const nearN = p => { let b = null, bd = 1e9; for (const n of nodes) { const d = hypot(n.x - p[0], (n.y - p[1]) * 2, n.z - p[2]); if (d < bd) { bd = d; b = n; } } return b; };
@@ -564,7 +578,7 @@ function buildNav(w, bounds, killY) {
     const push = (i, f) => { let c = H.length; H.push([f, i]); while (c > 0) { const p = (c - 1) >> 1; if (H[p][0] <= f) break; H[c] = H[p]; H[p] = [f, i]; c = p; } };
     const pop = () => { const r = H[0], l = H.pop(); if (H.length) { let c = 0; for (;;) { let m = c * 2 + 1; if (m >= H.length) break; if (m + 1 < H.length && H[m + 1][0] < H[m][0]) m++; if (H[m][0] >= l[0]) break; H[c] = H[m]; c = m; } H[c] = l; } return r[1]; };
     g[a.i] = 0; fr[a.i] = -1; mk[a.i] = st; push(a.i, hv(a)); let it = 0;
-    while (H.length && it++ < 6000) { const i = pop(), n = nodes[i]; if (i === b.i) { const P = []; for (let c = i; c >= 0; c = fr[c]) P.push(nodes[c]); return P.reverse(); } if (n.closed === st) continue; n.closed = st; for (let e = 0; e < n.e.length; e += 2) { const m = n.e[e], q = nodes[m], c = g[i] + n.e[e + 1] * (1 + (q.edge < 2.1 ? danger : q.edge < 4.1 ? danger * 0.35 : 0) + (q.wall < 2.1 ? 0.6 : 0) + q.tight * 3 + q.belt * 0.35 + rate(q).danger * danger * 1.3); if (mk[m] !== st || c < g[m] - 1e-6) { mk[m] = st; g[m] = c; fr[m] = i; push(m, c + hv(q)); } } }
+    while (H.length && it++ < 9000) { const i = pop(), n = nodes[i]; if (i === b.i) { const P = []; for (let c = i; c >= 0; c = fr[c]) P.push(nodes[c]); return P.reverse(); } if (n.closed === st) continue; n.closed = st; for (let e = 0; e < n.e.length; e += 2) { const m = n.e[e], q = nodes[m], c = g[i] + n.e[e + 1] * (1 + (q.edge < 2.1 ? danger : q.edge < 4.1 ? danger * 0.35 : 0) + (q.wall < 2.1 ? 0.6 : 0) + q.tight * 3 + q.belt * 0.35 + rate(q).danger * danger * 0.4); if (mk[m] !== st || c < g[m] - 1e-6) { mk[m] = st; g[m] = c; fr[m] = i; push(m, c + hv(q)); } } }
     return null;
   };
   return nav;
@@ -575,7 +589,7 @@ class Tank extends Body {
   constructor(id, team, name) {
     super(TANK); this.id = id; this.team = team; this.name = name; this.color = TEAMS[team % 4].c; this.bot = null; this.human = null;
     this.in = { th: 0, st: 0, ay: 0, ap: 0, fire: 0, turbo: 0 }; this.ty = 0; this.tp = 0; this.sus = new Float64Array(10); this.con = new Uint8Array(10); this.roll = [0, 0]; this.track = [0, 0];
-    this.alive = false; this.wait = 0; this.hp = 100; this.ammo = T.rack; this.load = 0; this.cool = 0; this.boost = 1; this.boosting = 0; this.shield = 0; this.air = 0; this.peak = 0; this.shock = 0; this.flip = 0; this.by = -1; this.byT = 0; this.byN = 0; this.airHit = 0;
+    this.alive = false; this.wait = 0; this.hp = 100; this.ammo = T.rack; this.pad = 0; this.cool = 0; this.boost = 1; this.boosting = 0; this.shield = 0; this.air = 0; this.peak = 0; this.shock = 0; this.flip = 0; this.by = -1; this.byT = 0; this.byN = 0; this.airHit = 0;
     this.pts = 0; this.kills = 0; this.deaths = 0; this.moons = 0; this.streak = 0; this.shots = 0; this.hits = 0; this.pad = 0; this.wheels = 0; this.dmgV = 0; this.dmgT = 0; this.tube = 0;
   }
   fwd() { return [this.R[2], this.R[5], this.R[8]]; }
@@ -588,7 +602,7 @@ const frozen0 = g => g.start > 0;
 class Game {
   constructor(o = {}) {
     this.o = { arena: 'skyhook', teams: 2, ffa: false, size: 3, bots: true, skill: 1, limit: 20, time: 480, seed: 1, authority: true, ...o };
-    this.A = ARENAS[this.o.arena]; this.rnd = rng(this.o.seed); this.world = new World(); this.A.build(this.world); this.world.finish(); this.g = this.A.g; this.killY = this.A.killY;
+    this.A = ARENAS[this.o.arena]; this.rnd = rng(this.o.seed); this.world = new World(this.A.k, this.A.ky); this.A.build(this.world); this.world.finish(); this.g = this.A.g; this.killY = this.A.killY;
     this.tanks = []; this.missiles = []; this.events = []; this.t = 0; this.mid = 1; this.score = [0, 0, 0, 0]; this.over = false; this.winner = -1; this.start = o.countdown ?? 3; this.left = this.o.time; this.authority = this.o.authority; this.nav = null; this.lead = -1;
   }
   ev(type, d) { this.events.push({ type, ...d }); }
@@ -598,7 +612,7 @@ class Game {
   spawnSet(t) { const S = this.world.spawns; return this.o.ffa ? [].concat(...S) : S[this.o.teams === 2 ? t.team * 2 : t.team]; }
   place(t, sp) {
     if (!sp) { const L = this.spawnSet(t); let bs = -1e9; for (const s of L) { let d = this.rnd() * 4; for (const o of this.tanks) if (o !== t && o.alive) { const q = dist(o.p, s.p); d += q < 5 ? -60 : this.foes(t, o) ? min(q, 45) * 0.35 : 0; } if (d > bs) { bs = d; sp = s; } } }
-    t.p = sp.p.slice(); t.q = qyaw(sp.yaw); t.v = [0, 0, 0]; t.w = [0, 0, 0]; t.sync(); t.in.ay = sp.yaw; t.in.ap = 0; t.ty = 0; t.tp = 0; t.alive = true; t.hp = 100; t.ammo = T.rack; t.load = 0; t.cool = 0.3; t.boost = 1; t.boosting = 0; t.shield = T.shield; t.air = 0; t.peak = t.p[1]; t.shock = 0; t.flip = 0; t.by = -1; t.byT = 0; t.byN = 0; t.airHit = 0; t.dmgV = 0; t.clamp = 0; t.clampT = T.clampFor; t.vy0 = 0; t.fly = null; t.launch = 0; t.soft = 0; t.softT = 0; t.spawnN = (t.spawnN || 0) + 1; this.ev('spawn', { id: t.id, p: t.p.slice(), yaw: sp.yaw });
+    t.p = sp.p.slice(); t.q = qyaw(sp.yaw); t.v = [0, 0, 0]; t.w = [0, 0, 0]; t.sync(); t.in.ay = sp.yaw; t.in.ap = 0; t.ty = 0; t.tp = 0; t.alive = true; t.hp = 100; t.ammo = T.rack; t.pad = 0; t.cool = 0.3; t.boost = 1; t.boosting = 0; t.shield = T.shield; t.air = 0; t.peak = t.p[1]; t.shock = 0; t.flip = 0; t.by = -1; t.byT = 0; t.byN = 0; t.airHit = 0; t.dmgV = 0; t.vy0 = 0; t.fly = null; t.launch = 0; t.soft = 0; t.softT = 0; t.spawnN = (t.spawnN || 0) + 1; this.ev('spawn', { id: t.id, p: t.p.slice(), yaw: sp.yaw });
   }
   step(dt = T.dt) {
     this.t += dt; if (this.start > 0) { const a = Math.ceil(this.start); this.start -= dt; if (this.start <= 0) this.ev('go', {}); else if (Math.ceil(this.start) !== a) this.ev('count', { n: Math.ceil(this.start) }); }
@@ -659,19 +673,18 @@ class Game {
     } else { const d = 1 - 1.6 * dt; t.w[0] *= d; t.w[1] *= d; t.w[2] *= d; }
     if (this.wind) { const k = n > 3 ? 0.22 : 1; t.v[0] += this.wind[0] * k * dt; t.v[2] += this.wind[1] * k * dt; }
     if (n > 1 && (t.jumpT = (t.jumpT || 0) - dt) <= 0) for (const j of this.world.jumps) if (hypot(t.p[0] - j.p[0], t.p[2] - j.p[2]) < j.r && abs(t.p[1] - j.p[1]) < 1.8) { // launch pad: a ballistic arc to the target
-      const dy = j.to[1] + 0.7 - t.p[1], h = max(0, dy) + 4.5, vy = sqrt(2 * this.g * h), T2 = vy / this.g + sqrt(2 * (h - dy) / this.g); t.v = [(j.to[0] - t.p[0]) / T2, vy, (j.to[2] - t.p[2]) / T2]; t.w = [0, 0, 0]; t.p[1] += 0.25; t.jumpT = 1; t.soft = 1; t.shock = 0; this.ev('jump', { id: t.id, p: j.p.slice() }); break; }
-    if (t.shock > 0.1 && !t.kicked && n > 1 && (t.kt = (t.kt | 0) + 1) % 3 === 0) this.slideKick(t);
+      const dy = j.to[1] + 0.7 - t.p[1], h = max(0, dy) + 4.5 + hypot(j.to[0] - t.p[0], j.to[2] - t.p[2]) * 0.07, vy = sqrt(2 * this.g * h), T2 = vy / this.g + sqrt(2 * (h - dy) / this.g); t.v = [(j.to[0] - t.p[0]) / T2, vy, (j.to[2] - t.p[2]) / T2]; t.w = [0, 0, 0]; t.p[1] += 0.25; t.jumpT = 1; t.soft = 1; t.shock = 0; this.ev('jump', { id: t.id, p: j.p.slice() }); break; }
     // stuck on its back: righting jets
     if (R[4] < 0.35 && hypot(t.v[0], t.v[1], t.v[2]) < 3.5) { t.flip += dt; if (t.flip > 0.85 && !frozen) { t.flip = -0.7; const ax = cross([R[1], R[4], R[7]], [0, 1, 0]); let a = hypot(...ax) > 0.12 ? norm(ax) : [R[2], R[5], R[8]]; t.v[1] += sqrt(2 * this.g * 2.3); const s = 3.3 * sqrt(this.g / 16); t.w = [a[0] * s, a[1] * s, a[2] * s]; this.ev('jets', { id: t.id }); } } else if (n < 5 && t.air < 0.4 && R[4] >= 0.35 && hypot(t.v[0], t.v[1], t.v[2]) < 1.2 && !frozen) { // hung up on a lip: hop toward the side that has floor
       t.hung = (t.hung || 0) + dt; if (t.hung > 0.9) { t.hung = -0.6; let x = 0, z = 0; for (let i = 0; i < 8; i++) { const a = i * PI / 4, h = this.world.ray([t.p[0] + sin(a) * 2.6, t.p[1] + 1.4, t.p[2] + cos(a) * 2.6], [0, -1, 0], 3.6, true); if (h) { x += sin(a); z += cos(a); } } const l = hypot(x, z) || 1; t.v[0] += x / l * 4.6; t.v[2] += z / l * 4.6; t.v[1] += sqrt(2 * this.g * 1.5); this.ev('jets', { id: t.id }); }
     } else { t.hung = min(0, (t.hung || 0) + dt); if (t.flip > 0) t.flip = 0; else if (t.flip < 0) t.flip = min(0, t.flip + dt); }
     // rack and trigger
-    if (t.cool > 0) t.cool -= dt; if (t.ammo < T.rack && (t.load += dt) >= T.reload) { t.load = 0; t.ammo++; this.ev('load', { id: t.id }); }
-    if (I.fire && !frozen && !this.over && t.cool <= 0) { if (t.ammo > 0) { if (this.authority) this.fire(t); else if (t.local) { t.cool = T.cooldown; t.ammo--; this.ev('muzzle', { id: t.id, tube: t.tube }); t.tube = (t.tube + 1) & 3; } } else if (!t.dry) { t.dry = 1; this.ev('dry', { id: t.id }); } } if (!I.fire) t.dry = 0;
+    if (t.cool > 0) t.cool -= dt;
+    if (I.fire && !frozen && !this.over && t.cool <= 0) { if (t.ammo > 0) { if (this.authority) this.fire(t); else if (t.local) { t.cool = T.cooldown; t.ammo--; this.ev('muzzle', { id: t.id, tube: t.tube }); if (!t.ammo) this.ev('empty', { id: t.id }); t.tube = (t.tube + 1) & 3; } } else if (!t.dry) { t.dry = 1; this.ev('dry', { id: t.id }); } } if (!I.fire) t.dry = 0;
   }
   muzzle(t, tube) { const c = cos(t.ty), s = sin(t.ty), sx = (tube & 1 ? -1 : 1) * 1.06, y = tube & 2 ? 0.42 : 0.16, z = 1.0, x = sx * c + z * s, zz = -sx * s + z * c, o = mv(t.R, TANK.turret[0] + x, TANK.turret[1] + y, TANK.turret[2] + zz); return [t.p[0] + o[0], t.p[1] + o[1], t.p[2] + o[2]]; }
   fire(t) {
-    t.cool = T.cooldown; t.ammo--; t.shots++; t.shield = 0; const a = t.aim(), tp = t.turretPos(), hit = this.sight(tp, a, 90, t), far = hit ? max(8, hit.t) : 90, to = [tp[0] + a[0] * far, tp[1] + a[1] * far, tp[2] + a[2] * far]; let m = this.muzzle(t, t.tube);
+    t.cool = T.cooldown; t.ammo--; t.shots++; if (!t.ammo) this.ev('empty', { id: t.id }); t.shield = 0; const a = t.aim(), tp = t.turretPos(), hit = this.sight(tp, a, 170, t), far = hit ? max(8, hit.t) : 170, to = [tp[0] + a[0] * far, tp[1] + a[1] * far, tp[2] + a[2] * far]; let m = this.muzzle(t, t.tube);
     const from = [t.p[0], m[1], t.p[2]], d0 = norm([m[0] - from[0], 0, m[2] - from[2]]), bl = this.world.ray(from, d0, dist(from, m), true); if (bl) m = [from[0] + d0[0] * max(0, bl.t - 0.3), m[1], from[2] + d0[2] * max(0, bl.t - 0.3)];
     const d = norm([to[0] - m[0], to[1] - m[1], to[2] - m[2]]), ms = { id: this.mid++, by: t.id, p: m.slice(), d, v: T.missileSpeed, life: T.missileLife, tube: t.tube }; this.missiles.push(ms); t.tube = (t.tube + 1) & 3;
     t.impulse(-a[0] * 7, -a[1] * 7, -a[2] * 7, m[0] - t.p[0], (m[1] - t.p[1]) * 0.5, m[2] - t.p[2]);
@@ -686,20 +699,25 @@ class Game {
       for (const t of this.tanks) { if (!t.alive || t.id === m.by && m.life > T.missileLife - 0.25) continue; const k = this.rayTank(t, m.p, m.d, best, 0.22); if (k >= 0) { best = k; tank = t; } }
       for (let k = 0; k < 3; k++) m.p[k] += m.d[k] * best; m.life -= dt;
       if (tank || h || m.life <= 0) { this.missiles.splice(i, 1); if (this.authority) this.boom(m, tank, n); else this.ev('stop', { m: m.id }); }
-      else if (abs(m.p[0]) > 160 || abs(m.p[2]) > 160 || m.p[1] < -60 || m.p[1] > 130) this.missiles.splice(i, 1);
+      else if (abs(m.p[0]) > 300 || abs(m.p[2]) > 300 || m.p[1] < -90 || m.p[1] > 160) this.missiles.splice(i, 1);
     }
   }
-  // a shoved tank that slides into a ramp gets thrown too, by the speed it still has
-  slideKick(t) {
-    const v = hypot(t.v[0], t.v[2]); if (v < 7) return; const sx = t.v[0] / v, sz = t.v[2] / v, r = this.rampAhead([t.p[0] + sx * 0.4, t.p[1], t.p[2] + sz * 0.4], sx, sz); if (r.k < 0.6) return;
-    t.kicked = 1; const th = Math.atan(r.slope) + 0.1, V = min(T.rampMax, v * T.slideRamp * min(1, sqrt(this.g / 16) * 1.12)); t.v = [sx * cos(th) * V, sin(th) * V, sz * cos(th) * V]; t.p[1] += 0.12; t.launch = 0.3; t.fly = { p: t.p.slice(), by: t.by }; if (this.authority) this.ev('launch', { id: t.id, by: t.by, p: t.p.slice(), k: 0.6 });
+  // The ramp that matters to a tank at p shoved along (sx, sz): the one it stands on, or one it is about to be pushed up.
+  // k: how much it counts, 0 to 1. al: 1 straight up the slope, 0 across it, -1 down it.
+  rampAt(p, sx, sz) {
+    const w = this.world, D = [0, -1, 0], g = w.ray([p[0], p[1] + 1.2, p[2]], D, 4, true), look = n => { const h = hypot(n[0], n[2]); return n[1] > 0.55 && h / n[1] > T.rampSlope ? { ux: -n[0] / h, uz: -n[2] / h, slope: h / n[1] } : null; };
+    let r = g && look(g.n); if (r) return { ...r, k: 1, al: r.ux * sx + r.uz * sz, on: 1 };
+    const base = g ? p[1] + 1.2 - g.t : p[1] - 0.95; let best = null;
+    for (let a = 0; a < 16; a++) { const dx = sin(a * PI / 8), dz = cos(a * PI / 8), c = dx * sx + dz * sz; if (c < 0.3) continue; let py = base;
+      for (const d of [1.7, 2.5, 3.3, 4.1, 4.9, 5.7, 6.5]) { const h = w.ray([p[0] + dx * d, base + 2.2, p[2] + dz * d], D, 5, true); if (!h || h.t < 0.01) break; r = look(h.n); if (r) { if (dx * r.ux + dz * r.uz > 0.3) { const k = clamp((T.rampReach - d) / 2.4, 0, 1) * clamp((c - 0.3) / 0.3, 0, 1); if (k > 0.2 && (!best || k > best.k)) best = { ...r, k, al: max(0.2, r.ux * sx + r.uz * sz), on: 0 }; } break; } const y = base + 2.2 - h.t; if (abs(y - py) > 0.5) break; py = y; } }
+    return best;
   }
-  // how much of a ramp a tank at p would be shoved into: k 0..1, and its slope. Touching counts in full, a gap fades it out
-  rampAhead(p, sx, sz) {
-    const Y = p[1] + 2.4, H = [], G = [], S = 0.45; for (let i = 0; i <= 14; i++) { const h = this.world.ray([p[0] + sx * i * S, Y, p[2] + sz * i * S], [0, -1, 0], 7, true); if (!h) break; H.push(Y - h.t); G.push(hypot(h.n[0], h.n[2]) / max(0.2, h.n[1])); }
-    for (let i = 0; i + 1 < H.length; i++) { const a = (H[i + 1] - H[i]) / S; if (a > 1.7) return { k: 0, slope: 0 }; if (a < 0.12) continue; // first rise ahead: is it a ramp, and how close?
-      let slope = 0, steep = 0.1; for (let j = i; j + 2 < H.length && j < i + 4; j++) { const q = (H[j + 2] - H[j]) / (2 * S); if (q > 1.7) return { k: 0, slope: 0 }; if (q > slope) { slope = q; steep = max(G[j + 1], q); } } const near = clamp((4.7 - i * S) / 1.2, 0, 1), k = near * clamp((slope - 0.12) / 0.22, 0, 1); return k > 0.45 ? { k, slope, best: k * clamp((3.3 - i * S) / 0.9, 0, 1) * clamp((slope / steep - 0.75) / 0.2, 0, 1) } : { k: 0, slope: 0 }; } // best: touching the ramp and hit straight up it
-    return { k: 0, slope: 0 };
+  // speed that carries a tank `flight` half-widths of this map when thrown at a good angle
+  throwV() { return this._tv || (this._tv = sqrt(min(190, T.flight * this.A.bounds) * this.g / sin(2 * 0.72))); }
+  throwTank(t, sx, sz, r, pow, by) { // returns the change in velocity
+    const up = max(0, r.al), dn = max(0, -r.al), P = pow * lerp(0.6, 1, r.k) * lerp(lerp(0.88, 1, up), 0.75, dn), el = lerp(lerp(0.62, 0.72, up), 0.46, dn), V = this.throwV() * P, L = [sx * cos(el) * V, sin(el) * V, sz * cos(el) * V];
+    t.p[1] += 0.2; t.launch = 0.4; t.fly = { p: t.p.slice(), by }; const ax = [sz, 0, -sx], tw = (this.rnd() - 0.35) * 4.5 * P, ro = (this.rnd() - 0.5) * 3.4 * P; for (let k = 0; k < 3; k++) t.w[k] += -ax[k] * tw + [sx, 0, sz][k] * ro;
+    this.ev('launch', { id: t.id, by, p: t.p.slice(), k: P, o: P > 0.7 ? 1 : 0 }); return [0, 1, 2].map(k => L[k] - t.v[k] * 0.7);
   }
   braced(t, sx, sz) { // is something solid right behind the tank?
     const R = t.R, reach = abs(R[0] * sx + R[6] * sz) * 1.52 + abs(R[2] * sx + R[8] * sz) * 2.12 + 0.75, h = this.world.ray([t.p[0], t.p[1] + 0.12, t.p[2]], [sx, 0, sz], reach, true); return !!h && abs(h.n[1]) < 0.35 && h.n[0] * sx + h.n[2] * sz < -0.72;
@@ -710,12 +728,11 @@ class Game {
       if (!t.alive) continue; let dv = null, spin = 0, r = [0, 0, 0]; const air = t.wheels === 0 && t.air > 0.18;
       if (t === tank) { const flat = hypot(m.d[0], m.d[2]) || 1, sh = T.shove; dv = [m.d[0] * sh, m.d[1] * sh * 0.75 + T.lift * (1 - 0.5 * abs(m.d[1])), m.d[2] * sh]; if (m.d[1] < -0.35 && t.wheels) { dv[1] = max(dv[1], 1.5); dv[0] *= 1 / max(flat, 0.6); dv[2] *= 1 / max(flat, 0.6); } spin = T.spin; r = [P[0] - t.p[0], P[1] - t.p[1], P[2] - t.p[2]]; }
       else { const d = dist(t.p, P); if (d < T.splashR + 1.2) { const k = clamp(1 - (d - 1.2) / T.splashR, 0, 1), s = T.splash * k * (t.id === m.by ? 0.85 : 1); if (s < 0.6) continue; const u = norm([t.p[0] - P[0], t.p[1] - P[1] + 1.1, t.p[2] - P[2]]); dv = [u[0] * s, u[1] * s, u[2] * s]; spin = T.spin * 0.6; r = [-u[0] * 1.4, -u[1] * 0.8, -u[2] * 1.4]; } }
-      if (!dv) continue; if (t.shield > 0 || t.clamp >= 1) { hits.push({ id: t.id, dv: [0, 0, 0], w: [0, 0, 0], block: t.shield > 0 ? 1 : 3 }); continue; }
+      if (!dv) continue; if (t.shield > 0) { hits.push({ id: t.id, dv: [0, 0, 0], w: [0, 0, 0], block: 1 }); continue; }
       const hz = hypot(dv[0], dv[2]); if (t.wheels > 2 && hz > 2.5 && this.braced(t, dv[0] / hz, dv[2] / hz)) { t.shock = max(t.shock, 0.25); for (let k = 0; k < 3; k += 2) t.v[k] += dv[k] * 0.12; hits.push({ id: t.id, dv: dv.map(v => v * 0.12), w: [0, 0, 0], block: 2 }); continue; } // backed onto a wall: nowhere to go
-       t.fly = null; t.kicked = 0;
-      if (t.wheels > 0 && hz > 2.5) { // against a ramp the shove turns into a launch
-        const sx = dv[0] / hz, sz = dv[2] / hz, r2 = this.rampAhead(t.p, sx, sz);
-        if (r2.k > 0.02) { const th = Math.atan(r2.slope) + 0.13 + 0.07 * r2.best, V = hypot(dv[0], dv[1], dv[2]) * lerp(1, lerp(T.ramp, T.rampBest, r2.best) * min(1, sqrt(this.g / 16) * 1.12), r2.k), L = [sx * cos(th) * V, sin(th) * V, sz * cos(th) * V]; for (let k = 0; k < 3; k++) dv[k] = lerp(dv[k], L[k], r2.k); const vx = t.v[0] + dv[0], vy = t.v[1] + dv[1], vz = t.v[2] + dv[2], q = hypot(vx, vy, vz); if (q > T.rampMax) for (let k = 0; k < 3; k++) dv[k] -= [vx, vy, vz][k] * (1 - T.rampMax / q); t.p[1] += 0.14 * r2.k; t.launch = 0.35 * r2.k; t.kicked = 1; { t.fly = { p: t.p.slice(), by: m.by }; const ax = [sz, 0, -sx], tw = (this.rnd() - 0.35) * 2.6 * r2.k * (1 + r2.best), ro = (this.rnd() - 0.5) * 2.4 * r2.k; for (let k = 0; k < 3; k++) t.w[k] += -ax[k] * tw + [sx, 0, sz][k] * ro; this.ev('launch', { id: t.id, by: m.by, p: t.p.slice(), k: r2.k, o: r2.best }); } }
+       t.fly = null;
+      if (t.wheels > 0 && hz > 2.5) { // on a ramp, or pushed at one, the shove turns into a launch
+        const sx = dv[0] / hz, sz = dv[2] / hz, r2 = this.rampAt(t.p, sx, sz); if (r2) dv = this.throwTank(t, sx, sz, r2, min(1, 0.5 + hypot(dv[0], dv[1], dv[2]) / 24), m.by);
       }
       const w0 = t.w.slice(); t.v[0] += dv[0]; t.v[1] += dv[1]; t.v[2] += dv[2]; const s = spin / t.im * 0.32; t.twist((r[1] * dv[2] - r[2] * dv[1]) * s, (r[2] * dv[0] - r[0] * dv[2]) * s, (r[0] * dv[1] - r[1] * dv[0]) * s);
       t.soft = 0; t.shock = T.shockTime * (t === tank ? 1 : 0.6); const friend = t.id !== m.by && !this.foes(by, t);
@@ -737,10 +754,9 @@ class Game {
   }
   after(t, dt) {
     if (t.wheels === 0) { t.air += dt; t.peak = max(t.peak, t.p[1]); } else { t.air = 0; t.peak = t.p[1]; if (t.wheels > 3 && t.airHit) t.airHit = 0; }
-    if (t.p[1] < this.killY || hypot(t.p[0], t.p[2]) > 190 || this.A.out && max(abs(t.p[0]), abs(t.p[2])) > this.A.out) { if (this.authority) this.kill(t, 'void'); return; }
-    t.pad = 0; for (const p of this.world.pads) if (abs(t.p[1] - p.p[1]) < 2.2 && hypot(t.p[0] - p.p[0], t.p[2] - p.p[2]) < p.r) { t.pad = 1; if (this.authority) { if (t.ammo < T.rack || t.boost < 0.55) this.ev('refill', { id: t.id }); t.ammo = T.rack; t.load = 0; t.hp = min(100, t.hp + 26 * dt); } t.boost = max(t.boost, min(1, t.boost + dt * 1.6)); }
-    // a tank parked on a pad clamps down: nothing moves it until it drives, fires, or the clamps let go
-    const I = t.in, was = t.clamp >= 1; if (t.pad && t.wheels > 4 && t.clampT > 0 && t.shock <= 0 && hypot(t.v[0], t.v[2]) < 1.2 && abs(I.th) < 0.05 && abs(I.st) < 0.05 && !I.fire && !I.turbo) { t.clamp = min(1, t.clamp + dt / T.clampIn); if (t.clamp >= 1) { t.clampT -= dt; if (!was) this.ev('clamp', { id: t.id }); if (t.clampT <= 0) t.clamp = 0; } } else { t.clamp = 0; if (!t.pad) t.clampT = min(T.clampFor, t.clampT + dt * 0.5); }
+    if (t.p[1] < this.killY || hypot(t.p[0], t.p[2]) > 340 || this.A.out && max(abs(t.p[0]), abs(t.p[2])) > this.A.out) { if (this.authority) this.kill(t, 'void'); return; }
+    // the only way to get missiles back: drive over a pad. It fills the rack the moment a tank rolls on, gives no protection, and works again once the tank has left it
+    { const was = t.pad; t.pad = 0; for (const p of this.world.pads) if (abs(t.p[1] - p.p[1]) < 2.2 && hypot(t.p[0] - p.p[0], t.p[2] - p.p[2]) < p.r) t.pad = 1; if (t.pad && !was && (t.ammo < T.rack || t.hp < 100 || t.boost < 0.6)) { t.ammo = T.rack; t.boost = 1; if (this.authority) t.hp = 100; this.ev('refill', { id: t.id, p: t.p.slice() }); } }
     if (!isFinite(t.p[0] + t.p[1] + t.p[2] + t.q[0])) this.place(t);
   }
   kill(t, how) {

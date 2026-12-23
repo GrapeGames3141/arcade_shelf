@@ -20,7 +20,7 @@ const Bake = {
   },
   landTex(world, alb) { // height in alpha, reflected color in rgb; no red means nothing grows there
     const T = world.T; if (this.lt) gl.deleteTexture(this.lt); const n = T ? T.n : 1, d = new Float32Array(n * n * 4); if (T) { for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) { const o = k * n + i, h = T.H[o], c = T.tint ? T.tint(h) : [1, 1, 1]; d.set([alb[0] * c[0], alb[1] * c[1], alb[2] * c[2], h], o * 4); }
-      const bare = (x, z, r) => { for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) if (Math.hypot(i * T.step - T.half - x, k * T.step - T.half - z) < r) d[(k * n + i) * 4] = 0; }; for (const p of world.pads) bare(p.p[0], p.p[2], 3.1); for (const b of world.boxes) if (b.kind === 'crate' || b.kind === 'rock') bare(b.c[0], b.c[2], Math.max(b.h[0], b.h[2]) + 0.2); }
+      const bare = (x, z, r) => { for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) if (Math.hypot(i * T.step - T.half - x, k * T.step - T.half - z) < r) d[(k * n + i) * 4] = 0; }; for (const p of world.pads) bare(p.p[0], p.p[2], p.r); for (const b of world.boxes) if (b.kind === 'crate' || b.kind === 'rock') bare(b.c[0], b.c[2], Math.max(b.h[0], b.h[2]) + 0.2); }
     const t = this.lt = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + UNIT.tLand); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, n, n, 0, gl.RGBA, gl.FLOAT, d); for (const [k, v] of [['MIN_FILTER', gl.LINEAR], ['MAG_FILTER', gl.LINEAR], ['WRAP_S', gl.CLAMP_TO_EDGE], ['WRAP_T', gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], v); this.landU = T ? [n * T.step / 2, T.lo, T.hi, 1] : [1, 0, 0, 0]; // texel centres sit on the grid points
   },
   sky(kind, sun, sunK, S) {

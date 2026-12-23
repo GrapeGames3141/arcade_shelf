@@ -9,9 +9,9 @@ for (const a of Object.keys(Core.ARENAS)) {
 }
 { // shove on flat ground
   const g = new Game({ arena: 'skyhook', teams: 2, countdown: 0 }); const a = g.addTank(0, 'a'), b = g.addTank(1, 'b'); const put = (t, x, y, z, yaw) => { g.place(t, { p: [x, y, z], yaw }); t.shield = 0; };
-  put(a, -3, 1, 10, Math.PI / 2); put(b, 9, 1, 10, 0); for (let i = 0; i < 120; i++) g.step(); b.shield = 0; a.in.ay = Math.PI / 2; a.in.fire = 1; g.step(); a.in.fire = 0; let mx = 0, my = 0; const x0 = b.p[0];
+  put(a, -5, 1, 28, Math.PI / 2); put(b, 7, 1, 28, 0); for (let i = 0; i < 120; i++) g.step(); b.shield = 0; a.in.ay = Math.PI / 2; a.in.fire = 1; g.step(); a.in.fire = 0; let mx = 0, my = 0; const x0 = b.p[0];
   for (let i = 0; i < 300; i++) { g.step(); my = Math.max(my, b.p[1]); if (i % 30 === 0) console.log('  t', (i / 120).toFixed(2), 'b', b.p.map(v => v.toFixed(1)).join(), 'v', b.v.map(v => v.toFixed(1)).join(), 'up', b.R[4].toFixed(2), 'alive', b.alive); }
   console.log('slid', (b.p[0] - x0).toFixed(1), 'peak', my.toFixed(1), g.events.map(e => e.type).join(' '));
   // shoved up a ramp
-  put(b, 14, 2.2, 14, Math.PI * 1.25); put(a, 26.5, 2.6, 26.5, Math.PI * 1.25); for (let i = 0; i < 100; i++) g.step(); b.shield = 0; a.ammo = 4; a.in.ay = Math.PI * 1.25; a.in.ap = 0.02; my = 0; g.events.length = 0; for (let i = 0; i < 480; i++) { a.in.fire = i < 60 ? 1 : 0; g.step(); my = Math.max(my, b.p[1]); if (i % 40 === 0) console.log('  ramp', b.p.map(v => v.toFixed(1)).join(), 'hp', b.hp.toFixed(0), b.alive); } console.log('ramp peak', my.toFixed(1), g.events.map(e => e.type + (e.v ? e.v.toFixed?.(0) : '')).join(' '));
+  put(b, 25, 3.8, 25, Math.PI * 1.25); put(a, 34, 2, 34, Math.PI * 1.25); for (let i = 0; i < 100; i++) g.step(); b.shield = 0; a.ammo = 6; a.in.ay = Math.PI * 1.25; a.in.ap = 0.02; my = 0; g.events.length = 0; for (let i = 0; i < 480; i++) { a.in.fire = i < 60 ? 1 : 0; g.step(); my = Math.max(my, b.p[1]); if (i % 40 === 0) console.log('  ramp', b.p.map(v => v.toFixed(1)).join(), 'hp', b.hp.toFixed(0), b.alive); } console.log('ramp peak', my.toFixed(1), g.events.map(e => e.type + (e.v ? e.v.toFixed?.(0) : '')).join(' '));
 }

@@ -61,7 +61,8 @@ class Mesh {
   mat(layer, paint = 0, glow = 0, wear = 0) { this.m = [layer, paint, glow, wear]; return this; }
   col(r, g, b, a = 1) { this.c = [r, g, b, a]; return this; }
   at(x, y, z, R) { this.T = { p: [x, y, z], R: R || null }; return this; }
-  vert(p, n, u, v) { if (this.T) { const R = this.T.R; if (R) { p = mv(R, ...p); n = mv(R, ...n); } p = [p[0] + this.T.p[0], p[1] + this.T.p[1], p[2] + this.T.p[2]]; } this.v.push([p, n, u, v, this.m, this.c]); return this.n++; }
+  // L: size of whatever at() places. S: stretches everything drawn, for scenery laid out in design meters
+  vert(p, n, u, v) { if (this.L) p = p.map(q => q * this.L); if (this.T) { const R = this.T.R; if (R) { p = mv(R, ...p); n = mv(R, ...n); } p = [p[0] + this.T.p[0], p[1] + this.T.p[1], p[2] + this.T.p[2]]; } if (this.S) { const S = this.S; p = [p[0] * S[0], p[1] * S[1], p[2] * S[2]]; n = norm([n[0] / S[0], n[1] / S[1], n[2] / S[2]]); u *= S[0]; v *= S[0]; } this.v.push([p, n, u, v, this.m, this.c]); return this.n++; }
   face(pts, uvs, nn) { // convex polygon, counter-clockwise from outside
     const n = nn || norm(cross([pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]], [pts[2][0] - pts[0][0], pts[2][1] - pts[0][1], pts[2][2] - pts[0][2]]));
     const a = pts.map((p, k) => this.vert(p, n, uvs ? uvs[k][0] : Math.abs(n[0]) > 0.7 ? p[2] : p[0], uvs ? uvs[k][1] : Math.abs(n[1]) > 0.7 ? p[2] : p[1])); for (let k = 2; k < a.length; k++) this.i.push(a[0], a[k - 1], a[k]); return this;

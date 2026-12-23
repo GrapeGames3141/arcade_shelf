@@ -10,30 +10,29 @@ class Bot {
   constructor(g, t, skill) { this.g = g; this.t = t; this.s = SKILL[clamp(skill, 0, 2)]; this.skill = skill; this.next = 0; this.path = null; this.pi = 0; this.target = null; this.seen = 0; this.goalT = 0; this.stuck = 0; this.back = 0; this.err = [0, 0]; this.errT = [0, 0]; this.errN = 0; this.gap = 0; this.value = 0; this.los = false; this.spawnN = -1; this.wander = g.rnd() * 9; this.bold = g.rnd() * 0.5; this.dodgeT = 0; this.dth = 0; }
   // how dangerous it would be for a tank at p to be pushed along dir: open drops and up-ramps score high
   risk(p, dir) {
-    const g = this.g, l = hypot(dir[0], dir[2]) || 1, dx = dir[0] / l, dz = dir[2] / l; let y = p[1], v = 0;
-    for (let i = 1; i <= 6; i++) { const s = i * 2.6, x = p[0] + dx * s, z = p[2] + dz * s, h = g.world.ray([x, y + 2.2, z], [0, -1, 0], 60, true), gy = h ? y + 2.2 - h.t : -99; if (gy > y + 1.9) break; if (y - gy > 4.5) { v = max(v, (1.15 - s / 18) * (y - gy > 9 ? 1 : 0.75)); break; } if (gy - y > 0.5) v = max(v, s < 6 ? 0.95 : s < 9 ? 0.55 : 0.3); y = gy; }
+    const g = this.g, l = hypot(dir[0], dir[2]) || 1, dx = dir[0] / l, dz = dir[2] / l; let y = p[1], v = 0; { const u = g.world.ray([p[0], p[1] + 1, p[2]], [0, -1, 0], 3.4, true); if (u && u.n[1] < 0.98) return 0.95; } // standing on a ramp: any hit throws it
+    for (let i = 1; i <= 9; i++) { const s = i * 2.5, x = p[0] + dx * s, z = p[2] + dz * s, h = g.world.ray([x, y + 2.2, z], [0, -1, 0], 60, true), gy = h ? y + 2.2 - h.t : -99; if (gy > y + 1.9) break; if (y - gy > 6) { v = max(v, (1.12 - s / 40) * (y - gy > 10 ? 1 : 0.6)); break; } if (gy - y > 0.5) v = max(v, s < 7 ? 0.95 : s < 10 ? 0.6 : 0.4); y = gy; }
     return min(1, v);
   }
   see(a, b) { const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = hypot(...d); return !this.g.world.ray(a, [d[0] / l, d[1] / l, d[2] / l], l, true); }
   pickTarget() {
     const g = this.g, t = this.t, me = t.turretPos(); let best = null, bs = -1e9;
     for (const o of g.tanks) {
-      if (!o.alive || !g.foes(t, o)) continue; const d = dist(t.p, o.p), los = d < 80 && this.see(me, [o.p[0], o.p[1] + 0.5, o.p[2]]);
-      let s = -d * 0.9 + (los ? 26 : 0) + (o === this.target ? 9 : 0) - (o.shield > 0.4 ? 14 : 0) + (t.by === o.id ? 8 : 0); if (los) s += this.risk(o.p, [o.p[0] - t.p[0], 0, o.p[2] - t.p[2]]) * 26 * this.s.push + (o.air > 0.2 ? 10 * this.s.push : 0);
+      if (!o.alive || !g.foes(t, o)) continue; const d = dist(t.p, o.p), los = d < 150 && this.see(me, [o.p[0], o.p[1] + 0.5, o.p[2]]);
+      let s = -d * 0.5 + (los ? 26 : 0) + (o === this.target ? 9 : 0) - (o.shield > 0.4 ? 14 : 0) + (t.by === o.id ? 8 : 0); if (los) s += this.risk(o.p, [o.p[0] - t.p[0], 0, o.p[2] - t.p[2]]) * 26 * this.s.push + (o.air > 0.2 ? 10 * this.s.push : 0);
       for (const b of g.tanks) if (b !== t && b.bot && b.bot.target === o && !g.foes(b, t)) s -= 7; if (s > bs) { bs = s; best = o; this.los = los; }
     }
     if (best !== this.target) { this.target = best; this.seen = 0; }
   }
   pickGoal() {
     const g = this.g, t = this.t, nav = g.nav, here = nav.find(t.p[0], t.p[1] - 0.7, t.p[2]); if (!here) { this.path = null; return; }
-    this.goalT = g.t + 1.6 + g.rnd() * 1.4; let goal = null; const o = this.target, low = t.ammo === 0 || t.hp < 34 && this.skill > 0;
-    if (low) { let bd = 1e9; for (const p of g.world.pads) { const d = dist(p.p, t.p) + (g.tanks.some(o => o.alive && g.foes(o, t) && dist(o.p, p.p) < 7) ? 25 : 0); if (d < bd) { bd = d; goal = nav.find(...p.p); } } if (t.ammo === 0 && t.hp > 50 && bd > 26) goal = null; }
-    if (!goal && t.ammo === 0 && this.skill > 0) { let bs = -1e9; const pool = nav.nodes; for (let i = 0; i < 40; i++) { const n = pool[(g.rnd() * pool.length) | 0]; if (!n.on || n.tight > 1) continue; nav.rate(n); const my = hypot(n.x - t.p[0], n.z - t.p[2]); if (my > 30) continue; let q = -my * 0.6 - n.danger * 40 - n.open * 14 - n.belt * 13; if (o && !this.see([n.x, n.y + 1.5, n.z], [o.p[0], o.p[1] + 0.8, o.p[2]])) q += 12; if (q > bs) { bs = q; goal = n; } } } // rack empty: get out of sight until it fills
+    this.goalT = g.t + 1.6 + g.rnd() * 1.4; let goal = null; const o = this.target, sk = this.skill, low = t.ammo === 0 || sk > 0 && !this.los && t.ammo <= 1 + sk || t.hp < 34 && sk > 0;
+    if (low) { let bd = 1e9; for (const p of g.world.pads) { const n = nav.find(...p.p); if (!n) continue; const l = dist(p.p, t.p); if (l < p.r) continue; let d = l + nav.rate(n).danger * 24 * this.s.push; for (const q of g.tanks) if (q !== t && q.alive && dist(q.p, p.p) < 13) d += g.foes(q, t) ? 34 * this.s.push : 16; if (d < bd) { bd = d; goal = n; } } } // the way to a pad: near, and with nobody waiting there
     if (!goal && o) { // look for a spot that lines the target up with a ledge
       let bs = -1e9; const ty = o.p[1] + 0.4, pool = nav.nodes, care = min(0.65, this.s.push) * (1.1 - this.bold);
-      for (let i = 0; i < 34; i++) {
-        const n = pool[(g.rnd() * pool.length) | 0]; if (!n.on || n.tight > 1) continue; nav.rate(n); const d = hypot(n.x - o.p[0], n.z - o.p[2]), my = hypot(n.x - t.p[0], n.z - t.p[2]); if (d < 6 || d > 46) continue;
-        let s = -abs(d - 19) * 0.7 - my * (0.42 - 0.3 * this.bold) + min(n.edge, 6) * 1.2 + (n.y - o.p[1]) * 0.3 - (n.ramp ? 7 : 0) - n.belt * 13 - n.danger * 26 * care - n.open * 5 * care - this.risk([n.x, n.y + 0.7, n.z], [n.x - o.p[0], 0, n.z - o.p[2]]) * 20 * this.s.push; if (this.see([n.x, n.y + 1.7, n.z], [o.p[0], ty, o.p[2]])) s += 20 + 16 * this.bold + this.risk(o.p, [o.p[0] - n.x, 0, o.p[2] - n.z]) * 30 * this.s.push;
+      for (let i = 0; i < 60; i++) {
+        const n = pool[(g.rnd() * pool.length) | 0]; if (!n.on || n.tight > 1) continue; nav.rate(n); const d = hypot(n.x - o.p[0], n.z - o.p[2]), my = hypot(n.x - t.p[0], n.z - t.p[2]); if (d < 8 || d > 80) continue;
+        let s = -abs(d - 30) * 0.45 - my * (0.26 - 0.18 * this.bold) + min(n.edge, 6) * 1.2 + (n.y - o.p[1]) * 0.3 - (n.ramp ? 7 : 0) - n.belt * 13 - n.danger * 26 * care - n.open * 5 * care - this.risk([n.x, n.y + 0.7, n.z], [n.x - o.p[0], 0, n.z - o.p[2]]) * 20 * this.s.push; if (this.see([n.x, n.y + 1.7, n.z], [o.p[0], ty, o.p[2]])) s += 20 + 16 * this.bold + this.risk(o.p, [o.p[0] - n.x, 0, o.p[2] - n.z]) * 30 * this.s.push;
         if (s > bs) { bs = s; goal = n; }
       }
       if (!goal) goal = nav.find(o.p[0], o.p[1] - 0.7, o.p[2]);
@@ -54,8 +53,8 @@ class Bot {
       th = sp > 0 ? -1 : 1; if (abs(sp) > 5 && s.boost > 0.5) turbo = 1;
     } else if (this.back > 0) { this.back -= dt; th = -0.8; st = this.backS; if (here && here.edge < 2.5) th = -0.35; }
     else if (this.path && this.path.length) {
-      const P = this.path; while (this.pi < P.length - 1 && hypot(P[this.pi].x - t.p[0], P[this.pi].z - t.p[2]) < (P[this.pi].pad ? 1.5 : P[this.pi].tight || P[this.pi].wall < 2.1 ? 1.7 : P[this.pi].edge < 4.1 ? 2.1 : 3.4)) this.pi++;
-      let k = this.pi; for (let j = min(P.length - 1, this.pi + 4); j > this.pi; j--) { let ok = !P.slice(this.pi, j).some(q => q.pad); const a = P[j]; for (let q = 1; q < 4 && ok; q++) { const u = q / 4, n = nav.find(t.p[0] + (a.x - t.p[0]) * u, P[this.pi].y + (a.y - P[this.pi].y) * u, t.p[2] + (a.z - t.p[2]) * u); if (!n || n.edge < 0.5 && a.edge > 1 || n.wall < 0.5 || n.tight > 0 || hypot(n.x - (t.p[0] + (a.x - t.p[0]) * u), n.z - (t.p[2] + (a.z - t.p[2]) * u)) > 1.6) ok = false; } if (ok) { k = j; break; } }
+      const P = this.path; while (this.pi < P.length - 1 && hypot(P[this.pi].x - t.p[0], P[this.pi].z - t.p[2]) < (P[this.pi].pad ? 1.5 : P[this.pi].tight || P[this.pi].wall < 2.1 ? 1.7 : P[this.pi].edge < 4.1 ? 2.1 : nav.S * 1.4)) this.pi++;
+      let k = this.pi; for (let j = min(P.length - 1, this.pi + 4); j > this.pi; j--) { let ok = !P.slice(this.pi, j).some(q => q.pad); const a = P[j]; for (let q = 1; q < 4 && ok; q++) { const u = q / 4, n = nav.find(t.p[0] + (a.x - t.p[0]) * u, P[this.pi].y + (a.y - P[this.pi].y) * u, t.p[2] + (a.z - t.p[2]) * u); if (!n || n.edge < 0.5 && a.edge > 1 || n.wall < 0.5 || n.tight > 0 || hypot(n.x - (t.p[0] + (a.x - t.p[0]) * u), n.z - (t.p[2] + (a.z - t.p[2]) * u)) > nav.S * 0.8) ok = false; } if (ok) { k = j; break; } }
       const n = P[k], dx = n.x - t.p[0], dz = n.z - t.p[2], d = hypot(dx, dz); let e = wrap(atan2(dx, dz) - yaw); const last = k === P.length - 1;
       if (last && d < 2.6 && here && here.belt) { this.goalT = 0; th = 0.6; } else if (last && d < 2.6) { // arrived: keep rocking back and forth so shots miss
         if (this.los && this.skill > 0) { th = sin(g.t * 1.5 + this.wander) > 0 ? 0.55 : -0.55; if (here && here.edge < 4.1) { const q = nav.nodes[this.inner(here)]; const al = f[0] * (q.x - here.x) + f[2] * (q.z - here.z); th = al > 0 ? 0.6 : -0.6; } } if (g.t > this.goalT - 0.6) this.goalT = 0;
@@ -84,15 +83,15 @@ class Bot {
       const d = [q[0] - m[0], q[1] - m[1], q[2] - m[2]], h = hypot(d[0], d[2]), w = 1 + hypot(o.v[0], o.v[2]) * 0.04; I.ay = atan2(d[0], d[2]) + this.err[0] * w; I.ap = atan2(d[1], h) + this.err[1] * w;
       if (this.los) this.seen += dt; else this.seen = max(0, this.seen - dt * 2);
       if (this.los && this.seen > s.react && this.gap <= 0 && t.ammo > 0 && t.shield < T.shield - 0.5 && o.shield <= 0.05) {
-        const a = t.aim(), l = hypot(...d), al = dot(a, d) / l, off = sqrt(max(0, 1 - al * al)) * l; const bar = t.ammo === T.rack ? (this.skill ? 0.1 : 0.02) : t.ammo > 1 ? s.bar * 1.1 : s.bar * 2; // save the last missiles for shots that matter
-        if (al > 0 && off < 1.7 + s.aim * 10 && l < 75 && (this.value >= bar || g.rnd() < 0.004)) { const f2 = g.sight(m, a, l + 4, t); if (!f2 || f2.t > l - 5 || f2.tank && g.foes(t, f2.tank)) { if (l > 5.5) { I.fire = 1; this.gap = s.gap * (0.7 + g.rnd() * 0.7) * (this.value > 0.6 ? 0.55 : 1); } } }
+        const a = t.aim(), l = hypot(...d), al = dot(a, d) / l, off = sqrt(max(0, 1 - al * al)) * l; const bar = this.skill === 0 ? 0.02 : t.ammo > 3 ? 0.12 : t.ammo > 1 ? s.bar * 1.1 : s.bar * 2; // save the last missiles for shots that matter
+        if (al > 0 && off < 1.7 + s.aim * 10 && l < 120 && (this.value >= bar || g.rnd() < 0.004)) { const f2 = g.sight(m, a, l + 4, t); if (!f2 || f2.t > l - 5 || f2.tank && g.foes(t, f2.tank)) { if (l > 5.5) { I.fire = 1; this.gap = s.gap * (0.7 + g.rnd() * 0.7) * (this.value > 0.6 ? 0.55 : 1); } } }
       }
     } else { I.ay = yaw + sin(g.t * 0.7 + this.wander) * 0.8; I.ap = 0; }
   }
   inner(n) { let b = n.i; for (let e = 0; e < n.e.length; e += 2) if (this.g.nav.nodes[n.e[e]].edge > this.g.nav.nodes[b].edge) b = n.e[e]; return b; }
-  look() { // value of the current shot, and incoming missiles
-    const g = this.g, t = this.t, o = this.target; this.value = 0; if (o && this.los) { const a = [o.p[0] - t.p[0], 0, o.p[2] - t.p[2]]; const l = hypot(a[0], a[2]) || 1, sx = a[0] / l, sz = a[2] / l; if (o.air > 0.2 && !o.wheels) this.value = 0.8; else if (o.clamp >= 1 || g.braced(o, sx, sz)) this.value = 0; else { const now = this.risk(o.p, a); let next = 0; if (now < 0.5) { const n = g.nav.find(o.p[0] + sx * 9, o.p[1] - 0.7, o.p[2] + sz * 9); if (n) next = min(0.5, g.nav.rate(n).danger * 1.1); } this.value = max(now, next) * this.s.push + (1 - this.s.push) * 0.4; } }
-    for (const m of g.missiles) { if (m.by === t.id || !g.foes(g.tanks[m.by], t)) continue; const r = [t.p[0] - m.p[0], t.p[1] - m.p[1], t.p[2] - m.p[2]], k = dot(r, m.d); if (k < 4 || k > 45) continue; const miss = sqrt(max(0, dot(r, r) - k * k)); if (miss < 3 && g.rnd() < this.s.dodge) { const f = t.fwd(), side = abs(f[0] * m.d[2] - f[2] * m.d[0]); if (side > 0.45) { const c = [r[0] - m.d[0] * k, 0, r[2] - m.d[2] * k], al = f[0] * c[0] + f[2] * c[2]; this.dth = al >= 0 ? 1 : -1; this.dodgeT = g.t + 0.45; } } }
+  look() { // value of the current shot, or of where the push would leave the target for the next one, and incoming missiles
+    const g = this.g, t = this.t, o = this.target; this.value = 0; if (o && this.los) { const a = [o.p[0] - t.p[0], 0, o.p[2] - t.p[2]]; const l = hypot(a[0], a[2]) || 1, sx = a[0] / l, sz = a[2] / l; if (o.air > 0.2 && !o.wheels) this.value = 0.8; else if (g.braced(o, sx, sz)) this.value = 0; else { const now = this.risk(o.p, a); let next = 0; if (now < 0.5) for (const q of [10, 18, 26]) { const n = g.nav.find(o.p[0] + sx * q, o.p[1] - 0.7, o.p[2] + sz * q); if (n) next = max(next, min(0.5, g.nav.rate(n).danger * 1.1)); } this.value = max(now, next) * this.s.push + (1 - this.s.push) * 0.4; } }
+    for (const m of g.missiles) { if (m.by === t.id || !g.foes(g.tanks[m.by], t)) continue; const r = [t.p[0] - m.p[0], t.p[1] - m.p[1], t.p[2] - m.p[2]], k = dot(r, m.d); if (k < 4 || k > 70) continue; const miss = sqrt(max(0, dot(r, r) - k * k)); if (miss < 3 && g.rnd() < this.s.dodge) { const f = t.fwd(), side = abs(f[0] * m.d[2] - f[2] * m.d[0]); if (side > 0.45) { const c = [r[0] - m.d[0] * k, 0, r[2] - m.d[2] * k], al = f[0] * c[0] + f[2] * c[2]; this.dth = al >= 0 ? 1 : -1; this.dodgeT = g.t + 0.45; } } }
   }
 }
 Bot.SKILL = SKILL; return Bot;
