@@ -1,6 +1,14 @@
 # Marrowdeep: where it stands
 
-Finished 2026-12-23, with dated build and test notes retained below.
+Originally published on The Arcade Shelf on 2026-12-23. This update follows the owner's playtest feedback.
+
+Changed the same day after the owner's notes:
+
+- The first build crashed the browser's graphics on their Windows PC. Fixed, and it opens there (see Findings in `AGENTS.md`).
+- The small creatures were too hard to hit. They are still fast; pistol and shotgun shots now find near misses, and there is an Aim help setting.
+- The first boss, the Stitcher: more ammunition, longer openings, more damage per hit on the knot. The guns are unchanged.
+- Bosses 2 to 5 got the same kinds of help, measured so that the last two stay the hardest (`HELP` in `parts/47-boss.js`). A bug that froze the last boss against the lander is fixed.
+- Decided: no new or redesigned guns for now.
 
 | Part | State |
 |---|---|

@@ -1,0 +1,6 @@
+// How hard are the little ones? The test player, pistol only, against 5 of them in an open room, many times over.
+// window.LIT = {sk: 'low'|'mid'|'high', diff: 0|1|2, n: rounds, set: 'code to run first'}
+(() => { const o = window.LIT || {}, n = o.n || 24; if (o.set) (0, eval)(o.set); const sum = { shots: 0, kills: 0, taken: 0, time: 0, bites: 0 }; for (let k = 0; k < n; k++) {
+  MD.start(0, { power: true, diff: o.diff === undefined ? 1 : o.diff }); clearActors(); for (const z of G.zones) z.st = 'done'; const r = W.by.deck, X = (r.x0 + r.x1) / 2, Z = (r.z0 + r.z1) / 2; MD.at(X, Z, 0, 0); for (let i = 0; i < 5; i++) { const a = i / 5 * TAU + k, x = clamp(X + Math.sin(a) * 7.5, r.x0 + .6, r.x1 - .6), z = clamp(Z + Math.cos(a) * 6.5, r.z0 + .6, r.z1 - .6); spawnMob('skitter', [x, r.y, z], {}); }
+  MD.bot(o.sk || 'low', {}); PL.hp = PL.max = 400; const s0 = G.stats.shots; let t = 0; while (MOBS.some(m => !m.dead) && t < 60) { MD.step(.25); t += .25; } sum.shots += G.stats.shots - s0; sum.kills += 5 - MOBS.filter(m => !m.dead).length; sum.taken += 400 - PL.hp; sum.time += t; }
+  console.log(`${o.sk || 'low'} aim, ${DIFF[o.diff === undefined ? 1 : o.diff].name}: ${(sum.shots / sum.kills).toFixed(1)} shots per kill, ${(sum.taken / n).toFixed(0)} damage taken and ${(sum.time / n).toFixed(1)} s per group of five`); })();

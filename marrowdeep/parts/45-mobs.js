@@ -144,10 +144,10 @@ function killMob(m, o) {
 }
 // things that rebuild themselves
 function stitchHit(m, d, k, o) {
-  if (m.st === 'down') { if (k !== 'knot') return 0; m.khp -= d; m.flash = 1; if (m.khp <= 0) stitchEnd(m, o); return d; }
+  if (m.st === 'down') { if (k !== 'knot') return 0; m.khp -= d * (m.take || 1); m.flash = 1; if (m.khp <= 0) stitchEnd(m, o); return d; }
   if (k === 'knot') { m.khp -= d; G.score += 10; if (m.khp <= 0) { stitchEnd(m, o); return d; } } if (m.reform > 0) return 0;
   m.hp -= d * (o.w === 'torch' ? 1.3 : 1); if (m.hp > 0) { m.stag = Math.min(1, (m.stag || 0) + d * .02); return d; }
-  m.downs = (m.downs || 0) + 1; m.st = 'down'; m.t = 0; m.wind = m.swing = 0; m.downT = m.T.boss ? 5.2 : o.w === 'torch' || m.burn > 0 ? 7 : 3.6; ragStart(m, o.d || [0, 0, 1], o.p, 7, true); SND.mob('unravel', m.p); FX.goo(V.add(m.p, [0, 1.2, 0]), [0, .6, 0], 24, 4, ICHOR); FX.mist(V.add(m.p, [0, 1, 0]), 4, .7, ICHOR, .5); if (!G.seen.knot) { G.seen.knot = 1; HUD.say('It is pulling itself back together. <b>Shoot the glowing knot.</b>', 5); } if (m.onDown) m.onDown(m); return d;
+  m.downs = (m.downs || 0) + 1; m.st = 'down'; m.t = 0; m.wind = m.swing = 0; m.downT = Math.max(m.open0 || 0, m.T.boss ? m.open0 ? 0 : 5.2 : o.w === 'torch' || m.burn > 0 ? 7 : 3.6); ragStart(m, o.d || [0, 0, 1], o.p, 7, true); SND.mob('unravel', m.p); FX.goo(V.add(m.p, [0, 1.2, 0]), [0, .6, 0], 24, 4, ICHOR); FX.mist(V.add(m.p, [0, 1, 0]), 4, .7, ICHOR, .5); if (!G.seen.knot) { G.seen.knot = 1; HUD.say('It is pulling itself back together. <b>Shoot the glowing knot.</b>', 5); } if (m.onDown) m.onDown(m); return d;
 }
 function stitchEnd(m, o) { if (m.onKnot && m.onKnot(m, o) === false) return; const I = m.M.rig.i, p = V.lerp(m.P.a[I.knot], m.P.b[I.knot], .5); flash(p, [1, .7, .3], 26, 9, .5); FX.sparks(p, 24, [0, 1, 0], 5, [8, 5, 1.6]); FX.ember(p, 18, 2.4); SND.hit('knot', p); m.knotOut = true; m.P.w[I.knot] = .01; m.st = 'x'; if (m.rag) { const r = m.rag; r.loose = false; killMob(m, Object.assign({}, o, { k: 'knot', pow: 1 })); } else killMob(m, Object.assign({}, o, { k: 'knot', pow: 7 })); }
 
