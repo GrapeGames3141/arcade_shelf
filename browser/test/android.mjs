@@ -8,7 +8,12 @@ const [apk, every, share] = process.argv.slice(2), ID = 'com.thearcadeshelf.app'
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1e8 }).trim(), sh = c => adb('shell', c), quiet = f => { try { return f(); } catch (_) { return ''; } };
 const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, what, ms = 20000) => { const end = Date.now() + ms; for (let last; ;) { try { last = await f(); if (last) return last; } catch (e) { last = e.message; } if (Date.now() > end) throw new Error(`waited for ${what} (${String(last).slice(0, 200)})`); await wait(200); } };
 mkdirSync('shots', { recursive: true });
-let shots = 0; const shot = name => quiet(() => writeFileSync(`shots/${String(++shots).padStart(2, '0')}-${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 })));
+let shots = 0; const grab = () => quiet(() => execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 }).toString('latin1')), shot = (name, picture = grab()) => quiet(() => writeFileSync(`shots/${String(++shots).padStart(2, '0')}-${name}.png`, picture, 'latin1'));
+// The library, once the phone really shows what the page has drawn. Without a graphics card that can take seconds.
+async function still(name) {
+  await lib.until('[...document.images].every(i=>i.complete||!i.offsetParent||i.getBoundingClientRect().top>innerHeight)', 'the pictures in view'); await lib.run('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+  let now = grab(); for (let i = 0, before; i < 6 && now !== before; i++) { await wait(400); before = now; now = grab(); } shot(name, now);
+}
 
 // ---------- the pages inside the app, through Chrome's own developer connection ----------
 class Page {
@@ -95,7 +100,7 @@ if (every === 'often') {
   console.log(`${bad} bad`); process.exit(bad ? 1 : 0);
 }
 
-await step('first start shows the games', async () => { lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games', 40000); await wait(2500); shot('library'); return lib.run('[...document.querySelectorAll(".chip")].length+" chips, "+navigator.userAgent.match(/Chrome.[0-9.]+/)[0]'); });
+await step('first start shows the games', async () => { lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games', 40000); await still('library'); return lib.run('[...document.querySelectorAll(".chip")].length+" chips, "+navigator.userAgent.match(/Chrome.[0-9.]+/)[0]'); });
 await step('a tap gets the game and starts it', async () => {
   await search(lib, 'floppy'); await wait(700);
   const [x, y, r] = await lib.run('(()=>{const r=document.querySelector(".card").getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/3,devicePixelRatio]})()'), [left, top] = sh('uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml').match(/class="android.webkit.WebView"[^>]*bounds="\[(\d+),(\d+)\]/).slice(1).map(Number), t = Date.now();
@@ -115,7 +120,7 @@ await step('the back key opens the menu and the game stands still', async () => 
 });
 await step('back to the shelf and on again, as it was', async () => {
   back(); await until(async () => (await state(game)).open, 'the menu'); sh('input keyevent DPAD_UP'); await wait(150); sh('input keyevent ENTER');       // up from the first line is the last one: Back to the shelf
-  await until(async () => (await state(game)).paused && !(await state(game)).open, 'leaving'); await search(lib, ''); await lib.until('document.querySelector(".over")?.textContent==="STILL OPEN"', 'the library'); await wait(700); shot('still-open'); assert.ok((await state(game)).paused); assert.notEqual(await lib.run('document.activeElement.id'), 'search', 'no keyboard');
+  await until(async () => (await state(game)).paused && !(await state(game)).open, 'leaving'); await search(lib, ''); await lib.until('document.querySelector(".over")?.textContent==="STILL OPEN"', 'the library'); await still('still-open'); assert.ok((await state(game)).paused); assert.notEqual(await lib.run('document.activeElement.id'), 'search', 'no keyboard');
   await lib.run('document.querySelector(".go").click()'); await until(async () => !(await state(game)).paused, 'the game to go on'); assert.equal(await game.run('window.mark'), 7);
 });
 await step('another app in front: the game waits with its menu', async () => { sh('input keyevent HOME'); await wait(1500); start(); await until(async () => (await state(game)).open, 'the menu'); back(); await until(async () => !(await state(game)).open, 'closing'); });
@@ -129,7 +134,7 @@ await step('get every game', async () => {
   // Somebody plays while the rest arrives.
   const here = () => Number(sh(`ls /data/data/${ID}/no_backup/packs | grep -c zip`)), before = here(); await lib.run(`shelf.on({ev:'launch',id:'floppybird'})`); await until(async () => !(await state(game)).paused, 'the game');
   await until(() => here() >= 117, 'the games to arrive behind the running one', 240000); const s = (Date.now() - t) / 1000, n = here(); assert.equal((await state(game)).paused, false, 'the game runs'); await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))');
-  await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 30000); await wait(500); shot('all-here'); return `${n} packs in ${s.toFixed(0)} s (${n - before} of them behind a running game), ${(disk('no_backup/packs') / 1024).toFixed(1)} MB on disk, ${sh(`ls /data/data/${ID}/no_backup/kept | wc -l`)} files from other sites`;
+  await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 30000); await still('all-here'); return `${n} packs in ${s.toFixed(0)} s (${n - before} of them behind a running game), ${(disk('no_backup/packs') / 1024).toFixed(1)} MB on disk, ${sh(`ls /data/data/${ID}/no_backup/kept | wc -l`)} files from other sites`;
 });
 const launch = async id => { await lib.run(`shelf.on({ev:'launch',id:'${id}'})`); game = await Page.at(`${SITE}${id}/${id}`); await game.until('!!window.__shelfPlay&&document.readyState==="complete"&&!__shelfPlay.state().paused', 'the game ' + id, 40000); };
 await step('requests that a game gives up halfway', async () => {
@@ -141,20 +146,20 @@ await step('a game is closed while it still loads', async () => {
   await wait(1000); await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))'); await lib.until('!document.hidden', 'the library');
 });
 await step('without internet, after a restart', async () => {
-  await online(false); stop(); start(); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games'); assert.equal(await lib.run('navigator.onLine'), false); await wait(1200); shot('offline');
+  await online(false); stop(); start(); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games'); assert.equal(await lib.run('navigator.onLine'), false); await still('offline');
   assert.equal(await lib.run('[...document.querySelectorAll(".card img")].filter(i=>i.complete&&!i.naturalWidth).length'), 0, 'pictures'); await search(lib, 'shatter'); await wait(300); await lib.run('document.querySelector(".card").click()');
   game = await Page.at(SITE + 'shatter/shatter'); await game.until('!!window.__shelfPlay&&document.readyState==="complete"', 'the game'); await wait(2500); shot('offline-game');
   return game.run('document.fonts.ready.then(()=>[...document.fonts].filter(f=>f.status==="loaded").length+" fonts loaded, "+__shelfPlay.state().frames+" pictures")');
 });
 await step('a crash of the web engine brings the library back', async () => { game.send('Page.crash').catch(() => {}); await wait(2500); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>3', 'the library'); await wait(600); shot('after-crash'); const said = await lib.run('document.querySelector("#toast").textContent'); assert.match(said, /stopped by itself/); await online(true); });
 await step('an address shared from another browser becomes a game', async () => {
-  start(`-a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://example.com/'`); await lib.until('document.querySelector("#sheet").open', 'the sheet'); assert.equal(await lib.run('document.querySelector("#sheet input").value'), 'https://example.com/'); shot('add'); await lib.run('[...document.querySelectorAll("#sheet button")].find(b=>/Add and play/.test(b.textContent)).click()');
+  start(`-a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://example.com/'`); await lib.until('document.querySelector("#sheet").open', 'the sheet'); assert.equal(await lib.run('document.querySelector("#sheet input").value'), 'https://example.com/'); await still('add'); await lib.run('[...document.querySelectorAll("#sheet button")].find(b=>/Add and play/.test(b.textContent)).click()');
   game = await Page.at('https://example.com/'); await game.until('!!window.__shelfPlay', 'the play layer'); back(); await until(async () => (await state(game)).open, 'the menu'); await wait(300); shot('web-game');
   await game.run('shelfHost.postMessage(JSON.stringify({cmd:"file",name:"evil.png",type:"image/png",data:"AAAA"}))'); await wait(800); assert.ok(!/evil/.test(quiet(() => sh('ls "/sdcard/Pictures/Arcade Shelf/"'))), 'other sites cannot store files'); await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))');
 });
 await step('kid mode', async () => {
-  await lib.until('!document.hidden'); await lib.run('document.querySelector("#settings").click()'); await lib.run('[...document.querySelectorAll(".set")].find(b=>/Kid mode/.test(b.textContent)).click()'); await wait(300); shot('kid-setup');
-  await lib.run('(()=>{const [a,b]=document.querySelectorAll("#sheet input[type=password]");a.value=b.value="2468";[...document.querySelectorAll("#sheet button")].find(b=>/Turn on/.test(b.textContent)).click()})()'); await lib.until('document.body.classList.contains("kids")', 'kid mode'); await wait(1200); shot('kid-mode');
+  await lib.until('!document.hidden'); await lib.run('document.querySelector("#settings").click()'); await lib.run('[...document.querySelectorAll(".set")].find(b=>/Kid mode/.test(b.textContent)).click()'); await still('kid-setup');
+  await lib.run('(()=>{const [a,b]=document.querySelectorAll("#sheet input[type=password]");a.value=b.value="2468";[...document.querySelectorAll("#sheet button")].find(b=>/Turn on/.test(b.textContent)).click()})()'); await lib.until('document.body.classList.contains("kids")', 'kid mode'); assert.equal(await lib.run('document.querySelector("#sheet").open'), false, 'the setup closes'); await still('kid-mode');
   stop(); start(`-a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://example.com/'`); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>3', 'the games'); await wait(500); assert.equal(await lib.run('document.querySelector("#sheet").open'), false, 'nothing can be added'); assert.ok(await lib.run('document.body.classList.contains("kids")'), 'still on');
   const n = await lib.run('document.querySelectorAll("#grid .card").length'); start('-a play --es id hooked'); await wait(1200); assert.equal(await lib.run('document.querySelector("#sheet").open||document.hidden'), false, 'a game that is not allowed does not start'); return `${n} games`;
 });
