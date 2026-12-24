@@ -46,7 +46,7 @@ Fonts and libraries that a few games load from other sites are kept as well (`EX
 It is part of the play layer and really stops the game: pictures, timers and sound. Ways to open it:
 
 - Android: the back key, or one swipe from the left or right side, near the top. The app recognises this swipe itself (`dispatchTouchEvent`), because in full screen Android's own back swipe only shows its bars at first. The rest of both sides belongs to the game.
-- Computer: F10, or holding Escape. F11 is the full screen.
+- Computer: holding Escape, or F10. F11 is the full screen (Mac: ⌃⌘F, because macOS keeps F11 for itself).
 - Controller: hold Start, or press the middle button.
 
 ## Messages
@@ -117,6 +117,5 @@ The last two take `every 1/3` as well, which starts every single game in the rea
 - Saved games live in the app. They do not move over from a normal browser, or between devices.
 - Online games on Mac and Linux need the address `shelf://thearcadeshelf.com` in `services/arcade-relay`, published with the workflow "Deploy Arcade Relay".
 - WebKit on a Mac draws at most 60 pictures a second. Windows and Android follow the screen.
-- On Linux the play layer answers a page that asks for the full screen, because the web engine of Ubuntu 22.04 crashes there. Frames inside a page from another site have no full screen button.
-- Ubuntu 22.04 behind an HTTP proxy cannot open pages from other sites; its network library crashes.
+- Linux needs WebKitGTK 2.52 or newer: Ubuntu 24.04, Debian 13, Linux Mint 22 and later. With 2.50 (Ubuntu 22.04, Debian 12), full screen ends the app and games stand still after a pause, so the app says that the system is too old.
 - The Windows and Mac versions are not signed by a paid developer account, so both systems warn at the first start.

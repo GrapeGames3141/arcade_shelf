@@ -335,6 +335,7 @@ public final class Main extends Activity {
         s.setLoadWithOverviewMode(true);
         s.setSupportZoom(false);
         s.setTextZoom(100);
+        s.setNeedInitialFocus(false);                 // else a page comes back with its first field chosen and the keyboard open
         if (fromTheWeb) s.setUserAgentString(s.getUserAgentString().replace("; wv)", ")").replace("Version/4.0 ", ""));
         w.setBackgroundColor(getColor(R.color.back));
         w.setOverScrollMode(View.OVER_SCROLL_NEVER);

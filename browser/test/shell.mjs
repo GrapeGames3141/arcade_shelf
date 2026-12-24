@@ -64,7 +64,7 @@ export class FakeApp {
     this.page = await this.context.newPage(); this.watch(this.page, 'library');
     await this.page.exposeFunction('__toApp', text => this.hear(JSON.parse(text), this.page));
     await this.page.addInitScript(() => { window.ipc = { postMessage: t => window.__toApp(t) }; });
-    await this.page.goto(APP + '/shelf.html'); await this.page.waitForFunction(() => document.querySelector('.card,.note')); return this.page;
+    await this.page.goto(APP + '/shelf.html'); await this.page.waitForFunction(s => document.querySelector(s), this.first || '.card,.note'); return this.page;
   }
   watch(page, who) { page.on('pageerror', e => this.errors.push(who + ': ' + e.message.split('\n')[0])); }
   say(message) { return this.page.evaluate(m => window.shelf.on(m), message).catch(() => {}); }
@@ -74,7 +74,7 @@ export class FakeApp {
       if (path === 'last/shelf.json') return this.last ? send(JSON.stringify(this.last), path) : route.fulfill({ status: 404, body: '' });
       if (path.startsWith('net/')) {
         if (!this.net) return route.abort();
-        if (path === 'net/packs/shelf.json') { this.last = this.list; return send(JSON.stringify(this.list), path); }
+        if (path === 'net/packs/shelf.json') { if (this.late) await new Promise(r => setTimeout(r, this.late)); this.last = this.list; return send(JSON.stringify(this.list), path); }
         return send(readFileSync(new URL('work/pages/' + path.slice(4), root)), path);
       }
       if (path.startsWith('pack/')) { const [, id, ...rest] = path.split('/'), g = shelf.games.find(x => x.id === id), f = this.have[id] && pack(g).get(rest.join('/')); return f ? send(f(), path) : route.fulfill({ status: 404, body: '' }); }

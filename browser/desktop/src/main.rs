@@ -80,6 +80,10 @@ fn main() {
         return;
     }
     let events = EventLoopBuilder::<Say>::with_user_event().build();
+    #[cfg(target_os = "linux")]
+    if too_old() {
+        return no_engine("it is too old");
+    }
     let store = Store::new(dir.clone());
     let place = store.state("window.json");
     let side = |name: &str, or: f64| place[name].as_f64().filter(|x| (300.0..6000.0).contains(x)).unwrap_or(or);
@@ -370,6 +374,7 @@ impl App {
         let own = self.game.as_ref().is_some_and(|g| g.own);
         log(&format!("game {m}"));
         match m["cmd"].as_str().unwrap_or("") {
+            "ready" => self.focus(),              // the page is there now, so the keyboard belongs to it
             "leave" => self.leave(true, ""),
             "pref" => self.tell(&json!({ "ev": "pref", "key": m["key"], "value": m["value"] })),
             // A Mac gives a page the full screen by itself. Everywhere else the window has to follow.
@@ -570,13 +575,8 @@ fn watch(web: &WebView, number: u32, say: EventLoopProxy<Say>) {
 
 #[cfg(target_os = "linux")]
 fn watch(web: &WebView, number: u32, say: EventLoopProxy<Say>) {
-    use webkit2gtk::{SettingsExt, WebViewExt};
+    use webkit2gtk::WebViewExt;
     use wry::WebViewExtUnix;
-    // WebKitGTK 2.50 (Ubuntu 22.04) crashes with the whole app when a page asks for the full screen. The play layer answers instead,
-    // and frames inside a page find no such feature.
-    if let Some(settings) = WebViewExt::settings(&web.webview()) {
-        settings.set_enable_fullscreen(false);
-    }
     web.webview().connect_web_process_terminated(move |_, _| drop(say.send_event(Say::Leave(number, false, "crash"))));
 }
 
@@ -712,8 +712,25 @@ fn come_to_front() {
 #[cfg(not(windows))]
 fn come_to_front() {}
 
-/// Windows without WebView2 (an old Windows 10), or Linux without WebKitGTK.
+/// With WebKitGTK 2.50, a game that asks for the full screen ends the whole app, and after a pause a game stands still for as long
+/// as its sound has played before. Both are fine since 2.52 (Ubuntu 24.04, Debian 13).
+#[cfg(target_os = "linux")]
+fn too_old() -> bool {
+    let version = wry::webview_version().unwrap_or_default();
+    let mut parts = version.split('.').map(|n| n.parse::<u32>().unwrap_or(0));
+    (parts.next(), parts.next()) < (Some(2), Some(52))
+}
+
+/// Windows without WebView2 (an old Windows 10), or Linux with an old WebKitGTK.
 fn no_engine(why: &str) {
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::prelude::{DialogExt, GtkWindowExt};
+        let text = "The games need WebKitGTK 2.52 or newer. Ubuntu 24.04, Debian 13, Linux Mint 22 and newer systems have it.";
+        let note = gtk::MessageDialog::new(None::<&gtk::Window>, gtk::DialogFlags::MODAL, gtk::MessageType::Info, gtk::ButtonsType::Close, text);
+        note.set_title("Arcade Shelf");
+        note.run();
+    }
     #[cfg(windows)]
     unsafe {
         use windows::{Win32::UI::WindowsAndMessaging::*, core::w};

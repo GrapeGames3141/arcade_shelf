@@ -14,7 +14,7 @@
   const send = message => { const text = JSON.stringify(message); if (window.shelfHost) window.shelfHost.postMessage(text); else if (window.ipc) window.ipc.postMessage(text); };
 
   // ---------- what we know ----------
-  let shell = { kind: 'android', ver: '', code: 0, engine: '', hz: 60 }, have = {}, list = { games: [], names: {} }, live = null, ready = false;
+  let shell = { kind: 'android', ver: '', code: 0, engine: '', hz: 60 }, have = {}, list = { games: [], names: {} }, live = null, ready = false, offline = false;
   let lib = { set: { sharp: 'auto', fps: false, rate: 0, auto: true }, recent: [], web: [], kid: { on: false, allow: [], pin: null, stay: false }, tips: 0, seen: 0, hidden: '' };
   const save = () => send({ cmd: 'save', lib });
   const games = () => [...list.games, ...lib.web.map(w => ({ id: w.id, n: w.n, t: new URL(w.url).hostname, c: 'web', s: w.url, url: w.url, own: false }))];
@@ -110,13 +110,17 @@
 
   function draw() {
     if (!ready) return;
-    const kid = lib.kid.on, all = games().filter(allowed).sort(newest);
+    const kid = lib.kid.on, all = games().filter(allowed).sort(newest), at = document.activeElement?.closest('#grid') ? document.activeElement.dataset.id : '';
     document.body.classList.toggle('kids', kid);
     $('#settings').hidden = $('#search-box').hidden = kid; $('#parents').hidden = !kid;
     notes(); hero(all); deviceBar(); chips(all);
+    if (!all.length && !list.games.length && !offline) {        // the very first start: the list of games is on its way
+      $('#none').hidden = true; $('#grid').className = 'grid'; swap($('#hero'), make('div', 'wait')); swap($('#grid'), ...Array.from({ length: 12 }, () => make('div', 'wait'))); return;
+    }
     const found = all.filter(g => (filter === 'all' || (filter === 'here' ? have[g.id] || g.url : g.c === filter)) && words.split(/\s+/).every(w => `${g.n} ${g.t} ${g.s} ${kindName(g.c)}`.toLowerCase().includes(w)));
     const box = $('#grid'); $('#none').hidden = found.length > 0 || !all.length;
-    if (kid || filter !== 'all' || words) { box.className = 'grid'; swap(box, ...found.map(g => card(g))); return; }
+    const same = () => { if (at) box.querySelector(`.card[data-id="${CSS.escape(at)}"]`)?.focus({ preventScroll: true }); };     // the cards are new, the place is not
+    if (kid || filter !== 'all' || words) { box.className = 'grid'; swap(box, ...found.map(g => card(g))); same(); return; }
     // The overview: the newest games, then two rows of every kind.
     box.className = 'shelves';
     const wide = Math.min(1500, innerWidth) - 28, across = innerWidth <= 420 ? 2 : Math.max(2, Math.floor((wide + 14) / (innerWidth < 700 ? 172 : 226))), rows = across > 4 ? 1 : 2;
@@ -129,12 +133,13 @@
     swap(box, part('web', 'From the web', all.filter(g => g.c === 'web').slice(0, across), all.filter(g => g.c === 'web').length),
       part('new', 'New', all.filter(g => g.no && g.c !== 'experiments').slice(0, across * rows)), part('up', 'Just updated', updated(all).slice(0, across)),
       ...order.map(c => { const some = all.filter(g => g.c === c); return part(c, kindName(c), some.slice(0, across * rows), some.length); }));
+    same();
   }
   const updated = all => { const fresh = new Set(all.filter(g => g.c !== 'experiments').slice(0, 10).map(g => g.id)); return all.filter(g => g.up && !fresh.has(g.id)).sort((a, b) => a.up - b.up); };
   function pickKind(c) { filter = c; words = ''; $('#search').value = ''; draw(); scrollTo(0, Math.max(0, $('#chips').offsetTop - 72)); }
 
   function chips(all) {
-    const box = $('#chips'); box.hidden = lib.kid.on; if (lib.kid.on) return;
+    const box = $('#chips'); box.hidden = lib.kid.on || !all.length; if (box.hidden) return;
     const chip = (c, text, n) => { const b = button('chip', text, () => pickKind(c)); b.dataset.c = c; if (n) b.append(make('small', '', n)); b.setAttribute('aria-pressed', filter === c); return b; };
     const of = c => all.filter(g => g.c === c).length, here = all.filter(g => have[g.id]).length;
     swap(box, chip('all', 'All games', all.length), here > 0 && here < list.games.length ? chip('here', 'On ' + place(), here) : null, ...Object.keys(list.names).filter(of).map(c => chip(c, kindName(c), of(c))), of('web') ? chip('web', 'From the web', of('web')) : null);
@@ -182,7 +187,7 @@
     const note = (html, text, label, go, hide) => { const d = make('div'); const b = make('b', '', html + ' '); d.append(b, text); const n = make('div', 'note', d, label ? button('soft', label, go) : null); if (hide) { const x = button('round', '✕', () => { lib.hidden = hide; save(); draw(); }); x.setAttribute('aria-label', 'Hide'); n.append(x); } return n; };
     if (!lib.kid.on) {
       if (newer && newer.code > shell.code && lib.hidden !== 'v' + newer.code) out.push(note('New version.', 'There is a newer version of this app.', 'Get it', () => send({ cmd: 'link', url: newer.url }), 'v' + newer.code));
-      if (!list.games.length) out.push(note('No connection.', 'Connect to the internet once to see the games.', 'Try again', () => refresh(true)));
+      if (!list.games.length && offline) out.push(note('No connection.', 'Connect to the internet once to see the games.', 'Try again', () => refresh(true)));
     }
     swap($('#notes'), ...out);
   }
@@ -223,7 +228,7 @@
     const here = list.games.filter(g => have[g.id]), used = here.reduce((n, g) => n + g.z, 0);
     show(make('div', 'in', make('h2', '', 'Settings'),
       line('Picture', SHARP[s.sharp][1], SHARP[s.sharp][0], again(() => { const all = Object.keys(SHARP); s.sharp = all[(all.indexOf(s.sharp) + 1) % 3]; })),
-      shell.kind === 'desktop' ? line('Full screen', 'Also F11. In a game, F10 or holding Esc opens the menu', 'Switch', () => send({ cmd: 'full' })) : null,
+      shell.kind === 'desktop' ? line('Full screen', (/Macintosh/.test(navigator.userAgent) ? 'Also ⌃⌘F.' : 'Also F11.') + ' In a game, holding Esc opens the menu', 'Switch', () => send({ cmd: 'full' })) : null,
       shell.hz > 65 ? line('Screen speed', s.rate === 60 ? 'Saves battery' : 'The smoothest your screen can do', s.rate === 60 ? '60' : `Up to ${Math.round(shell.hz)}`, again(() => { s.rate = s.rate === 60 ? 0 : 60; })) : null,
       line('Speed counter', 'Shows pictures per second while you play', s.fps ? 'On' : 'Off', again(() => { s.fps = !s.fps; })),
       line('Keep games up to date', 'Only games that changed are downloaded', s.auto ? 'On' : 'Off', again(() => { s.auto = !s.auto; if (s.auto) update(); })),
@@ -346,8 +351,8 @@
   let checked = 0, first = '';
   const get = async where => { const r = await fetch(where, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); };
   async function refresh(loud) {
-    try { const l = await get('net/packs/shelf.json'); if (!l || l.v !== 1 || !Array.isArray(l.games)) return; checked = Date.now(); list = l; draw(); update(); }
-    catch (_) { if (loud) toast('Still no connection.'); }
+    try { const l = await get('net/packs/shelf.json'); if (!l || l.v !== 1 || !Array.isArray(l.games)) return; checked = Date.now(); offline = false; list = l; draw(); update(); }
+    catch (_) { offline = true; if (!list.games.length) draw(); if (loud) toast('Still no connection.'); }
   }
   // Fetch only what changed: games that are here in an older version, and the app's own screens.
   function update() {
@@ -382,7 +387,7 @@
     },
     dropped(m) { delete have[m.id]; drawSoon(); },
     kept(m) { const f = kept.get(m.url); if (f) f(m.text || ''); },
-    back(m) { live = m.live ? m.id : null; draw(); if (m.why === 'crash') toast('The game stopped by itself. That can happen when memory runs out.'); if (m.why === 'web') toast('That page could not be opened.'); scrollTo(0, 0); },
+    back(m) { live = m.live ? m.id : null; draw(); if (m.why === 'crash') toast('The game stopped by itself. That can happen when memory runs out.'); if (m.why === 'web') toast('That page could not be opened.'); },
     pref(m) { if (m.key in lib.set) { lib.set[m.key] = m.value; save(); } },
     ended() { live = null; draw(); },
     backkey: back,

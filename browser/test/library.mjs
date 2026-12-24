@@ -33,6 +33,10 @@ const tests = {
     await q.bringToFront(); await q.evaluate(() => dispatchEvent(new Event('online'))); await q.waitForTimeout(900);
     assert.deepEqual([...new Set(again.log.filter(m => m.cmd === 'get').map(m => m.id))], ['nailit'], 'only the changed game is fetched');
   },
+  async 'the list of games takes a while'(open) {
+    const app = await open({ late: 1500, first: '.wait' }), p = app.page; assert.equal(await p.locator('.note').count(), 0, 'no word about a missing connection'); assert.ok(await p.locator('#none').isHidden());
+    await p.waitForSelector('.card'); assert.equal(await p.locator('.wait').count(), 0);
+  },
   async 'no internet and a lost connection'(open) {
     const app = await open({ net: false }), p = app.page; assert.match(await p.locator('.note').textContent(), /No connection/);
     app.net = true; await p.click('.note button'); await p.waitForSelector('.card'); app.net = false;
@@ -67,7 +71,8 @@ const tests = {
     await p.click('.note .soft'); assert.deepEqual(app.log.at(-1), { cmd: 'link', url: 'https://example.com/app.apk' }); await p.click('.note .round'); assert.equal(await p.locator('.note').count(), 0);
     await p.evaluate(() => document.activeElement.blur()); await p.keyboard.press('ArrowDown'); assert.match(await p.evaluate(() => document.activeElement.textContent), /Play/); await p.keyboard.press('ArrowRight'); assert.match(await p.evaluate(() => document.activeElement.textContent), /Surprise/);
     for (let i = 0; i < 12; i++) await p.keyboard.press('ArrowDown'); assert.equal(await p.evaluate(() => document.activeElement.className), 'card'); await p.waitForFunction(() => scrollY > 300, null, { timeout: 5000 });
-    await p.keyboard.press('Enter'); await p.waitForTimeout(1200); assert.equal(app.log.filter(m => m.cmd === 'play').length, 1); await app.say({ ev: 'back', id: app.live, live: false, why: 'crash' }); assert.match(await p.locator('#toast').textContent(), /stopped by itself/);
+    await p.keyboard.press('Enter'); await p.waitForTimeout(1200); assert.equal(app.log.filter(m => m.cmd === 'play').length, 1); const [id, y] = [app.live, await p.evaluate(() => scrollY)]; await app.say({ ev: 'back', id, live: false, why: 'crash' }); assert.match(await p.locator('#toast').textContent(), /stopped by itself/);
+    assert.equal(await p.evaluate(() => document.activeElement.dataset.id), id, 'the same card is chosen'); assert.ok(Math.abs(await p.evaluate(() => scrollY) - y) < 150, 'at the same place');
     await app.say({ ev: 'backkey' }); await p.waitForTimeout(50); assert.equal(app.log.at(-1).cmd, 'quit');
   },
 };

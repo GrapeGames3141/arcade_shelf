@@ -22,16 +22,15 @@ for (const game of games) {
   try {
     if (versionOf(pack(game)) !== game.v) throw new Error('the pack does not have the version it says');
     const { context, page, errors, missing } = await open(game, true);
-    // A game may load itself anew while it starts. Then there is no answer, and the next round asks again.
-    const ask = f => page.evaluate(f).catch(async e => { if (!/context was destroyed|because of a navigation/i.test(e.message)) throw e; await page.waitForTimeout(1500); });
-    const state = () => ask(() => window.__shelfPlay && window.__shelfPlay.state());
+    const state = () => page.evaluate(() => window.__shelfPlay && window.__shelfPlay.state());
+    const check = async () => {
     // Slash & Burn starts again with a lighter picture on a slow computer, or when the graphics reset. Check again after that.
     let s0, s1, loads = 0, seen; page.on('framenavigated', f => { if (f === page.mainFrame()) loads++; });
     for (let round = 0; round < 4 && loads !== seen; round++) {
     if (round) { await page.waitForLoadState('load'); await page.waitForTimeout(1300); } seen = loads;
-    s0 = await state(); if (!s0) { if (loads !== seen) continue; throw new Error('no play layer'); }
+    s0 = await state(); if (!s0) throw new Error('no play layer');
     await page.waitForTimeout(500); s1 = await state(); if (!s1) continue; r.moves = s1.frames > s0.frames;
-    await ask(() => window.__shelfPlay.menu()); await page.waitForTimeout(150); const p0 = await state(); await page.waitForTimeout(500); const p1 = await state(); if (!p0 || !p1) continue;
+    await page.evaluate(() => window.__shelfPlay.menu()); await page.waitForTimeout(150); const p0 = await state(); await page.waitForTimeout(500); const p1 = await state(); if (!p0 || !p1) continue;
     r.stops = p1.open && p1.paused && p1.frames === p0.frames;
     await page.keyboard.press('Escape'); let p2; for (let i = 0; i < 25; i++) { await page.waitForTimeout(250); p2 = await state(); if (p2 && !p2.paused && (!r.moves || p2.frames > p1.frames)) break; } if (!p2) continue;
     r.goes = !p2.paused && (!r.moves || p2.frames > p1.frames); if (!r.stops) r.why = [p0, p1].map(x => [x.open, x.paused, x.frames]); else delete r.why;
@@ -40,6 +39,9 @@ for (const game of games) {
     await page.evaluate(() => { window.__shelfPlay.menu(); }); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await page.keyboard.press('Escape');
     await page.waitForTimeout(700); const s3 = await state(), small = await sizes(page); r.fast = s3.sharp; r.px = big ? +(small / big).toFixed(2) : 0; r.shown = s3.shown;
     r.errors = [...new Set(errors)]; r.missing = [...new Set(missing.map(u => new URL(u).pathname))].filter(p => !/^\/(sw\.js|site\.webmanifest|favicon|icon-|apple-touch)/.test(p));
+    };
+    // A game may load itself anew while it starts. Then the page is gone in the middle of a question, and all questions are asked again.
+    for (let tries = 1; ; tries++) try { await check(); break; } catch (e) { if (tries > 4 || !/context was destroyed|because of a navigation/i.test(e.message)) throw e; await page.waitForLoadState('load'); await page.waitForTimeout(1500); }
     await context.close();
     if (r.errors.length) { const plain = await open(game, false); const known = new Set(plain.errors); await plain.context.close(); r.errors = r.errors.filter(e => !known.has(e)); }
   } catch (e) { r.failed = e.message.split('\n')[0]; }

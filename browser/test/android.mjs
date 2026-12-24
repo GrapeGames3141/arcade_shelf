@@ -75,7 +75,8 @@ await step('a tap gets the game and starts it', async () => {
 });
 // The first full screen of a new app comes with a notice from Android: "Viewing full screen", "Got it".
 await step('the first notice about the full screen does no harm', async () => {
-  const notice = () => sh('uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml').match(/text="Got it"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]/); let n = notice(); if (!n) return 'none came';
+  // While a picture moves, "uiautomator dump" gives up and leaves the old file. The notice itself never moves.
+  const notice = () => quiet(() => sh('uiautomator dump /sdcard/ui.xml | grep -q dumped && cat /sdcard/ui.xml')).match(/text="Got it"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]/); let n = notice(); if (!n) return 'none came';
   back(); await wait(1500); const again = notice(), stays = !!again; if (again) { n = again.slice(1).map(Number); sh(`input tap ${(n[0] + n[2]) >> 1} ${(n[1] + n[3]) >> 1}`); await until(() => !notice(), 'the notice to go'); }
   if ((await state(game)).open) { back(); await until(async () => !(await state(game)).open, 'the menu to close'); }
   const a = await state(game); await until(async () => (await state(game)).frames > a.frames, 'the game to go on'); return stays ? 'it waits for "Got it"' : 'the back key closes it';
@@ -86,7 +87,7 @@ await step('the back key opens the menu and the game stands still', async () => 
 });
 await step('back to the shelf and on again, as it was', async () => {
   back(); await until(async () => (await state(game)).open, 'the menu'); sh('input keyevent DPAD_UP'); await wait(150); sh('input keyevent ENTER');       // up from the first line is the last one: Back to the shelf
-  await until(async () => (await state(game)).paused && !(await state(game)).open, 'leaving'); await search(lib, ''); await lib.until('document.querySelector(".over")?.textContent==="STILL OPEN"', 'the library'); await wait(700); shot('still-open'); assert.ok((await state(game)).paused);
+  await until(async () => (await state(game)).paused && !(await state(game)).open, 'leaving'); await search(lib, ''); await lib.until('document.querySelector(".over")?.textContent==="STILL OPEN"', 'the library'); await wait(700); shot('still-open'); assert.ok((await state(game)).paused); assert.notEqual(await lib.run('document.activeElement.id'), 'search', 'no keyboard');
   await lib.run('document.querySelector(".go").click()'); await until(async () => !(await state(game)).paused, 'the game to go on'); assert.equal(await game.run('window.mark'), 7);
 });
 await step('another app in front: the game waits with its menu', async () => { sh('input keyevent HOME'); await wait(1500); start(); await until(async () => (await state(game)).open, 'the menu'); back(); await until(async () => !(await state(game)).open, 'closing'); });
