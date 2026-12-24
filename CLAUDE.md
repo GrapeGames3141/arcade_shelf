@@ -120,7 +120,7 @@ Drive releases belong in `H:\My Drive\AI Projects\Prism Swarm`. Do not publish o
 
 Downhill is a curated Puzzle entrypoint at `experiments\\downhill\\downhill.html`.
 
-Gaffer, Waggle and Knightcycle are curated Experiment entrypoints at `experiments\\gaffer\\gaffer.html`, `experiments\\waggle\\waggle.html` and `experiments\\knightcycle\\knightcycle.html`. Their bundled SIL OFL font notices are packaged with their standalone entrypoints.
+Gaffer and Waggle are curated Experiment entrypoints at `experiments\\gaffer\\gaffer.html` and `experiments\\waggle\\waggle.html`. Knightcycle is a curated Action entrypoint at `experiments\\knightcycle\\knightcycle.html`. Their bundled SIL OFL font notices are packaged with their standalone entrypoints.
 
 ## Offline play
 
