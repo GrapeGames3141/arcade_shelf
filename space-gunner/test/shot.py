@@ -1,4 +1,4 @@
-"""Headless checks for Starfighter (Python Playwright + SwiftShader).
+"""Headless checks for Space Gunner (Python Playwright + SwiftShader).
 usage: python test/shot.py [--size WxH] [--q low|medium|high|max] [--touch] [--flags a&b] "<js>" "shot:name" "@file.js" ...
 Steps run in order. shot:name draws a frame and saves test/out/name.png; everything else is evaluated inside the game.
 """
@@ -14,7 +14,7 @@ def launch(p): return p.chromium.launch(executable_path='/usr/bin/google-chrome'
 def page_for(b, w=960, h=540, touch=False, q='high', flags='', dpr=1, test=True, wait=True):
     ctx = b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=dpr, is_mobile=touch, has_touch=touch); pg = ctx.new_page(); logs = []; pg.set_default_timeout(400000)
     pg.on('console', lambda m: logs.append(f'[{m.type}] {m.text}')); pg.on('pageerror', lambda e: logs.append(f'[pageerror] {e}'))
-    pg.goto(f'http://127.0.0.1:{PORT}/starfighter.html?q={q}{"&test&scale=1" if test else ""}{"&touch" if touch else ""}{flags}', wait_until='load'); t0 = time.time()
+    pg.goto(f'http://127.0.0.1:{PORT}/space-gunner.html?q={q}{"&test&scale=1" if test else ""}{"&touch" if touch else ""}{flags}', wait_until='load'); t0 = time.time()
     while wait and not pg.evaluate('!!(window.SF && SF.ready)'):
         if time.time() - t0 > 200 or any('pageerror' in l or ('[error]' in l and '404' not in l) for l in logs): print('NOT READY'); [print(l[:1800]) for l in logs]; b.close(); os._exit(1)
         time.sleep(.2)

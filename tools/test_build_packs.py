@@ -79,6 +79,13 @@ class PackTests(unittest.TestCase):
         self.assertEqual(shelf["games"][0]["url"], "https://thearcadeshelf.com/ice/ice")
         self.assertNotIn("v", shelf["games"][0])
 
+    def test_renamed_game_keeps_legacy_package_id_and_new_path(self):
+        self.put("work/pages/space-gunner/space-gunner.html", "<title>Space Gunner</title>")
+        article = CARD.format(c="action", href="space-gunner/space-gunner.html", img="", n="Space Gunner")
+        guide = {"summary": "A campaign.", "how": [], "controls": [], "tips": []}
+        entry, _ = packs.describe(self.root / "work/pages", article, {"space-gunner": guide})
+        self.assertEqual((entry["id"], entry["p"], entry["n"]), ("starfighter", "space-gunner/space-gunner", "Space Gunner"))
+
 
 if __name__ == "__main__":
     unittest.main()

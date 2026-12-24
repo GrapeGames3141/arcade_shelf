@@ -1,10 +1,10 @@
-"""Writes a copy of starfighter.html for a private claude.ai artifact (no Arcade Shelf link), then checks it in a locked-down frame: no storage.
+"""Writes a copy of space-gunner.html for a private claude.ai artifact (no Arcade Shelf link), then checks it in a locked-down frame: no storage.
 usage: python3 test/artifact.py <out folder> [--quick]"""
 import re, sys, os, json, time
 out = sys.argv[1]; quick = '--quick' in sys.argv; sys.argv = sys.argv[:1]; here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-s = open(os.path.join(here, 'starfighter.html'), encoding='utf-8').read()
+s = open(os.path.join(here, 'space-gunner.html'), encoding='utf-8').read()
 s, n = re.subn(r'<button type="button" class="go alt" data-arcade-home[^>]*>ARCADE SHELF</button>', '', s); assert n == 2, n
-s = s.replace('<title>Starfighter</title>', '<title>Starfighter</title>\n<meta name="claude:search" content="Starfighter is an on-rails space battle game that runs in the browser. You work the last gun on a frigate while the ship flies herself: lasers, a lance, brace shields, upgrade cards and weak points on enemy warships, with missiles you can shoot down and gunports you can close. Four missions under nebulas modelled on Webb telescope photos. Mouse, touch or gamepad. Rail shooter, gunner, arcade, sci-fi.">', 1); assert 'claude:search' in s
+s = s.replace('<title>Space Gunner</title>', '<title>Space Gunner</title>\n<meta name="claude:search" content="Space Gunner is an on-rails space battle game that runs in the browser. You work the last gun on a frigate while the ship flies herself: lasers, a lance, brace shields, upgrade cards and weak points on enemy warships, with missiles you can shoot down and gunports you can close. Four missions under nebulas modelled on Webb telescope photos. Mouse, touch or gamepad. Rail shooter, gunner, arcade, sci-fi.">', 1); assert 'claude:search' in s
 s = s.replace('<script>', "<script>try{for(const k of Object.keys(localStorage))if(k.startsWith('starboardnine.')&&localStorage.getItem('starfighter.'+k.slice(14))===null)localStorage.setItem('starfighter.'+k.slice(14),localStorage.getItem(k))}catch(e){}</script>\n<script>", 1)  # the first build of this page saved under the old name
 os.makedirs(out, exist_ok=True); open(os.path.join(out, 'index.html'), 'w', encoding='utf-8').write(s); print('wrote', len(s.encode()))
 import shot as T

@@ -116,7 +116,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Marrowdeep | `marrowdeep/marrowdeep.html` | `http://127.0.0.1:8000/marrowdeep/marrowdeep.html` |
 | It Went Ping | `itwentping/itwentping.html` | `http://127.0.0.1:8000/itwentping/itwentping.html` |
 | Slash & Burn | `slashandburn/slashandburn.html` | `http://127.0.0.1:8000/slashandburn/slashandburn.html` |
-| Starfighter | `starfighter/starfighter.html` | `http://127.0.0.1:8000/starfighter/starfighter.html` |
+| Space Gunner | `space-gunner/space-gunner.html` | `http://127.0.0.1:8000/space-gunner/space-gunner.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 

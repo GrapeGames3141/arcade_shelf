@@ -30,6 +30,8 @@ LIST_VERSION = 1
 NOT_PACKED = {"index.html", "offline-files.json"}
 MAX_PACK = 24 * 1024 * 1024          # Cloudflare Pages refuses files over 25 MiB
 STORED = {".webp", ".png", ".jpg", ".jpeg", ".gif", ".avif", ".mp3", ".ogg", ".mp4", ".webm", ".woff2", ".woff"}
+# A published game may move without losing the ID that installed Gaming Browser copies use for saves and updates.
+LEGACY_PACK_IDS = {"space-gunner": "starfighter"}
 
 # Keys a controller button can stand for, in the order the buttons are handed out (browser/shelf/play.js).
 KEYS = (("Space", r"""['"`]Space['"`]|\bkey\s*===?\s*['"] ['"]|['"] ['"]\s*:|keyCode\s*===?\s*32\b"""), ("Enter", r"""['"`]Enter['"`]"""),
@@ -94,7 +96,7 @@ def describe(site, article, guides):
     if img and (site / img).is_file(): files["card" + Path(img).suffix] = (site / img).read_bytes()
     charset = pages.BYTE_EXACT_EXPERIMENT_ENCODINGS.get(rel, "utf-8").replace("utf-8-sig", "utf-8")
     outside = json.loads((site / rel.parent / "offline-files.json").read_text(encoding="utf-8")).get("external", []) if (site / rel.parent / "offline-files.json").is_file() else []
-    entry = {"id": info["slug"], **game, "p": pages.pretty(rel.as_posix()), "img": info["img"], "v": version_of(files)}
+    entry = {"id": LEGACY_PACK_IDS.get(info["slug"], info["slug"]), **game, "p": pages.pretty(rel.as_posix()), "img": info["img"], "v": version_of(files)}
     if charset != "utf-8": entry["cs"] = charset
     if outside: entry["ext"] = outside
     if re.search(r"new WebSocket\(|new RTCPeerConnection\(", code): entry["mp"] = 1

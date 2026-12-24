@@ -1,8 +1,8 @@
-# Starfighter: agent notes
+# Space Gunner: agent notes
 
 Rail shooter in space, in one HTML file. You are the gunner in a turret on the starboard side of the *Long Odds*, a small escort frigate. The ship flies herself; you only aim, fire, brace and pick upgrades. Five missions, about 20 to 25 minutes.
 
-`starfighter.html` is generated: **edit `parts/*`, then run `python build.py`.** The build joins `parts/*.js` in file-name order into `shell.html` with `style.css` and `fonts.css`, and checks the syntax with Node when Node is there. Nothing is downloaded and nothing external is loaded at runtime. Test API: `window.SF` (Spearfish uses the same name; the two never share a page). Saves: `localStorage`, prefix `starfighter.`.
+`space-gunner.html` is generated: **edit `parts/*`, then run `python build.py`.** The build joins `parts/*.js` in file-name order into `shell.html` with `style.css` and `fonts.css`, and checks the syntax with Node when Node is there. Nothing is downloaded and nothing external is loaded at runtime. Test API: `window.SF` (Spearfish uses the same name; the two never share a page). Saves: `localStorage`, legacy-compatible prefix `starfighter.`.
 
 The owner's brief and the decisions are in `notes.md`. The arcade card is `game.json` plus `art/starfighter-card.webp` (800x560, HUD hidden, made by `test/card.py`). Font notices: `FONT-LICENSES.txt`; keep it beside the page wherever the page goes.
 

@@ -1,6 +1,6 @@
-# Starfighter: brief and decisions
+# Space Gunner: brief and decisions
 
-Built 2026-12-23. The working title was Starboard Nine; the owner renamed it Starfighter the same evening.
+Built 2026-12-23. The working title was Starboard Nine; it was later renamed Space Gunner.
 
 ## What the owner asked for, in order
 
