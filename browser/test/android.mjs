@@ -190,8 +190,11 @@ await step('a game in an endless loop can be left', async () => {
 });
 await step('an address shared from another browser becomes a game', async () => {
   start(`-a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://example.com/'`); await lib.until('document.querySelector("#sheet").open', 'the sheet'); assert.equal(await lib.run('document.querySelector("#sheet input").value'), 'https://example.com/'); await still('add'); await lib.run('[...document.querySelectorAll("#sheet button")].find(b=>/Add and play/.test(b.textContent)).click()');
-  game = await Page.at('https://example.com/'); await game.until('!!window.__shelfPlay', 'the play layer'); back(); await until(async () => (await state(game)).open, 'the menu'); await wait(300); shot('web-game');
-  await game.run('shelfHost.postMessage(JSON.stringify({cmd:"file",name:"evil.png",type:"image/png",data:"AAAA"}))'); await wait(800); assert.ok(!/evil/.test(quiet(() => sh('ls "/sdcard/Pictures/Arcade Shelf/"'))), 'other sites cannot store files'); await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))');
+  game = await Page.at('https://example.com/'); await game.until('!!window.__shelfPlay', 'the play layer');
+  // The keyboard for the address may still be there for a moment. Then the back key closes that first, as everywhere on Android.
+  const keys = () => /mInputShown=true/.test(quiet(() => sh('dumpsys input_method | grep mInputShown'))), up = keys(); await until(() => !keys(), 'the keyboard to go', 6000); await wait(400);
+  const t = clock(); back(); try { await until(async () => (await state(game)).open, 'the menu', 9000); } catch (e) { lost('a game from another site', t); throw e; } await wait(300); shot('web-game');
+  await game.run('shelfHost.postMessage(JSON.stringify({cmd:"file",name:"evil.png",type:"image/png",data:"AAAA"}))'); await wait(800); assert.ok(!/evil/.test(quiet(() => sh('ls "/sdcard/Pictures/Arcade Shelf/"'))), 'other sites cannot store files'); await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))'); return up ? 'the keyboard was still there' : 'the keyboard was gone';
 });
 await step('kid mode', async () => {
   await lib.until('!document.hidden'); await lib.run('document.querySelector("#settings").click()'); await lib.run('[...document.querySelectorAll(".set")].find(b=>/Kid mode/.test(b.textContent)).click()'); await still('kid-setup');
