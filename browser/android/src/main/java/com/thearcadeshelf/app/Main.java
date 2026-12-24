@@ -524,13 +524,12 @@ public final class Main extends Activity {
                 sideX = playing() && side && e.getY() < getWindow().getDecorView().getHeight() * .35f ? e.getX() : -1;
                 sideY = e.getY();
                 break;
-            case MotionEvent.ACTION_MOVE:
+            case MotionEvent.ACTION_MOVE: case MotionEvent.ACTION_UP:       // on a busy phone a quick swipe arrives without any steps in between
                 if (sideX < 0) break;
                 float in = Math.abs(e.getX() - sideX), off = Math.abs(e.getY() - sideY);
-                if (off > 48 * dp || e.getEventTime() - e.getDownTime() > 700) sideX = -1;
-                else if (in > 60 * dp && in > off * 2) {
-                    sideX = -1;
-                    swallow = true;
+                boolean end = e.getActionMasked() == MotionEvent.ACTION_UP || off > 48 * dp || e.getEventTime() - e.getDownTime() > 700;
+                if (in > 60 * dp && in > off * 2 && e.getEventTime() - e.getDownTime() <= 700) {
+                    end = swallow = true;
                     swiped = SystemClock.uptimeMillis();
                     MotionEvent stop = MotionEvent.obtain(e);          // the game must not believe that the finger is still down
                     stop.setAction(MotionEvent.ACTION_CANCEL);
@@ -538,8 +537,9 @@ public final class Main extends Activity {
                     stop.recycle();
                     back();
                 }
+                if (end) sideX = -1;
                 break;
-            case MotionEvent.ACTION_POINTER_DOWN: case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL: sideX = -1; break;
+            case MotionEvent.ACTION_POINTER_DOWN: case MotionEvent.ACTION_CANCEL: sideX = -1; break;
             default: break;
         }
         return swallow || super.dispatchTouchEvent(e);

@@ -78,6 +78,7 @@
   function start(g, fresh) {
     lib.recent = [g.id, ...lib.recent.filter(x => x !== g.id)].slice(0, 12); if (lib.tips < 3) lib.tips++; save();
     if (sheet.open) sheet.close();
+    $('#search').blur();                    // else the keyboard is back as soon as the library is
     if (g.url) send({ cmd: 'open', id: g.id, url: g.url, name: g.n, fresh: !!fresh, cfg: prefs(g) });
     else send({ cmd: 'play', id: g.id, v: have[g.id], p: g.p, cs: g.cs || '', name: g.n, fresh: !!fresh, cfg: prefs(g) });
     live = g.id;

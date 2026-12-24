@@ -185,7 +185,7 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
       { text: 'Start again', go: () => { close(); location.reload(); } },
       { text: 'Picture', value: SHARP[cfg.sharp] + (shown() < real() ? ` (${+shown().toFixed(2)} of ${+real().toFixed(2)})` : ''), go: () => { const all = Object.keys(SHARP); sharpness(all[(all.indexOf(cfg.sharp) + 1) % all.length]); prefer('sharp', cfg.sharp); } },
     ];
-    if (cfg.kind === 'desktop') list.push({ text: 'Full screen', value: 'F11', go: () => tell({ cmd: 'full' }) });
+    if (cfg.kind === 'desktop') list.push({ text: 'Full screen', value: 'F11', go: () => fullKey() });
     if (cfg.hz > 65) list.push({ text: 'Screen speed', value: cfg.rate === 60 ? '60, saves battery' : `Up to ${Math.round(cfg.hz)}`, go: () => prefer('rate', cfg.rate === 60 ? 0 : 60) });
     list.push({ text: 'Speed counter', value: cfg.fps ? 'On' : 'Off', go: () => { prefer('fps', !cfg.fps); meter(); } });
     list.push({ text: cfg.kids ? 'Back to my games' : 'Back to the shelf', go: leave });
@@ -232,7 +232,7 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
   let escTimer = 0;
   for (const type of ['keydown', 'keyup', 'keypress'])
     window.addEventListener(type, e => {
-      if (cfg.kind === 'desktop' && (e.key === 'F10' || e.key === 'F11')) { e.preventDefault(); e.stopImmediatePropagation(); if (type === 'keydown' && !e.repeat) e.key === 'F10' ? toggle() : tell({ cmd: 'full' }); return; }
+      if (cfg.kind === 'desktop' && (e.key === 'F10' || e.key === 'F11')) { e.preventDefault(); e.stopImmediatePropagation(); if (type === 'keydown' && !e.repeat) e.key === 'F10' ? toggle() : fullKey(); return; }
       // Some keyboards hide F10 behind another key, so holding Escape does the same.
       if (cfg.kind === 'desktop' && e.key === 'Escape' && e.isTrusted) { if (type === 'keyup') { clearT(escTimer); escTimer = 0; } else if (!escTimer && !open) escTimer = setT(openMenu, 700); }
       if (!open) return;
@@ -323,8 +323,32 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
   function wakePads() { if (!looping && [...pads()].some(Boolean)) { looping = true; lastPad = now(); raf(readPads); } }
   window.addEventListener('gamepadconnected', wakePads);
 
+  // ---------- full screen on a computer ----------
   // A game's own full screen button: the window has to follow.
-  if (cfg.kind === 'desktop') document.addEventListener('fullscreenchange', () => tell({ cmd: 'full', on: !!document.fullscreenElement }));
+  const fullKey = () => { if (document.fullscreenElement) Promise.resolve(document.exitFullscreen()).catch(() => {}); else tell({ cmd: 'full' }); };
+  if (cfg.kind === 'desktop' && !/Linux/.test(navigator.userAgent)) document.addEventListener('fullscreenchange', () => tell({ cmd: 'full', on: !!document.fullscreenElement }));
+  // On Linux this layer answers the page itself. The web engine of Ubuntu 22.04 crashes when a page asks for the full screen, and
+  // takes the whole app with it. A game fills the window already, so nothing is lost: only the window has to grow.
+  else if (cfg.kind === 'desktop') {
+    const sheet = new CSSStyleSheet(), needs = what => Promise.reject(new TypeError(what)); let big = null;
+    sheet.replaceSync('[data-shelf-full]:not(:root){position:fixed!important;inset:0!important;margin:0!important;box-sizing:border-box!important;min-width:0!important;max-width:none!important;min-height:0!important;max-height:none!important;width:100%!important;height:100%!important;transform:none!important;z-index:2147483646!important;object-fit:contain}');
+    const changed = (e, on) => { tell({ cmd: 'full', on }); return new Promise(ok => raf(() => { for (const type of ['fullscreenchange', 'webkitfullscreenchange']) (e.isConnected ? e : document).dispatchEvent(new Event(type, { bubbles: true, composed: true })); ok(); })); };
+    const small = () => { const e = big; big = null; if (e) e.removeAttribute('data-shelf-full'); return e; };
+    const enter = function requestFullscreen() {
+      if (!this.isConnected || navigator.userActivation && !navigator.userActivation.isActive) return needs('Full screen needs a click or a key');
+      small(); big = this; this.setAttribute('data-shelf-full', '');
+      const home = this.getRootNode(); if (!home.adoptedStyleSheets.includes(sheet)) home.adoptedStyleSheets = [...home.adoptedStyleSheets, sheet];
+      return changed(this, true);
+    };
+    const exit = function exitFullscreen() { const e = small(); return e ? changed(e, false) : needs('Not in full screen'); };
+    const give = (where, names, what) => { for (const n of names) Object.defineProperty(where, n, { configurable: true, enumerable: true, ...what }); };
+    give(Element.prototype, ['requestFullscreen', 'webkitRequestFullscreen', 'webkitRequestFullScreen'], { writable: true, value: enter });
+    give(HTMLVideoElement.prototype, ['webkitEnterFullscreen', 'webkitEnterFullScreen'], { writable: true, value: enter });
+    give(Document.prototype, ['exitFullscreen', 'webkitExitFullscreen', 'webkitCancelFullScreen'], { writable: true, value: exit });
+    give(Document.prototype, ['fullscreenElement', 'webkitFullscreenElement', 'webkitCurrentFullScreenElement'], { get: () => big && big.isConnected ? big : null });
+    give(Document.prototype, ['fullscreen', 'webkitIsFullScreen'], { get: () => !!(big && big.isConnected) });
+    give(Document.prototype, ['fullscreenEnabled', 'webkitFullscreenEnabled'], { get: () => true });
+  }
 
   // ---------- what Android's web view cannot do alone ----------
   if (cfg.kind === 'android') {

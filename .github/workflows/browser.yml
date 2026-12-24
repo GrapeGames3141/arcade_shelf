@@ -116,7 +116,8 @@ jobs:
       matrix:
         pc:
           - { name: Windows, os: windows-latest }
-          - { name: Mac, os: macos-latest }
+          # One app for both kinds of Mac. GitHub often has no free Mac with an Apple chip for a while, the Intel ones start sooner.
+          - { name: Mac, os: macos-15-intel }
           - { name: Linux, os: ubuntu-22.04 }
     defaults:
       run:
@@ -133,7 +134,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q > /dev/null
-          sudo apt-get install -y -q libwebkit2gtk-4.1-dev libssl-dev xvfb xdotool imagemagick > /dev/null
+          sudo apt-get install -y -q libwebkit2gtk-4.1-dev libssl-dev xvfb xdotool imagemagick openbox > /dev/null
       - name: Build
         run: |
           rustup update stable --no-self-update > /dev/null 2>&1 || true
@@ -164,8 +165,11 @@ jobs:
           case "$RUNNER_OS" in
             Windows) try() { node browser/test/desktop.mjs "out/Arcade Shelf.exe" "$@"; } ;;
             macOS) try() { node browser/test/desktop.mjs "out/Arcade Shelf.app/Contents/MacOS/arcade-shelf" "$@"; } ;;
-            # Without a desktop, every question to its services would wait half a minute.
-            Linux) export NO_AT_BRIDGE=1 DBUS_SESSION_BUS_ADDRESS=/dev/null; try() { xvfb-run -a -s "-screen 0 1280x820x24" node browser/test/desktop.mjs out/arcade-shelf "$@"; } ;;
+            # A virtual screen with a window manager. Without the last setting, every question to the services of a desktop that
+            # is not there would wait half a minute.
+            Linux)
+              export NO_AT_BRIDGE=1 DBUS_SESSION_BUS_ADDRESS=/dev/null
+              try() { xvfb-run -a -s "-screen 0 1280x820x24" bash -c 'openbox & sleep 1; node browser/test/desktop.mjs out/arcade-shelf "$@"' try "$@"; } ;;
           esac
           try
           if [ "$EVERY" = true ]; then try every; fi

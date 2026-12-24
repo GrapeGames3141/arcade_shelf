@@ -372,9 +372,9 @@ impl App {
         match m["cmd"].as_str().unwrap_or("") {
             "leave" => self.leave(true, ""),
             "pref" => self.tell(&json!({ "ev": "pref", "key": m["key"], "value": m["value"] })),
-            // WebKit gives a page the full screen by itself; on Windows the window has to follow.
+            // A Mac gives a page the full screen by itself. Everywhere else the window has to follow.
             "full" if m["on"].is_boolean() => {
-                if cfg!(windows) {
+                if !cfg!(target_os = "macos") {
                     self.full(m["on"].as_bool());
                 }
             }
@@ -570,8 +570,13 @@ fn watch(web: &WebView, number: u32, say: EventLoopProxy<Say>) {
 
 #[cfg(target_os = "linux")]
 fn watch(web: &WebView, number: u32, say: EventLoopProxy<Say>) {
-    use webkit2gtk::WebViewExt;
+    use webkit2gtk::{SettingsExt, WebViewExt};
     use wry::WebViewExtUnix;
+    // WebKitGTK 2.50 (Ubuntu 22.04) crashes with the whole app when a page asks for the full screen. The play layer answers instead,
+    // and frames inside a page find no such feature.
+    if let Some(settings) = WebViewExt::settings(&web.webview()) {
+        settings.set_enable_fullscreen(false);
+    }
     web.webview().connect_web_process_terminated(move |_, _| drop(say.send_event(Say::Leave(number, false, "crash"))));
 }
 

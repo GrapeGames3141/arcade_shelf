@@ -42,7 +42,7 @@ function alive(name) {
 async function step(name, f) { const t = Date.now(); try { const say = await f(); results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('android.mjs'))?.trim() || ''}`); if (bad > 4 && !every) { console.log('That is enough.'); process.exit(1); } } alive(name); }
 
 console.log(`Android ${sh('getprop ro.build.version.release')} (API ${sh('getprop ro.build.version.sdk')}), web engine ${quiet(() => sh('dumpsys webviewupdate')).match(/Current WebView package[^)]*\)?/)?.[0] || '?'}`);
-quiet(() => adb('uninstall', ID)); adb('install', apk); quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); quiet(() => sh('settings put global window_animation_scale 0')); quiet(() => sh('cmd overlay enable com.android.internal.systemui.navbar.gestural')); quiet(() => sh('settings put secure immersive_mode_confirmations confirmed')); quiet(() => sh('logcat -b all -c'));      // Android's own notice "Viewing full screen" would take the first back key
+quiet(() => adb('uninstall', ID)); adb('install', apk); quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); quiet(() => sh('settings put global window_animation_scale 0')); quiet(() => sh('cmd overlay enable com.android.internal.systemui.navbar.gestural')); quiet(() => sh('logcat -b all -c'));
 const disk = what => Number(quiet(() => sh(`du -sk /data/data/${ID}/${what}`)).split(/\s/)[0]) || 0;
 start();
 if (Number(sh('getprop ro.build.version.sdk')) < 33) {          // the web engine of an old emulator image never gets updates
@@ -72,6 +72,13 @@ await step('a tap gets the game and starts it', async () => {
   const [x, y, r] = await lib.run('(()=>{const r=document.querySelector(".card").getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/3,devicePixelRatio]})()'), [left, top] = sh('uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml').match(/class="android.webkit.WebView"[^>]*bounds="\[(\d+),(\d+)\]/).slice(1).map(Number), t = Date.now();
   sh(`input tap ${Math.round(left + x * r)} ${Math.round(top + y * r)}`); game = await Page.at(SITE + 'floppybird/floppybird'); await game.until('!!window.__shelfPlay&&__shelfPlay.state().frames>5', 'moving pictures'); const ms = Date.now() - t; await wait(1200); shot('game');
   assert.ok(!/copied without/.test(await game.run('document.body.innerText'))); assert.equal(await game.run('innerHeight*devicePixelRatio>screen.height*devicePixelRatio*.9'), true, 'it fills the screen'); return `${ms} ms from the tap to moving pictures, download included`;
+});
+// The first full screen of a new app comes with a notice from Android: "Viewing full screen", "Got it".
+await step('the first notice about the full screen does no harm', async () => {
+  const notice = () => sh('uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml').match(/text="Got it"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]/); let n = notice(); if (!n) return 'none came';
+  back(); await wait(1500); const again = notice(), stays = !!again; if (again) { n = again.slice(1).map(Number); sh(`input tap ${(n[0] + n[2]) >> 1} ${(n[1] + n[3]) >> 1}`); await until(() => !notice(), 'the notice to go'); }
+  if ((await state(game)).open) { back(); await until(async () => !(await state(game)).open, 'the menu to close'); }
+  const a = await state(game); await until(async () => (await state(game)).frames > a.frames, 'the game to go on'); return stays ? 'it waits for "Got it"' : 'the back key closes it';
 });
 await step('the back key opens the menu and the game stands still', async () => {
   await game.run('window.mark=7'); back(); await until(async () => (await state(game)).open, 'the menu'); await wait(400); shot('menu'); const a = await state(game); await wait(700); assert.equal((await state(game)).frames, a.frames);
@@ -113,8 +120,9 @@ await step('kid mode', async () => {
 });
 await step('swipes: near the top they open the menu, lower they belong to the game', async () => {
   await lib.run('document.querySelector("#grid .card").click()'); await wait(3500); const id = await lib.run('document.querySelector("#grid .card").dataset.id'); game = await Page.at(SITE); await game.until('!!window.__shelfPlay', 'the game ' + id); await wait(1500);
-  const [w, h] = sh('wm size').match(/(\d+)x(\d+)\s*$/).slice(1).map(Number), swipe = y => sh(`input swipe 2 ${Math.round(h * y)} ${Math.round(w * .6)} ${Math.round(h * y)} 120`);
-  swipe(.7); await wait(900); const low = (await state(game)).open; swipe(.2); await wait(900); const high = (await state(game)).open; shot('swipe'); assert.deepEqual([low, high], [false, true]);
+  const [w, h] = sh('wm size').match(/(\d+)x(\d+)\s*$/).slice(1).map(Number), swipe = y => sh(`input swipe 2 ${Math.round(h * y)} ${Math.round(w * .6)} ${Math.round(h * y)} 250`);
+  swipe(.7); await wait(2500); assert.equal((await state(game)).open, false, 'a swipe lower down stays with the game'); swipe(.2); await until(async () => (await state(game)).open, 'the menu', 8000); await wait(400); shot('swipe');
+  await wait(1500); assert.equal((await state(game)).open, true, 'it stays open');
 });
 const log = quiet(() => sh('logcat -d')); const crash = log.match(/FATAL EXCEPTION[\s\S]{0,1500}/g) || []; for (const c of crash) if (c.includes(ID)) { bad++; console.log('BAD  the app itself crashed:\n' + c); }
 console.log(bad ? `${bad} bad` : `all ${results.length} fine`); process.exit(bad ? 1 : 0);

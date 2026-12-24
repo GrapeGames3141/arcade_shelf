@@ -105,11 +105,15 @@ await step('F11 fills the screen', async () => {
 });
 await step('the full screen button of a game', async () => {
   await game.run(`(()=>{const b=document.createElement('button');b.id='tryfull';b.style='position:fixed;left:40%;top:40%;width:20%;height:20%;z-index:99999';b.onclick=()=>document.documentElement.requestFullscreen();document.body.append(b)})()`); const small = await game.run('innerHeight');
-  await click(game, 'document.querySelector("#tryfull")'); await game.until('!!document.fullscreenElement&&innerHeight>=screen.height-1', 'the full screen'); await wait(800); await game.run('document.exitFullscreen()'); await game.until(`innerHeight<=${small + 2}`, 'the window again'); await game.run('document.querySelector("#tryfull").remove()');
+  await click(game, 'document.querySelector("#tryfull")'); await game.until('!!document.fullscreenElement&&innerHeight>=screen.height-1', 'the full screen'); await wait(800); await game.run('document.exitFullscreen()'); await game.until(`!document.fullscreenElement&&innerHeight<=${small + 2}`, 'the window again');
+  // One part of the page in full screen, and F11 to leave it.
+  await game.run('document.querySelector("#tryfull").onclick=e=>e.target.requestFullscreen()'); await wait(300); await click(game, 'document.querySelector("#tryfull")'); await game.until('document.fullscreenElement?.id==="tryfull"&&innerHeight>=screen.height-1&&document.querySelector("#tryfull").getBoundingClientRect().height>=innerHeight-1', 'the part in full screen'); await wait(800);
+  key('F11'); await game.until(`!document.fullscreenElement&&innerHeight<=${small + 2}`, 'the window after F11'); await game.run('document.querySelector("#tryfull").remove()');
 });
 await step('a game can catch the mouse', async () => {
   await game.run(`(()=>{const b=document.createElement('button');b.id='trylock';b.style='position:fixed;left:40%;top:40%;width:20%;height:20%;z-index:99999';b.onclick=()=>b.requestPointerLock();document.body.append(b)})()`); await wait(500);
-  await click(game, 'document.querySelector("#trylock")'); await game.until('!!document.pointerLockElement', 'the mouse', 5000); await game.run('document.exitPointerLock(),document.querySelector("#trylock").remove()');
+  let clicks = 0; await until(async () => { clicks++; await click(game, 'document.querySelector("#trylock")'); await wait(900); return game.run('!!document.pointerLockElement'); }, 'the mouse', 6000);
+  await game.run('document.exitPointerLock(),document.querySelector("#trylock").remove()'); return clicks > 1 ? `only the click number ${clicks}, the window was still changing` : '';
 });
 await step('back to the shelf and on again, as it was', async () => {
   await wait(300); key('F10'); await until(async () => (await state()).open, 'the menu'); key('Up'); await wait(150); key('Return');       // up from the first line is the last one: Back to the shelf

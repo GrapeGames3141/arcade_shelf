@@ -79,7 +79,7 @@ App to library:
 | `launch {id}` | Start this game (home screen icon, command line) |
 | `backkey`, `shared {text}`, `ended`, `toast {text}` | The back key, a text shared from another app, the sleeping game was closed, a notice |
 
-Game (play layer) to app: `ready`, `leave`, `pref {key, value}`, `turn {way}`, `full {on}`, and only from games of the shelf `share {title, text}` and `file {name, type, data}`. Pages from other sites can send these too, so an app must never do anything for them that could harm.
+Game (play layer) to app: `ready`, `leave`, `pref {key, value}`, `turn {way}`, `full` (F11) and `full {on}` (the game's own button), and only from games of the shelf `share {title, text}` and `file {name, type, data}`. Pages from other sites can send these too, so an app must never do anything for them that could harm.
 
 ## Build and run
 
@@ -117,4 +117,6 @@ The last two take `every 1/3` as well, which starts every single game in the rea
 - Saved games live in the app. They do not move over from a normal browser, or between devices.
 - Online games on Mac and Linux need the address `shelf://thearcadeshelf.com` in `services/arcade-relay`, published with the workflow "Deploy Arcade Relay".
 - WebKit on a Mac draws at most 60 pictures a second. Windows and Android follow the screen.
+- On Linux the play layer answers a page that asks for the full screen, because the web engine of Ubuntu 22.04 crashes there. Frames inside a page from another site have no full screen button.
+- Ubuntu 22.04 behind an HTTP proxy cannot open pages from other sites; its network library crashes.
 - The Windows and Mac versions are not signed by a paid developer account, so both systems warn at the first start.
