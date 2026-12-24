@@ -33,8 +33,8 @@ class Page {
 const APP = 'https://app.thearcadeshelf.com/', SITE = 'https://thearcadeshelf.com/';
 const start = (...more) => { sh(['am start -W -n', `${ID}/.Main`, ...(more.length ? more : ['-a android.intent.action.MAIN -c android.intent.category.LAUNCHER'])].join(' ')); pid ||= quiet(() => sh(`pidof ${ID}`)).split(' ')[0]; }, back = () => sh('input keyevent BACK'), stop = () => { pid = ''; return sh(`am force-stop ${ID}`); };
 const state = g => g.run('JSON.stringify(__shelfPlay.state())').then(JSON.parse), pick = 'const card=n=>[...document.querySelectorAll(".card")].find(c=>c.dataset.id===n);';
-// The middle of a button with this text, in a notice from Android. While a picture moves, "uiautomator dump" gives up and leaves the old file; a notice itself never moves.
-const button = text => { const n = quiet(() => sh('uiautomator dump /sdcard/ui.xml | grep -q dumped && cat /sdcard/ui.xml')).match(new RegExp(`text="${text}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]`)); return n && [(+n[1] + +n[3]) >> 1, (+n[2] + +n[4]) >> 1]; }, tap = ([x, y]) => sh(`input tap ${Math.round(x)} ${Math.round(y)}`);
+// The middle of a button in a notice, by its text or its name in Android (android:id/button1). While a picture moves, "uiautomator dump" gives up and leaves the old file; a notice itself never moves.
+const button = what => { const n = quiet(() => sh('uiautomator dump /sdcard/ui.xml | grep -q dumped && cat /sdcard/ui.xml')).match(new RegExp(`(?:text|resource-id)="${what}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]`)); return n && [(+n[1] + +n[3]) >> 1, (+n[2] + +n[4]) >> 1]; }, tap = ([x, y]) => sh(`input tap ${Math.round(x)} ${Math.round(y)}`);
 const search = (lib, word) => lib.run(`(()=>{const s=document.querySelector('#search');s.value=${JSON.stringify(word)};s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
 const front = () => quiet(() => sh('dumpsys window | grep mCurrentFocus')).trim().replace(/\s+/g, ' ');
 // Without a graphics card, a heavy 3D game lets the app wait for seconds. Android then shows that it "isn't responding", and that notice takes
@@ -180,11 +180,12 @@ await step('without internet, after a restart', async () => {
 await step('a crash of the web engine brings the library back', async () => { game.send('Page.crash').catch(() => {}); await wait(2500); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>3', 'the library'); await wait(600); shot('after-crash'); const said = await lib.run('document.querySelector("#toast").textContent'); assert.match(said, /stopped by itself/); await online(true); });
 await step('a busy game: the question goes away as soon as it answers', async () => {
   await launch('floppybird'); await wait(800); const busy = game.run('(()=>{const t=Date.now();while(Date.now()-t<9000);return 1})()'); await wait(400); back(); back();      // somebody impatient
-  await until(() => button('Wait'), 'the question', 8000); shot('no-answer'); await busy; await until(async () => (await state(game)).open, 'the menu'); await wait(700); assert.ok(!button('Wait'), 'the question is still there');
+  await until(() => button('android:id/button1'), 'the question', 8000); shot('no-answer'); await busy; await until(async () => (await state(game)).open, 'the menu'); await wait(700); assert.ok(!button('android:id/button1'), 'the question is still there');
   back(); await until(async () => !(await state(game)).open, 'the menu to close');
 });
 await step('a game in an endless loop can be left', async () => {
-  game.run('for(;;);').catch(() => {}); await wait(400); back(); tap(await until(() => button('Back to the shelf'), 'the question')); await wait(1500);
+  game.run('for(;;);').catch(() => {}); await wait(400); back(); tap(await until(() => button('android:id/button2'), 'the question'));      // the game's own menu has a "Back to the shelf" as well
+  await wait(1500);
   lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>3&&!document.hidden', 'the library'); await launch('floppybird'); await until(async () => (await state(game)).frames > 3, 'the next game'); await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))'); await lib.until('!document.hidden', 'the library again');
 });
 await step('an address shared from another browser becomes a game', async () => {
