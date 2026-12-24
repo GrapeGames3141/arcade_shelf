@@ -36,6 +36,8 @@ const state = g => g.run('JSON.stringify(__shelfPlay.state())').then(JSON.parse)
 // The middle of a button in a notice, by its text or its name in Android (android:id/button1). While a picture moves, "uiautomator dump" gives up and leaves the old file; a notice itself never moves.
 const button = what => { const n = quiet(() => sh('uiautomator dump /sdcard/ui.xml | grep -q dumped && cat /sdcard/ui.xml')).match(new RegExp(`(?:text|resource-id)="${what}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]`)); return n && [(+n[1] + +n[3]) >> 1, (+n[2] + +n[4]) >> 1]; }, tap = ([x, y]) => sh(`input tap ${Math.round(x)} ${Math.round(y)}`);
 const search = (lib, word) => lib.run(`(()=>{const s=document.querySelector('#search');s.value=${JSON.stringify(word)};s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+// Is a question of the app in front of the game? It is a second window of the same name. The list of windows comes at once, "uiautomator dump" can take ten seconds.
+const asked = () => (quiet(() => sh('dumpsys window windows')).match(/Window #\d+ Window\{\S+ u\d+ com\.thearcadeshelf\.app\/com\.thearcadeshelf\.app\.Main\}/g) || []).length > 1;
 const front = () => quiet(() => sh('dumpsys window | grep mCurrentFocus')).trim().replace(/\s+/g, ' ');
 // Without a graphics card, a heavy 3D game lets the app wait for seconds. Android then shows that it "isn't responding", and that notice takes
 // every key. Another notice may come up at any moment, with "Close app" in the place of "Wait".
@@ -128,10 +130,16 @@ if (every === 'often') {
 
 await step('first start shows the games', async () => { lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games', 40000); await still('library'); return lib.run('[...document.querySelectorAll(".chip")].length+" chips, "+navigator.userAgent.match(/Chrome.[0-9.]+/)[0]'); });
 const keys = () => /mInputShown=true/.test(quiet(() => sh('dumpsys input_method | grep mInputShown')));
+// A finger on something in the library: where it is on the page, plus where the page is on the screen. Returns the time of the tap.
+const corner = {}, press = async (what, name = what) => {
+  await lib.until(`!!(${what})`, name); await lib.run(`(${what}).scrollIntoView({block:'center'})`); await wait(250);
+  const [x, y, r, wide] = await lib.run(`(()=>{const r=(${what}).getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,devicePixelRatio,innerWidth>innerHeight]})()`);
+  const [left, top] = corner[wide] ||= await until(() => sh('uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml').match(/class="android.webkit.WebView"[^>]*bounds="\[(\d+),(\d+)\]/)?.slice(1).map(Number), 'the place of the page');
+  const t = Date.now(); tap([left + x * r, top + y * r]); return t;
+};
 await step('search with the keyboard, a tap gets the game and starts it', async () => {
-  const at = async what => { const [x, y, r] = await lib.run(`(()=>{const r=document.querySelector("${what}").getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/3,devicePixelRatio]})()`), [left, top] = sh('uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml').match(/class="android.webkit.WebView"[^>]*bounds="\[(\d+),(\d+)\]/).slice(1).map(Number); return [left + x * r, top + y * r]; };
-  tap(await at('#search')); await until(keys, 'the keyboard'); sh('input text floppy'); await lib.until('document.querySelector("#search").value==="floppy"&&document.querySelector("#grid .card")?.dataset.id==="floppybird"', 'the search'); await wait(700); shot('search');
-  const card = await at('#grid .card'), t = Date.now(); tap(card); game = await Page.at(SITE + 'floppybird/floppybird'); await game.until('!!window.__shelfPlay&&__shelfPlay.state().frames>5', 'moving pictures'); const ms = Date.now() - t; await wait(1200); shot('game');
+  await press('document.querySelector("#search")'); await until(keys, 'the keyboard'); sh('input text floppy'); await lib.until('document.querySelector("#search").value==="floppy"&&document.querySelector("#grid .card")?.dataset.id==="floppybird"', 'the search'); await wait(700); shot('search');
+  const t = await press('document.querySelector("#grid .card")'); game = await Page.at(SITE + 'floppybird/floppybird'); await game.until('!!window.__shelfPlay&&__shelfPlay.state().frames>5', 'moving pictures'); const ms = Date.now() - t; await wait(1200); shot('game');
   assert.ok(!/copied without/.test(await game.run('document.body.innerText'))); await until(() => !keys(), 'the keyboard to go', 5000); assert.equal(await game.run('innerHeight*devicePixelRatio>screen.height*devicePixelRatio*.9'), true, 'it fills the screen'); return `${ms} ms from the tap to moving pictures, download included`;
 });
 // The first full screen of a new app comes with a notice from Android: "Viewing full screen", "Got it".
@@ -151,6 +159,15 @@ await step('back to the shelf and on again, as it was', async () => {
   await lib.run('document.querySelector(".go").click()'); await until(async () => !(await state(game)).paused, 'the game to go on'); assert.equal(await game.run('window.mark'), 7);
 });
 await step('another app in front: the game waits with its menu', async () => { sh('input keyevent HOME'); await wait(1500); start(); await until(async () => (await state(game)).open, 'the menu'); back(); await until(async () => !(await state(game)).open, 'closing'); });
+await step('turning the phone: the same game goes on, menu and shelf fit', async () => {
+  const turn = n => sh(`settings put system accelerometer_rotation 0; settings put system user_rotation ${n}`);
+  try {
+    turn(1); await game.until('innerWidth>innerHeight', 'the game sideways'); await wait(1000); const a = await state(game); await until(async () => (await state(game)).frames > a.frames, 'the game to go on'); shot('sideways');
+    back(); await until(async () => (await state(game)).open, 'the menu'); await wait(400); shot('sideways-menu'); sh('input keyevent DPAD_UP'); await wait(150); sh('input keyevent ENTER');
+    await lib.until('!document.hidden&&innerWidth>innerHeight', 'the library'); await still('sideways-shelf'); assert.equal(await lib.run('document.documentElement.scrollWidth<=innerWidth'), true, 'nothing sticks out');
+  } finally { turn(0); }
+  await lib.until('innerHeight>innerWidth', 'upright again'); await press('document.querySelector(".go")'); await until(async () => !(await state(game)).paused, 'the game to go on'); assert.equal(await game.run('window.mark'), 7, 'the same game');
+});
 await step('a picture the game makes lands in the gallery', async () => {
   await game.run('(()=>{const c=document.createElement("canvas");c.width=c.height=64;c.getContext("2d").fillRect(9,9,40,40);const a=document.createElement("a");a.href=c.toDataURL();a.download="shelf test.png";a.click()})()');
   await until(() => /shelf test/.test(quiet(() => sh('ls "/sdcard/Pictures/Arcade Shelf/"'))), 'the file'); shot('saved');
@@ -181,7 +198,7 @@ await step('without internet, after a restart', async () => {
 await step('a crash of the web engine brings the library back', async () => { game.send('Page.crash').catch(() => {}); await wait(2500); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>3', 'the library'); await wait(600); shot('after-crash'); const said = await lib.run('document.querySelector("#toast").textContent'); assert.match(said, /stopped by itself/); await online(true); });
 await step('a busy game: the question goes away as soon as it answers', async () => {
   await launch('floppybird'); await wait(800); const busy = game.run('(()=>{const t=Date.now();while(Date.now()-t<9000);return 1})()'); await wait(400); back(); back();      // somebody impatient
-  await until(() => button('android:id/button1'), 'the question', 8000); shot('no-answer'); await busy; await until(async () => (await state(game)).open, 'the menu'); await wait(700); assert.ok(!button('android:id/button1'), 'the question is still there');
+  await until(asked, 'the question', 8000); shot('no-answer'); await busy; await until(async () => (await state(game)).open, 'the menu'); await until(() => !asked(), 'the question to go', 3000);
   back(); await until(async () => !(await state(game)).open, 'the menu to close');
 });
 await step('a game in an endless loop can be left', async () => {
@@ -209,6 +226,21 @@ await step('swipes: near the top they open the menu, lower they belong to the ga
   // "input swipe" waits for the app after every step. On a slow phone it takes longer than the 0.7 seconds that count as a swipe; a finger does not wait.
   let tries = 0, ms; do { const t = Date.now(); swipe(.2); ms = Date.now() - t; await until(async () => (await state(game)).open, 'the menu', 5000).catch(e => { if (ms < 1200 || tries > 2) throw new Error(`${e.message}, a swipe of ${ms} ms`); }); } while (!(await state(game)).open && ++tries);
   await wait(400); shot('swipe'); await wait(1500); assert.equal((await state(game)).open, true, 'it stays open'); return `${ms} ms, after ${tries} that were too slow`;
+});
+await step('kid mode by hand: a wrong PIN, off, a new PIN, the app pinned to the screen', async () => {
+  const knob = t => `[...document.querySelectorAll("#sheet button")].find(b=>/^${t}/.test(b.textContent.trim()))`, pin = n => `document.querySelectorAll("#sheet input[type=password]")[${n}]`, shut = '!document.querySelector("#sheet").open';
+  const type = async (field, text) => { await press(field, 'the field'); await until(keys, 'the keyboard'); sh('input text ' + text); await lib.until(`${field}.value==="${text}"`, 'the PIN'); };
+  // The key at the bottom right of the keyboard, as a finger would.
+  const [w, h] = sh('wm size').match(/(\d+)x(\d+)\s*$/).slice(1).map(Number); let own = 0; const enter = async code => { tap([w * .917, h * .9075]); try { await lib.until(code, 'an answer', 3000); own++; } catch (_) { sh('input keyevent ENTER'); await lib.until(code, 'an answer'); } };
+  const pinned = () => /PINNED/.test(quiet(() => sh('dumpsys activity activities | grep mLockTaskModeState'))), parents = async () => { await press('document.querySelector("#parents")'); await type(pin(0), '2468'); await enter(`!!(${knob('Turn off')})`); };
+  await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))'); await lib.until('!document.hidden', 'the library');
+  await press('document.querySelector("#parents")'); await type(pin(0), '1111'); await enter('/not right/.test(document.querySelector("#sheet .bad").textContent)'); shot('kid-wrong'); await wait(2300); back(); await wait(500); if (!await lib.run(shut)) { back(); await lib.until(shut, 'the sheet to close'); }
+  await parents(); await press(knob('Turn off')); await lib.until('!document.body.classList.contains("kids")&&' + shut, 'kid mode off');
+  await press('document.querySelector("#settings")'); await press('[...document.querySelectorAll("#sheet .set")].find(b=>/Kid mode/.test(b.textContent))', 'the line'); await press(knob('New PIN')); await type(pin(0), '97531'); await type(pin(1), '97531'); shot('kid-typed');
+  await press('document.querySelector("#sheet .set input")', 'the tick'); await press(knob('Turn on')); await lib.until('document.body.classList.contains("kids")&&' + shut, 'kid mode on'); await until(() => !keys(), 'the keyboard to go', 5000);
+  await wait(1500); shot('kid-pin-question'); tap(await until(() => button('Got it'), 'the question of Android')); await until(pinned, 'the pin'); await still('kid-pinned');
+  sh('input keyevent HOME'); await wait(1500); back(); await wait(700); assert.match(front(), new RegExp(ID), 'home and back lead nowhere'); await press('document.querySelector("#grid .card")'); await lib.until('document.hidden', 'a game'); await wait(2500); shot('kid-game'); sh('input keyevent HOME'); await wait(1000); assert.match(front(), new RegExp(ID), 'nor in a game');
+  return `the keyboard's own key worked ${own} of 2 times`;
 });
 const log = quiet(() => sh('logcat -d')); const crash = log.match(/FATAL EXCEPTION[\s\S]{0,1500}/g) || []; for (const c of crash) if (c.includes(ID)) { bad++; console.log('BAD  the app itself crashed:\n' + c); }
 console.log(bad ? `${bad} bad` : `all ${results.length} fine`); process.exit(bad ? 1 : 0);
