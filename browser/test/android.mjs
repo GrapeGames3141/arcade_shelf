@@ -130,11 +130,13 @@ if (every === 'often') {
 
 await step('first start shows the games', async () => { lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games', 40000); await still('library'); return lib.run('[...document.querySelectorAll(".chip")].length+" chips, "+navigator.userAgent.match(/Chrome.[0-9.]+/)[0]'); });
 const keys = () => /mInputShown=true/.test(quiet(() => sh('dumpsys input_method | grep mInputShown')));
-// A finger on something in the library: where it is on the page, plus where the page is on the screen. Returns the time of the tap.
+// A finger on something in the library: where it is on the page, plus where the page is on the screen. It has to be in view and stand still,
+// because a sheet moves up when the keyboard opens. Returns the time of the tap.
 const corner = {}, press = async (what, name = what) => {
-  await lib.until(`!!(${what})`, name); await lib.run(`(${what}).scrollIntoView({block:'center'})`); await wait(250);
-  const [x, y, r, wide] = await lib.run(`(()=>{const r=(${what}).getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,devicePixelRatio,innerWidth>innerHeight]})()`);
-  const [left, top] = corner[wide] ||= await until(() => sh('uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml').match(/class="android.webkit.WebView"[^>]*bounds="\[(\d+),(\d+)\]/)?.slice(1).map(Number), 'the place of the page');
+  let last = ''; await until(async () => {
+    const now = await lib.run(`(()=>{const e=${what};if(!e||!e.getClientRects().length)return '';e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return JSON.stringify([r.x+r.width/2,r.y+r.height/2,devicePixelRatio,innerWidth>innerHeight])})()`), same = now && now === last; last = now; return same;
+  }, name);
+  const [x, y, r, wide] = JSON.parse(last), [left, top] = corner[wide] ||= await until(() => sh('uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml').match(/class="android.webkit.WebView"[^>]*bounds="\[(\d+),(\d+)\]/)?.slice(1).map(Number), 'the place of the page');
   const t = Date.now(); tap([left + x * r, top + y * r]); return t;
 };
 await step('search with the keyboard, a tap gets the game and starts it', async () => {
@@ -228,19 +230,20 @@ await step('swipes: near the top they open the menu, lower they belong to the ga
   await wait(400); shot('swipe'); await wait(1500); assert.equal((await state(game)).open, true, 'it stays open'); return `${ms} ms, after ${tries} that were too slow`;
 });
 await step('kid mode by hand: a wrong PIN, off, a new PIN, the app pinned to the screen', async () => {
-  const knob = t => `[...document.querySelectorAll("#sheet button")].find(b=>/^${t}/.test(b.textContent.trim()))`, pin = n => `document.querySelectorAll("#sheet input[type=password]")[${n}]`, shut = '!document.querySelector("#sheet").open';
-  const type = async (field, text) => { await press(field, 'the field'); await until(keys, 'the keyboard'); sh('input text ' + text); await lib.until(`${field}.value==="${text}"`, 'the PIN'); };
-  // The key at the bottom right of the keyboard, as a finger would.
-  const [w, h] = sh('wm size').match(/(\d+)x(\d+)\s*$/).slice(1).map(Number); let own = 0; const enter = async code => { tap([w * .917, h * .9075]); try { await lib.until(code, 'an answer', 3000); own++; } catch (_) { sh('input keyevent ENTER'); await lib.until(code, 'an answer'); } };
-  const pinned = () => /PINNED/.test(quiet(() => sh('dumpsys activity activities | grep mLockTaskModeState'))), parents = async () => { await press('document.querySelector("#parents")'); await type(pin(0), '2468'); await enter(`!!(${knob('Turn off')})`); };
+  const knob = t => `[...document.querySelectorAll("#sheet button")].find(b=>/^${t}/.test(b.textContent.trim()))`, pin = n => `document.querySelectorAll("#sheet input[type=password]")[${n}]`, shut = '!document.querySelector("#sheet").open', at = n => `!!${pin(n)}&&document.activeElement===${pin(n)}&&${pin(n)}.getClientRects().length>0`;
+  // The key at the bottom right of the number keyboard, as a finger would.
+  const [w, h] = sh('wm size').match(/(\d+)x(\d+)\s*$/).slice(1).map(Number); let own = 0; const enter = async code => { await wait(400); tap([w * .79, h * .911]); try { await lib.until(code, 'an answer', 4000); own++; } catch (_) { sh('input keyevent ENTER'); await lib.until(code, 'an answer'); } };
+  const type = async (n, text) => { await lib.until(at(n), 'the field, ready by itself'); await until(keys, 'the keyboard'); await wait(700); sh('input text ' + text); await lib.until(`${pin(n)}.value==="${text}"`, 'the PIN'); };
+  const pinned = () => /PINNED/.test(quiet(() => sh('dumpsys activity activities | grep mLockTaskModeState')));
   await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))'); await lib.until('!document.hidden', 'the library');
-  await press('document.querySelector("#parents")'); await type(pin(0), '1111'); await enter('/not right/.test(document.querySelector("#sheet .bad").textContent)'); shot('kid-wrong'); await wait(2300); back(); await wait(500); if (!await lib.run(shut)) { back(); await lib.until(shut, 'the sheet to close'); }
-  await parents(); await press(knob('Turn off')); await lib.until('!document.body.classList.contains("kids")&&' + shut, 'kid mode off');
-  await press('document.querySelector("#settings")'); await press('[...document.querySelectorAll("#sheet .set")].find(b=>/Kid mode/.test(b.textContent))', 'the line'); await press(knob('New PIN')); await type(pin(0), '97531'); await type(pin(1), '97531'); shot('kid-typed');
-  await press('document.querySelector("#sheet .set input")', 'the tick'); await press(knob('Turn on')); await lib.until('document.body.classList.contains("kids")&&' + shut, 'kid mode on'); await until(() => !keys(), 'the keyboard to go', 5000);
+  await press('document.querySelector("#parents")'); await type(0, '1111'); await enter('/not right/.test(document.querySelector("#sheet .bad").textContent)'); await wait(600); shot('kid-wrong'); await wait(2000);
+  if (keys()) { back(); await until(() => !keys(), 'the keyboard to go', 5000); } assert.equal(await lib.run(shut), false, 'the back key closes the keyboard first'); back(); await lib.until(shut, 'the sheet to close');
+  await press('document.querySelector("#parents")'); await type(0, '2468'); await enter(`!!${knob('Turn off')}`); await press(knob('Turn off')); await lib.until('!document.body.classList.contains("kids")&&' + shut, 'kid mode off');
+  await press('document.querySelector("#settings")'); await press('[...document.querySelectorAll("#sheet .set")].find(b=>/Kid mode/.test(b.textContent))', 'the line'); await press(knob('New PIN')); await type(0, '97531'); await wait(400); shot('kid-typing'); await enter(at(1)); await type(1, '97531'); await enter('!(' + at(1) + ')'); await until(() => !keys(), 'the keyboard to go', 5000);
+  await press('document.querySelector("#sheet .set input")', 'the tick'); await still('kid-typed'); await press(knob('Turn on')); await lib.until('document.body.classList.contains("kids")&&' + shut, 'kid mode on');
   await wait(1500); shot('kid-pin-question'); tap(await until(() => button('Got it'), 'the question of Android')); await until(pinned, 'the pin'); await still('kid-pinned');
   sh('input keyevent HOME'); await wait(1500); back(); await wait(700); assert.match(front(), new RegExp(ID), 'home and back lead nowhere'); await press('document.querySelector("#grid .card")'); await lib.until('document.hidden', 'a game'); await wait(2500); shot('kid-game'); sh('input keyevent HOME'); await wait(1000); assert.match(front(), new RegExp(ID), 'nor in a game');
-  return `the keyboard's own key worked ${own} of 2 times`;
+  return `the keyboard's own key worked ${own} of 4 times`;
 });
 const log = quiet(() => sh('logcat -d')); const crash = log.match(/FATAL EXCEPTION[\s\S]{0,1500}/g) || []; for (const c of crash) if (c.includes(ID)) { bad++; console.log('BAD  the app itself crashed:\n' + c); }
 console.log(bad ? `${bad} bad` : `all ${results.length} fine`); process.exit(bad ? 1 : 0);

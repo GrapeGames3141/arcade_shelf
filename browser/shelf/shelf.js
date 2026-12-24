@@ -295,10 +295,11 @@
     };
     show(make('div', 'in', make('h2', '', 'Kid mode'), make('p', '', 'Shows only the games you tick. Turning it off needs your PIN.'),
       first ? make('div', 'field', a) : null, first ? make('div', 'field', b) : null,
+      shell.kind === 'android' ? make('label', 'set', make('span', '', 'Stay in this app', make('small', '', `Pins the app to the screen, so ${place()} cannot be used for anything else`)), stay) : null,
       make('div', 'row', button('soft', 'Kids games', () => mark(i => i.dataset.c === 'kids')), button('soft', 'All', () => mark(() => true)), button('soft', 'None', () => mark(() => false))),
       make('h3', '', 'Allowed: ', total), picks,
-      shell.kind === 'android' ? make('label', 'set', make('span', '', 'Stay in this app', make('small', '', `Pins the app to the screen, so ${place()} cannot be used for anything else`)), stay) : null,
-      bad, make('div', 'row', button('go', k.on ? 'Save' : 'Turn on kid mode', done), k.on ? button('soft', 'Turn off', () => { k.on = false; save(); send({ cmd: 'stay', on: false }); sheet.close(); draw(); }) : null, !first ? button('soft', 'New PIN', () => kidMode(true)) : null)));
+      make('div', 'end', bad, make('div', 'row', button('go', k.on ? 'Save' : 'Turn on kid mode', done), k.on ? button('soft', 'Turn off', () => { k.on = false; save(); send({ cmd: 'stay', on: false }); sheet.close(); draw(); }) : null, !first ? button('soft', 'New PIN', () => kidMode(true)) : null))));
+    a.addEventListener('keydown', e => { if (e.key === 'Enter') b.focus(); }); b.addEventListener('keydown', e => { if (e.key === 'Enter') b.blur(); });     // no keyboard in front of the list any more
     recount();
   }
 

@@ -52,6 +52,9 @@ const tests = {
   },
   async 'kid mode'(open) {
     const app = await open({}), p = app.page; await p.click('#settings'); await p.click('.set:has-text("Kid mode")');
+    // The button that turns it on is always in view, however long the list and with the keyboard open.
+    const size = p.viewportSize(), seen = () => p.locator('.go:has-text("Turn on")').evaluate(b => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
+    for (const [width, height] of [[412, 823], [412, 520], [823, 380], [961, 300], [1280, 750]]) { await p.setViewportSize({ width, height }); await p.waitForTimeout(150); assert.ok(await seen(), `the button at ${width}x${height}`); } await p.setViewportSize(size);
     await p.fill('input[placeholder^="New PIN"]', '12'); await p.click('.go:has-text("Turn on")'); assert.match(await p.locator('.bad').textContent(), /4 to 8/);
     await p.fill('input[placeholder^="New PIN"]', '2468'); await p.fill('input[placeholder^="The same"]', '2468'); await p.click('.soft:has-text("None")'); await p.click('.go:has-text("Turn on")'); assert.match(await p.locator('.bad').textContent(), /at least one/);
     for (const g of ['waggle', 'nailit', 'barncount']) await p.locator(`.picks input[data-g=${g}]`).check(); await p.locator('.set input').check(); await p.click('.go:has-text("Turn on")');
