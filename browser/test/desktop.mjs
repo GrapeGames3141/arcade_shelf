@@ -4,7 +4,7 @@
 // a new empty folder, pictures of every step in the folder "shots".
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -99,6 +99,11 @@ async function click(page, code) {
   if (LINUX) sh('xdotool', 'mousemove', String(x), String(y), 'click', '1');
   else power(`${USER32}[void]$u::SetCursorPos(${x},${y});Start-Sleep -Milliseconds 60;$u::mouse_event(2,0,0,0,$z);Start-Sleep -Milliseconds 40;$u::mouse_event(4,0,0,0,$z)`);
 }
+// Red, green and blue on the screen of a Mac, near the upper edge of something in a page.
+async function colour(page, code) {
+  const [x, y, tall] = await page.run(`(()=>{const r=(${code}).getBoundingClientRect();return [r.x+r.width/2,r.y+6,innerHeight]})()`), [left, top, , height] = (await still(page)).split(' ').map(Number), file = join(home, 'dot.bmp');
+  sh('screencapture', '-x', '-t', 'bmp', '-R', `${left + x},${top + height - tall + y},4,4`, file); const b = readFileSync(file), at = b.readUInt32LE(10); return [b[at + 2], b[at + 1], b[at]];
+}
 // The processes of the web engine that belong to the program, with their memory in MB.
 function engines() {
   if (WIN) return JSON.parse(power(`$all=Get-CimInstance Win32_Process;$ids=@(${app.pid});do{$n=$ids.Count;$ids+=@($all|?{$ids -contains $_.ParentProcessId -and $ids -notcontains $_.ProcessId}|%{$_.ProcessId})}while($ids.Count -gt $n);ConvertTo-Json @($all|?{$ids -contains $_.ProcessId}|%{@{pid=$_.ProcessId;name=$_.Name;kind=[string]($_.CommandLine -replace '.*--type=([a-z-]+).*','$1');mb=[math]::Round($_.WorkingSetSize/1MB);born=$_.CreationDate.Ticks}})`) || '[]');
@@ -191,10 +196,16 @@ await step('a game is closed while it still loads', async () => {
   await launch('floppybird'); for (const id of ['shatter', 'floppybird', 'shatter']) { await game.run(`([...Array(12)].map((_,i)=>fetch('/robots.txt?${id}'+i).catch(()=>{})),1)`); await launch(id); await wait(1200); }
   await game.run(`ipc.postMessage('{"cmd":"leave"}')`); await front();
 });
+const away = { HTTPS_PROXY: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9', ALL_PROXY: 'http://127.0.0.1:9', all_proxy: 'http://127.0.0.1:9', NO_PROXY: '', no_proxy: '' };
 await step('after a restart, with the site out of reach', async () => {
-  await stop(); start({ HTTPS_PROXY: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9', ALL_PROXY: 'http://127.0.0.1:9', all_proxy: 'http://127.0.0.1:9', NO_PROXY: '', no_proxy: '' }, 'shatter'); await at('/shatter/shatter'); await wait(2500); shot('offline-game');
+  await stop(); start(away, 'shatter'); await at('/shatter/shatter'); await wait(2500); shot('offline-game');
   const said = await game.run('document.fonts.ready.then(()=>[...document.fonts].filter(f=>f.status==="loaded").length+" fonts loaded, "+__shelfPlay.state().frames+" pictures")'); await game.run(`ipc.postMessage('{"cmd":"leave"}')`); await front(); await lib.run('document.querySelector("#search").blur()'); await wait(800); shot('offline');
   assert.equal(await lib.run('[...document.querySelectorAll(".card img")].filter(i=>i.complete&&!i.naturalWidth).length'), 0, 'pictures'); return said;
+});
+// WebKit on a Mac sometimes fills a whole box with its inner shadow, after a restart. So shelf.css has none, and the button stays lime green.
+if (MAC) await step('the colour of the big button, after every restart', async () => {
+  const seen = []; for (let i = 0; i < 4; i++) { if (i) { await stop(); start(away, 'shatter'); await at('/shatter/shatter'); await game.run(`ipc.postMessage('{"cmd":"leave"}')`); await front(); await wait(800); } seen.push(await colour(lib, 'document.querySelector(".go")')); }
+  assert.ok(seen.every(c => c[2] < 150), 'it was ' + seen.join(' / ')); return seen.join(' / ');
 });
 await step('memory', async () => { await lib.run(`shelf.on({ev:'launch',id:'floppybird'})`); await at('/floppybird'); await wait(3000); const all = engines(); return `${all.reduce((s, p) => s + p.mb, 0)} MB in ${all.length} processes: ${all.map(p => `${p.name.split(/[\\/]/).pop()}${p.kind && WIN ? ' ' + p.kind : ''} ${p.mb}`).join(', ')}`; });
 if (MAC) await step('the screen sleeps and wakes up', async () => {
