@@ -58,16 +58,17 @@ if (MAC) {
 #include <unistd.h>
 static void post(CGEventRef e, int ms) { CGEventPost(kCGHIDEventTap, e); CFRelease(e); usleep(ms * 1000); }
 int main(int n, char **a) {
-  if (a[1][0] == 'w') {                                           /* where <pid>: x y width height of its window */
+  if (a[1][0] == 'w' || a[1][0] == 'l') {                          /* where <pid>: x y width height of its window;  list: every window, front to back */
     CFArrayRef all = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID);
     for (CFIndex i = 0; i < CFArrayGetCount(all); i++) {
       CFDictionaryRef w = CFArrayGetValueAtIndex(all, i); int pid = 0, layer = 1; CGRect r = CGRectZero;
       CFNumberGetValue(CFDictionaryGetValue(w, kCGWindowOwnerPID), kCFNumberIntType, &pid);
       CFNumberGetValue(CFDictionaryGetValue(w, kCGWindowLayer), kCFNumberIntType, &layer);
       CGRectMakeWithDictionaryRepresentation(CFDictionaryGetValue(w, kCGWindowBounds), &r);
+      if (a[1][0] == 'l') { char who[99] = "?"; CFStringRef s = CFDictionaryGetValue(w, kCGWindowOwnerName); if (s) CFStringGetCString(s, who, 99, kCFStringEncodingUTF8); printf("%s layer %d at %g %g size %g %g; ", who, layer, r.origin.x, r.origin.y, r.size.width, r.size.height); continue; }
       if (pid == atoi(a[2]) && layer == 0 && r.size.height > 200) { printf("%g %g %g %g", r.origin.x, r.origin.y, r.size.width, r.size.height); return 0; }
     }
-    return 1;
+    return a[1][0] == 'l' ? 0 : 1;
   }
   if (!CGPreflightPostEventAccess()) printf("macOS does not let this test press anything");
   if (a[1][0] == 'c') {                                           /* click <x> <y> */
@@ -89,9 +90,11 @@ function key(name, hold = 40) {
   else if (name === 'F11') hand('key', 3, hold, 'both');          // control, command and F
   else hand('key', mac, hold);
 }
+// A Mac moves its windows slowly, also out of the full screen.
+async function still() { for (let a = '', b; ; a = b) { b = await until(() => hand('where', app.pid), 'the window'); if (a === b) return b; await wait(250); } }
 async function click(page, code) {
   const spot = 'const r=(' + code + ').getBoundingClientRect(),v=[r.x+r.width/2,r.y+r.height/3];';
-  if (MAC) { const [x, y, tall] = await page.run(`(()=>{${spot}return [...v,innerHeight]})()`), [left, top, , height] = (await until(() => hand('where', app.pid), 'the window')).split(' ').map(Number); hand('click', left + x, top + height - tall + y); return; }
+  if (MAC) { const [x, y, tall] = await page.run(`(()=>{${spot}return [...v,innerHeight]})()`), [left, top, , height] = (await still()).split(' ').map(Number); hand('click', left + x, top + height - tall + y); return; }
   const [x, y] = await page.run(`(()=>{${spot}const left=screenX+(outerWidth-innerWidth)/2,top=screenY+outerHeight-innerHeight;return v.map((v,i)=>Math.round((v+(i?top:left))*(window.__shelfPlay?__shelfPlay.state().real:devicePixelRatio)))})()`);     // a game may see a lower ratio
   if (LINUX) sh('xdotool', 'mousemove', String(x), String(y), 'click', '1');
   else power(`${USER32}[void]$u::SetCursorPos(${x},${y});Start-Sleep -Milliseconds 60;$u::mouse_event(2,0,0,0,$z);Start-Sleep -Milliseconds 40;$u::mouse_event(4,0,0,0,$z)`);
@@ -139,17 +142,23 @@ await step(MAC ? 'control, command and F fill the screen' : 'F11 fills the scree
   const small = await game.run('[innerWidth,innerHeight]'); key('F11'); await game.until(FILLED, 'the full screen'); await wait(MAC ? 1500 : 800); shot('full');
   key('Escape'); await wait(MAC ? 1500 : 500); assert.ok(await game.run(FILLED), 'Escape belongs to the game'); if ((await state()).open) { key('Escape'); await wait(300); } key('F11'); await game.until(`innerHeight<=${small[1] + 2}`, 'the window'); return small.join('×');
 });
-await step('the full screen button of a game', async () => {
-  await game.run(`(()=>{const b=document.createElement('button');b.id='tryfull';b.style='position:fixed;left:40%;top:40%;width:20%;height:20%;z-index:99999';b.onclick=()=>document.documentElement.requestFullscreen();document.body.append(b)})()`); const small = await game.run('innerHeight');
+// A button of our own in the game, and everything that happened to it, in case a step fails.
+const button = (id, what) => game.run(`(()=>{const b=document.createElement('button'),say=window.told=[];b.id='${id}';b.style='position:fixed;left:40%;top:40%;width:20%;height:20%;z-index:99999';b.onclick=()=>{say.push('clicked');Promise.resolve((${what})(b)).then(()=>say.push('done'),e=>say.push(String(e)))};for(const t of ['pointerdown','fullscreenchange','fullscreenerror','pointerlockchange','pointerlockerror','blur','focus','resize'])addEventListener(t,e=>say.push(t+(e.clientX?' '+Math.round(e.clientX)+' '+Math.round(e.clientY):'')),true);document.body.append(b)})()`);
+const told = async (f) => { try { return await f(); } catch (e) { const say = await game.run('told.join(", ")+"; focus "+document.hasFocus()+", "+document.visibilityState+", "+innerWidth+"×"+innerHeight').catch(x => x.message); throw new Error(`${e.message}; the page: ${say}${MAC ? '; windows: ' + quiet(() => hand('list', app.pid)) : ''}`); } };
+await step('a click reaches the game', () => told(async () => {
+  await button('tryclick', '()=>{}'); await wait(300); await click(game, 'document.querySelector("#tryclick")'); await game.until('told.includes("clicked")', 'the click', 5000); await game.run('document.querySelector("#tryclick").remove()');
+}));
+await step('the full screen button of a game', () => told(async () => {
+  await button('tryfull', '()=>document.documentElement.requestFullscreen()'); const small = await game.run('innerHeight');
   await click(game, 'document.querySelector("#tryfull")'); await game.until('!!document.fullscreenElement&&' + FILLED, 'the full screen'); await wait(MAC ? 1500 : 800); await game.run('document.exitFullscreen()'); await game.until(`!document.fullscreenElement&&innerHeight<=${small + 2}`, 'the window again');
   // One part of the page in full screen, and F11 to leave it.
   await game.run('document.querySelector("#tryfull").onclick=e=>e.target.requestFullscreen()'); await wait(MAC ? 1500 : 300); await click(game, 'document.querySelector("#tryfull")'); await game.until('document.fullscreenElement?.id==="tryfull"&&' + FILLED + '&&document.querySelector("#tryfull").getBoundingClientRect().height>=innerHeight-1', 'the part in full screen'); await wait(MAC ? 1500 : 800);
   key(MAC ? 'Escape' : 'F11'); await game.until(`!document.fullscreenElement&&innerHeight<=${small + 2}`, 'the window after F11'); await game.run('document.querySelector("#tryfull").remove()');
-});
-await step('a game can catch the mouse', async () => {
-  await game.run(`(()=>{const b=document.createElement('button');b.id='trylock';b.style='position:fixed;left:40%;top:40%;width:20%;height:20%;z-index:99999';b.onclick=()=>b.requestPointerLock();document.body.append(b)})()`); await wait(500);
+}));
+await step('a game can catch the mouse', () => told(async () => {
+  await button('trylock', 'b=>b.requestPointerLock()'); await wait(500);
   await click(game, 'document.querySelector("#trylock")'); await game.until('!!document.pointerLockElement', 'the mouse', 5000); await game.run('document.exitPointerLock(),document.querySelector("#trylock").remove()');
-});
+}));
 await step('back to the shelf and on again, as it was', async () => {
   await wait(300); key('F10'); await until(async () => (await state()).open, 'the menu'); key('Up'); await wait(150); key('Return');       // up from the first line is the last one: Back to the shelf
   await front(); await search(''); await lib.until('document.querySelector(".over")?.textContent==="STILL OPEN"', 'the library'); await wait(500); shot('still-open'); assert.ok((await state()).paused);
