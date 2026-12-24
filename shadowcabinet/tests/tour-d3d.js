@@ -1,0 +1,5 @@
+// Title, pictures from every drawer half built and awake, colored glass, the ending, the bench. Use with run.sh and the query "test&q=high" (or low, medium, max).
+(async()=>{const W8=ms=>new Promise(r=>setTimeout(r,ms));while(!(window.SC&&SC.ready()))await W8(200);__L('READY');const S=SC,g=document.getElementById('gl').getContext('webgl2');S.manual=true;
+const T=async(n,f)=>{try{const t=performance.now();f();for(let i=0;i<4;i++)S.step(.03);const d=document.getElementById('gl').toDataURL('image/jpeg',.85);await fetch('/img?n=sc-'+n,{method:'POST',body:d});__L('snap',n,((performance.now()-t)/1000).toFixed(1)+' s','gl error',g.getError(),'lost',g.isContextLost())}catch(e){__L('FAIL',n,e.message)}};
+const pic=(i,all)=>{S.HUD.closeAll();S.go('pic',i,null,true);if(all){let n=0;while(!S.G.done&&n++<20)S.hint();S.run(150)}else{S.hint();S.hint();S.run(40)}};
+await T('title',()=>S.run(80));for(const [i,a] of [[0,0],[1,1],[14,0],[20,0],[24,0],[25,1],[30,1]])await T('pic'+i+(a?'w':''),()=>pic(i,a));await T('bench',()=>{S.BENCH.open();S.run(60);S.BENCH.put('teapot');S.BENCH.put('star');S.run(40)});__L('DONE')})()
