@@ -36,6 +36,7 @@ SOURCE_ONLY_DIRS = {
     "blockquest": {"test", "tools"},
     "whentanksfly": {"fonts", "parts", "test"},
     "marrowdeep": {"art", "parts", "test"},
+    "slashandburn": {"art", "parts", "test"},
 }
 BYTE_EXACT_EXPERIMENT_ENCODINGS = {
     Path("experiments/rain-dragon-express/fable.html"): "utf-8-sig",
@@ -148,7 +149,7 @@ def runtime_files(folder):
     for path in sorted(folder.rglob("*")):
         rel = path.relative_to(folder)
         if any(part.startswith(".") or part.lower() in SKIP_DIRS for part in rel.parts): continue
-        font_notice = (folder.name == "whentanksfly" and rel.as_posix() == "fonts/OFL.txt") or (folder.name in {"pigeon", "peregrine"} and rel.as_posix() == "FONT-LICENSES.txt")
+        font_notice = (folder.name == "whentanksfly" and rel.as_posix() == "fonts/OFL.txt") or (folder.name in {"pigeon", "peregrine", "slashandburn"} and rel.as_posix() == "FONT-LICENSES.txt")
         if any(part.lower() in SOURCE_ONLY_DIRS.get(folder.name, set()) for part in rel.parts) and not font_notice: continue
         if rel.as_posix() in SOURCE_ONLY_FILES.get(folder.name, set()): continue
         # A backup or mockup must never become an alternate, unguarded game.

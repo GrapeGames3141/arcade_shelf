@@ -1,0 +1,13 @@
+"""Records every sound from the page's own output and prints its loudness: python test/sound.py"""
+import sys, os, json, importlib.util
+sys.argv = sys.argv[:1]
+spec = importlib.util.spec_from_file_location('shot', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shot.py')); S = importlib.util.module_from_spec(spec); spec.loader.exec_module(S); S.Q = 'low'
+from playwright.sync_api import sync_playwright
+JS = """async()=>{const E=s=>SB.eval(s);E('audioInit();0');const w=ms=>new Promise(r=>setTimeout(r,ms));await w(300);SB.start({seed:5,quick:true});E('AU.mus=false;audioSet();0');E(`window.AN=AU.ctx.createAnalyser();AN.fftSize=2048;AN.smoothingTimeConstant=0;AU.master.connect(AN);window.NAMES=Object.keys(SFX);window.LV=async(ms)=>{const b=new Float32Array(2048);let pk=0,mx=0;const t=performance.now();while(performance.now()-t<ms){AN.getFloatTimeDomainData(b);let s=0;for(const v of b){s+=v*v;pk=Math.max(pk,Math.abs(v))}mx=Math.max(mx,Math.sqrt(s/2048));await new Promise(r=>setTimeout(r,18))}return [Math.round(20*Math.log10(mx+1e-5)),Math.round(20*Math.log10(pk+1e-5))]};0`);
+const out={state:E('AU.ctx.state')};await w(400);out['(room)']=await window.LV(500);for(const n of window.NAMES){E(`AU.last={};SND.play('${n}')`);out[n]=await window.LV(420);await w(n.length>5?500:260)}
+E('G.pl.fire=1;0');for(let i=0;i<12;i++){E('audioFrame();0');await w(30)}E('AU.loops.jet.a.setTargetAtTime(.16,AU.ctx.currentTime,.02);AU.loops.jetL.a.setTargetAtTime(.6,AU.ctx.currentTime,.02);0');await w(200);out['(flamethrower)']=await window.LV(500);E('G.pl.fire=0;AU.loops.jet.a.setTargetAtTime(0,AU.ctx.currentTime,.02);AU.loops.jetL.a.setTargetAtTime(0,AU.ctx.currentTime,.02);AU.loops.fire.a.setTargetAtTime(.5,AU.ctx.currentTime,.02);AU.loops.crack.a.setTargetAtTime(.42,AU.ctx.currentTime,.02);0');await w(200);out['(big fire near)']=await window.LV(600);E('AU.loops.fire.a.setTargetAtTime(0,AU.ctx.currentTime,.02);AU.loops.crack.a.setTargetAtTime(0,AU.ctx.currentTime,.02);AU.mus=true;audioSet();0');
+for(let i=0;i<60;i++){E('musicStep();0');await w(25)}let p=setInterval(()=>E('musicStep();0'),25);out['(music, calm)']=await window.LV(6000);E('AU.dang=1;for(let i=0;i<9;i++)spawnMob("snap",G.pl.x+3,G.pl.z-3);0');out['(music, danger)']=await window.LV(4000);clearInterval(p);return out}"""
+with sync_playwright() as p:
+    b = S.launch(p); pg, logs = S.page_for(b, 640, 360, False, ''); r = pg.evaluate(JS); print('context', r.pop('state')); print('loudest moment (rms dB), peak dB'); L = sorted(r.items(), key=lambda k: -k[1][0])
+    for i in range(0, len(L), 5): print('   '.join(f'{k:>18} {v[0]:4d} {v[1]:4d}' for k, v in L[i:i + 5]))
+    S.errs(logs); b.close()
