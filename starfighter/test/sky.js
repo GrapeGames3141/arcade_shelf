@@ -1,0 +1,1 @@
+(async () => { const D = SKIES[window.SKYN || 'calder']; Object.assign(ENVR, { sun: D.sun, sunC: D.sunC }); const t = performance.now(); await bakeSky(D, window.SKYS || 640, null); gl.finish(); DRAW.items.length = 0; DRAW.lights.length = 0; return 'bake ' + ((performance.now() - t) / 1000).toFixed(1) + ' s'; })()
