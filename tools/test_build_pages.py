@@ -5,7 +5,9 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('build_pages', ROOT / 'tools/build-pages.py')
@@ -45,6 +47,48 @@ class PagesTests(unittest.TestCase):
         opus.mkdir(parents=True, exist_ok=True)
         (opus / 'opus.html').write_text('<!doctype html><title>Not promoted</title>', encoding='utf-8')
     def tearDown(self): self.temp.cleanup()
+
+    def test_recent_update_ranks_use_shipped_files_and_first_parent_order(self):
+        game = self.root / 'marrowdeep'
+        game.mkdir()
+        (game / 'marrowdeep.html').write_text('<!doctype html><title>Marrow Deep</title>', encoding='utf-8')
+        (game / 'parts').mkdir()
+        (game / 'parts' / 'draft.js').write_text('not shipped', encoding='utf-8')
+        (game / 'FONT-LICENSES.txt').write_text('notice only', encoding='utf-8')
+        latest, earlier = 'a' * 40, 'b' * 40
+        history = (latest.encode() + b'\0\nmarrowdeep/marrowdeep.html\0marrowdeep/parts/draft.js\0'
+                   + earlier.encode() + b'\0\nexperiments/knightcycle/knightcycle.html\0marrowdeep/FONT-LICENSES.txt\0')
+        calls = []
+        def run(command, **kwargs):
+            calls.append(command)
+            if 'rev-parse' in command:
+                return SimpleNamespace(stdout=str(self.root))
+            return SimpleNamespace(stdout=history)
+        with mock.patch.object(builder.subprocess, 'run', side_effect=run):
+            ranks = builder.recent_update_ranks(self.root, [game])
+        self.assertEqual(ranks, {
+            'marrowdeep/marrowdeep.html': 1,
+            'experiments/knightcycle/knightcycle.html': 2,
+        })
+        self.assertIn('--first-parent', calls[1])
+        card = ('<article class="game-card" data-id="game:marrowdeep" data-category="explore">'
+                '<a class="play-link" href="marrowdeep/marrowdeep.html"><h3>Marrow Deep</h3></a></article>')
+        ranked = builder.add_update_ranks([card], ranks)[0]
+        self.assertIn('data-update-rank="1"', ranked)
+        self.assertTrue(ranked.startswith('<article class="game-card" data-update-rank="1"'))
+        linked = builder.link_guides(ranked, [{'href': 'marrowdeep/marrowdeep.html', 'slug': 'marrowdeep', 'title': 'Marrow Deep'}])
+        self.assertIn('class="guide-link"', linked)
+
+    def test_recent_update_ranks_ignore_parent_repository_and_missing_git(self):
+        calls = []
+        def parent_repo(command, **kwargs):
+            calls.append(command)
+            return SimpleNamespace(stdout=str(self.root.parent))
+        with mock.patch.object(builder.subprocess, 'run', side_effect=parent_repo):
+            self.assertEqual(builder.recent_update_ranks(self.root, []), {})
+        self.assertEqual(len(calls), 1)
+        with mock.patch.object(builder.subprocess, 'run', side_effect=OSError):
+            self.assertEqual(builder.recent_update_ranks(self.root, []), {})
     def test_pages_do_not_inject_quick_hide(self):
         game = self.root / 'littles'
         game.mkdir()

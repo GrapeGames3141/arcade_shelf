@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import subprocess
 from urllib.parse import quote, unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -166,6 +167,54 @@ def runtime_files(folder):
             continue
         if path.suffix.lower() in EXTENSIONS and path.name.lower() != "game.json": yield path
 
+def recent_update_ranks(root, games):
+    """Return the first-parent recency rank for shipped launchers and runtime files.
+
+    Only modified files count: adding a game is a release, not an update.  A
+    source export may live under a larger checkout, so accept Git history only
+    when this exact build root is the repository root.
+    """
+    try:
+        repo = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--show-toplevel"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return {}
+    if not repo or Path(repo).resolve() != Path(root).resolve():
+        return {}
+
+    owners = {}
+    for game in games:
+        for file in runtime_files(game):
+            # Credits and license notices are packaged for compliance, but a
+            # change to one does not change the game someone plays.
+            if file.suffix.lower() != ".txt":
+                owners[file.relative_to(root).as_posix()] = (game / entry_name(game)).relative_to(root).as_posix()
+    # Promoted experiments are standalone launchers.  Their companion notices
+    # are shipped but do not make a game look recently updated.
+    for launcher in PROMOTED_EXPERIMENTS:
+        owners[launcher.as_posix()] = launcher.as_posix()
+    if not owners:
+        return {}
+    try:
+        history = subprocess.run(
+            ["git", "-C", str(root), "log", "--first-parent", "--diff-merges=first-parent",
+             "--no-renames", "--diff-filter=M", "--name-only", "-z", "--format=%H"],
+            check=True, capture_output=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return {}
+
+    ranks, rank = {}, 0
+    for raw in history.split(b"\0"):
+        item = raw.decode("utf-8", errors="surrogateescape").strip()
+        if re.fullmatch(r"[0-9a-f]{40}", item):
+            rank += 1
+        elif item in owners:
+            ranks.setdefault(owners[item], rank)
+    return ranks
+
 # A small "back to The Arcade Shelf" tab added to packaged game pages that have no home link of their own. It sits faded on the left edge,
 # opens on hover or a first tap and only leaves on a click or a second tap; kids games need a press and hold.
 # It hides in full screen, so game kid locks keep working.
@@ -239,6 +288,17 @@ def card_info(article):
     return {"slug": slug, "href": href, "category": get(r'data-category="([^"]+)"'), "title": re.sub(r"<[^>]+>", "", get(r"<h3>(.*?)</h3>")),
             "img": get(r'<img src="([^"]+)"'), "alt": get(r'alt="([^"]*)"'), "tag": re.sub(r"<[^>]+>|↗", "", get(r"</h3><span>(.*?)</span>")).strip()}
 
+def add_update_ranks(cards, ranks):
+    """Annotate cards with the build-time rank of their latest shipped update."""
+    annotated = []
+    for card in cards:
+        href = unquote(urlsplit(card_info(card)["href"]).path).lstrip("/")
+        rank = ranks.get(href)
+        if rank:
+            card = card.replace('<article class="game-card"', f'<article class="game-card" data-update-rank="{rank}"', 1)
+        annotated.append(card)
+    return annotated
+
 def page_shell(title, description, canonical, body, depth, ads, extra_head=""):
     up = "../" * depth
     nav = f'<nav><a href="{up}index.html#games">Games</a><a href="{up}guides.html">Guides</a><a href="{up}about.html">About</a></nav>'
@@ -247,7 +307,7 @@ def page_shell(title, description, canonical, body, depth, ads, extra_head=""):
     return (f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="theme-color" content="#151a17">\n'
             f'<title>{escape(title)}</title>\n<meta name="description" content="{escape(description, quote=True)}">\n<link rel="canonical" href="{SITE}{pretty(canonical)}">\n'
             f'<meta property="og:title" content="{escape(title, quote=True)}">\n<meta property="og:description" content="{escape(description, quote=True)}">\n<meta property="og:type" content="website">\n'
-            f'<link rel="icon" href="{up}favicon.ico" sizes="48x48">\n<link rel="stylesheet" href="{up}arcade.css?v=arcade-8">\n{extra_head}{ADS_SNIPPET if ads else ""}\n</head>\n<body>\n'
+            f'<link rel="icon" href="{up}favicon.ico" sizes="48x48">\n<link rel="stylesheet" href="{up}arcade.css?v=arcade-9">\n{extra_head}{ADS_SNIPPET if ads else ""}\n</head>\n<body>\n'
             f'<header class="site-header shell"><a class="brand" href="{up}index.html" aria-label="The Arcade Shelf home"><span class="brand-mark" aria-hidden="true">S<span>✳</span></span><span>THE ARCADE<span> SHELF</span><small>FREE BROWSER GAMES</small></span></a>{nav}</header>\n'
             f'{body}\n{foot}\n</body>\n</html>\n')
 
@@ -567,6 +627,7 @@ def build(root=ROOT):
             raise ValueError(f"Conflicting category names for {slug}")
         categories[slug] = data["category"]
         cards.append(new_card(game, data, len(cards) + 1))
+    cards = add_update_ranks(cards, recent_update_ranks(root, games))
     used = {re.search(r'data-category="([^"]+)"', c).group(1) for c in cards}
     filters = [f'<button class="filter active" type="button" data-filter="all" aria-pressed="true">All games <span>{len(cards):02}</span></button>']
     filters += [f'<button class="filter" type="button" data-filter="{escape(slug, quote=True)}" aria-pressed="false">{escape(label)}</button>' for slug, label in categories.items() if slug in used]

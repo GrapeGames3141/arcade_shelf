@@ -61,7 +61,14 @@
     sec.querySelector('.see-all')?.addEventListener('click', () => { category = slug; update(); document.querySelector('#games').scrollIntoView({ block: 'start' }); });
     shelves.append(sec);
   };
-  if (!kids.on) addShelf('new', 'New on the shelf', cards.filter(c => c.dataset.category !== 'experiments').slice(-10).reverse(), false);
+  if (!kids.on) {
+    const newest = cards.filter(c => c.dataset.category !== 'experiments').slice(-10).reverse();
+    addShelf('new', 'New on the shelf', newest, false);
+    const newIds = new Set(newest.map(card => card.dataset.id));
+    const updated = cards.filter(card => card.dataset.updateRank && !newIds.has(card.dataset.id))
+      .sort((a, b) => Number(a.dataset.updateRank) - Number(b.dataset.updateRank)).slice(0, 5);
+    if (updated.length) addShelf('updated', 'Recently updated', updated, false);
+  }
   for (const b of filters) {
     const slug = b.dataset.filter; if (slug === 'all') continue;
     const mine = cards.filter(c => c.dataset.category === slug); if (mine.length) addShelf(slug, labels[slug], mine, true);
