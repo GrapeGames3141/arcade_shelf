@@ -416,6 +416,7 @@ public final class Main extends Activity {
     private void show() {
         Game g = game;
         g.shown = true;
+        noKeyboard();                                 // it was open for the search, and nobody else closes it once the library is out of sight
         g.view.setVisibility(View.VISIBLE);
         g.view.onResume();
         g.view.requestFocus();
@@ -435,11 +436,13 @@ public final class Main extends Activity {
         g.view.evaluateJavascript(LAYER + "sleep()", null);
         g.view.setVisibility(View.INVISIBLE);
         g.view.onPause();
-        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
+        noKeyboard();
         if (!live) close();
         shelf();
         tell("back", "id", g.id, "live", live, "why", why);
     }
+
+    private void noKeyboard() { getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0); }
 
     private void shelf() {
         if (library != null) { library.setVisibility(View.VISIBLE); library.onResume(); library.requestFocus(); }
