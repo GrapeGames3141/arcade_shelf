@@ -41,7 +41,8 @@ const results = []; let bad = 0, row = 0, pid = '';
 // The app must never go away by itself. If it does, the phone's log says why.
 function alive(name) {
   const now = quiet(() => sh(`pidof ${ID}`)).split(' ')[0]; if (pid && now !== pid) {
-    const all = quiet(() => sh('logcat -b all -d')); writeFileSync(`shots/log-${name.replace(/\W+/g, '-')}.txt`, all); bad++; console.log(`BAD  the app went away by itself: ${name}`);
+    const all = quiet(() => sh('logcat -b all -d')); writeFileSync(`shots/log-${name.replace(/\W+/g, '-')}.txt`, all); bad++; const play = new RegExp(`Killing ${pid}:.* depends on provider com.google.android.gms`).test(all);
+    console.log(play ? `BAD  Google Play services restarted, and Android ended the app with them. Not a fault of the app, try again: ${name}` : `BAD  the app went away by itself: ${name}`);
     console.log(all.split('\n').filter(l => /FATAL|Fatal signal|DEBUG   :|am_crash|am_anr|am_proc_died|am_kill|am_low_memory|lowmemorykiller|lmkd|has died|Killing |tombstone|chromium: \[|ANR in|JNI DETECTED|Abort message/.test(l)).slice(-70).map(l => '     ' + l.slice(0, 260)).join('\n'));
   }
   pid = now;
@@ -53,10 +54,12 @@ quiet(() => adb('uninstall', ID)); adb('install', apk); quiet(() => adb('root'))
 // An emulator is set up for the test. Somebody's own phone stays as it is.
 if (/1/.test(sh('getprop ro.boot.qemu; getprop ro.kernel.qemu'))) for (const c of [
   'settings put global window_animation_scale 0', 'cmd overlay enable com.android.internal.systemui.navbar.gestural',
-  // On a new phone, Google Play services restart while they set themselves up. Android then ends every app that is just using them, and
-  // the web engine asks them for fonts at each start.
-  'pm disable-user --user 0 com.google.android.gms',
-  ...(every ? ['settings put secure immersive_mode_confirmations confirmed'] : []),         // Android's notice about the full screen would take the back key; the ordinary test tries that
+  ...(every ? [
+    'settings put secure immersive_mode_confirmations confirmed',        // Android's notice about the full screen would take the back key; the ordinary test tries that
+    // On a new phone, Google Play services restart while they set themselves up. Android then ends every app that is just using them, and
+    // the web engine asks them for fonts at each start. Without them, other apps complain with notices.
+    'pm disable-user --user 0 com.google.android.gms', 'settings put global heads_up_notifications_enabled 0',
+  ] : []),
   // It has no graphics card either. A small screen helps, or the 3D games keep it so busy that Android says of its own system that it "isn't responding".
   ...(every === 'every' ? ['wm size 360x800', 'wm density 140'] : []),
 ]) quiet(() => sh(c));
