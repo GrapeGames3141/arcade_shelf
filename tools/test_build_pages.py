@@ -351,9 +351,17 @@ class PagesTests(unittest.TestCase):
         config = json.loads((out / '_routes.json').read_text(encoding='utf-8'))
         for old in builder.LEGACY_REDIRECT_PATHS:
             self.assertIn(old, redirects)
-            self.assertIn(old, config['exclude'])
+        self.assertEqual(config['exclude'], [])
         builder.write_game_guard(out, [Path(f'game{i}/launch.html') for i in range(110)])
         config = json.loads((out / '_routes.json').read_text(encoding='utf-8'))
+        for old in builder.LEGACY_GAME_REDIRECT_PATHS:
+            self.assertIn(old, config['exclude'])
+        for old in set(builder.LEGACY_REDIRECT_PATHS) - set(builder.LEGACY_GAME_REDIRECT_PATHS):
+            self.assertIn('/guides/*', config['exclude'])
+            self.assertNotIn(old, config['exclude'])
+        for i, rule in enumerate(config['exclude']):
+            self.assertFalse(any(other.endswith('*') and rule.startswith(other[:-1])
+                                 for j, other in enumerate(config['exclude']) if i != j), rule)
         self.assertLessEqual(len(config['include']) + len(config['exclude']), 100)
         self.assertIn('"/game109/launch"', (out / '_worker.js').read_text(encoding='utf-8'))
 

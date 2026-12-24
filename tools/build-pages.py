@@ -557,6 +557,7 @@ def write_offline_lists(out, entries):
         (folder / "offline-files.json").write_text(json.dumps({"files": files, "external": external}, separators=(",", ":")), encoding="utf-8")
 
 LEGACY_REDIRECT_PATHS = ("/starfighter/starfighter", "/starfighter/starfighter.html", "/guides/starfighter", "/guides/starfighter.html")
+LEGACY_GAME_REDIRECT_PATHS = tuple(path for path in LEGACY_REDIRECT_PATHS if not path.startswith("/guides/"))
 
 def write_game_guard(out, entries):
     """Restrict Pages Function invocations to game routes, including .html aliases."""
@@ -568,11 +569,11 @@ def write_game_guard(out, entries):
     # A trailing wildcard covers both the short URL and the .html spelling.
     # Pages accepts at most 100 rules of at most 100 characters each.
     routes = sorted({quote(path, safe="/") + "*" for path in paths}) + ["/packs/*"]
-    exclude = list(LEGACY_REDIRECT_PATHS)
-    if len(routes) + len(exclude) > 100 or any(len(rule) > 100 for rule in routes):
+    exclude = []
+    if len(routes) > 100 or any(len(rule) > 100 for rule in routes):
         routes = ["/*"]
         exclude = ["/", "/index", "/index.html", "/assets/*", "/guides/*", "/sw.js",
-                   "/arcade.js", "/arcade.css", "/site.webmanifest", *LEGACY_REDIRECT_PATHS]
+                   "/arcade.js", "/arcade.css", "/site.webmanifest", *LEGACY_GAME_REDIRECT_PATHS]
     config = {"version": 1, "include": routes, "exclude": exclude}
     (out / "_routes.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
 
