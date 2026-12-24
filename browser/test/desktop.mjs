@@ -108,7 +108,7 @@ function engines() {
 }
 
 const results = []; let bad = 0;
-async function step(name, f) { const t = Date.now(); try { const say = await f(); results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('desktop.mjs'))?.trim() || ''}\n     last messages: ${seen.slice(-6).map(l => l.slice(0, 160)).join('\n                    ')}`); if (bad > 4 && !every) { app.kill('SIGKILL'); console.log('That is enough.'); process.exit(1); } } }
+async function step(name, f) { const t = Date.now(); try { const say = await f(); results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${app.over === undefined ? '' : `THE PROGRAM IS GONE (${app.over}). `}${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('desktop.mjs'))?.trim() || ''}\n     last messages: ${seen.slice(-6).map(l => l.slice(0, 160)).join('\n                    ')}`); if (bad > 4 && !every) { app.kill('SIGKILL'); console.log('That is enough.'); process.exit(1); } } }
 const end = async () => { await stop(); console.log(bad ? `${bad} bad` : `all ${results.length} fine`); process.exit(bad ? 1 : 0); };
 const began = Date.now(); start();
 
@@ -179,6 +179,15 @@ await step('get every game, while somebody plays', async () => {
   await until(() => here().length >= 117, 'the games to arrive behind the running one', 240000); const s = (Date.now() - t) / 1000, packs = here(); await until(async () => await frames() > was, 'the game to go on'); await game.run(`ipc.postMessage('{"cmd":"leave"}')`); await front();
   await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 30000); shot('all-here');
   return `${packs.length} packs in ${s.toFixed(0)} s, ${(packs.reduce((sum, f) => sum + statSync(join(data, 'packs', f)).size, 0) / 1048576).toFixed(1)} MB on disk, ${readdirSync(join(data, 'kept')).length} files from other sites`;
+});
+const launch = async id => { if (app.over !== undefined) { start(); await games(); } await lib.run(`shelf.on({ev:'launch',id:'${id}'})`); await at('/' + id); await until(async () => !(await state()).paused, 'the game ' + id); };
+await step('requests that a game gives up halfway', async () => {
+  await launch('floppybird'); const got = await game.run(`(async()=>{let got=0;await Promise.all([...Array(400)].map((_,i)=>{const c=new AbortController();setTimeout(()=>c.abort(),i*2+(i%20)**2/2);return new Promise(r=>setTimeout(r,i*2)).then(()=>fetch('floppybird?'+i,{signal:c.signal})).then(r=>r.text()).then(()=>got++,()=>{})}));return got})()`, 60000);
+  await wait(1000); assert.ok(await game.run(`fetch('floppybird').then(r=>r.text()).then(t=>t.length)`) > 9999); return `${got} of 400 were faster`;
+});
+await step('a game is closed while it still loads', async () => {
+  await launch('floppybird'); for (const id of ['shatter', 'floppybird', 'shatter']) { await game.run(`([...Array(12)].map((_,i)=>fetch('/robots.txt?${id}'+i).catch(()=>{})),1)`); await launch(id); await wait(1200); }
+  await game.run(`ipc.postMessage('{"cmd":"leave"}')`); await front();
 });
 await step('after a restart, with the site out of reach', async () => {
   await stop(); start({ HTTPS_PROXY: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9', ALL_PROXY: 'http://127.0.0.1:9', all_proxy: 'http://127.0.0.1:9', NO_PROXY: '', no_proxy: '' }, 'shatter'); await at('/shatter/shatter'); await wait(2500); shot('offline-game');
