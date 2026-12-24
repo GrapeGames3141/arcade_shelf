@@ -11,18 +11,18 @@ use serde_json::{Value, json};
 use std::{
     path::PathBuf,
     process::Command,
-    sync::{Arc, RwLock},
+    sync::Arc,
     thread,
     time::{Duration, Instant},
 };
-use store::{Pack, SITE, Store};
+use store::{Answer, Pack, SITE, Store};
 use tao::{
     dpi::LogicalSize,
     event::{Event, StartCause, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
     window::{Fullscreen, Theme, Window, WindowBuilder},
 };
-use wry::{NewWindowResponse, PermissionKind, PermissionResponse, WebContext, WebView, WebViewBuilder, http::Request};
+use wry::{NewWindowResponse, PermissionKind, PermissionResponse, RequestAsyncResponder, WebContext, WebView, WebViewBuilder, http::Request};
 
 /// Raise it with every published version, like versionCode in browser/android/build.gradle.
 const CODE: u32 = 1;
@@ -58,7 +58,7 @@ struct Game {
 struct App {
     window: Window,
     say: EventLoopProxy<Say>,
-    store: Arc<RwLock<Store>>,
+    store: Arc<Store>,
     dir: PathBuf,
     library: Option<View>,
     game: Option<Game>,
@@ -106,7 +106,7 @@ fn main() {
     let mut app = App {
         window,
         say: events.create_proxy(),
-        store: Arc::new(RwLock::new(store)),
+        store: Arc::new(store),
         dir,
         library: None,
         game: None,
@@ -136,7 +136,7 @@ fn main() {
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) if !app.alive && app.born.elapsed() > Duration::from_secs(15) => {
                 // New screens from the site that never answer: go back to the ones this app came with.
                 app.alive = true;
-                if app.store.write().unwrap().screens_fail() {
+                if app.store.screens_fail() {
                     let _ = app.open_library();
                 }
             }
@@ -149,6 +149,19 @@ fn main() {
             }
             _ => {}
         }
+    });
+}
+
+/// Answer a page from a thread of its own, so that a slow file or a slow network holds up nobody.
+fn serve(to: RequestAsyncResponder, work: impl FnOnce() -> Answer + Send + 'static) {
+    thread::spawn(move || {
+        let answer = work();
+        #[cfg(not(target_os = "macos"))]
+        to.respond(answer);
+        // A Mac wants its answers on the main thread. There, a page cannot take its request back in the middle of one, and a game
+        // that was closed in the meantime is not cleared away by the wrong thread.
+        #[cfg(target_os = "macos")]
+        dispatch2::DispatchQueue::main().exec_async(move || to.respond(answer));
     });
 }
 
@@ -165,7 +178,7 @@ impl App {
             // On Windows this is https://app.thearcadeshelf.com, elsewhere app://thearcadeshelf.com.
             .with_asynchronous_custom_protocol("app".into(), move |_, r, answer| {
                 let store = store.clone();
-                thread::spawn(move || answer.respond(store.read().unwrap().for_library(&r)));
+                serve(answer, move || store.for_library(&r));
             })
             .with_ipc_handler(move |r: Request<String>| drop(say.send_event(Say::Library(r.into_body()))))
             .with_navigation_handler(|url| url.starts_with("app:") || url.starts_with("https://app.thearcadeshelf.com/"))
@@ -210,16 +223,16 @@ impl App {
             "save" => {
                 if !self.alive {
                     self.alive = true;
-                    self.store.read().unwrap().screens_work();
+                    self.store.screens_work();
                 }
                 self.kid = m["lib"]["kid"]["on"] == true;
-                self.store.read().unwrap().save("state.json", &m["lib"]);
+                self.store.save("state.json", &m["lib"]);
             }
             "get" => {
                 let (store, say) = (self.store.clone(), self.say.clone());
                 thread::spawn(move || {
                     let mut last = Instant::now();
-                    let why = store.read().unwrap().get(&id, &v, |n| {
+                    let why = store.get(&id, &v, |n| {
                         if last.elapsed() > Duration::from_millis(120) {
                             last = Instant::now();
                             let _ = say.send_event(Say::Tell(json!({ "ev": "part", "id": id, "n": n })));
@@ -233,12 +246,12 @@ impl App {
             "keep" => {
                 let (store, say) = (self.store.clone(), self.say.clone());
                 thread::spawn(move || {
-                    let css = store.read().unwrap().keep(&url);
+                    let css = store.keep(&url);
                     let _ = say.send_event(Say::Tell(json!({ "ev": "kept", "url": url, "text": css })));
                 });
             }
             "drop" => {
-                self.store.read().unwrap().remove(&id);
+                self.store.remove(&id);
                 self.tell(&json!({ "ev": "dropped", "id": id }));
             }
             "play" => self.play(&m, true),
@@ -251,12 +264,11 @@ impl App {
 
     fn hello(&mut self) {
         let engine = format!("{} {}", if cfg!(windows) { "WebView2" } else { "WebKit" }, wry::webview_version().unwrap_or_default());
-        let store = self.store.read().unwrap();
+        let store = &self.store;
         let e = json!({
             "ev": "state", "kind": "desktop", "ver": env!("CARGO_PKG_VERSION"), "code": CODE, "needs": store::NEEDS, "engine": engine, "hz": 60,
-            "app": store.screens, "have": *store.have.lock().unwrap(), "lib": store.state("state.json"), "live": self.game.as_ref().map(|g| &g.id),
+            "app": store.screens(), "have": *store.have.lock().unwrap(), "lib": store.state("state.json"), "live": self.game.as_ref().map(|g| &g.id),
         });
-        drop(store);
         self.tell(&e);
         self.ready = true;
         if let Some(id) = self.first.take() {
@@ -277,10 +289,10 @@ impl App {
         }
         self.game = None;
         self.count += 1;
-        let pack = own.then(|| self.store.read().unwrap().open(&id)).flatten().map(Arc::new);
+        let pack = own.then(|| self.store.open(&id)).flatten().map(Arc::new);
         if own && pack.is_none() {
             // The file is gone or broken. Forget it, then the next click fetches it again.
-            self.store.read().unwrap().remove(&id);
+            self.store.remove(&id);
             self.tell(&json!({ "ev": "dropped", "id": id }));
         }
         let result = if own && pack.is_none() { Err("not here".into()) } else { self.start(m, pack) };
@@ -297,7 +309,7 @@ impl App {
     /// A game of the shelf comes with its pack. Without one it is a page from somewhere else.
     fn start(&self, m: &Value, pack: Option<Arc<Pack>>) -> Result<View, String> {
         let (number, say, store, own) = (self.count, self.say.clone(), self.store.clone(), pack.is_some());
-        let layer = format!("self.__shelfCfg={};\n{}", m["cfg"], String::from_utf8_lossy(&store.read().unwrap().screen("play.js").unwrap_or_default()));
+        let layer = format!("self.__shelfCfg={};\n{}", m["cfg"], String::from_utf8_lossy(&store.screen("play.js").unwrap_or_default()));
         let mut context = WebContext::new(Some(self.dir.join(if own || cfg!(windows) { "web" } else { "web-other" })));
         let mut b = builder(&mut context).with_initialization_script_for_main_only(layer, true);
         let heard = say.clone();
@@ -310,7 +322,7 @@ impl App {
             let (files, from) = (pack.clone(), store.clone());
             b = b.with_asynchronous_custom_protocol(scheme.into(), move |_, r, answer| {
                 let (files, from, charset) = (files.clone(), from.clone(), charset.clone());
-                thread::spawn(move || answer.respond(from.read().unwrap().for_game(&files, &charset, &r)));
+                serve(answer, move || from.for_game(&files, &charset, &r));
             });
             #[cfg(windows)]
             for (scheme, start) in [("fonts", "https://fonts."), ("cdnjs", "https://cdnjs."), ("cdn", "https://cdn."), ("unpkg", "https://unpkg.")] {
@@ -318,7 +330,7 @@ impl App {
                 b = b.with_asynchronous_custom_protocol(scheme.into(), move |_, r, answer| {
                     let address = r.uri().to_string().replacen(&format!("{scheme}://"), start, 1);
                     let from = from.clone();
-                    thread::spawn(move || answer.respond(from.read().unwrap().outside(&address)));
+                    serve(answer, move || from.outside(&address));
                 });
             }
             let out = say.clone();
@@ -458,14 +470,14 @@ impl App {
         let size = self.window.inner_size().to_logical::<f64>(self.window.scale_factor());
         let mut place = json!({ "max": self.window.is_maximized() });
         if self.window.is_maximized() || self.window.fullscreen().is_some() {
-            let old = self.store.read().unwrap().state("window.json");
+            let old = self.store.state("window.json");
             place["w"] = old["w"].clone();
             place["h"] = old["h"].clone();
         } else {
             place["w"] = json!(size.width.round());
             place["h"] = json!(size.height.round());
         }
-        self.store.read().unwrap().save("window.json", &place);
+        self.store.save("window.json", &place);
     }
 
     /// Open an address in the normal browser.

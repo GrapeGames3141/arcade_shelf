@@ -10,7 +10,7 @@ use std::{
     io::{Cursor, Read, Write},
     path::{Path, PathBuf},
     sync::{
-        Mutex,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
     time::{Duration, SystemTime},
@@ -79,9 +79,8 @@ impl Pack {
 pub struct Store {
     /// The version of every game that is on this device.
     pub have: Mutex<BTreeMap<String, String>>,
-    /// The version of the screens in use, or "" for those that came with the app.
-    pub screens: String,
-    screen_pack: Option<Pack>,
+    /// The app's screens from the site, with their version. Without them, those that came with the app are in use.
+    screens: Mutex<Option<(String, Arc<Pack>)>>,
     dir: PathBuf,
     web: ureq::Agent,
     count: AtomicU64,
@@ -122,7 +121,7 @@ impl Store {
             .timeout_recv_body(Some(Duration::from_secs(180)))
             .build()
             .into();
-        let mut store = Store { have: Mutex::new(have), screens: String::new(), screen_pack: None, dir, web, count: AtomicU64::new(0) };
+        let store = Store { have: Mutex::new(have), screens: Mutex::new(None), dir, web, count: AtomicU64::new(0) };
         store.choose_screens();
         store
     }
@@ -185,7 +184,7 @@ impl Store {
     // They arrive from the site as a pack, unless the app came with a later edition. If new ones do not work, the app goes back
     // to those it came with.
 
-    fn choose_screens(&mut self) {
+    fn choose_screens(&self) {
         let Some(v) = self.have.lock().unwrap().get("_app").cloned() else { return };
         let notes = self.notes();
         if notes["bad"] == v.as_str() {
@@ -204,24 +203,25 @@ impl Store {
             return;
         }
         self.note(serde_json::json!({ "trying": v, "tries": tries + 1 }));
-        self.screens = v;
-        self.screen_pack = Some(p);
+        *self.screens.lock().unwrap() = Some((v, Arc::new(p)));
+    }
+
+    /// The version of the screens in use, or "" for those that came with the app.
+    pub fn screens(&self) -> String {
+        self.screens.lock().unwrap().as_ref().map(|s| s.0.clone()).unwrap_or_default()
     }
 
     pub fn screens_work(&self) {
-        if !self.screens.is_empty() {
-            self.note(serde_json::json!({ "trying": self.screens, "tries": 0 }));
+        let v = self.screens();
+        if !v.is_empty() {
+            self.note(serde_json::json!({ "trying": v, "tries": 0 }));
         }
     }
 
     /// The new screens never reported back. Returns false if those of the app itself are already in use.
-    pub fn screens_fail(&mut self) -> bool {
-        if self.screens.is_empty() {
-            return false;
-        }
-        self.note(serde_json::json!({ "bad": self.screens }));
-        self.screens.clear();
-        self.screen_pack = None;
+    pub fn screens_fail(&self) -> bool {
+        let Some((v, _)) = self.screens.lock().unwrap().take() else { return false };
+        self.note(serde_json::json!({ "bad": v }));
         true
     }
 
@@ -234,7 +234,8 @@ impl Store {
     }
 
     pub fn screen(&self, name: &str) -> Option<Vec<u8>> {
-        match &self.screen_pack {
+        let new = self.screens.lock().unwrap().as_ref().map(|s| s.1.clone());
+        match new {
             Some(p) => p.read(name),
             None => BUILT_IN.iter().find(|f| f.0 == name).map(|f| f.1.to_vec()),
         }
@@ -403,7 +404,7 @@ fn found(body: Option<Vec<u8>>, kind: &str, charset: &str, range: Option<&str>, 
     }
     if let Some((a, z)) = range.and_then(|r| r.strip_prefix("bytes=")).and_then(|r| r.split_once('-')) {
         let all = body.len();
-        let z = z.parse::<usize>().map_or(all, |z| (z + 1).min(all));
+        let z = z.parse::<usize>().map_or(all, |z| z.saturating_add(1).min(all));
         if let Ok(a) = a.parse::<usize>()
             && a < z
         {
