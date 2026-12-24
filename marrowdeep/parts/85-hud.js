@@ -7,6 +7,48 @@ const HUD = (() => {
   const DT = ['Less damage taken, softer creatures, more supplies.', 'The way it is meant to feel.', 'Creatures hit harder, take more and waste less time. Fewer supplies.'];
   function segs(root) { for (const el of root.querySelectorAll('.seg')) { const s = SETS[el.dataset.set]; el.innerHTML = s[1].map(([v, n]) => `<button data-v="${v}">${n}</button>`).join(''); el.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; s[3](+b.dataset.v); H.sync(); }; } H.sync(); }
   const setRows = () => ['quality', 'sound', 'bright', 'sens', 'inv', 'aim', 'calm', 'gore'].map(k => `<div class="row"><span class="lab">${SETS[k][0]}</span><div class="seg" data-set="${k}"></div></div>`).join('');
+  // Guide the player to clear visors. The closest to the sights gets brackets and a health bar.
+  function visorCue(plates, proj, fp, X, Y) {
+    const candidates = [];
+    for (const b of plates) {
+      if (!b.must) continue;
+      const [x, y, z] = proj(b.p);
+      if (z <= .15 || x < 0 || x > X * 2 || y < 0 || y > Y * 2) continue;
+      candidates.push({ b, x, y, z, dist: Math.hypot(x - X, y - Y) });
+    }
+    if (!candidates.length) return;
+    const aim = trace(CAM.p, CAM.f, 50), tags = [], scale = clamp(Y / 300, .85, 1.6);
+    let focus = null;
+    candidates.sort((a, b) => (aim && aim.b === a.b ? -1 : aim && aim.b === b.b ? 1 : a.dist - b.dist));
+    for (const { b, x, y, z } of candidates) {
+      const d = V.sub(b.p, CAM.p), hit = trace(CAM.p, V.norm(d), V.len(d));
+      if (!hit || hit.b !== b) continue;
+      const r = clamp(fp * b.r / z, 14, Y * .28);
+      if (focus) {
+        const top = y - r - 3 * scale;
+        if (Math.abs(x - focus.x) < focus.r + 10 * scale && Math.abs(top - focus.y) < focus.r + 15 * scale) continue;
+        if (tags.some(p => Math.hypot(p.x - x, p.top - top) < 16 * scale)) continue;
+        tags.push({ x, top });
+        cx.save(); cx.translate(x, top); cx.scale(scale, scale); cx.shadowBlur = 0; cx.lineJoin = 'round';
+        cx.beginPath(); cx.moveTo(-5, -5); cx.lineTo(0, 0); cx.lineTo(5, -5);
+        cx.strokeStyle = 'rgba(16,10,4,.85)'; cx.lineWidth = 4; cx.stroke();
+        cx.strokeStyle = '#ffce63'; cx.lineWidth = 2; cx.stroke(); cx.restore();
+        continue;
+      }
+      focus = { x, y, r };
+      const arm = clamp(r * .44, 6, 14), width = clamp(2 * r, 32, 72);
+      cx.save(); cx.translate(x, y); cx.lineJoin = 'round'; cx.shadowBlur = 0;
+      cx.beginPath();
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+        cx.moveTo(sx * (r - arm), sy * r); cx.lineTo(sx * r, sy * r); cx.lineTo(sx * r, sy * (r - arm));
+      }
+      cx.lineWidth = 4; cx.strokeStyle = 'rgba(16,10,4,.82)'; cx.stroke();
+      cx.lineWidth = 2; cx.strokeStyle = '#ffce63'; cx.stroke();
+      cx.fillStyle = 'rgba(9,12,14,.9)'; cx.fillRect(-width / 2 - 1, r + 5, width + 2, 5);
+      cx.fillStyle = '#ffce63'; cx.fillRect(-width / 2, r + 6, width * clamp(b.hp / b.max, 0, 1), 3);
+      cx.restore();
+    }
+  }
   const H = {
     init() {
       document.body.classList.toggle('touch', TOUCH); segs($('menu')); $('pause').querySelector('.sets').innerHTML = setRows(); segs($('pause')); $('newB').onclick = () => { SND.unlock(); lockMouse(); newRun(G.diff, 0); }; $('contB').onclick = () => { SND.unlock(); lockMouse(); H.cont(); }; $('setB').onclick = () => H.panel('SETTINGS', setRows()); $('howB').onclick = () => H.panel('HOW TO PLAY', H.howTo()); $('lvlB').onclick = () => H.levels(); $('panX').onclick = () => { vis('panel', false); vis(panelBack, true); };
@@ -39,6 +81,7 @@ const HUD = (() => {
     draw(dt) {
       const c = $('hud2d'), dpr = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight; if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); } cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, w, h); if (G.state !== 'play') return; const X = w / 2, Y = h / 2, C = CAM, fp = h / 2 / Math.tan(C.fov / 2);
       const proj = (p) => { const v = V.sub(p, C.p), z = V.dot(v, C.f); return [X + V.dot(v, C.r) / Math.max(z, .01) * fp, Y - V.dot(v, C.u) / Math.max(z, .01) * fp, z]; };
+      if (bossOn && bossOn.plates && !G.hideGun) visorCue(bossOn.plates, proj, fp, X, Y);
       // sight
       const i = KIT.cur, ws = wst(i), sp = i === 1 ? ws.spr * fp * .9 : i === 0 ? 5 + PL.mvK * 4 + WS.rec * 9 : i === 3 ? 13 - WS.chg * 9 : 9; cx.strokeStyle = 'rgba(225,240,236,.85)'; cx.fillStyle = 'rgba(225,240,236,.9)'; cx.lineWidth = 1.6; cx.shadowColor = 'rgba(0,0,0,.8)'; cx.shadowBlur = 3; if (!G.hideGun) { if (i === 1) { cx.beginPath(); for (const a of [0, 1, 2, 3]) { const q = a * PI / 2 + PI / 4; cx.moveTo(X + Math.cos(q - .35) * sp, Y + Math.sin(q - .35) * sp); cx.arc(X, Y, sp, q - .35, q + .35); } cx.stroke(); } else if (i === 2 || i === 4) { cx.beginPath(); cx.arc(X, Y, 9, 0, TAU); cx.stroke(); } else { cx.beginPath(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { cx.moveTo(X + a * sp, Y + b * sp); cx.lineTo(X + a * (sp + 6), Y + b * (sp + 6)); } cx.stroke(); } cx.beginPath(); cx.arc(X, Y, 1.5, 0, TAU); cx.fill(); if (i === 3 && WS.chg > 0) { cx.strokeStyle = WS.chg >= 1 ? '#ffb24d' : 'rgba(255,178,77,.7)'; cx.lineWidth = 3; cx.beginPath(); cx.arc(X, Y, 20, -PI / 2, -PI / 2 + TAU * WS.chg); cx.stroke(); } if (WS.rel) { cx.strokeStyle = 'rgba(116,236,203,.8)'; cx.lineWidth = 2.5; cx.beginPath(); cx.arc(X, Y, 20, -PI / 2, -PI / 2 + TAU * (ws.shell ? KIT.mag[i] / ws.mag : WS.relP || 0)); cx.stroke(); } }
       for (let k = mk.length - 1; k >= 0; k--) { const m = mk[k]; m.t -= dt; if (m.t <= 0) { mk.splice(k, 1); continue; } const a = m.t / .22, r = m.dead ? 15 : 11; cx.strokeStyle = m.k === 0 ? `rgba(170,180,185,${a})` : m.dead ? `rgba(255,75,56,${a})` : m.k === 2 ? `rgba(255,190,80,${a})` : `rgba(240,248,246,${a})`; cx.lineWidth = m.k === 2 || m.dead ? 3 : 2; cx.beginPath(); for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { cx.moveTo(X + sx * r * .5, Y + sy * r * .5); cx.lineTo(X + sx * r, Y + sy * r); } cx.stroke(); }

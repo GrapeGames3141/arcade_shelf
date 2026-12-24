@@ -8,6 +8,7 @@ const TY = {
   stitchlord: { hp: 110, r: .5, spd: 2.4, dmg: 18, pts: 1500, goo: ICHOR, mass: 3, boss: true },
   hulk: { hp: 150, r: .72, spd: 1.7, run: 8.2, dmg: 27, pts: 500, goo: ICHOR, mass: 5 },
 };
+const MARROW_HULK = { ...TY.hulk, hp: TY.hulk.hp * .9, dmg: TY.hulk.dmg * .9, spikeSlow: 1.5 };
 const MOBS = [], CORPSES = [], LIMBS = [];
 // lil: the small ones. They stay fast; what makes them fair is a swerve you can follow, a short stop between dashes, a visible crouch before the leap,
 // and a body that counts as a little wider than it looks (spd: share of full speed, wind: how fast the crouch is over, stop: seconds, hit: extra metres, n: how many come in a wave, compared with the level script)
@@ -17,7 +18,8 @@ const MERCY = DIFF.map((d, i) => [0, 1, 2, 3, 4].map(m => i === 2 ? d : Object.a
 const dif = () => MERCY[G.diff === undefined ? 1 : G.diff][G.mercy || 0];
 
 function spawnMob(type, p, o) {
-  o = o || {}; const M = model(type), T = TY[type], s = o.s || (type === 'stitchlord' ? 1.42 : type === 'skitter' ? 1.22 : 1), m = { type, M, T, s, p: [p[0], p[1], p[2]], v: [0, 0, 0], yaw: o.yaw === undefined ? rr(0, TAU) : o.yaw, up: 1, hp: T.hp * dif().hp * (o.hp || 1), st: o.st || 'chase', t: 0, cd: rr(.3, 1.2) * dif().agg, ph: Math.random() * TAU, seed: Math.random() * 100, flash: 0, burn: 0, stun: 0, part: {}, pd: {}, alert: o.alert !== false, P: mkPose(M), legs: null, born: G.time, zone: o.zone, air: false, open: 0, hits: M.hits.map(() => [0, 0, 0]), spd: 0, wet: 0, fade: 1, row: -1, snd: rr(1, 4), ext: [0, 0, 0, 0] };
+  const T = type === 'hulk' && LEVELS[G.level].id === 'marrow' ? MARROW_HULK : TY[type];
+  o = o || {}; const M = model(type), s = o.s || (type === 'stitchlord' ? 1.42 : type === 'skitter' ? 1.22 : 1), m = { type, M, T, s, p: [p[0], p[1], p[2]], v: [0, 0, 0], yaw: o.yaw === undefined ? rr(0, TAU) : o.yaw, up: 1, hp: T.hp * dif().hp * (o.hp || 1), st: o.st || 'chase', t: 0, cd: rr(.3, 1.2) * dif().agg, ph: Math.random() * TAU, seed: Math.random() * 100, flash: 0, burn: 0, stun: 0, part: {}, pd: {}, alert: o.alert !== false, P: mkPose(M), legs: null, born: G.time, zone: o.zone, air: false, open: 0, hits: M.hits.map(() => [0, 0, 0]), spd: 0, wet: 0, fade: 1, row: -1, snd: rr(1, 4), ext: [0, 0, 0, 0] };
   m.max = m.hp; Object.assign(m, o.set); initLegs(m); MOBS.push(m); poseMob(m, 0); return m;
 }
 const mobF = (m) => { const F = yawF(m.p, m.yaw); if (m.up < 0) return { p: F.p, x: V.scl(F.x, -1), y: [0, -1, 0], z: F.z }; if (m.tilt) return frot(F, 'x', m.tilt); return F; };
@@ -125,6 +127,7 @@ function damageMob(m, dmg, o) {
   m.hp -= d; if (limb && m.M.parts && m.M.parts[k]) { m.pd[k] = (m.pd[k] || 0) + dmg * (o.limb || 1); const need = m.type === 'husk' ? 13 : 12; if (m.pd[k] >= need && !m.part[k]) sever(m, k, o); }
   if (k === 'weak' && m.type === 'husk' && m.hp <= 0) sever(m, 'head', o);
   if (m.hp <= 0) { killMob(m, o); return d; }
+  if (o.w === 'spike' && m.T.spikeSlow) m.chill = Math.max(m.chill || 0, m.T.spikeSlow);
   if (d >= 6 || Math.random() < .3) { m.stag = Math.min(1, (m.stag || 0) + d * .035 / m.T.mass); if (d > 13 && m.T.mass < 2 && m.wind > 0 && m.type !== 'lurker') { m.wind = 0; m.st = 'chase'; m.cd = .5; } }
   if (m.type === 'husk' && m.st !== 'lunge' && m.cd < 9 && !m.crawl && Math.random() < .25) m.rage = 2; return d;
 }

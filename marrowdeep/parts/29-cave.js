@@ -8,7 +8,11 @@ function cave(id, o) {
   let set = P; const F0 = (x, z) => { let s = 0, w = 0; for (const p of set) { const dx = p.bx - p.ax, dz = p.bz - p.az, t = clamp(((x - p.ax) * dx + (z - p.az) * dz) / (dx * dx + dz * dz + 1e-9), 0, 1), l = Math.hypot(x - p.ax - dx * t, z - p.az - dz * t), q = Math.max(0, l - lerp(p.ar, p.br, t) * .55), k = 1 / (.06 + q * q * q); s += lerp(p.ay, p.by, t) * k; w += k; } return w ? s / w : 0; };
   const U = (x, y, z) => { let d = 9; for (const p of set) { const dx = p.bx - p.ax, dz = p.bz - p.az, t = clamp(((x - p.ax) * dx + (z - p.az) * dz) / (dx * dx + dz * dz + 1e-9), 0, 1), R0 = lerp(p.ar, p.br, t), H = lerp(p.ah, p.bh, t), l = Math.hypot(x - p.ax - dx * t, z - p.az - dz * t), v = y - lerp(p.ay, p.by, t) - H * .38, hy = v > 0 ? H * .62 : H * .62; const a = l / R0, b = Math.abs(v) / hy, e = (Math.pow(a * a * Math.sqrt(a) + b * b * Math.sqrt(b), .4) - 1) * Math.min(R0, hy); d = smin(d, e, .9); } for (const q of solidB) { const l = Math.hypot(x - q[0], z - q[1]) - q[2] * (1 + .25 * Math.cos((y - (q[3] || 0)) * .7)); d = -smin(-d, l, .8); } return d; };
   const ns = (x, y, z) => amp * (.95 * sn(x * .40 + seed, y * .40, z * .40) + .42 * sn(x * 1.15, y * 1.15 + seed, z * 1.15)) + (o.facet ? o.facet * (Math.abs(sn(x * .75 + 9, y * .75, z * .75 + seed)) - .32) : 0) + (o.fine ? o.fine * sn(x * 2.9, y * 2.9, z * 2.9) : 0);
-  const air = (x, y, z) => { const u = U(x, y, z); if (u > 1.6 || u < -2.2) return u; const a = u + ns(x, y, z), b = F0(x, z) + fn(x, z) - y; return -smin(-a, -b, .34); };       // below zero = open space
+  const air = (x, y, z) => { // Negative is open space. Carve after noise so the mesh and collision map agree.
+    const u = U(x, y, z); if (u > 1.6 || u < -2.2) return u;
+    const a = u + ns(x, y, z), b = F0(x, z) + fn(x, z) - y;
+    return -smin(-(o.carve ? Math.min(a, o.carve(x, y, z)) : a), -b, .34);
+  };
   // flat maps for walking: how far from a wall at body height, the floor and the roof
   const S = .25, nx = Math.ceil((x1 - x0) / S) + 1, nz = Math.ceil((z1 - z0) / S) + 1, D = new Float32Array(nx * nz).fill(9), FL = new Float32Array(nx * nz), CE = new Float32Array(nx * nz);
   for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { const x = x0 + i * S, z = z0 + k * S, c = i + k * nx, f = F0(x, z) + fn(x, z); FL[c] = f; if (U(x, f + 1, z) > 1.2) { CE[c] = f; continue; } D[c] = Math.max(air(x, f + .55, z), air(x, f + 1.1, z), air(x, f + 1.75, z)); if (D[c] < .3 && !((i | k) & 1)) { let y = f + 1.9; while (y < y1 && air(x, y, z) < 0) y += .4; CE[c] = y - .2; } }
