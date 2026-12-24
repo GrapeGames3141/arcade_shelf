@@ -559,8 +559,7 @@ public final class Main extends Activity {
         long at = g.asked = SystemClock.uptimeMillis();
         g.view.evaluateJavascript("window.__shelfPlay?" + press + ":false", r -> {
             if (g.asked == at) g.asked = 0;
-            if (g != game) return;
-            if ("true".equals(r)) unask(); else stuck(g);
+            if ("true".equals(r)) { if (g == game) unask(); } else if (g == game && g.shown) stuck(g);
         });
         ui.postDelayed(() -> { if (g.asked == at && g == game && g.shown) stuck(g); }, 1500);
     }
