@@ -173,13 +173,12 @@ await step('a picture the game makes lands in Downloads', async () => {
   const file = join(home, 'Downloads', 'shelf test.png'); await until(() => existsSync(file) && statSync(file).size > 60, 'the file', 8000);
 });
 await step('the home link of a game leads to the library', async () => { await game.run('(location.href="../index.html",1)').catch(() => {}); await front(); await wait(400); assert.equal(await game.run('location.pathname'), '/floppybird/floppybird'); });
-await step('get every game', async () => {
-  const t = Date.now(); await lib.until('(()=>{const b=[...document.querySelectorAll("#device button")].find(b=>/Get all/.test(b.textContent));if(b)b.click();return !!b})()', 'the button'); await wait(700); shot('saving');
-  // Somebody plays while the rest arrives.
-  const here = () => readdirSync(join(data, 'packs')).filter(f => f.endsWith('.zip')), before = here().length; await lib.run(`shelf.on({ev:'launch',id:'floppybird'})`); await until(async () => !(await state()).paused, 'the game');
-  await until(() => here().length >= 117, 'the games to arrive behind the running one', 240000); const s = (Date.now() - t) / 1000, packs = here(); assert.equal((await state()).paused, false, 'the game runs'); await game.run(`ipc.postMessage('{"cmd":"leave"}')`); await front();
-  await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 30000);
-  return `${packs.length} packs in ${s.toFixed(0)} s (${packs.length - before} of them behind a running game), ${(packs.reduce((sum, f) => sum + statSync(join(data, 'packs', f)).size, 0) / 1048576).toFixed(1)} MB on disk, ${readdirSync(join(data, 'kept')).length} files from other sites`;
+await step('get every game, while somebody plays', async () => {
+  const here = () => readdirSync(join(data, 'packs')).filter(f => f.endsWith('.zip')), frames = async () => (await state()).frames; await lib.run(`shelf.on({ev:'launch',id:'floppybird'})`); await until(async () => !(await state()).paused, 'the game');
+  const t = Date.now(), was = await frames(); await lib.until('(()=>{const b=[...document.querySelectorAll("#device button")].find(b=>/Get all/.test(b.textContent));if(b)b.click();return !!b})()', 'the button');
+  await until(() => here().length >= 117, 'the games to arrive behind the running one', 240000); const s = (Date.now() - t) / 1000, packs = here(); await until(async () => await frames() > was, 'the game to go on'); await game.run(`ipc.postMessage('{"cmd":"leave"}')`); await front();
+  await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 30000); shot('all-here');
+  return `${packs.length} packs in ${s.toFixed(0)} s, ${(packs.reduce((sum, f) => sum + statSync(join(data, 'packs', f)).size, 0) / 1048576).toFixed(1)} MB on disk, ${readdirSync(join(data, 'kept')).length} files from other sites`;
 });
 await step('after a restart, with the site out of reach', async () => {
   await stop(); start({ HTTPS_PROXY: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9', ALL_PROXY: 'http://127.0.0.1:9', all_proxy: 'http://127.0.0.1:9', NO_PROXY: '', no_proxy: '' }, 'shatter'); await at('/shatter/shatter'); await wait(2500); shot('offline-game');
