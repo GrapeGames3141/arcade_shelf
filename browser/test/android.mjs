@@ -44,6 +44,7 @@ async function step(name, f) { const t = Date.now(); try { const say = await f()
 
 console.log(`Android ${sh('getprop ro.build.version.release')} (API ${sh('getprop ro.build.version.sdk')}), web engine ${quiet(() => sh('dumpsys webviewupdate')).match(/Current WebView package[^)]*\)?/)?.[0] || '?'}`);
 quiet(() => adb('uninstall', ID)); adb('install', apk); quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); quiet(() => sh('settings put global window_animation_scale 0')); quiet(() => sh('cmd overlay enable com.android.internal.systemui.navbar.gestural')); quiet(() => sh('logcat -b all -c'));
+if (every) quiet(() => sh('settings put secure immersive_mode_confirmations confirmed'));       // Android's notice about the full screen would take the back key; the ordinary test tries that
 const disk = what => Number(quiet(() => sh(`du -sk /data/data/${ID}/${what}`)).split(/\s/)[0]) || 0;
 start();
 if (Number(sh('getprop ro.build.version.sdk')) < 33) {          // the web engine of an old emulator image never gets updates
