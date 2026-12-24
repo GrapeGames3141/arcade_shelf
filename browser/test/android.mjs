@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-const [apk, every, share] = process.argv.slice(2), ID = 'com.thearcadeshelf.app', PORT = 9333;
+const [apk, every, share] = process.argv.slice(2), ID = 'com.thearcadeshelf.app', PORT = 9333, PATIENCE = every === 'every' ? 60000 : 15000;
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1e8 }).trim(), sh = c => adb('shell', c), quiet = f => { try { return f(); } catch (_) { return ''; } };
 const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, what, ms = 20000) => { const end = Date.now() + ms; for (let last; ;) { try { last = await f(); if (last) return last; } catch (e) { last = e.message; } if (Date.now() > end) throw new Error(`waited for ${what} (${String(last).slice(0, 200)})`); await wait(200); } };
 mkdirSync('shots', { recursive: true });
@@ -20,7 +20,7 @@ class Page {
       const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; }); return new Page(ws);
     }, 'the page ' + match, 30000);
   }
-  send(method, params = {}) { return new Promise((ok, no) => { if (this.ws.readyState !== 1) return no(new Error('the page is gone')); const id = ++this.n; this.open.set(id, d => d.error ? no(new Error(d.error.message)) : ok(d.result)); this.ws.send(JSON.stringify({ id, method, params })); setTimeout(() => { if (this.open.delete(id)) no(new Error(method + ' did not answer')); }, 15000); }); }
+  send(method, params = {}) { return new Promise((ok, no) => { if (this.ws.readyState !== 1) return no(new Error('the page is gone')); const id = ++this.n; this.open.set(id, d => d.error ? no(new Error(d.error.message)) : ok(d.result)); this.ws.send(JSON.stringify({ id, method, params })); setTimeout(() => { if (this.open.delete(id)) no(new Error(method + ' did not answer')); }, PATIENCE); }); }
   async run(code) { const r = await this.send('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; }
   until(code, what = code, ms) { return until(() => this.run(code), what, ms); }
   close() { this.ws.close(); }
@@ -28,14 +28,15 @@ class Page {
 const APP = 'https://app.thearcadeshelf.com/', SITE = 'https://thearcadeshelf.com/';
 const start = (...more) => { sh(['am start -W -n', `${ID}/.Main`, ...(more.length ? more : ['-a android.intent.action.MAIN -c android.intent.category.LAUNCHER'])].join(' ')); pid ||= quiet(() => sh(`pidof ${ID}`)).split(' ')[0]; }, back = () => sh('input keyevent BACK'), stop = () => { pid = ''; return sh(`am force-stop ${ID}`); };
 const state = g => g.run('JSON.stringify(__shelfPlay.state())').then(JSON.parse), pick = 'const card=n=>[...document.querySelectorAll(".card")].find(c=>c.dataset.id===n);';
+// The middle of a button with this text, in a notice from Android. While a picture moves, "uiautomator dump" gives up and leaves the old file; a notice itself never moves.
+const button = text => { const n = quiet(() => sh('uiautomator dump /sdcard/ui.xml | grep -q dumped && cat /sdcard/ui.xml')).match(new RegExp(`text="${text}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]`)); return n && [(+n[1] + +n[3]) >> 1, (+n[2] + +n[4]) >> 1]; }, tap = ([x, y]) => sh(`input tap ${Math.round(x)} ${Math.round(y)}`);
 const search = (lib, word) => lib.run(`(()=>{const s=document.querySelector('#search');s.value=${JSON.stringify(word)};s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
 const online = async on => { quiet(() => sh(`cmd connectivity airplane-mode ${on ? 'disable' : 'enable'}`)); await until(() => { let r = 'no'; try { r = sh('ping -c1 -W2 1.1.1.1 >/dev/null 2>&1 && echo yes || echo no'); } catch (_) { /* no */ } const seen = /mNetworkCapabilities|NOT_SUSPENDED|VALIDATED/.test(sh('dumpsys connectivity | grep -m1 "Active default network"')) || !/none/i.test(sh('dumpsys connectivity | grep -m1 "Active default network"')); return on ? seen : !seen || r === 'no'; }, on ? 'the network' : 'no network', 40000); await wait(1500); };
 const results = []; let bad = 0, row = 0, pid = '';
 // The app must never go away by itself. If it does, the phone's log says why.
 function alive(name) {
   const now = quiet(() => sh(`pidof ${ID}`)).split(' ')[0]; if (pid && now !== pid) {
-    bad++; console.log(`BAD  the app went away by itself: ${name}`);
-    const all = quiet(() => sh('logcat -b all -d')); writeFileSync(`shots/log-${bad}.txt`, all);
+    const all = quiet(() => sh('logcat -b all -d')); writeFileSync(`shots/log-${name.replace(/\W+/g, '-')}.txt`, all); bad++; console.log(`BAD  the app went away by itself: ${name}`);
     console.log(all.split('\n').filter(l => /FATAL|Fatal signal|DEBUG   :|am_crash|am_anr|am_proc_died|am_kill|am_low_memory|lowmemorykiller|lmkd|has died|Killing |tombstone|chromium: \[|ANR in|JNI DETECTED|Abort message/.test(l)).slice(-70).map(l => '     ' + l.slice(0, 260)).join('\n'));
   }
   pid = now;
@@ -43,8 +44,18 @@ function alive(name) {
 async function step(name, f) { const t = Date.now(); try { const say = await f(); row = 0; results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('android.mjs'))?.trim() || ''}`); if (bad > 4 && !every || ++row > 5) { console.log('That is enough.'); process.exit(1); } } alive(name); }
 
 console.log(`Android ${sh('getprop ro.build.version.release')} (API ${sh('getprop ro.build.version.sdk')}), web engine ${quiet(() => sh('dumpsys webviewupdate')).match(/Current WebView package[^)]*\)?/)?.[0] || '?'}`);
-quiet(() => adb('uninstall', ID)); adb('install', apk); quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); quiet(() => sh('settings put global window_animation_scale 0')); quiet(() => sh('cmd overlay enable com.android.internal.systemui.navbar.gestural')); quiet(() => sh('logcat -b all -c'));
-if (every) quiet(() => sh('settings put secure immersive_mode_confirmations confirmed'));       // Android's notice about the full screen would take the back key; the ordinary test tries that
+quiet(() => adb('uninstall', ID)); adb('install', apk); quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); quiet(() => sh('logcat -b all -c'));
+// An emulator is set up for the test. Somebody's own phone stays as it is.
+if (/1/.test(sh('getprop ro.boot.qemu; getprop ro.kernel.qemu'))) for (const c of [
+  'settings put global window_animation_scale 0', 'cmd overlay enable com.android.internal.systemui.navbar.gestural',
+  // On a new phone, Google Play services restart while they set themselves up. Android then ends every app that is just using them, and
+  // the web engine asks them for fonts at each start.
+  'pm disable-user --user 0 com.google.android.gms',
+  ...(every ? ['settings put secure immersive_mode_confirmations confirmed'] : []),         // Android's notice about the full screen would take the back key; the ordinary test tries that
+  // It has no graphics card either. A small screen helps, or the 3D games keep it so busy that Android says of its own system that it "isn't responding".
+  ...(every === 'every' ? ['wm size 360x800', 'wm density 140'] : []),
+]) quiet(() => sh(c));
+await wait(1500);
 const disk = what => Number(quiet(() => sh(`du -sk /data/data/${ID}/${what}`)).split(/\s/)[0]) || 0;
 start();
 if (Number(sh('getprop ro.build.version.sdk')) < 33) {          // the web engine of an old emulator image never gets updates
@@ -54,22 +65,23 @@ if (Number(sh('getprop ro.build.version.sdk')) < 33) {          // the web engin
 let lib, game;
 
 if (every === 'every') {
-  // Every game: get it, start it, see it move, pause it, go back. The phone has no graphics card. A small screen helps, or the 3D games
-  // keep it so busy that Android says of its own system that it "isn't responding". Such a notice takes every key, so it has to go.
-  sh('wm size 360x800'); sh('wm density 140'); await wait(2000);
-  const calm = () => { const f = quiet(() => sh('dumpsys window | grep mCurrentFocus')).trim(); if (/Not Responding/.test(f)) { console.log('     ' + f); quiet(() => sh('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS')); } };
-  const [part, of] = (share || '1/1').split('/').map(Number); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games', 40000);
-  const all = JSON.parse(await lib.run(`fetch('last/shelf.json').then(r=>r.text())`)).games.filter(g => g.p).filter((_, i) => i % of === part - 1); let moving = 0;
-  for (const g of all) await step(g.id, async () => {
+  // Every game: get it, start it, see it move, pause it, go back.
+  const open = async () => { if (lib) { stop(); start(); } lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games', 60000); }; await open();
+  // Without a graphics card, one picture of a heavy 3D game can take so long that Android says the app "isn't responding". That notice takes every key.
+  const calm = () => { const f = quiet(() => sh('dumpsys window | grep mCurrentFocus')); if (!/Not Responding/.test(f)) return; console.log('     ' + f.trim()); const go = button('Wait'); if (go) tap(go); else quiet(() => sh('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS')); };
+  const [part, of] = (share || '1/1').split('/').map(Number), all = JSON.parse(await lib.run(`fetch('last/shelf.json').then(r=>r.text())`)).games.filter(g => g.p).filter((_, i) => i % of === part - 1), moving = new Set();
+  const look = async g => {
     await search(lib, g.n.toLowerCase()); await lib.until(`(()=>{${pick}const c=card(${JSON.stringify(g.id)});if(!c)return false;c.click();return true})()`, 'its card');
-    game = await Page.at(SITE + g.p); await game.until('!!window.__shelfPlay && document.readyState==="complete"', 'the page', 40000); await wait(1500);
-    const s = await state(game); if (s.frames > 0) moving++; if (await game.run('/copied without permission|play the real one/i.test(document.body.innerText)')) throw new Error('the copy protection does not know the app');
-    for (let tries = 1; ; tries++) { calm(); back(); try { await until(async () => (await state(game)).open, 'its menu', 10000); break; } catch (e) { if (tries > 2) throw e; } }
+    game = await Page.at(SITE + g.p); await game.until('!!window.__shelfPlay && document.readyState==="complete"', 'the page', 90000); await wait(1500);
+    const s = await state(game); if (s.frames > 0) moving.add(g.id); if (await game.run('/copied without permission|play the real one/i.test(document.body.innerText)')) throw new Error('the copy protection does not know the app');
+    for (let tries = 1; ; tries++) { calm(); back(); try { await until(async () => (await state(game)).open, 'its menu', 15000); break; } catch (e) { if (tries > 2) throw e; } }
     const a = await state(game); await wait(300); const b = await state(game); assert.equal(b.frames, a.frames, 'pause');
     await game.run('__shelfPlay.menu(),window.shelfHost.postMessage(JSON.stringify({cmd:"leave"}))').catch(() => {}); game.close(); await lib.until('document.querySelector(".over")||document.querySelector(".card")', 'the library');
     return `${s.frames} pictures`;
-  });
-  console.log(`${all.length} games, ${bad} bad, ${moving} draw by themselves`); process.exit(bad ? 1 : 0);
+  };
+  // A game that is too much for this phone gets a second try, and must not take the next one with it.
+  for (const g of all) await step(g.id, async () => { try { return await look(g); } catch (e) { console.log(`     ${g.id}, once more: ${e.message}`); calm(); alive(g.id); await open(); try { return await look(g) + ', second try'; } catch (x) { calm(); alive(g.id); await open(); throw x; } } });
+  console.log(`${all.length} games, ${bad} bad, ${moving.size} draw by themselves`); process.exit(bad ? 1 : 0);
 }
 
 if (every === 'often') {
@@ -87,14 +99,13 @@ await step('first start shows the games', async () => { lib = await Page.at(APP)
 await step('a tap gets the game and starts it', async () => {
   await search(lib, 'floppy'); await wait(700);
   const [x, y, r] = await lib.run('(()=>{const r=document.querySelector(".card").getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/3,devicePixelRatio]})()'), [left, top] = sh('uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml').match(/class="android.webkit.WebView"[^>]*bounds="\[(\d+),(\d+)\]/).slice(1).map(Number), t = Date.now();
-  sh(`input tap ${Math.round(left + x * r)} ${Math.round(top + y * r)}`); game = await Page.at(SITE + 'floppybird/floppybird'); await game.until('!!window.__shelfPlay&&__shelfPlay.state().frames>5', 'moving pictures'); const ms = Date.now() - t; await wait(1200); shot('game');
+  tap([left + x * r, top + y * r]); game = await Page.at(SITE + 'floppybird/floppybird'); await game.until('!!window.__shelfPlay&&__shelfPlay.state().frames>5', 'moving pictures'); const ms = Date.now() - t; await wait(1200); shot('game');
   assert.ok(!/copied without/.test(await game.run('document.body.innerText'))); assert.equal(await game.run('innerHeight*devicePixelRatio>screen.height*devicePixelRatio*.9'), true, 'it fills the screen'); return `${ms} ms from the tap to moving pictures, download included`;
 });
 // The first full screen of a new app comes with a notice from Android: "Viewing full screen", "Got it".
 await step('the first notice about the full screen does no harm', async () => {
-  // While a picture moves, "uiautomator dump" gives up and leaves the old file. The notice itself never moves.
-  const notice = () => quiet(() => sh('uiautomator dump /sdcard/ui.xml | grep -q dumped && cat /sdcard/ui.xml')).match(/text="Got it"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]/); let n = notice(); if (!n) return 'none came';
-  back(); await wait(1500); const again = notice(), stays = !!again; if (again) { n = again.slice(1).map(Number); sh(`input tap ${(n[0] + n[2]) >> 1} ${(n[1] + n[3]) >> 1}`); await until(() => !notice(), 'the notice to go'); }
+  if (!button('Got it')) return 'none came';
+  back(); await wait(1500); const stays = button('Got it'); if (stays) { tap(stays); await until(() => !button('Got it'), 'the notice to go'); }
   if ((await state(game)).open) { back(); await until(async () => !(await state(game)).open, 'the menu to close'); }
   const a = await state(game); await until(async () => (await state(game)).frames > a.frames, 'the game to go on'); return stays ? 'it waits for "Got it"' : 'the back key closes it';
 });
