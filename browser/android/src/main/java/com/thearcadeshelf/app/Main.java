@@ -104,10 +104,12 @@ public final class Main extends Activity {
     private float sideX = -1, sideY;                  // where a swipe for the menu began
     private long swiped;
     private boolean swallow;
+    private AlertDialog asking;                       // a question about the game in front, from the app or from the game itself
 
     private static final class Game {
         String id, host, charset = "utf-8";
         boolean own, shown;
+        long asked;                                   // when it was asked for its menu, 0 as soon as it has answered
         Store.Pack pack;
         WebView view;
         int turn = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
@@ -428,6 +430,7 @@ public final class Main extends Activity {
         Game g = game;
         if (g == null) return;
         g.shown = false;
+        unask();
         endFull();
         g.view.evaluateJavascript(LAYER + "sleep()", null);
         g.view.setVisibility(View.INVISIBLE);
@@ -446,6 +449,7 @@ public final class Main extends Activity {
     private void close() {
         Game g = game;
         game = null;
+        unask();
         if (g == null) return;
         endFull();
         remove(g.view);
@@ -550,14 +554,28 @@ public final class Main extends Activity {
         if (fullView != null) { endFull(); return; }
         if (!playing()) { if (ready) tell("backkey"); else moveTaskToBack(true); return; }
         Game g = game;
-        boolean[] answered = {false};
-        g.view.evaluateJavascript("window.__shelfPlay?__shelfPlay.menu():false", r -> { answered[0] = true; if (!"true".equals(r) && g == game) stuck(g); });
-        ui.postDelayed(() -> { if (!answered[0] && g == game && g.shown) stuck(g); }, 1500);
+        // While a busy game has not answered the last press, one more must not close the menu again that the last one is about to open.
+        String press = (g.asked == 0 ? "" : "__shelfPlay.state().open||") + "__shelfPlay.menu()";
+        long at = g.asked = SystemClock.uptimeMillis();
+        g.view.evaluateJavascript("window.__shelfPlay?" + press + ":false", r -> {
+            if (g.asked == at) g.asked = 0;
+            if (g != game) return;
+            if ("true".equals(r)) unask(); else stuck(g);
+        });
+        ui.postDelayed(() -> { if (g.asked == at && g == game && g.shown) stuck(g); }, 1500);
+    }
+
+    /** One question at a time. It goes away as soon as the game answers or is left, or it would take the next press of the back key. */
+    private void unask() {
+        AlertDialog d = asking;
+        asking = null;
+        if (d != null && d.isShowing()) d.cancel();
     }
 
     /** The page does not answer: a game in an endless loop, or a page without the menu. */
     private void stuck(Game g) {
-        new AlertDialog.Builder(this).setMessage(R.string.no_answer).setPositiveButton(R.string.wait, null).setNegativeButton(R.string.to_the_shelf, (d, w) -> {
+        if (asking != null && asking.isShowing()) return;
+        asking = new AlertDialog.Builder(this).setMessage(R.string.no_answer).setPositiveButton(R.string.wait, null).setNegativeButton(R.string.to_the_shelf, (d, w) -> {
             if (g != game) return;
             WebViewRenderProcess p = WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_VIEW_RENDERER) ? WebViewCompat.getWebViewRenderProcess(g.view) : null;
             leave(false, "");
@@ -725,7 +743,8 @@ public final class Main extends Activity {
             EditText field = new EditText(Main.this);
             field.setInputType(InputType.TYPE_CLASS_TEXT);
             field.setText(value);
-            new AlertDialog.Builder(Main.this).setMessage(text).setView(field).setPositiveButton(android.R.string.ok, (d, w) -> r.confirm(field.getText().toString()))
+            unask();
+            asking = new AlertDialog.Builder(Main.this).setMessage(text).setView(field).setPositiveButton(android.R.string.ok, (d, w) -> r.confirm(field.getText().toString()))
                     .setNegativeButton(android.R.string.cancel, (d, w) -> r.cancel()).setOnCancelListener(d -> r.cancel()).show();
             return true;
         }
@@ -733,7 +752,8 @@ public final class Main extends Activity {
         private boolean ask(String text, JsResult r, boolean choice) {
             AlertDialog.Builder b = new AlertDialog.Builder(Main.this).setMessage(text).setPositiveButton(android.R.string.ok, (d, w) -> r.confirm()).setOnCancelListener(d -> r.cancel());
             if (choice) b.setNegativeButton(android.R.string.cancel, (d, w) -> r.cancel());
-            b.show();
+            unask();
+            asking = b.show();
             return true;
         }
     }

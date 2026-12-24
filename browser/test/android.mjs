@@ -36,15 +36,15 @@ const state = g => g.run('JSON.stringify(__shelfPlay.state())').then(JSON.parse)
 // The middle of a button with this text, in a notice from Android. While a picture moves, "uiautomator dump" gives up and leaves the old file; a notice itself never moves.
 const button = text => { const n = quiet(() => sh('uiautomator dump /sdcard/ui.xml | grep -q dumped && cat /sdcard/ui.xml')).match(new RegExp(`text="${text}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]`)); return n && [(+n[1] + +n[3]) >> 1, (+n[2] + +n[4]) >> 1]; }, tap = ([x, y]) => sh(`input tap ${Math.round(x)} ${Math.round(y)}`);
 const search = (lib, word) => lib.run(`(()=>{const s=document.querySelector('#search');s.value=${JSON.stringify(word)};s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
-const front = () => quiet(() => sh('dumpsys window | grep mCurrentFocus')).trim();
+const front = () => quiet(() => sh('dumpsys window | grep mCurrentFocus')).trim().replace(/\s+/g, ' ');
 // Without a graphics card, a heavy 3D game lets the app wait for seconds. Android then shows that it "isn't responding", and that notice takes
 // every key. Another notice may come up at any moment, with "Close app" in the place of "Wait".
 const calm = () => { const f = front(); if (!/Not Responding/.test(f)) return; console.log('     ' + f); const go = button('Wait'); if (go && front() === f) tap(go); };
 // One press of the back key that did nothing. Android cancels a key when the app waits for the graphics for 5 seconds. Any other reason is a fault.
 const clock = () => sh("date '+%m-%d %H:%M:%S.000'"), lost = (id, since) => {
-  const all = quiet(() => sh(`logcat -b all -t '${since}'`)).split('\n'), why = all.find(l => /is not responding\. Waited|isCanceled=true|GPU hang/.test(l));
-  if (why) return console.log(`     ${id}: Android cancelled the back key: ${why.slice(0, 260)}`);
-  bad++; console.log(`BAD  ${id}: the back key got lost. In front: ${front()}\n` + all.filter(l => /KEYCODE_BACK|[Cc]ancel|Dropping|input_focus|wm_on|am_anr|am_crash|Back(Invoked|Nav|Anim)|InputDispatcher|ViewRootImpl|InputMethod|ImeTracker/.test(l)).slice(-40).map(l => '     ' + l.slice(0, 260)).join('\n'));
+  const all = quiet(() => sh(`logcat -b all -t '${since}'`)).split('\n'), why = all.find(l => /is not responding\. Waited|isCanceled=true|GPU hang/.test(l)), now = front();
+  if (why || /Not Responding/.test(now)) return console.log(`     ${id}: Android took the back key: ${(why || now).slice(0, 260)}`);
+  bad++; console.log(`BAD  ${id}: the back key got lost. In front: ${now}\n` + all.filter(l => /KEYCODE_BACK|[Cc]ancel|Dropping|input_focus|wm_on|am_anr|am_crash|Back(Invoked|Nav|Anim)|InputDispatcher|ViewRootImpl|InputMethod|ImeTracker/.test(l)).slice(-40).map(l => '     ' + l.slice(0, 260)).join('\n'));
 };
 const online = async on => { quiet(() => sh(`cmd connectivity airplane-mode ${on ? 'disable' : 'enable'}`)); await until(() => { let r = 'no'; try { r = sh('ping -c1 -W2 1.1.1.1 >/dev/null 2>&1 && echo yes || echo no'); } catch (_) { /* no */ } const seen = /mNetworkCapabilities|NOT_SUSPENDED|VALIDATED/.test(sh('dumpsys connectivity | grep -m1 "Active default network"')) || !/none/i.test(sh('dumpsys connectivity | grep -m1 "Active default network"')); return on ? seen : !seen || r === 'no'; }, on ? 'the network' : 'no network', 40000); await wait(1500); };
 const results = []; let bad = 0, row = 0, pid = '';
@@ -110,7 +110,7 @@ if (every === 'every') {
 if (every === 'often') {
   // The app and a game from nothing, again and again and without internet: some faults only come now and then.
   lib = await Page.at(APP); await lib.until('(()=>{const b=[...document.querySelectorAll("#device button")].find(b=>/Get all/.test(b.textContent));if(b)b.click();return !!b})()', 'the button', 40000);
-  await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 240000); await online(false); const all = JSON.parse(await lib.run(`fetch('last/shelf.json').then(r=>r.text())`)).games, some = ['shatter', 'floppybird', 'starfighter', 'hooked', 'itwentping'];
+  await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 240000); await online(false); const all = JSON.parse(await lib.run(`fetch('last/shelf.json').then(r=>r.text())`)).games, some = ['shatter', 'floppybird', 'starfighter', 'buzzwords', 'gamenight'];      // the heavy 3D games have their turn in the round with every game
   // The back key has to open the menu at the first press, also in the first moments of a game.
   const light = ['mathtricks', 'glowtrace', 'floppybird', 'dicebag', 'buzzwords', 'pourpuzzle', 'gamenight']; let pressed = 0, worked = 0;
   const key = async (id, ms) => {
@@ -178,6 +178,15 @@ await step('without internet, after a restart', async () => {
   return game.run('document.fonts.ready.then(()=>[...document.fonts].filter(f=>f.status==="loaded").length+" fonts loaded, "+__shelfPlay.state().frames+" pictures")');
 });
 await step('a crash of the web engine brings the library back', async () => { game.send('Page.crash').catch(() => {}); await wait(2500); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>3', 'the library'); await wait(600); shot('after-crash'); const said = await lib.run('document.querySelector("#toast").textContent'); assert.match(said, /stopped by itself/); await online(true); });
+await step('a busy game: the question goes away as soon as it answers', async () => {
+  await launch('floppybird'); await wait(800); const busy = game.run('(()=>{const t=Date.now();while(Date.now()-t<9000);return 1})()'); await wait(400); back(); back();      // somebody impatient
+  await until(() => button('Wait'), 'the question', 8000); shot('no-answer'); await busy; await until(async () => (await state(game)).open, 'the menu'); await wait(700); assert.ok(!button('Wait'), 'the question is still there');
+  back(); await until(async () => !(await state(game)).open, 'the menu to close');
+});
+await step('a game in an endless loop can be left', async () => {
+  game.run('for(;;);').catch(() => {}); await wait(400); back(); tap(await until(() => button('Back to the shelf'), 'the question')); await wait(1500);
+  lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>3&&!document.hidden', 'the library'); await launch('floppybird'); await until(async () => (await state(game)).frames > 3, 'the next game'); await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))'); await lib.until('!document.hidden', 'the library again');
+});
 await step('an address shared from another browser becomes a game', async () => {
   start(`-a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://example.com/'`); await lib.until('document.querySelector("#sheet").open', 'the sheet'); assert.equal(await lib.run('document.querySelector("#sheet input").value'), 'https://example.com/'); await still('add'); await lib.run('[...document.querySelectorAll("#sheet button")].find(b=>/Add and play/.test(b.textContent)).click()');
   game = await Page.at('https://example.com/'); await game.until('!!window.__shelfPlay', 'the play layer'); back(); await until(async () => (await state(game)).open, 'the menu'); await wait(300); shot('web-game');

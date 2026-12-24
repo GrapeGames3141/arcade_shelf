@@ -112,7 +112,9 @@ Phones only accept an update that is signed with the same key as the installed a
 | `node browser/test/android.mjs app.apk` | The real app on a phone or an emulator |
 | `node browser/test/desktop.mjs path/to/arcade-shelf` | The real program, with real keys and clicks |
 
-The last two take `every 1/3` as well, which starts every single game in the real app. `android.mjs app.apk often 25` starts the app and a game from nothing 25 times, for faults that only come now and then. On GitHub both run with "Run workflow" or when a commit message contains `[every game]`. The simulated phones there have no graphics card: a heavy 3D game can take many seconds for one picture, so now and then Android says "not responding" and one of them fails. On a real phone that would be a fault.
+The last two take `every 1/3` as well, which starts every single game in the real app. `android.mjs app.apk often 25` starts the app and a game from nothing 25 times and presses the back key 50 times, for faults that only come now and then. On GitHub both run with "Run workflow" or when a commit message contains `[every game]`; `[again]` runs only the second.
+
+The simulated phones there have no graphics card, so a heavy 3D game can take many seconds for one picture. If it takes too long, Android cancels the back key or shows that the app "isn't responding". The test then says why and tries again. A back key that gets lost for any other reason is a fault.
 
 ## Limits
 
