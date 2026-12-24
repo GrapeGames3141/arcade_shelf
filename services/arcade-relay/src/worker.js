@@ -2,7 +2,8 @@
 // and everything one player sends is passed to the other player in the same room. The game itself decides
 // who hosts. Rooms hold two players (more for games listed in SEATS_BY_GAME); a room is just a Durable Object
 // named "<game>:<CODE>".
-const ORIGINS = [/^https:\/\/thearcadeshelf\.com$/, /^https:\/\/([a-z0-9-]+\.)?thearcadeshelf\.pages\.dev$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
+// "shelf:" is the gaming browser on Mac and Linux (browser/README.md); on Windows and Android it uses the https address.
+const ORIGINS = [/^(https|shelf):\/\/thearcadeshelf\.com$/, /^https:\/\/([a-z0-9-]+\.)?thearcadeshelf\.pages\.dev$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 const SEATS = 2, SEATS_BY_GAME = { blindfire: 6, 'empire-rush': 4, stafftraining: 4 }, MAX_MSG = 512 * 1024;
 
 export default {

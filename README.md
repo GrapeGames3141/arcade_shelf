@@ -130,6 +130,10 @@ The root `index.html` is The Arcade Shelf: a screenshot-led hero and card shelf 
 
 Castle Defense / Bastion of the Four Roads is based on `GrapeGames3141/castle-defense`, commit `1e0db1147e56025d28960f2e059e19bc6212f74a`. The arcade retains its phone landscape HUD adjustment and the upstream Tailwind CDN reference.
 
+## Gaming browser
+
+[`browser/`](browser/README.md) holds a small gaming browser for Android, Windows, Mac and Linux: the shelf as a library, games kept on the device as one small file each, full screen, a pause menu, controllers and automatic picture sharpness. The website build also publishes the game packs it downloads (`tools/build-packs.py`, `/packs/`). The workflow `Build the gaming browser` (`.github/workflows/browser.yml`) builds the apps and tries them on real systems; the finished files are the artifacts of each run.
+
 ### Publishing (Cloudflare Pages)
 
 Keep this source repository private. On GitHub Free, private repositories need a repository-level Actions secret for `CLOUDFLARE_API_TOKEN` if the organization secret is unavailable. Cloudflare serves the deployed site independently of GitHub repository visibility.

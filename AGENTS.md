@@ -14,4 +14,6 @@ For Codex work that requires implementation, the primary Sol agent must inspect 
 
 `appalachian-eagle/AGENTS.md` adds a required post-edit command: after every `appalachian-eagle.html` edit, run `node tools/update-size.cjs`.
 
+`browser/` is the gaming browser (Android, Windows, Mac, Linux), not a game. Follow `browser/AGENTS.md` there.
+
 Technique guides live as Markdown in this root folder (for example `SPLAT-GUIDE.md` for Gaussian-splat games). Read them instead of inspecting other games, and extend them when you learn something reusable.

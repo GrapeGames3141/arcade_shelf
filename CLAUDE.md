@@ -131,6 +131,10 @@ Parents can save chosen games on purpose from the lobby's Kid mode panel (`arcad
 
 Cache keys drop `.html` and the query string, because Cloudflare redirects `x.html` to `x`. A new game is covered automatically when it loads only files packaged with it. If it loads from a CDN, add the host to `EXTERNAL_HOSTS` in both the build and `sw.js`. Avoid assets fetched from other origins at runtime.
 
+## Gaming browser
+
+`browser/` is a gaming browser for Android, Windows, Mac and Linux that runs the same games without changes. Read `browser/README.md` and `browser/AGENTS.md` before touching it. It is not a game and not part of the website, but the Pages build also runs `tools/build-packs.py`, which turns every packaged page into one small zip under `/packs/` for the apps, with a list (`packs/shelf.json`) built from the lobby cards and guides. A new game is covered automatically. The apps fetch a game again only when its content changed, and `browser/shelf/` reaches installed apps the same way with every push to `main`.
+
 ## Kid mode
 
 A parent sets a 4-8 digit PIN and an allow list in the lobby (`🔒 Kid mode` in the header). The state lives in `localStorage['arcade-kids']` as `{on, allow:[game paths without .html], pin:{salt, hash}}`, with the PIN stored only as a salted SHA-256. In kid mode the lobby shows only allowed games, without the hero, guides, footer links or ads. The build injects `KIDS_GUARD` right after `<meta charset>` on every stamped page except the lobby, and it sends anything not allowed back to the lobby. This is a parental convenience lock, not security: clearing site data removes it, and the byte-exact experiments are not guarded.
