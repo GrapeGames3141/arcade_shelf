@@ -332,6 +332,7 @@
     e.preventDefault(); walk(...d);
   });
   addEventListener('pointerdown', () => document.body.classList.remove('nav'));
+  addEventListener('contextmenu', e => { if (!e.target.closest('input')) e.preventDefault(); });       // "Reload" has no place in an app
   const was = {}; let looping = false, repeat = 0;
   function pads() {
     const p = navigator.getGamepads && [...navigator.getGamepads()].find(Boolean); if (!p) { looping = false; return; }

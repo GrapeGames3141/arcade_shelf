@@ -59,7 +59,7 @@ if (every === 'every') {
   for (const g of all) await step(g.id, async () => {
     await search(lib, g.n.toLowerCase()); await lib.until(`(()=>{${pick}const c=card(${JSON.stringify(g.id)});if(!c)return false;c.click();return true})()`, 'its card');
     game = await Page.at(SITE + g.p); await game.until('!!window.__shelfPlay && document.readyState==="complete"', 'the page', 40000); await wait(1500);
-    const s = await state(game); if (s.frames > 0) moving++; if (/copied without permission|play the real one/i.test(await game.run('document.body.innerText.slice(0,400)'))) throw new Error('the copy protection does not know the app');
+    const s = await state(game); if (s.frames > 0) moving++; if (await game.run('/copied without permission|play the real one/i.test(document.body.innerText)')) throw new Error('the copy protection does not know the app');
     back(); await until(async () => (await state(game)).open, 'its menu'); const a = await state(game); await wait(300); const b = await state(game); assert.equal(b.frames, a.frames, 'pause');
     await game.run('__shelfPlay.menu(),window.shelfHost.postMessage(JSON.stringify({cmd:"leave"}))').catch(() => {}); game.close(); await lib.until('document.querySelector(".over")||document.querySelector(".card")', 'the library');
     return `${s.frames} pictures`;
@@ -110,8 +110,10 @@ await step('a picture the game makes lands in the gallery', async () => {
 await step('the home link of a game leads to the library', async () => { await game.run('location.href="../index.html"').catch(() => {}); await lib.until('!document.hidden||document.querySelector(".over")?.textContent==="STILL OPEN"', 'the library'); await wait(400); assert.equal(await game.run('location.pathname'), '/floppybird/floppybird'); });
 await step('get every game', async () => {
   await search(lib, ''); await lib.run('scrollTo(0,0)'); const t = Date.now(); await lib.until('(()=>{const b=[...document.querySelectorAll("#device button")].find(b=>/Get all/.test(b.textContent));if(b)b.click();return !!b})()', 'the button'); await wait(2500); shot('saving');
-  await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 240000); const s = (Date.now() - t) / 1000; await wait(500); shot('all-here');
-  const n = Number(sh(`ls /data/data/${ID}/no_backup/packs | grep -c zip`)); assert.ok(n >= 117, n + ' packs'); return `${n} packs in ${s.toFixed(0)} s, ${(disk('no_backup/packs') / 1024).toFixed(1)} MB on disk, ${sh(`ls /data/data/${ID}/no_backup/kept | wc -l`)} files from other sites`;
+  // Somebody plays while the rest arrives.
+  const here = () => Number(sh(`ls /data/data/${ID}/no_backup/packs | grep -c zip`)), before = here(); await lib.run(`shelf.on({ev:'launch',id:'floppybird'})`); await until(async () => !(await state(game)).paused, 'the game');
+  await until(() => here() >= 117, 'the games to arrive behind the running one', 240000); const s = (Date.now() - t) / 1000, n = here(); assert.equal((await state(game)).paused, false, 'the game runs'); await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))');
+  await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 30000); await wait(500); shot('all-here'); return `${n} packs in ${s.toFixed(0)} s (${n - before} of them behind a running game), ${(disk('no_backup/packs') / 1024).toFixed(1)} MB on disk, ${sh(`ls /data/data/${ID}/no_backup/kept | wc -l`)} files from other sites`;
 });
 await step('without internet, after a restart', async () => {
   await online(false); stop(); start(); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games'); assert.equal(await lib.run('navigator.onLine'), false); await wait(1200); shot('offline');

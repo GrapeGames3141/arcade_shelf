@@ -44,7 +44,7 @@ class Page {
   until(code, what = code, ms) { return until(() => this.run(code, 3000), what, ms); }
 }
 const lib = new Page('library'), game = new Page('game');
-const at = path => game.until(`location.pathname.startsWith(${JSON.stringify(path)})&&!!window.__shelfPlay&&document.readyState==='complete'`, 'the page ' + path, 40000);
+const at = path => game.until(`location.pathname.startsWith(${JSON.stringify(path)})&&!!window.__shelfPlay&&document.readyState==='complete'`, 'the page ' + path, 120000);       // the machines of GitHub have no graphics card
 const state = () => game.run('__shelfPlay.state()'), search = word => lib.run(`(()=>{const s=document.querySelector('#search');s.value=${JSON.stringify(word)};s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
 const games = () => lib.until('document.querySelectorAll(".card").length>10', 'the games', 40000), front = () => lib.until('!document.hidden', 'the library in front');
 
@@ -73,9 +73,9 @@ int main(int n, char **a) {
   if (!CGPreflightPostEventAccess()) printf("macOS does not let this test press anything");
   if (a[1][0] == 'c') {                                           /* click <x> <y> */
     CGPoint p = CGPointMake(atof(a[2]), atof(a[3])); CGEventType t[] = {kCGEventMouseMoved, kCGEventLeftMouseDown, kCGEventLeftMouseUp};
-    for (int i = 0; i < 3; i++) { CGEventRef e = CGEventCreateMouseEvent(NULL, t[i], p, kCGMouseButtonLeft); if (i) CGEventSetIntegerValueField(e, kCGMouseEventClickState, 1); post(e, 60); }
+    for (int i = 0; i < 3; i++) { CGEventRef e = CGEventCreateMouseEvent(NULL, t[i], p, kCGMouseButtonLeft); CGEventSetFlags(e, 0); if (i) CGEventSetIntegerValueField(e, kCGMouseEventClickState, 1); post(e, 60); }
   } else for (int d = 1; d >= 0; d--) {                           /* key <code> <ms> [with control and command] */
-    CGEventRef e = CGEventCreateKeyboardEvent(NULL, atoi(a[2]), d); if (n > 4) CGEventSetFlags(e, kCGEventFlagMaskControl | kCGEventFlagMaskCommand); post(e, d ? atoi(a[3]) : 20);
+    CGEventRef e = CGEventCreateKeyboardEvent(NULL, atoi(a[2]), d); CGEventSetFlags(e, n > 4 ? kCGEventFlagMaskControl | kCGEventFlagMaskCommand : 0); post(e, d ? atoi(a[3]) : 20);
   }
   return 0;
 }`);
@@ -90,11 +90,11 @@ function key(name, hold = 40) {
   else if (name === 'F11') hand('key', 3, hold, 'both');          // control, command and F
   else hand('key', mac, hold);
 }
-// A Mac moves its windows slowly, also out of the full screen.
-async function still() { for (let a = '', b; ; a = b) { b = await until(() => hand('where', app.pid), 'the window'); if (a === b) return b; await wait(250); } }
+// A Mac moves its windows slowly. Its page has its new size long before the window has: wait until only the title bar is left between them.
+const still = async page => { let last = ''; return until(async () => { const now = hand('where', app.pid), tall = await page.run('innerHeight'), gap = now.split(' ')[3] - tall, good = now === last && gap >= 0 && gap < 60; last = now; return good && now; }, 'the window to stand still'); };
 async function click(page, code) {
   const spot = 'const r=(' + code + ').getBoundingClientRect(),v=[r.x+r.width/2,r.y+r.height/3];';
-  if (MAC) { const [x, y, tall] = await page.run(`(()=>{${spot}return [...v,innerHeight]})()`), [left, top, , height] = (await still()).split(' ').map(Number); hand('click', left + x, top + height - tall + y); return; }
+  if (MAC) { const [x, y, tall] = await page.run(`(()=>{${spot}return [...v,innerHeight]})()`), [left, top, , height] = (await still(page)).split(' ').map(Number); hand('click', left + x, top + height - tall + y); return; }
   const [x, y] = await page.run(`(()=>{${spot}const left=screenX+(outerWidth-innerWidth)/2,top=screenY+outerHeight-innerHeight;return v.map((v,i)=>Math.round((v+(i?top:left))*(window.__shelfPlay?__shelfPlay.state().real:devicePixelRatio)))})()`);     // a game may see a lower ratio
   if (LINUX) sh('xdotool', 'mousemove', String(x), String(y), 'click', '1');
   else power(`${USER32}[void]$u::SetCursorPos(${x},${y});Start-Sleep -Milliseconds 60;$u::mouse_event(2,0,0,0,$z);Start-Sleep -Milliseconds 40;$u::mouse_event(4,0,0,0,$z)`);
@@ -119,10 +119,13 @@ if (every === 'every') {
   for (const g of all) await step(g.id, async () => {
     if (app.over !== undefined) { start(); await games(); }
     await lib.run(`shelf.on({ev:'launch',id:${JSON.stringify(g.id)}})`); await at('/' + g.p); await wait(1500);
-    const s = await until(() => game.run('__shelfPlay.state()', 5000), 'an answer', 60000); if (s.frames > 0) moving++;       // without a graphics card, some need long
-    if (/copied without permission|play the real one/i.test(await game.run('document.body.innerText.slice(0,400)'))) throw new Error('the copy protection does not know the app');
-    await game.run('__shelfPlay.menu()'); const a = await state(); await wait(300); const b = await state(); assert.ok(b.open); assert.equal(b.frames, a.frames, 'pause');
-    await game.run(`(__shelfPlay.menu(),ipc.postMessage('{"cmd":"leave"}'))`); await front(); return `${s.frames} pictures`;
+    const look = async () => {
+      const s = await until(() => game.run('__shelfPlay.state()', 5000), 'an answer', 60000);       // without a graphics card, some need long
+      if (await game.run('/copied without permission|play the real one/i.test(document.body.innerText)')) throw new Error('the copy protection does not know the app');
+      if (!s.open) await game.run('__shelfPlay.menu()'); const a = await state(); await wait(300); const b = await state(); assert.ok(b.open, 'the menu'); assert.equal(b.frames, a.frames, 'pause'); return s;
+    };
+    let s; for (let tries = 1; !s; tries++) try { s = await look(); } catch (e) { if (tries > 2) throw e; await wait(2500); }         // Slash & Burn loads itself anew while it starts
+    if (s.frames > 0) moving++; await game.run(`(__shelfPlay.menu(),ipc.postMessage('{"cmd":"leave"}'))`); await front(); return `${s.frames} pictures`;
   });
   console.log(`${all.length} games, ${moving} draw by themselves`); await end();
 }
@@ -155,9 +158,10 @@ await step('the full screen button of a game', () => told(async () => {
   await game.run('document.querySelector("#tryfull").onclick=e=>e.target.requestFullscreen()'); await wait(MAC ? 1500 : 300); await click(game, 'document.querySelector("#tryfull")'); await game.until('document.fullscreenElement?.id==="tryfull"&&' + FILLED + '&&document.querySelector("#tryfull").getBoundingClientRect().height>=innerHeight-1', 'the part in full screen'); await wait(MAC ? 1500 : 800);
   key(MAC ? 'Escape' : 'F11'); await game.until(`!document.fullscreenElement&&innerHeight<=${small + 2}`, 'the window after F11'); await game.run('document.querySelector("#tryfull").remove()');
 }));
-await step('a game can catch the mouse', () => told(async () => {
+await step('a game can catch the mouse, and Escape gives it back', () => told(async () => {
   await button('trylock', 'b=>b.requestPointerLock()'); await wait(500);
-  await click(game, 'document.querySelector("#trylock")'); await game.until('!!document.pointerLockElement', 'the mouse', 5000); await game.run('document.exitPointerLock(),document.querySelector("#trylock").remove()');
+  await click(game, 'document.querySelector("#trylock")'); await game.until('!!document.pointerLockElement', 'the mouse', 5000); await wait(300);
+  key('Escape'); await game.until('!document.pointerLockElement', 'the mouse to come back', 5000); assert.equal((await state()).open, false, 'a short Escape is no menu'); await game.run('document.querySelector("#trylock").remove()');
 }));
 await step('back to the shelf and on again, as it was', async () => {
   await wait(300); key('F10'); await until(async () => (await state()).open, 'the menu'); key('Up'); await wait(150); key('Return');       // up from the first line is the last one: Back to the shelf
@@ -170,9 +174,12 @@ await step('a picture the game makes lands in Downloads', async () => {
 });
 await step('the home link of a game leads to the library', async () => { await game.run('(location.href="../index.html",1)').catch(() => {}); await front(); await wait(400); assert.equal(await game.run('location.pathname'), '/floppybird/floppybird'); });
 await step('get every game', async () => {
-  const t = Date.now(); await lib.until('(()=>{const b=[...document.querySelectorAll("#device button")].find(b=>/Get all/.test(b.textContent));if(b)b.click();return !!b})()', 'the button'); await wait(1500); shot('saving');
-  await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 240000); const s = (Date.now() - t) / 1000, packs = readdirSync(join(data, 'packs')).filter(f => f.endsWith('.zip')); assert.ok(packs.length >= 117, packs.length + ' packs');
-  return `${packs.length} packs in ${s.toFixed(0)} s, ${(packs.reduce((sum, f) => sum + statSync(join(data, 'packs', f)).size, 0) / 1048576).toFixed(1)} MB on disk, ${readdirSync(join(data, 'kept')).length} files from other sites`;
+  const t = Date.now(); await lib.until('(()=>{const b=[...document.querySelectorAll("#device button")].find(b=>/Get all/.test(b.textContent));if(b)b.click();return !!b})()', 'the button'); await wait(700); shot('saving');
+  // Somebody plays while the rest arrives.
+  const here = () => readdirSync(join(data, 'packs')).filter(f => f.endsWith('.zip')), before = here().length; await lib.run(`shelf.on({ev:'launch',id:'floppybird'})`); await until(async () => !(await state()).paused, 'the game');
+  await until(() => here().length >= 117, 'the games to arrive behind the running one', 240000); const s = (Date.now() - t) / 1000, packs = here(); assert.equal((await state()).paused, false, 'the game runs'); await game.run(`ipc.postMessage('{"cmd":"leave"}')`); await front();
+  await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 30000);
+  return `${packs.length} packs in ${s.toFixed(0)} s (${packs.length - before} of them behind a running game), ${(packs.reduce((sum, f) => sum + statSync(join(data, 'packs', f)).size, 0) / 1048576).toFixed(1)} MB on disk, ${readdirSync(join(data, 'kept')).length} files from other sites`;
 });
 await step('after a restart, with the site out of reach', async () => {
   await stop(); start({ HTTPS_PROXY: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9', ALL_PROXY: 'http://127.0.0.1:9', all_proxy: 'http://127.0.0.1:9', NO_PROXY: '', no_proxy: '' }, 'shatter'); await at('/shatter/shatter'); await wait(2500); shot('offline-game');

@@ -110,7 +110,7 @@ Phones only accept an update that is signed with the same key as the installed a
 | `node browser/test/android.mjs app.apk` | The real app on a phone or an emulator |
 | `node browser/test/desktop.mjs path/to/arcade-shelf` | The real program, with real keys and clicks |
 
-The last two take `every 1/3` as well, which starts every single game in the real app. On GitHub this runs with "Run workflow" or when a commit message contains `[every game]`.
+The last two take `every 1/3` as well, which starts every single game in the real app. `android.mjs app.apk often 25` starts the app and a game from nothing 25 times, for faults that only come now and then. On GitHub both run with "Run workflow" or when a commit message contains `[every game]`.
 
 ## Limits
 

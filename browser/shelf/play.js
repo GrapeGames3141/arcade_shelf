@@ -231,6 +231,8 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
       const x = e.clientX, y = e.clientY;
       for (const b of el.back.querySelectorAll('button')) { const r = b.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return act(+b.dataset.i); }
     }, { capture: true, passive: true });
+  // No menu of the web engine over a game: its "Reload" would end it. Text fields keep theirs, for copy and paste.
+  window.addEventListener('contextmenu', e => { if (!(e.target.closest && e.target.closest('input,textarea,[contenteditable]'))) e.preventDefault(); }, true);
   let escTimer = 0;
   for (const type of ['keydown', 'keyup', 'keypress'])
     window.addEventListener(type, e => {
