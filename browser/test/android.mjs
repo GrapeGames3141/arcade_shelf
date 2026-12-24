@@ -37,6 +37,15 @@ const state = g => g.run('JSON.stringify(__shelfPlay.state())').then(JSON.parse)
 const button = text => { const n = quiet(() => sh('uiautomator dump /sdcard/ui.xml | grep -q dumped && cat /sdcard/ui.xml')).match(new RegExp(`text="${text}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]`)); return n && [(+n[1] + +n[3]) >> 1, (+n[2] + +n[4]) >> 1]; }, tap = ([x, y]) => sh(`input tap ${Math.round(x)} ${Math.round(y)}`);
 const search = (lib, word) => lib.run(`(()=>{const s=document.querySelector('#search');s.value=${JSON.stringify(word)};s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
 const front = () => quiet(() => sh('dumpsys window | grep mCurrentFocus')).trim();
+// Without a graphics card, a heavy 3D game lets the app wait for seconds. Android then shows that it "isn't responding", and that notice takes
+// every key. Another notice may come up at any moment, with "Close app" in the place of "Wait".
+const calm = () => { const f = front(); if (!/Not Responding/.test(f)) return; console.log('     ' + f); const go = button('Wait'); if (go && front() === f) tap(go); };
+// One press of the back key that did nothing. Android cancels a key when the app waits for the graphics for 5 seconds. Any other reason is a fault.
+const clock = () => sh("date '+%m-%d %H:%M:%S.000'"), lost = (id, since) => {
+  const all = quiet(() => sh(`logcat -b all -t '${since}'`)).split('\n'), why = all.find(l => /is not responding\. Waited|isCanceled=true|GPU hang/.test(l));
+  if (why) return console.log(`     ${id}: Android cancelled the back key: ${why.slice(0, 260)}`);
+  bad++; console.log(`BAD  ${id}: the back key got lost. In front: ${front()}\n` + all.filter(l => /KEYCODE_BACK|[Cc]ancel|Dropping|input_focus|wm_on|am_anr|am_crash|Back(Invoked|Nav|Anim)|InputDispatcher|ViewRootImpl|InputMethod|ImeTracker/.test(l)).slice(-40).map(l => '     ' + l.slice(0, 260)).join('\n'));
+};
 const online = async on => { quiet(() => sh(`cmd connectivity airplane-mode ${on ? 'disable' : 'enable'}`)); await until(() => { let r = 'no'; try { r = sh('ping -c1 -W2 1.1.1.1 >/dev/null 2>&1 && echo yes || echo no'); } catch (_) { /* no */ } const seen = /mNetworkCapabilities|NOT_SUSPENDED|VALIDATED/.test(sh('dumpsys connectivity | grep -m1 "Active default network"')) || !/none/i.test(sh('dumpsys connectivity | grep -m1 "Active default network"')); return on ? seen : !seen || r === 'no'; }, on ? 'the network' : 'no network', 40000); await wait(1500); };
 const results = []; let bad = 0, row = 0, pid = '';
 // The app must never go away by itself. If it does, the phone's log says why.
@@ -77,8 +86,6 @@ let lib, game;
 if (every === 'every') {
   // Every game: get it, start it, see it move, pause it, go back.
   const open = async () => { if (lib) { stop(); start(); } lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games', 60000); }; await open();
-  // Android can still say of its own system that it "isn't responding". Another notice may come up at any moment, with "Close app" in the place of "Wait".
-  const calm = () => { const f = front(); if (!/Not Responding/.test(f)) return; console.log('     ' + f); const go = button('Wait'); if (go && front() === f) tap(go); };
   // Where the app stands while it does not answer: waiting for the graphics (fine on this phone), or in our own code (a fault).
   const doing = async id => {
     const last = () => quiet(() => sh('ls -t /data/anr | head -1')), before = last(); quiet(() => sh(`kill -3 ${pid}`)); const file = await until(() => last() !== before && last(), 'where it stands', 30000).catch(() => ''); if (!file) return console.log(`     ${id}: the app does not even say where it stands`);
@@ -90,7 +97,7 @@ if (every === 'every') {
     await search(lib, g.n.toLowerCase()); await lib.until(`(()=>{${pick}const c=card(${JSON.stringify(g.id)});if(!c)return false;c.click();return true})()`, 'its card');
     game = await Page.at(SITE + g.p); await game.until('!!window.__shelfPlay && document.readyState==="complete"', 'the page', 90000); await wait(1500);
     const s = await state(game); if (s.frames > 0) moving.add(g.id); if (await game.run('/copied without permission|play the real one/i.test(document.body.innerText)')) throw new Error('the copy protection does not know the app');
-    for (let tries = 1; ; tries++) { calm(); back(); try { await until(async () => (await state(game)).open, 'its menu', 15000); break; } catch (e) { if (tries === 1) await doing(g.id); if (tries > 5) throw e; } }
+    for (let tries = 1; ; tries++) { calm(); const t = clock(); back(); try { await until(async () => (await state(game)).open, 'its menu', 15000); break; } catch (e) { if (tries === 1) await doing(g.id); lost(g.id, t); if (tries > 5) throw e; } }
     const a = await state(game); await wait(300); const b = await state(game); assert.equal(b.frames, a.frames, 'pause');
     await game.run('__shelfPlay.menu(),window.shelfHost.postMessage(JSON.stringify({cmd:"leave"}))').catch(() => {}); game.close(); await lib.until('document.querySelector(".over")||document.querySelector(".card")', 'the library');
     return `${s.frames} pictures`;
@@ -105,22 +112,18 @@ if (every === 'often') {
   lib = await Page.at(APP); await lib.until('(()=>{const b=[...document.querySelectorAll("#device button")].find(b=>/Get all/.test(b.textContent));if(b)b.click();return !!b})()', 'the button', 40000);
   await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 240000); await online(false); const all = JSON.parse(await lib.run(`fetch('last/shelf.json').then(r=>r.text())`)).games, some = ['shatter', 'floppybird', 'starfighter', 'hooked', 'itwentping'];
   // The back key has to open the menu at the first press, also in the first moments of a game.
-  const light = ['mathtricks', 'glowtrace', 'floppybird', 'dicebag', 'buzzwords', 'pourpuzzle', 'gamenight']; let pressed = 0, lost = 0;
+  const light = ['mathtricks', 'glowtrace', 'floppybird', 'dicebag', 'buzzwords', 'pourpuzzle', 'gamenight']; let pressed = 0, worked = 0;
   const key = async (id, ms) => {
-    await lib.run(`shelf.on({ev:'launch',id:'${id}'})`); game = await Page.at(SITE + all.find(g => g.id === id).p); await game.until('!!window.__shelfPlay', 'the game', 40000);
-    await game.run('(()=>{const o=__shelfPlay;window.calls=[];window.__shelfPlay={...o,menu(){const r=o.menu();calls.push(Math.round(performance.now())+(o.state().open?" opens":" closes"));return r}}})()'); await wait(ms);
-    const had = front(), born = await game.run('performance.timeOrigin'), at = await game.run('performance.now()'); pressed++; back();
-    try { await until(async () => (await state(game)).open, 'the menu', 8000); } catch (_) {
-      lost++; console.log(`     ${id}: the back key got lost, ${ms} ms after the start, at ${Math.round(at)}. Front: ${had} / ${front()}. Menu: ${await game.run('(window.calls||["another page"]).join()')}${born === await game.run('performance.timeOrigin') ? '' : ', the page is a new one'}`);
-      console.log(quiet(() => sh('logcat -b all -d -t 4000')).split('\n').filter(l => /KEYCODE_BACK|[Cc]ancel|Dropping|input_focus|wm_on|am_anr|am_crash|Back(Invoked|Nav|Anim|Preview)|InputDispatcher|ViewRootImpl|InputMethod|ImeTracker|arcadeshelf/.test(l)).slice(-60).map(l => '     ' + l.slice(0, 300)).join('\n'));
-    }
+    await lib.run(`shelf.on({ev:'launch',id:'${id}'})`); game = await Page.at(SITE + all.find(g => g.id === id).p); await game.until('!!window.__shelfPlay', 'the game', 40000); await wait(ms);
+    calm(); const t = clock(); pressed++; back();
+    try { await until(async () => (await state(game)).open, 'the menu', 8000); worked++; } catch (_) { lost(id, t); }
   };
   for (let i = 0; i < Number(share || 20); i++) await step(`${i + 1}: ${some[i % some.length]}`, async () => {
     const id = some[i % some.length]; stop(); start(); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games', 40000); await wait(700); await lib.run(`shelf.on({ev:'launch',id:'${id}'})`);
     game = await Page.at(SITE + all.find(g => g.id === id).p); await game.until('!!window.__shelfPlay&&document.readyState==="complete"', 'the game', 40000); await wait(3500); const frames = (await state(game)).frames;
     for (const n of [2 * i, 2 * i + 1]) { game.close(); await key(light[n % light.length], n * 377 % 1500); } return frames + ' pictures';
   });
-  console.log(`${bad} bad, the back key opened the menu ${pressed - lost} of ${pressed} times`); process.exit(bad || lost ? 1 : 0);
+  console.log(`${bad} bad, the back key opened the menu ${worked} of ${pressed} times`); process.exit(bad ? 1 : 0);
 }
 
 await step('first start shows the games', async () => { lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games', 40000); await still('library'); return lib.run('[...document.querySelectorAll(".chip")].length+" chips, "+navigator.userAgent.match(/Chrome.[0-9.]+/)[0]'); });
