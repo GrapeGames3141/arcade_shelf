@@ -21,7 +21,7 @@
   const game = id => games().find(g => g.id === id);
   const allowed = g => !lib.kid.on || lib.kid.allow.includes(g.id);
   const place = () => shell.kind !== 'android' ? 'this computer' : Math.min(screen.width, screen.height) >= 600 ? 'this tablet' : 'this phone';
-  const picture = g => { const i = make('img'); i.alt = ''; i.loading = 'lazy'; i.decoding = 'async'; i.src = have[g.id] ? `pack/${g.id}/card.webp?v=${have[g.id]}` : `net/${g.img || ''}${/\?/.test(g.img || '') ? '&' : '?'}pv=${g.v || ''}`; return i; };
+  const picture = g => { const i = make('img'); i.alt = ''; i.loading = 'lazy'; i.decoding = 'async'; i.onerror = () => { i.style.visibility = 'hidden'; }; i.src = have[g.id] ? `pack/${g.id}/card.webp?v=${have[g.id]}` : `net/${g.img || ''}${/\?/.test(g.img || '') ? '&' : '?'}pv=${g.v || ''}`; return i; };
   const letter = g => { const d = make('div', 'letter', g.n.trim()[0].toUpperCase()); let h = 0; for (const c of g.url || g.n) h = (h * 31 + c.charCodeAt(0)) % 360; d.style.setProperty('--c1', `hsl(${h} 45% 38%)`); d.style.setProperty('--c2', `hsl(${(h + 50) % 360} 50% 20%)`); return d; };
   const face = g => g.c === 'web' ? letter(g) : picture(g);
   const kindName = c => c === 'web' ? 'From the web' : list.names[c] || c;

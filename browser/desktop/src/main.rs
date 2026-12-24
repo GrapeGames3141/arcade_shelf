@@ -273,7 +273,13 @@ impl App {
         }
         self.game = None;
         self.count += 1;
-        let result = self.start(m, own, &id);
+        let pack = own.then(|| self.store.read().unwrap().open(&id)).flatten().map(Arc::new);
+        if own && pack.is_none() {
+            // The file is gone or broken. Forget it, then the next click fetches it again.
+            self.store.read().unwrap().remove(&id);
+            self.tell(&json!({ "ev": "dropped", "id": id }));
+        }
+        let result = if own && pack.is_none() { Err("not here".into()) } else { self.start(m, pack) };
         log(&format!("play {id}: {}", result.as_ref().map_or_else(|e| e.clone(), |_| "started".into())));
         match result {
             Ok(view) => {
@@ -284,16 +290,16 @@ impl App {
         }
     }
 
-    fn start(&self, m: &Value, own: bool, id: &str) -> Result<View, String> {
-        let (number, say, store) = (self.count, self.say.clone(), self.store.clone());
+    /// A game of the shelf comes with its pack. Without one it is a page from somewhere else.
+    fn start(&self, m: &Value, pack: Option<Arc<Pack>>) -> Result<View, String> {
+        let (number, say, store, own) = (self.count, self.say.clone(), self.store.clone(), pack.is_some());
         let layer = format!("self.__shelfCfg={};\n{}", m["cfg"], String::from_utf8_lossy(&store.read().unwrap().screen("play.js").unwrap_or_default()));
         let mut context = WebContext::new(Some(self.dir.join(if own || cfg!(windows) { "web" } else { "web-other" })));
         let mut b = builder(&mut context).with_initialization_script_for_main_only(layer, true);
         let heard = say.clone();
         b = b.with_ipc_handler(move |r: Request<String>| drop(heard.send_event(Say::Game(number, r.into_body()))));
 
-        let address = if own {
-            let pack = Arc::new(store.read().unwrap().open(id).ok_or("not here")?);
+        let address = if let Some(pack) = pack {
             let charset = m["cs"].as_str().filter(|c| !c.is_empty()).unwrap_or("utf-8").to_owned();
             // On Windows the scheme "thearcadeshelf" becomes https://thearcadeshelf.*, so games run at their real address.
             let scheme = if cfg!(windows) { "thearcadeshelf" } else { "shelf" };

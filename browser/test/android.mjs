@@ -20,21 +20,29 @@ class Page {
       const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; }); return new Page(ws);
     }, 'the page ' + match, 30000);
   }
-  send(method, params = {}) { return new Promise((ok, no) => { const id = ++this.n; this.open.set(id, d => d.error ? no(new Error(d.error.message)) : ok(d.result)); this.ws.send(JSON.stringify({ id, method, params })); setTimeout(() => { if (this.open.delete(id)) no(new Error(method + ' did not answer')); }, 15000); }); }
+  send(method, params = {}) { return new Promise((ok, no) => { if (this.ws.readyState !== 1) return no(new Error('the page is gone')); const id = ++this.n; this.open.set(id, d => d.error ? no(new Error(d.error.message)) : ok(d.result)); this.ws.send(JSON.stringify({ id, method, params })); setTimeout(() => { if (this.open.delete(id)) no(new Error(method + ' did not answer')); }, 15000); }); }
   async run(code) { const r = await this.send('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; }
   until(code, what = code, ms) { return until(() => this.run(code), what, ms); }
   close() { this.ws.close(); }
 }
 const APP = 'https://app.thearcadeshelf.com/', SITE = 'https://thearcadeshelf.com/';
-const start = (...more) => sh(['am start -W -n', `${ID}/.Main`, ...more].join(' ')), back = () => sh('input keyevent BACK'), stop = () => sh(`am force-stop ${ID}`);
+const start = (...more) => sh(['am start -W -n', `${ID}/.Main`, ...(more.length ? more : ['-a android.intent.action.MAIN -c android.intent.category.LAUNCHER'])].join(' ')), back = () => sh('input keyevent BACK'), stop = () => { pid = ''; return sh(`am force-stop ${ID}`); };
 const state = g => g.run('JSON.stringify(__shelfPlay.state())').then(JSON.parse), pick = 'const card=n=>[...document.querySelectorAll(".card")].find(c=>c.dataset.id===n);';
 const search = (lib, word) => lib.run(`(()=>{const s=document.querySelector('#search');s.value=${JSON.stringify(word)};s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
 const online = async on => { quiet(() => sh(`cmd connectivity airplane-mode ${on ? 'disable' : 'enable'}`)); await until(() => { let r = 'no'; try { r = sh('ping -c1 -W2 1.1.1.1 >/dev/null 2>&1 && echo yes || echo no'); } catch (_) { /* no */ } const seen = /mNetworkCapabilities|NOT_SUSPENDED|VALIDATED/.test(sh('dumpsys connectivity | grep -m1 "Active default network"')) || !/none/i.test(sh('dumpsys connectivity | grep -m1 "Active default network"')); return on ? seen : !seen || r === 'no'; }, on ? 'the network' : 'no network', 40000); await wait(1500); };
-const results = []; let bad = 0;
-async function step(name, f) { const t = Date.now(); try { const say = await f(); results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('android.mjs'))?.trim() || ''}`); } }
+const results = []; let bad = 0, pid = '';
+// The app must never go away by itself. If it does, the phone's log says why.
+function alive(name) {
+  const now = quiet(() => sh(`pidof ${ID}`)).split(' ')[0]; if (pid && now !== pid) {
+    bad++; console.log(`BAD  the app went away by itself: ${name}`);
+    console.log(quiet(() => sh('logcat -b all -d')).split('\n').filter(l => /FATAL|Fatal signal|DEBUG   :|am_crash|am_anr|am_proc_died|am_kill|am_low_memory|lowmemorykiller|lmkd|has died|Killing |tombstone|chromium: \[|ANR in|JNI DETECTED|Abort message/.test(l)).slice(-70).map(l => '     ' + l.slice(0, 260)).join('\n'));
+  }
+  pid = now;
+}
+async function step(name, f) { const t = Date.now(); try { const say = await f(); results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('android.mjs'))?.trim() || ''}`); if (bad > 4 && !every) { console.log('That is enough.'); process.exit(1); } } alive(name); }
 
 console.log(`Android ${sh('getprop ro.build.version.release')} (API ${sh('getprop ro.build.version.sdk')}), web engine ${quiet(() => sh('dumpsys webviewupdate')).match(/Current WebView package[^)]*\)?/)?.[0] || '?'}`);
-quiet(() => adb('uninstall', ID)); adb('install', apk); quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); quiet(() => sh('settings put global window_animation_scale 0')); quiet(() => sh('logcat -c'));
+quiet(() => adb('uninstall', ID)); adb('install', apk); quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); quiet(() => sh('settings put global window_animation_scale 0')); quiet(() => sh('cmd overlay enable com.android.internal.systemui.navbar.gestural')); quiet(() => sh('settings put secure immersive_mode_confirmations confirmed')); quiet(() => sh('logcat -b all -c'));      // Android's own notice "Viewing full screen" would take the first back key
 const disk = what => Number(quiet(() => sh(`du -sk /data/data/${ID}/${what}`)).split(/\s/)[0]) || 0;
 start();
 if (Number(sh('getprop ro.build.version.sdk')) < 33) {          // the web engine of an old emulator image never gets updates
@@ -81,7 +89,7 @@ await step('a picture the game makes lands in the gallery', async () => {
 });
 await step('the home link of a game leads to the library', async () => { await game.run('location.href="../index.html"').catch(() => {}); await lib.until('!document.hidden||document.querySelector(".over")?.textContent==="STILL OPEN"', 'the library'); await wait(400); assert.equal(await game.run('location.pathname'), '/floppybird/floppybird'); });
 await step('get every game', async () => {
-  await lib.run('scrollTo(0,0)'); const t = Date.now(); await lib.until('(()=>{const b=[...document.querySelectorAll("#device button")].find(b=>/Get all/.test(b.textContent));if(b)b.click();return !!b})()', 'the button'); await wait(2500); shot('saving');
+  await search(lib, ''); await lib.run('scrollTo(0,0)'); const t = Date.now(); await lib.until('(()=>{const b=[...document.querySelectorAll("#device button")].find(b=>/Get all/.test(b.textContent));if(b)b.click();return !!b})()', 'the button'); await wait(2500); shot('saving');
   await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 240000); const s = (Date.now() - t) / 1000; await wait(500); shot('all-here');
   const n = Number(sh(`ls /data/data/${ID}/no_backup/packs | grep -c zip`)); assert.ok(n >= 117, n + ' packs'); return `${n} packs in ${s.toFixed(0)} s, ${(disk('no_backup/packs') / 1024).toFixed(1)} MB on disk, ${sh(`ls /data/data/${ID}/no_backup/kept | wc -l`)} files from other sites`;
 });
@@ -104,7 +112,7 @@ await step('kid mode', async () => {
   const n = await lib.run('document.querySelectorAll("#grid .card").length'); start('-a play --es id hooked'); await wait(1200); assert.equal(await lib.run('document.querySelector("#sheet").open||document.hidden'), false, 'a game that is not allowed does not start'); return `${n} games`;
 });
 await step('swipes: near the top they open the menu, lower they belong to the game', async () => {
-  quiet(() => sh('cmd overlay enable com.android.internal.systemui.navbar.gestural')); await wait(2500); await lib.run('document.querySelector("#grid .card").click()'); await wait(3500); const id = await lib.run('document.querySelector("#grid .card").dataset.id'); game = await Page.at(SITE); await game.until('!!window.__shelfPlay', 'the game ' + id); await wait(1500);
+  await lib.run('document.querySelector("#grid .card").click()'); await wait(3500); const id = await lib.run('document.querySelector("#grid .card").dataset.id'); game = await Page.at(SITE); await game.until('!!window.__shelfPlay', 'the game ' + id); await wait(1500);
   const [w, h] = sh('wm size').match(/(\d+)x(\d+)\s*$/).slice(1).map(Number), swipe = y => sh(`input swipe 2 ${Math.round(h * y)} ${Math.round(w * .6)} ${Math.round(h * y)} 120`);
   swipe(.7); await wait(900); const low = (await state(game)).open; swipe(.2); await wait(900); const high = (await state(game)).open; shot('swipe'); assert.deepEqual([low, high], [false, true]);
 });

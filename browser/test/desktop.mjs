@@ -72,7 +72,7 @@ function engines() {
 }
 
 const results = []; let bad = 0;
-async function step(name, f) { const t = Date.now(); try { const say = await f(); results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('desktop.mjs'))?.trim() || ''}\n     last messages: ${seen.slice(-6).map(l => l.slice(0, 160)).join('\n                    ')}`); } }
+async function step(name, f) { const t = Date.now(); try { const say = await f(); results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('desktop.mjs'))?.trim() || ''}\n     last messages: ${seen.slice(-6).map(l => l.slice(0, 160)).join('\n                    ')}`); if (bad > 4 && !every) { app.kill('SIGKILL'); console.log('That is enough.'); process.exit(1); } } }
 const end = async () => { await stop(); console.log(bad ? `${bad} bad` : `all ${results.length} fine`); process.exit(bad ? 1 : 0); };
 const began = Date.now(); start();
 
@@ -83,7 +83,7 @@ if (every === 'every') {
   for (const g of all) await step(g.id, async () => {
     if (app.over !== undefined) { start(); await games(); }
     await lib.run(`shelf.on({ev:'launch',id:${JSON.stringify(g.id)}})`); await at('/' + g.p); await wait(1500);
-    const s = await state(); if (s.frames > 0) moving++; if (/copied without permission|play the real one/i.test(await game.run('document.body.innerText.slice(0,400)'))) throw new Error('the copy protection does not know the app');
+    const s = await until(() => game.run('__shelfPlay.state()', 5000), 'an answer', 60000); if (s.frames > 0) moving++;       // without a graphics card, some need long if (/copied without permission|play the real one/i.test(await game.run('document.body.innerText.slice(0,400)'))) throw new Error('the copy protection does not know the app');
     await game.run('__shelfPlay.menu()'); const a = await state(); await wait(300); const b = await state(); assert.ok(b.open); assert.equal(b.frames, a.frames, 'pause');
     await game.run(`(__shelfPlay.menu(),ipc.postMessage('{"cmd":"leave"}'))`); await front(); return `${s.frames} pictures`;
   });

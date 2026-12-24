@@ -155,7 +155,7 @@
   const CSS = `:host{all:initial;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f3f1e4;-webkit-user-select:none;user-select:none}
 *{box-sizing:border-box}[hidden]{display:none!important}
 .fps{position:absolute;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));padding:3px 9px;border-radius:9px;background:#000b;font:600 12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:#d8f56b}
-.tip{position:absolute;left:50%;bottom:7%;transform:translateX(-50%);padding:10px 18px;border-radius:99px;background:#121713e6;box-shadow:0 6px 24px #0009;font-weight:600;font-size:14px;white-space:nowrap;transition:opacity .4s}
+.tip{position:absolute;left:50%;bottom:7%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 28px);padding:10px 18px;border-radius:22px;text-align:center;background:#121713e6;box-shadow:0 6px 24px #0009;font-weight:600;font-size:14px;transition:opacity .4s}
 .dot{position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;border:3px solid #d8f56b;box-shadow:0 0 0 2px #000a,inset 0 0 0 2px #000a}
 .back{position:absolute;inset:0;display:grid;place-items:center;background:#0a0d0bcc;pointer-events:auto;touch-action:none;padding:14px;overflow:auto}
 .card{width:min(400px,100%);padding:20px;border-radius:22px;background:linear-gradient(#232b25,#171d18);box-shadow:0 1px 0 #ffffff1c inset,0 24px 60px #000c}

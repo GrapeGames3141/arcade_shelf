@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: browser-${{ github.ref }}
+  group: gaming-browser-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -64,7 +64,7 @@ jobs:
         phone: >-
           ${{ fromJSON((inputs.every_game || contains(github.event.head_commit.message, '[every game]'))
           && '[{"api":36,"name":"Android 16"},{"api":34,"name":"Android 14"},{"api":30,"name":"Android 11, old web engine"},{"api":36,"name":"every game 1/3","mode":"every 1/3"},{"api":36,"name":"every game 2/3","mode":"every 2/3"},{"api":36,"name":"every game 3/3","mode":"every 3/3"}]'
-          || '[{"api":36,"name":"Android 16 swangle","gpu":"swangle_indirect"},{"api":36,"name":"Android 16 guest","gpu":"guest"},{"api":36,"name":"Android 16 small","gpu":"swiftshader_indirect","more":"-skin 540x1200"},{"api":36,"name":"Android 16 lavapipe","gpu":"lavapipe"},{"api":34,"name":"Android 14 swangle","gpu":"swangle_indirect"}]') }}
+          || '[{"api":36,"name":"Android 16"},{"api":34,"name":"Android 14"},{"api":30,"name":"Android 11, old web engine"}]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -83,8 +83,12 @@ jobs:
           yes | "$tools/sdkmanager" --licenses > /dev/null || true
           "$tools/sdkmanager" emulator platform-tools "$image" > /dev/null
           echo no | "$tools/avdmanager" create avd -n phone -k "$image" -d pixel_6 --force
+          # The size of an ordinary phone, with fewer dots, because the runner has no graphics card.
+          printf 'hw.lcd.width=720\nhw.lcd.height=1600\nhw.lcd.density=280\nskin.name=720x1600\nskin.path=720x1600\n' > more.ini
+          grep -vE '^(hw\.lcd|skin)\.' "$ANDROID_AVD_HOME/phone.avd/config.ini" >> more.ini
+          mv more.ini "$ANDROID_AVD_HOME/phone.avd/config.ini"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          nohup bash -c '"$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -camera-back none -gpu ${{ matrix.phone.gpu }} ${{ matrix.phone.more }} -memory 4096 -cores 4; echo "The phone ended with $?"' > emulator.log 2>&1 &
+          nohup bash -c '"$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -camera-back none -gpu swangle_indirect -memory 4096 -cores 4; echo "The phone ended with $?"' > emulator.log 2>&1 &
           sleep 5
           kill -0 $! || { cat emulator.log; exit 1; }
           timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done; input keyevent 82' || { tail -50 emulator.log; exit 1; }
@@ -160,7 +164,8 @@ jobs:
           case "$RUNNER_OS" in
             Windows) try() { node browser/test/desktop.mjs "out/Arcade Shelf.exe" "$@"; } ;;
             macOS) try() { node browser/test/desktop.mjs "out/Arcade Shelf.app/Contents/MacOS/arcade-shelf" "$@"; } ;;
-            Linux) try() { xvfb-run -a -s "-screen 0 1280x820x24" node browser/test/desktop.mjs out/arcade-shelf "$@"; } ;;
+            # Without a desktop, every question to its services would wait half a minute.
+            Linux) export NO_AT_BRIDGE=1 DBUS_SESSION_BUS_ADDRESS=/dev/null; try() { xvfb-run -a -s "-screen 0 1280x820x24" node browser/test/desktop.mjs out/arcade-shelf "$@"; } ;;
           esac
           try
           if [ "$EVERY" = true ]; then try every; fi

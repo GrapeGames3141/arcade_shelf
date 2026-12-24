@@ -32,6 +32,7 @@ import android.text.InputType;
 import android.util.Base64;
 import android.view.Display;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -100,6 +101,9 @@ public final class Main extends Activity {
     private WebChromeClient.CustomViewCallback fullDone;
     private ValueCallback<Uri[]> chosen;
     private byte[] toWrite;
+    private float sideX = -1, sideY;                  // where a swipe for the menu began
+    private long swiped;
+    private boolean swallow;
 
     private static final class Game {
         String id, host, charset = "utf-8";
@@ -144,7 +148,7 @@ public final class Main extends Activity {
                 return WindowInsets.CONSUMED;
             });
         }
-        if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
+        if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::backKey);
         root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> edges());
         openLibrary();
         if (saved == null) arrived(getIntent());
@@ -360,7 +364,7 @@ public final class Main extends Activity {
         JSONObject cfg = m.optJSONObject("cfg");
         try {
             if (cfg == null) cfg = new JSONObject();
-            cfg.put("swipe", Build.VERSION.SDK_INT >= 29 && root.getRootWindowInsets() != null && root.getRootWindowInsets().getSystemGestureInsets().left > 0);
+            cfg.put("swipe", getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN));
         } catch (JSONException ignored) { /* then the other hint is shown */ }
         String layer = "self.__shelfCfg=" + cfg + ";\n" + Store.text(store.screen("play.js"));
         Set<String> where = Collections.singleton(own ? "https://" + Store.HOST : "*");
@@ -502,7 +506,44 @@ public final class Main extends Activity {
 
     // ---------- back ----------
 
-    @SuppressWarnings("deprecation") @Override public void onBackPressed() { back(); }      // Android 12 and older
+    @SuppressWarnings("deprecation") @Override public void onBackPressed() { backKey(); }      // Android 12 and older
+
+    /** Some phones send their own back swipe as well: the same finger must not open the menu and close it again. */
+    private void backKey() { if (SystemClock.uptimeMillis() - swiped > 600) back(); }
+
+    /**
+     * In full screen, Android's back swipe only brings its bars at first and needs a second one. A game needs one that works at once:
+     * from the left or right side of the screen, near the top. The rest of both sides belongs to the game, thumbs often start there.
+     */
+    @Override public boolean dispatchTouchEvent(MotionEvent e) {
+        float dp = getResources().getDisplayMetrics().density, wide = getWindow().getDecorView().getWidth();
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                swallow = false;
+                boolean side = e.getX() < 26 * dp || e.getX() > wide - 26 * dp;
+                sideX = playing() && side && e.getY() < getWindow().getDecorView().getHeight() * .35f ? e.getX() : -1;
+                sideY = e.getY();
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (sideX < 0) break;
+                float in = Math.abs(e.getX() - sideX), off = Math.abs(e.getY() - sideY);
+                if (off > 48 * dp || e.getEventTime() - e.getDownTime() > 700) sideX = -1;
+                else if (in > 60 * dp && in > off * 2) {
+                    sideX = -1;
+                    swallow = true;
+                    swiped = SystemClock.uptimeMillis();
+                    MotionEvent stop = MotionEvent.obtain(e);          // the game must not believe that the finger is still down
+                    stop.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(stop);
+                    stop.recycle();
+                    back();
+                }
+                break;
+            case MotionEvent.ACTION_POINTER_DOWN: case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL: sideX = -1; break;
+            default: break;
+        }
+        return swallow || super.dispatchTouchEvent(e);
+    }
 
     private void back() {
         if (fullView != null) { endFull(); return; }
@@ -559,12 +600,12 @@ public final class Main extends Activity {
         if (Build.VERSION.SDK_INT >= 35 && playing()) game.view.setRequestedFrameRate(rate == 60 ? 60 : View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);
     }
 
-    /** Thumbs often start at the edge of the screen. There, a swipe belongs to the game. Near the top it still goes back. */
+    /** Thumbs often start at the edge of the screen. In a game, Android must not take them for its own swipes. */
     private void edges() {
         if (Build.VERSION.SDK_INT < 29) return;
-        int w = root.getWidth(), h = root.getHeight(), side = (int) (44 * getResources().getDisplayMetrics().density), top = h * 35 / 100;
+        int w = root.getWidth(), h = root.getHeight(), side = (int) (44 * getResources().getDisplayMetrics().density);
         List<Rect> mine = new ArrayList<>();
-        if (playing()) { mine.add(new Rect(0, top, side, h)); mine.add(new Rect(w - side, top, w, h)); }
+        if (playing()) { mine.add(new Rect(0, 0, side, h)); mine.add(new Rect(w - side, 0, w, h)); }
         root.setSystemGestureExclusionRects(mine);
     }
 
