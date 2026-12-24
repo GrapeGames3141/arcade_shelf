@@ -21,10 +21,10 @@ function fakeCache() {
 }
 const counts = fakeCache();
 globalThis.caches = counts;
-async function visit(path, headers = {}, body = 'game') {
+async function visit(path, headers = {}, body = 'game', type = '', status = 200) {
   const tasks = [];
   const response = await edge.fetch(new Request(origin + path, {headers}), {ASSETS: {
-    fetch:async () => new Response(body, {headers:{'Access-Control-Allow-Origin':'*'}})
+    fetch:async () => new Response(body, {status, headers:{'Access-Control-Allow-Origin':'*', ...(type ? {'Content-Type':type} : {})}})
   }}, {waitUntil:job => tasks.push(job)});
   await Promise.all(tasks);
   return response;
@@ -76,6 +76,24 @@ test('direct links, same-origin offline registration and runtime resources stay 
   for (const asset of ['/','/guides.html','/sw.js','/kindred-crossing/art/water.png','/ridiculous-wars/js/main.js']) {
     assert.equal((await visit(asset)).status,200);
   }
+});
+
+test('game packs are for the gaming browser, are kept for good, and are never mistaken for a page', async () => {
+  const app = {'X-Shelf-App':'1'}, zip = '/packs/hooked-0123456789abcdef.zip';
+  assert.ok(match(routes.include,zip) && !match(routes.exclude,zip));
+  for (const headers of [{}, navigation, {Accept:'text/html'}, {'Sec-Fetch-Site':'same-origin'}]) {
+    assert.equal((await visit(zip,headers,'PK','application/zip')).status,403);
+    assert.equal((await visit('/packs/shelf.json',headers,'{}','application/json')).status,403);
+  }
+  const response = await visit(zip,app,'PK','application/zip');
+  assert.equal(response.status,200);
+  assert.equal(await response.text(),'PK');
+  assert.match(response.headers.get('cache-control'),/immutable/);
+  assert.equal(response.headers.get('access-control-allow-origin'),null);
+  assert.equal((await visit('/packs/shelf.json',app,'{}','application/json')).headers.get('cache-control'),'no-cache');
+  assert.equal((await visit(zip,app,'<!doctype html>','text/html; charset=utf-8')).status,404);
+  assert.equal((await visit(zip,app,'',''  ,404)).status,404);
+  assert.match(read('robots.txt').toString(),/User-agent: \*\r?\nAllow: \/\r?\nDisallow: \/packs\//);
 });
 
 test('bursts slow down, replays, separate networks and the next minute still work', async () => {

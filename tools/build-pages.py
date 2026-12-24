@@ -11,7 +11,7 @@ import subprocess
 from urllib.parse import quote, unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-EXCLUDED = {"guides", "work", "tools", "tests", "assets", "experiments", "design-review", "node_modules", "vendor", "build", "dist", "coverage", "references", "snapshots"}
+EXCLUDED = {"guides", "work", "tools", "browser", "tests", "assets", "experiments", "design-review", "node_modules", "vendor", "build", "dist", "coverage", "references", "snapshots"}
 SKIP_DIRS = EXCLUDED | {".git", "__pycache__", "source", "sources", "research"}
 EXTENSIONS = {".html", ".htm", ".js", ".mjs", ".css", ".json", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".avif", ".ico", ".mp3", ".ogg", ".wav", ".mp4", ".webm", ".woff", ".woff2", ".ttf", ".otf", ".wasm", ".glb", ".gltf", ".bin"}
 CURATED = {"prism-swarm": "prism", "appalachian-eagle": "eagle", "splat": "splat", "ashgrove": "ashgrove", "castle-defense": "castle", "broadside": "broadside", "splatcraft": "splatcraft", "dustdevil": "dustdevil", "merlin": "merlin"}
@@ -403,7 +403,7 @@ def write_sitemap(out, infos, games):
     AI_BOTS = ("GPTBot", "ChatGPT-User", "ClaudeBot", "Claude-User", "anthropic-ai", "CCBot", "Google-Extended", "PerplexityBot",
                "Perplexity-User", "Bytespider", "Applebot-Extended", "meta-externalagent", "Amazonbot", "cohere-ai", "Diffbot", "omgili", "Timpibot")
     (out / "robots.txt").write_text("".join(f"User-agent: {b}\n" for b in AI_BOTS) + "Disallow: /\n\n"
-                                    f"User-agent: *\nAllow: /\n\nSitemap: {SITE}sitemap.xml\n", encoding="utf-8")
+                                    f"User-agent: *\nAllow: /\nDisallow: /packs/\n\nSitemap: {SITE}sitemap.xml\n", encoding="utf-8")
 
 # ---------- offline play ----------
 # Each page registers the worker and links the app manifest. The worker saves
@@ -564,7 +564,7 @@ def write_game_guard(out, entries):
     (out / "_worker.js").write_text(worker.replace(marker, json.dumps(paths)), encoding="utf-8")
     # A trailing wildcard covers both the short URL and the .html spelling.
     # Pages accepts at most 100 rules of at most 100 characters each.
-    routes = sorted({quote(path, safe="/") + "*" for path in paths})
+    routes = sorted({quote(path, safe="/") + "*" for path in paths}) + ["/packs/*"]
     exclude = []
     if len(routes) > 100 or any(len(rule) > 100 for rule in routes):
         routes = ["/*"]

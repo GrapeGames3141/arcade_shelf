@@ -91,12 +91,25 @@ function refusal(seconds) {
     message + '</p><a href="/" target="_top">Back to the games</a>', { status: seconds ? 429 : 403, headers }));
 }
 
+// Whole games in one file, for the gaming browser (browser/README.md). It names itself in a header, which a plain
+// download link or a page on another site does not. A pack that is gone must read as gone, never as the lobby.
+async function pack(request, env, path) {
+  if (request.headers.get('X-Shelf-App') !== '1') return refusal(0);
+  const response = protect(await env.ASSETS.fetch(request));
+  if (!response.ok || /text\/html/i.test(response.headers.get('Content-Type') || '')) {
+    return protect(new Response('', { status: 404, headers: { 'Cache-Control': 'no-store' } }));
+  }
+  response.headers.set('Cache-Control', path.endsWith('.zip') ? 'public, max-age=31536000, immutable' : 'no-cache');
+  return response;
+}
+
 export default {
   async fetch(request, env, ctx) {
     let path;
     try {
       path = decodeURIComponent(new URL(request.url).pathname).replace(/\/+$/, '').replace(/\.html$/, '');
     } catch { return env.ASSETS.fetch(request); }
+    if (path.startsWith('/packs/')) return pack(request, env, path);
     if (!games.has(path)) return env.ASSETS.fetch(request);
     if (request.method === 'GET' && !request.cf?.botManagement?.verifiedBot) {
       if (!documentRequest(request)) return refusal(0);
