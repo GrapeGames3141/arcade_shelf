@@ -60,8 +60,9 @@ if (/1/.test(sh('getprop ro.boot.qemu; getprop ro.kernel.qemu'))) for (const c o
     // the web engine asks them for fonts at each start. Without them, other apps complain with notices.
     'pm disable-user --user 0 com.google.android.gms', 'settings put global heads_up_notifications_enabled 0',
   ] : []),
-  // It has no graphics card either. A small screen helps, or the 3D games keep it so busy that Android says of its own system that it "isn't responding".
-  ...(every === 'every' ? ['wm size 360x800', 'wm density 140'] : []),
+  // It has no graphics card either: one picture of a heavy 3D game can take a minute. A small screen helps. And no notice that the app
+  // "isn't responding", because that takes every key, and no watchdog that restarts Android.
+  ...(every === 'every' ? ['wm size 360x800', 'wm density 140', `am set-debug-app --persistent ${ID}`, 'settings put global system_server_watchdog_timeout_ms 1800000'] : []),
 ]) quiet(() => sh(c));
 await wait(1500);
 const disk = what => Number(quiet(() => sh(`du -sk /data/data/${ID}/${what}`)).split(/\s/)[0]) || 0;
@@ -75,14 +76,20 @@ let lib, game;
 if (every === 'every') {
   // Every game: get it, start it, see it move, pause it, go back.
   const open = async () => { if (lib) { stop(); start(); } lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games', 60000); }; await open();
-  // Without a graphics card, one picture of a heavy 3D game can take so long that Android says the app "isn't responding". That notice takes every key.
-  const calm = () => { const f = quiet(() => sh('dumpsys window | grep mCurrentFocus')); if (!/Not Responding/.test(f)) return; console.log('     ' + f.trim()); const go = button('Wait'); if (go) tap(go); else quiet(() => sh('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS')); };
+  // Android can still say of its own system that it "isn't responding". Another notice may come up at any moment, with "Close app" in the place of "Wait".
+  const front = () => quiet(() => sh('dumpsys window | grep mCurrentFocus')).trim(), calm = () => { const f = front(); if (!/Not Responding/.test(f)) return; console.log('     ' + f); const go = button('Wait'); if (go && front() === f) tap(go); };
+  // Where the app stands while it does not answer: waiting for the graphics (fine on this phone), or in our own code (a fault).
+  const doing = async id => {
+    const last = () => quiet(() => sh('ls -t /data/anr | head -1')), before = last(); quiet(() => sh(`kill -3 ${pid}`)); const file = await until(() => last() !== before && last(), 'where it stands', 30000).catch(() => ''); if (!file) return console.log(`     ${id}: the app does not even say where it stands`);
+    await wait(1000); const all = quiet(() => sh(`cat /data/anr/${file}`)); quiet(() => writeFileSync(`shots/stands-${id}.txt`, all)); const main = all.slice(all.indexOf('"main" prio=')).split('\n\n')[0].split('\n').filter(l => /^\s+(at|- waiting) /.test(l)).slice(0, 7).map(l => l.trim().replace(/^at /, '').replace(/\(.*/, ''));
+    console.log(`     ${id} stands at: ${main.join(' < ')}`);
+  };
   const [part, of] = (share || '1/1').split('/').map(Number), all = JSON.parse(await lib.run(`fetch('last/shelf.json').then(r=>r.text())`)).games.filter(g => g.p).filter((_, i) => i % of === part - 1), moving = new Set();
   const look = async g => {
     await search(lib, g.n.toLowerCase()); await lib.until(`(()=>{${pick}const c=card(${JSON.stringify(g.id)});if(!c)return false;c.click();return true})()`, 'its card');
     game = await Page.at(SITE + g.p); await game.until('!!window.__shelfPlay && document.readyState==="complete"', 'the page', 90000); await wait(1500);
     const s = await state(game); if (s.frames > 0) moving.add(g.id); if (await game.run('/copied without permission|play the real one/i.test(document.body.innerText)')) throw new Error('the copy protection does not know the app');
-    for (let tries = 1; ; tries++) { calm(); back(); try { await until(async () => (await state(game)).open, 'its menu', 15000); break; } catch (e) { if (tries > 2) throw e; } }
+    for (let tries = 1; ; tries++) { calm(); back(); try { await until(async () => (await state(game)).open, 'its menu', 15000); break; } catch (e) { if (tries === 1) await doing(g.id); if (tries > 5) throw e; } }
     const a = await state(game); await wait(300); const b = await state(game); assert.equal(b.frames, a.frames, 'pause');
     await game.run('__shelfPlay.menu(),window.shelfHost.postMessage(JSON.stringify({cmd:"leave"}))').catch(() => {}); game.close(); await lib.until('document.querySelector(".over")||document.querySelector(".card")', 'the library');
     return `${s.frames} pictures`;
