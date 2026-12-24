@@ -169,8 +169,10 @@ await step('kid mode', async () => {
 await step('swipes: near the top they open the menu, lower they belong to the game', async () => {
   await lib.run('document.querySelector("#grid .card").click()'); await wait(3500); const id = await lib.run('document.querySelector("#grid .card").dataset.id'); game = await Page.at(SITE); await game.until('!!window.__shelfPlay', 'the game ' + id); await wait(1500);
   const [w, h] = sh('wm size').match(/(\d+)x(\d+)\s*$/).slice(1).map(Number), swipe = y => sh(`input swipe 2 ${Math.round(h * y)} ${Math.round(w * .6)} ${Math.round(h * y)} 250`);
-  swipe(.7); await wait(2500); assert.equal((await state(game)).open, false, 'a swipe lower down stays with the game'); swipe(.2); await until(async () => (await state(game)).open, 'the menu', 8000); await wait(400); shot('swipe');
-  await wait(1500); assert.equal((await state(game)).open, true, 'it stays open');
+  swipe(.7); await wait(2500); assert.equal((await state(game)).open, false, 'a swipe lower down stays with the game');
+  // "input swipe" waits for the app after every step. On a slow phone it takes longer than the 0.7 seconds that count as a swipe; a finger does not wait.
+  let tries = 0, ms; do { const t = Date.now(); swipe(.2); ms = Date.now() - t; await until(async () => (await state(game)).open, 'the menu', 5000).catch(e => { if (ms < 1200 || tries > 2) throw new Error(`${e.message}, a swipe of ${ms} ms`); }); } while (!(await state(game)).open && ++tries);
+  await wait(400); shot('swipe'); await wait(1500); assert.equal((await state(game)).open, true, 'it stays open'); return `${ms} ms, after ${tries} that were too slow`;
 });
 const log = quiet(() => sh('logcat -d')); const crash = log.match(/FATAL EXCEPTION[\s\S]{0,1500}/g) || []; for (const c of crash) if (c.includes(ID)) { bad++; console.log('BAD  the app itself crashed:\n' + c); }
 console.log(bad ? `${bad} bad` : `all ${results.length} fine`); process.exit(bad ? 1 : 0);

@@ -108,9 +108,11 @@ function engines() {
 }
 
 const results = []; let bad = 0, row = 0;
-async function step(name, f) { const t = Date.now(); try { const say = await f(); row = 0; results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${app.over === undefined ? '' : `THE PROGRAM IS GONE (${app.over}). `}${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('desktop.mjs'))?.trim() || ''}\n     last messages: ${seen.slice(-6).map(l => l.slice(0, 160)).join('\n                    ')}`); if (bad > 4 && !every || ++row > 5) { app.kill('SIGKILL'); console.log('That is enough.'); process.exit(1); } } }
+async function step(name, f) { const t = Date.now(); try { const say = await f(); row = 0; results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${app.over === undefined ? '' : `THE PROGRAM IS GONE (${app.over}). `}${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('desktop.mjs'))?.trim() || ''}\n     last messages: ${seen.slice(-6).map(l => l.slice(0, 160)).join('\n                    ')}${MAC ? '\n     the screen: ' + quiet(() => sh('sh', '-c', 'pmset -g log | grep -i "display is turned" | tail -4; uptime; date')).replace(/\n/g, '\n                 ') : ''}`); if (bad > 4 && !every || ++row > 5) { app.kill('SIGKILL'); console.log('That is enough.'); process.exit(1); } } }
 const end = async () => { await stop(); console.log(bad ? `${bad} bad` : `all ${results.length} fine`); process.exit(bad ? 1 : 0); };
-const began = Date.now(); start();
+const began = Date.now();
+if (MAC) spawn('caffeinate', ['-dimsu', '-w', String(process.pid)], { stdio: 'ignore' });         // the screen of a test machine must not go to sleep by itself
+start();
 
 if (every === 'every') {
   // Every game: get it, start it, see it move, pause it, go back.
@@ -195,6 +197,12 @@ await step('after a restart, with the site out of reach', async () => {
   assert.equal(await lib.run('[...document.querySelectorAll(".card img")].filter(i=>i.complete&&!i.naturalWidth).length'), 0, 'pictures'); return said;
 });
 await step('memory', async () => { await lib.run(`shelf.on({ev:'launch',id:'floppybird'})`); await at('/floppybird'); await wait(3000); const all = engines(); return `${all.reduce((s, p) => s + p.mb, 0)} MB in ${all.length} processes: ${all.map(p => `${p.name.split(/[\\/]/).pop()}${p.kind && WIN ? ' ' + p.kind : ''} ${p.mb}`).join(', ')}`; });
+if (MAC) await step('the screen sleeps and wakes up', async () => {
+  const sleep = async () => { sh('pmset', 'displaysleepnow'); await wait(6000); }, wake = async () => { sh('caffeinate', '-u', '-t', '1'); await wait(3000); };
+  await at('/floppybird'); const a = await state(); await sleep(); shot('asleep'); const b = await state().catch(e => e.message); await wake(); shot('awake'); if ((await state()).open) await game.run('__shelfPlay.menu()');
+  const c = await state(); await until(async () => (await state()).frames > c.frames, 'the game to go on'); await sleep(); const t = Date.now(); await stop().finally(wake); const ms = Date.now() - t; start({}, 'floppybird'); await at('/floppybird');
+  return `pictures ${a.frames}, asleep ${b.frames ?? b}, awake ${c.frames}; closed in the dark after ${ms} ms`;
+});
 await step('a crash of the web engine brings the library back', async () => {
   const last = engines().filter(p => p.kind === 'renderer').sort((a, b) => a.born - b.born).pop(); assert.ok(last, 'a process of the web engine'); process.kill(last.pid, 'SIGKILL');
   await front(); await lib.until('/stopped by itself/.test(document.querySelector("#toast").textContent)', 'the notice'); await wait(300); shot('after-crash');
