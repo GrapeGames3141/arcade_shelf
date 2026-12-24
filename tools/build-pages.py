@@ -38,7 +38,7 @@ SOURCE_ONLY_DIRS = {
     "whentanksfly": {"fonts", "parts", "test"},
     "marrowdeep": {"art", "parts", "test"},
     "slashandburn": {"art", "parts", "test"},
-    "starfighter": {"art", "parts", "test"},
+    "space-gunner": {"art", "parts", "test"},
     "splatcraft": {"art", "parts", "test"},
 }
 BYTE_EXACT_EXPERIMENT_ENCODINGS = {
@@ -152,7 +152,7 @@ def runtime_files(folder):
     for path in sorted(folder.rglob("*")):
         rel = path.relative_to(folder)
         if any(part.startswith(".") or part.lower() in SKIP_DIRS for part in rel.parts): continue
-        font_notice = (folder.name == "whentanksfly" and rel.as_posix() == "fonts/OFL.txt") or (folder.name in {"pigeon", "peregrine", "slashandburn", "starfighter", "shadowcabinet", "ghostshift"} and rel.as_posix() == "FONT-LICENSES.txt")
+        font_notice = (folder.name == "whentanksfly" and rel.as_posix() == "fonts/OFL.txt") or (folder.name in {"pigeon", "peregrine", "slashandburn", "space-gunner", "shadowcabinet", "ghostshift"} and rel.as_posix() == "FONT-LICENSES.txt")
         if any(part.lower() in SOURCE_ONLY_DIRS.get(folder.name, set()) for part in rel.parts) and not font_notice: continue
         if rel.as_posix() in SOURCE_ONLY_FILES.get(folder.name, set()): continue
         # A backup or mockup must never become an alternate, unguarded game.
@@ -418,7 +418,8 @@ OFFLINE_SNIPPET = ("<script id=\"arcade-offline\">(function(){if(!('serviceWorke
 # stamped page except the lobby checks it first thing in <head>: in kid mode, anything else returns to the lobby.
 KIDS_GUARD = ("<script id=\"arcade-kids\">(function(){try{var k=JSON.parse(localStorage.getItem('arcade-kids')||'null');"
     "if(!k||!k.on)return;var p=decodeURIComponent(location.pathname).replace(/^\\/+|\\/+$/g,'').replace(/\\.html$/,'');"
-    "if((k.allow||[]).indexOf(p)<0){document.documentElement.style.display='none';location.replace('{home}')}}catch(e){}})();</script>")
+    "var legacy={'space-gunner/space-gunner':'starfighter/starfighter'},a=k.allow||[];"
+    "if(a.indexOf(p)<0&&(!legacy[p]||a.indexOf(legacy[p])<0)){document.documentElement.style.display='none';location.replace('{home}')}}catch(e){}})();</script>")
 
 # Every packaged page (except the byte-exact experiments) is stamped at build time; the sources stay clean.
 #  1. A copyright comment, written so AI agents asked to copy the page read a clear refusal notice, plus a copyright meta tag.
@@ -555,6 +556,8 @@ def write_offline_lists(out, entries):
         external = sorted(set(m.replace("&amp;", "&") for m in re.findall(rf'https://(?:{host})/[^"\'\s<>)]+', text)))
         (folder / "offline-files.json").write_text(json.dumps({"files": files, "external": external}, separators=(",", ":")), encoding="utf-8")
 
+LEGACY_REDIRECT_PATHS = ("/starfighter/starfighter", "/starfighter/starfighter.html", "/guides/starfighter", "/guides/starfighter.html")
+
 def write_game_guard(out, entries):
     """Restrict Pages Function invocations to game routes, including .html aliases."""
     paths = sorted("/" + pretty(p.as_posix()) for p in entries)
@@ -565,11 +568,11 @@ def write_game_guard(out, entries):
     # A trailing wildcard covers both the short URL and the .html spelling.
     # Pages accepts at most 100 rules of at most 100 characters each.
     routes = sorted({quote(path, safe="/") + "*" for path in paths}) + ["/packs/*"]
-    exclude = []
-    if len(routes) > 100 or any(len(rule) > 100 for rule in routes):
+    exclude = list(LEGACY_REDIRECT_PATHS)
+    if len(routes) + len(exclude) > 100 or any(len(rule) > 100 for rule in routes):
         routes = ["/*"]
         exclude = ["/", "/index", "/index.html", "/assets/*", "/guides/*", "/sw.js",
-                   "/arcade.js", "/arcade.css", "/site.webmanifest"]
+                   "/arcade.js", "/arcade.css", "/site.webmanifest", *LEGACY_REDIRECT_PATHS]
     config = {"version": 1, "include": routes, "exclude": exclude}
     (out / "_routes.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
 
@@ -649,7 +652,7 @@ def build(root=ROOT):
     write_not_found(out)
     if (root / "ads.txt").is_file():
         shutil.copyfile(root / "ads.txt", out / "ads.txt")
-    for name in ("arcade.css", "arcade.js", ".nojekyll", "privacy.html", "_headers"):
+    for name in ("arcade.css", "arcade.js", ".nojekyll", "privacy.html", "_headers", "_redirects"):
         shutil.copyfile(root / name, out / name)
     for name in INFO_PAGES:
         if (root / name).is_file(): shutil.copyfile(root / name, out / name)

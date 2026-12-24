@@ -3,8 +3,11 @@
   // Stored in localStorage as {on, allow:[game paths], pin:{salt, hash}}. Every other packaged page checks the same
   // list (tools/build-pages.py KIDS_GUARD) and sends anything not allowed back to this lobby.
   const KIDS_KEY = 'arcade-kids';
-  const gamePath = href => decodeURIComponent(new URL(href, location.href).pathname).replace(/^\/+|\/+$/g, '').replace(/\.html$/, '');
-  const readKids = () => { try { return JSON.parse(localStorage.getItem(KIDS_KEY) || 'null') || {}; } catch (_) { return {}; } };
+  // Keep old Kid-mode permissions for a renamed game. The browser package and recent-played card ID stay stable too.
+  const LEGACY_GAME_PATHS = Object.freeze({ 'starfighter/starfighter': 'space-gunner/space-gunner' });
+  const canonicalGamePath = path => LEGACY_GAME_PATHS[path] || path;
+  const gamePath = href => canonicalGamePath(decodeURIComponent(new URL(href, location.href).pathname).replace(/^\/+|\/+$/g, '').replace(/\.html$/, ''));
+  const readKids = () => { try { const k = JSON.parse(localStorage.getItem(KIDS_KEY) || 'null') || {}; if (Array.isArray(k.allow)) k.allow = k.allow.map(canonicalGamePath); return k; } catch (_) { return {}; } };
   const writeKids = k => { try { localStorage.setItem(KIDS_KEY, JSON.stringify(k)); return true; } catch (_) { return false; } };
   const allGames = [...document.querySelectorAll('#game-grid .game-card')].map(card => {
     const link = card.querySelector('.play-link');
@@ -13,7 +16,7 @@
   });
   const kids = readKids();
   if (kids.on) {
-    const allow = new Set(kids.allow || []);
+    const allow = new Set((kids.allow || []).map(canonicalGamePath));
     allGames.forEach(g => { if (!allow.has(g.path)) g.card.remove(); });
     document.body.classList.add('kid-mode');
     const eyebrow = document.querySelector('.hero .eyebrow');

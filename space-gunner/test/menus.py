@@ -16,7 +16,7 @@ with sync_playwright() as p:
         return round(time.time() - t, 1)
     def opened(): return pg.evaluate("document.getElementById('boot').classList.contains('hidden')")
     def seg(row, name): pg.click(f"#setB_ .row:has(b:text-is('{row}')) .sg:text-is('{name}')"); time.sleep(.12); return pg.evaluate("([r,n])=>{const R=[...document.querySelectorAll('#setB_ .row')].find(e=>e.querySelector('b').textContent===r);const on=[...R.querySelectorAll('.sg.on')].map(e=>e.textContent);return on.length===1&&on[0]===n}", [row, name])
-    pg.goto(f'http://127.0.0.1:{T.PORT}/starfighter.html?q=low', wait_until='load'); wait(lambda: pg.evaluate('!!(window.SF && SF.ready)'))
+    pg.goto(f'http://127.0.0.1:{T.PORT}/space-gunner.html?q=low', wait_until='load'); wait(lambda: pg.evaluate('!!(window.SF && SF.ready)'))
     pg.click('#setBt')
     for r, opts in (('Difficulty', ('Easy', 'Hard', 'Normal')), ('Aim help', ('Off', 'Strong', 'Normal')), ('Auto fire', ('On', 'Off')), ('Flashes and shaking', ('Calm', 'Full')), ('Radio text', ('Off', 'On')), ('Graphics', ('High', 'Max', 'Medium'))):
         for o in opts: ok(f'{r}: {o}', seg(r, o))

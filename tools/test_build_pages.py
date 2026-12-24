@@ -22,7 +22,7 @@ class PagesTests(unittest.TestCase):
             Path('experiments/rain-dragon-express/fable.html'): b'\xef\xbb\xbf<!doctype html>\r\n<title>Byte exact</title>\n<body>mixed newlines</body>',
             Path('experiments/aurora-slipway/aurora-slipway.html'): b'<meta charset=l9><title>\xa4 exact</title>',
         }
-        for name in ('index.html', 'arcade.css', 'arcade.js', '.nojekyll', 'privacy.html', 'about.html', 'contact.html', 'terms.html', '_headers'):
+        for name in ('index.html', 'arcade.css', 'arcade.js', '.nojekyll', 'privacy.html', 'about.html', 'contact.html', 'terms.html', '_headers', '_redirects'):
             shutil.copyfile(ROOT / name, self.root / name)
         shutil.copytree(ROOT / 'guides', self.root / 'guides')
         for name in ('favicon.ico', 'favicon.svg', 'favicon-48.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'site.webmanifest'):
@@ -347,6 +347,11 @@ class PagesTests(unittest.TestCase):
         for rule in ('! Access-Control-Allow-Origin', 'Cross-Origin-Resource-Policy: same-origin',
                      "frame-ancestors 'self'", 'X-Frame-Options: SAMEORIGIN'):
             self.assertIn(rule, headers)
+        redirects = (out / '_redirects').read_text(encoding='utf-8')
+        config = json.loads((out / '_routes.json').read_text(encoding='utf-8'))
+        for old in builder.LEGACY_REDIRECT_PATHS:
+            self.assertIn(old, redirects)
+            self.assertIn(old, config['exclude'])
         builder.write_game_guard(out, [Path(f'game{i}/launch.html') for i in range(110)])
         config = json.loads((out / '_routes.json').read_text(encoding='utf-8'))
         self.assertLessEqual(len(config['include']) + len(config['exclude']), 100)
@@ -401,6 +406,7 @@ class PagesTests(unittest.TestCase):
         self.assertEqual(page.count('id="arcade-kids"'), 1)
         self.assertLess(page.index('<meta charset'), page.index('id="arcade-kids"'))
         self.assertIn("location.replace('../')", page)
+        self.assertIn("'space-gunner/space-gunner':'starfighter/starfighter'", page)
         self.assertNotIn('id="arcade-kids"', (out / 'index.html').read_text(encoding='utf-8'))
         for destination, payload in self.byte_exact_payloads.items():
             self.assertEqual((out / destination).read_bytes(), payload)

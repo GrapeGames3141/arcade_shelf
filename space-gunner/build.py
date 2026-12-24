@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build starfighter.html from parts/. Edit the parts, never the HTML."""
+"""Build space-gunner.html from parts/. Edit the parts, never the HTML."""
 import glob, os, shutil, subprocess, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
 parts = os.path.join(here, 'parts')
@@ -15,6 +15,6 @@ if shutil.which('node'):  # syntax and duplicate names across all parts
     if r.returncode: print(r.stderr[:1600]); raise SystemExit(1)
 fonts = open(os.path.join(parts, 'fonts.css'), encoding='utf-8').read()
 out = shell.replace('/*@FONTS*/', fonts).replace('/*@CSS*/', css).replace('/*@JS*/', code)
-dst = os.path.join(here, 'starfighter.html')
+dst = os.path.join(here, 'space-gunner.html')
 open(dst, 'w', encoding='utf-8', newline='\n').write(out)
 print('built', dst, f'{os.path.getsize(dst)/1024:.1f} KB')
