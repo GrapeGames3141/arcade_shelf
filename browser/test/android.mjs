@@ -30,7 +30,7 @@ const start = (...more) => { sh(['am start -W -n', `${ID}/.Main`, ...(more.lengt
 const state = g => g.run('JSON.stringify(__shelfPlay.state())').then(JSON.parse), pick = 'const card=n=>[...document.querySelectorAll(".card")].find(c=>c.dataset.id===n);';
 const search = (lib, word) => lib.run(`(()=>{const s=document.querySelector('#search');s.value=${JSON.stringify(word)};s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
 const online = async on => { quiet(() => sh(`cmd connectivity airplane-mode ${on ? 'disable' : 'enable'}`)); await until(() => { let r = 'no'; try { r = sh('ping -c1 -W2 1.1.1.1 >/dev/null 2>&1 && echo yes || echo no'); } catch (_) { /* no */ } const seen = /mNetworkCapabilities|NOT_SUSPENDED|VALIDATED/.test(sh('dumpsys connectivity | grep -m1 "Active default network"')) || !/none/i.test(sh('dumpsys connectivity | grep -m1 "Active default network"')); return on ? seen : !seen || r === 'no'; }, on ? 'the network' : 'no network', 40000); await wait(1500); };
-const results = []; let bad = 0, pid = '';
+const results = []; let bad = 0, row = 0, pid = '';
 // The app must never go away by itself. If it does, the phone's log says why.
 function alive(name) {
   const now = quiet(() => sh(`pidof ${ID}`)).split(' ')[0]; if (pid && now !== pid) {
@@ -40,7 +40,7 @@ function alive(name) {
   }
   pid = now;
 }
-async function step(name, f) { const t = Date.now(); try { const say = await f(); results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('android.mjs'))?.trim() || ''}`); if (bad > 4 && !every) { console.log('That is enough.'); process.exit(1); } } alive(name); }
+async function step(name, f) { const t = Date.now(); try { const say = await f(); row = 0; results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('android.mjs'))?.trim() || ''}`); if (bad > 4 && !every || ++row > 5) { console.log('That is enough.'); process.exit(1); } } alive(name); }
 
 console.log(`Android ${sh('getprop ro.build.version.release')} (API ${sh('getprop ro.build.version.sdk')}), web engine ${quiet(() => sh('dumpsys webviewupdate')).match(/Current WebView package[^)]*\)?/)?.[0] || '?'}`);
 quiet(() => adb('uninstall', ID)); adb('install', apk); quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); quiet(() => sh('settings put global window_animation_scale 0')); quiet(() => sh('cmd overlay enable com.android.internal.systemui.navbar.gestural')); quiet(() => sh('logcat -b all -c'));
@@ -54,14 +54,18 @@ if (Number(sh('getprop ro.build.version.sdk')) < 33) {          // the web engin
 let lib, game;
 
 if (every === 'every') {
-  // Every game: get it, start it, see it move, pause it, go back.
+  // Every game: get it, start it, see it move, pause it, go back. The phone has no graphics card. A small screen helps, or the 3D games
+  // keep it so busy that Android says of its own system that it "isn't responding". Such a notice takes every key, so it has to go.
+  sh('wm size 360x800'); sh('wm density 140'); await wait(2000);
+  const calm = () => { const f = quiet(() => sh('dumpsys window | grep mCurrentFocus')).trim(); if (/Not Responding/.test(f)) { console.log('     ' + f); quiet(() => sh('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS')); } };
   const [part, of] = (share || '1/1').split('/').map(Number); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games', 40000);
   const all = JSON.parse(await lib.run(`fetch('last/shelf.json').then(r=>r.text())`)).games.filter(g => g.p).filter((_, i) => i % of === part - 1); let moving = 0;
   for (const g of all) await step(g.id, async () => {
     await search(lib, g.n.toLowerCase()); await lib.until(`(()=>{${pick}const c=card(${JSON.stringify(g.id)});if(!c)return false;c.click();return true})()`, 'its card');
     game = await Page.at(SITE + g.p); await game.until('!!window.__shelfPlay && document.readyState==="complete"', 'the page', 40000); await wait(1500);
     const s = await state(game); if (s.frames > 0) moving++; if (await game.run('/copied without permission|play the real one/i.test(document.body.innerText)')) throw new Error('the copy protection does not know the app');
-    back(); await until(async () => (await state(game)).open, 'its menu'); const a = await state(game); await wait(300); const b = await state(game); assert.equal(b.frames, a.frames, 'pause');
+    for (let tries = 1; ; tries++) { calm(); back(); try { await until(async () => (await state(game)).open, 'its menu', 10000); break; } catch (e) { if (tries > 2) throw e; } }
+    const a = await state(game); await wait(300); const b = await state(game); assert.equal(b.frames, a.frames, 'pause');
     await game.run('__shelfPlay.menu(),window.shelfHost.postMessage(JSON.stringify({cmd:"leave"}))').catch(() => {}); game.close(); await lib.until('document.querySelector(".over")||document.querySelector(".card")', 'the library');
     return `${s.frames} pictures`;
   });
@@ -115,6 +119,15 @@ await step('get every game', async () => {
   const here = () => Number(sh(`ls /data/data/${ID}/no_backup/packs | grep -c zip`)), before = here(); await lib.run(`shelf.on({ev:'launch',id:'floppybird'})`); await until(async () => !(await state(game)).paused, 'the game');
   await until(() => here() >= 117, 'the games to arrive behind the running one', 240000); const s = (Date.now() - t) / 1000, n = here(); assert.equal((await state(game)).paused, false, 'the game runs'); await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))');
   await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 30000); await wait(500); shot('all-here'); return `${n} packs in ${s.toFixed(0)} s (${n - before} of them behind a running game), ${(disk('no_backup/packs') / 1024).toFixed(1)} MB on disk, ${sh(`ls /data/data/${ID}/no_backup/kept | wc -l`)} files from other sites`;
+});
+const launch = async id => { await lib.run(`shelf.on({ev:'launch',id:'${id}'})`); game = await Page.at(`${SITE}${id}/${id}`); await game.until('!!window.__shelfPlay&&document.readyState==="complete"&&!__shelfPlay.state().paused', 'the game ' + id, 40000); };
+await step('requests that a game gives up halfway', async () => {
+  await launch('floppybird'); const got = await game.run(`(async()=>{let got=0;await Promise.all([...Array(400)].map((_,i)=>{const c=new AbortController();setTimeout(()=>c.abort(),i*2+(i%20)**2/2);return new Promise(r=>setTimeout(r,i*2)).then(()=>fetch('floppybird?'+i,{signal:c.signal})).then(r=>r.text()).then(()=>got++,()=>{})}));return got})()`);
+  await wait(1000); assert.ok(await game.run(`fetch('floppybird').then(r=>r.text()).then(t=>t.length)`) > 9999); return `${got} of 400 were faster`;
+});
+await step('a game is closed while it still loads', async () => {
+  for (const ms of [0, 60, 200]) { await launch('buzzwords'); await game.run(`([...Array(12)].map((_,i)=>fetch('buzzwords?'+i).catch(()=>{})),1)`); await wait(ms); await launch('floppybird'); }
+  await wait(1000); await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))'); await lib.until('!document.hidden', 'the library');
 });
 await step('without internet, after a restart', async () => {
   await online(false); stop(); start(); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games'); assert.equal(await lib.run('navigator.onLine'), false); await wait(1200); shot('offline');

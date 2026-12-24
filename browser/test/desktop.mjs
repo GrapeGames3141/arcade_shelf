@@ -107,8 +107,8 @@ function engines() {
   return all.filter(p => mine.has(p.pid) || MAC && /com\.apple\.WebKit/.test(p.name)).map(p => ({ ...p, kind: /WebProc|WebContent/.test(p.name) ? 'renderer' : '', born: p.pid }));
 }
 
-const results = []; let bad = 0;
-async function step(name, f) { const t = Date.now(); try { const say = await f(); results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${app.over === undefined ? '' : `THE PROGRAM IS GONE (${app.over}). `}${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('desktop.mjs'))?.trim() || ''}\n     last messages: ${seen.slice(-6).map(l => l.slice(0, 160)).join('\n                    ')}`); if (bad > 4 && !every) { app.kill('SIGKILL'); console.log('That is enough.'); process.exit(1); } } }
+const results = []; let bad = 0, row = 0;
+async function step(name, f) { const t = Date.now(); try { const say = await f(); row = 0; results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${app.over === undefined ? '' : `THE PROGRAM IS GONE (${app.over}). `}${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('desktop.mjs'))?.trim() || ''}\n     last messages: ${seen.slice(-6).map(l => l.slice(0, 160)).join('\n                    ')}`); if (bad > 4 && !every || ++row > 5) { app.kill('SIGKILL'); console.log('That is enough.'); process.exit(1); } } }
 const end = async () => { await stop(); console.log(bad ? `${bad} bad` : `all ${results.length} fine`); process.exit(bad ? 1 : 0); };
 const began = Date.now(); start();
 

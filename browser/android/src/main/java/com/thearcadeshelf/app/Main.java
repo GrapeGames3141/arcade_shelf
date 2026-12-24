@@ -449,7 +449,7 @@ public final class Main extends Activity {
         if (g == null) return;
         endFull();
         remove(g.view);
-        if (g.pack != null) g.pack.close();
+        if (g.pack != null) writer.execute(g.pack::close);
     }
 
     private void remove(WebView w) {
@@ -483,18 +483,18 @@ public final class Main extends Activity {
         GameClient(Game g) { this.g = g; }
 
         @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-            if (!g.own) return null;
-            try { return store.forGame(g.pack, g.charset, r); } catch (IllegalStateException e) { return Store.missing(); }     // just closed
+            return g.own ? store.forGame(g.pack, g.charset, r) : null;
         }
 
         @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
             if (!r.isForMainFrame()) return false;
+            if (g != game) return true;               // just closed
             Uri u = r.getUrl();
             boolean web = "https".equals(u.getScheme()) || "http".equals(u.getScheme());
             String host = String.valueOf(u.getHost());
             if (!g.own) return !web || kid && !host.equals(g.host) && !host.endsWith("." + g.host);
             if (host.equals(Store.HOST)) {
-                try { if (Store.find(g.pack, u) != null) return false; } catch (IllegalStateException e) { return true; }
+                if (Store.find(g.pack, u) != null) return false;
                 leave(true, "");                      // "Arcade Shelf" in a game leads to this library, not to the site
             } else link(u);
             return true;

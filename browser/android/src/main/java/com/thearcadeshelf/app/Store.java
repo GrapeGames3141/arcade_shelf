@@ -32,6 +32,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -91,18 +93,27 @@ final class Store {
 
     static final class Pack implements Closeable {
         private final ZipFile zip;
+        /** A page may still ask for files while its game is being closed. It gets nothing then: an exception would end the whole app. */
+        private final ReadWriteLock use = new ReentrantReadWriteLock();
+        private boolean closed;
 
         Pack(File file) throws IOException { zip = new ZipFile(file); }
 
         boolean has(String name) {
-            ZipEntry e = zip.getEntry(name);
-            return e != null && !e.isDirectory();
+            use.readLock().lock();
+            try {
+                ZipEntry e = closed ? null : zip.getEntry(name);
+                return e != null && !e.isDirectory();
+            } finally { use.readLock().unlock(); }
         }
 
         byte[] read(String name) {
-            ZipEntry e = zip.getEntry(name);
-            if (e == null || e.isDirectory()) return null;
-            try (InputStream in = zip.getInputStream(e)) { return all(in, Integer.MAX_VALUE); } catch (IOException | IllegalStateException x) { return null; }
+            use.readLock().lock();
+            try {
+                ZipEntry e = closed ? null : zip.getEntry(name);
+                if (e == null || e.isDirectory()) return null;
+                try (InputStream in = zip.getInputStream(e)) { return all(in, Integer.MAX_VALUE); }
+            } catch (IOException x) { return null; } finally { use.readLock().unlock(); }
         }
 
         /** The content hash, exactly as tools/build-packs.py makes it: every name with the hash of its bytes, in name order. */
@@ -121,7 +132,11 @@ final class Store {
             return hex(sum.digest()).substring(0, 16);
         }
 
-        @Override public void close() { try { zip.close(); } catch (IOException ignored) { /* nothing left to do */ } }
+        /** Waits until nobody reads any more. */
+        @Override public void close() {
+            use.writeLock().lock();
+            try { closed = true; zip.close(); } catch (IOException ignored) { /* nothing left to do */ } finally { use.writeLock().unlock(); }
+        }
     }
 
     interface Progress { void at(long bytes); }
