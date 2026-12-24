@@ -1,0 +1,95 @@
+# Builds the gaming browser (browser/README.md) and tries the Android app on a real Android.
+name: Build the gaming browser
+
+on:
+  push:
+    branches: [main, claude/zealous-babbage-2pr2bi]
+    paths: ['browser/**', '.github/workflows/browser.yml']
+  workflow_dispatch:
+    inputs:
+      every_game:
+        description: Also start every single game in the Android app
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+      - name: Build the APK
+        env:
+          # The permanent key, as text (browser/README.md). Without it this is a test build that cannot update an installed app.
+          SHELF_KEY: ${{ secrets.SHELF_KEY }}
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          if [ -n "$SHELF_KEY" ]; then
+            echo "$SHELF_KEY" | base64 -d > "$RUNNER_TEMP/key.p12"
+            export SHELF_KEY_FILE="$RUNNER_TEMP/key.p12"
+            name=arcade-shelf
+          else
+            name=arcade-shelf-test
+          fi
+          cd browser/android
+          gradle assembleRelease lintRelease --console=plain
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp build/outputs/apk/release/*.apk "$GITHUB_WORKSPACE/out/$name.apk"
+          ls -l "$GITHUB_WORKSPACE/out"
+          rm -f "$RUNNER_TEMP/key.p12"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/*.apk
+
+  try-android:
+    name: Try the app, ${{ matrix.phone.name }}
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every single game only on request: "Run workflow", or "[every game]" in the commit message.
+        phone: >-
+          ${{ fromJSON((inputs.every_game || contains(github.event.head_commit.message, '[every game]'))
+          && '[{"api":36,"name":"Android 16"},{"api":34,"name":"Android 14"},{"api":30,"name":"Android 11, old web engine"},{"api":36,"name":"every game 1/3","mode":"every 1/3"},{"api":36,"name":"every game 2/3","mode":"every 2/3"},{"api":36,"name":"every game 3/3","mode":"every 3/3"}]'
+          || '[{"api":36,"name":"Android 16"},{"api":34,"name":"Android 14"},{"api":30,"name":"Android 11, old web engine"}]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: android
+          path: out
+      - name: Start an Android ${{ matrix.phone.api }} phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-${{ matrix.phone.api }};google_apis;x86_64"
+          yes | "$tools/sdkmanager" --licenses > /dev/null || true
+          "$tools/sdkmanager" emulator platform-tools "$image" > /dev/null
+          echo no | "$tools/avdmanager" create avd -n phone -k "$image" -d pixel_6 --force
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
+          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done; input keyevent 82'
+      - name: Try it
+        run: node browser/test/android.mjs out/*.apk ${{ matrix.phone.mode }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ strategy.job-index }}
+          path: |
+            shots
+            emulator.log

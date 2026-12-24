@@ -1,0 +1,112 @@
+// The real app on a real Android (an emulator in the workflow, or a phone with USB debugging): real taps, the back key, real packs
+// from the site, no internet, crashes.    node browser/test/android.mjs app.apk [every part/of]
+// Pictures of every step land in the folder "shots".
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+const [apk, every, share] = process.argv.slice(2), ID = 'com.thearcadeshelf.app', PORT = 9333;
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1e8 }).trim(), sh = c => adb('shell', c), quiet = f => { try { return f(); } catch (_) { return ''; } };
+const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, what, ms = 20000) => { const end = Date.now() + ms; for (let last; ;) { try { last = await f(); if (last) return last; } catch (e) { last = e.message; } if (Date.now() > end) throw new Error(`waited for ${what} (${String(last).slice(0, 200)})`); await wait(200); } };
+mkdirSync('shots', { recursive: true });
+let shots = 0; const shot = name => quiet(() => writeFileSync(`shots/${String(++shots).padStart(2, '0')}-${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 })));
+
+// ---------- the pages inside the app, through Chrome's own developer connection ----------
+class Page {
+  constructor(ws) { this.ws = ws; this.n = 0; this.open = new Map(); ws.onmessage = m => { const d = JSON.parse(m.data), f = this.open.get(d.id); if (f) { this.open.delete(d.id); f(d); } }; ws.onclose = () => { for (const f of this.open.values()) f({ error: { message: 'the page is gone' } }); }; }
+  static async at(match) {
+    return until(async () => {
+      const pid = sh(`pidof ${ID}`).split(' ')[0]; adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`);
+      const t = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find(x => x.type === 'page' && x.url.startsWith(match)); if (!t) return null;
+      const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; }); return new Page(ws);
+    }, 'the page ' + match, 30000);
+  }
+  send(method, params = {}) { return new Promise((ok, no) => { const id = ++this.n; this.open.set(id, d => d.error ? no(new Error(d.error.message)) : ok(d.result)); this.ws.send(JSON.stringify({ id, method, params })); setTimeout(() => { if (this.open.delete(id)) no(new Error(method + ' did not answer')); }, 15000); }); }
+  async run(code) { const r = await this.send('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; }
+  until(code, what = code, ms) { return until(() => this.run(code), what, ms); }
+  close() { this.ws.close(); }
+}
+const APP = 'https://app.thearcadeshelf.com/', SITE = 'https://thearcadeshelf.com/';
+const start = (...more) => sh(['am start -W -n', `${ID}/.Main`, ...more].join(' ')), back = () => sh('input keyevent BACK'), stop = () => sh(`am force-stop ${ID}`);
+const state = g => g.run('JSON.stringify(__shelfPlay.state())').then(JSON.parse), pick = 'const card=n=>[...document.querySelectorAll(".card")].find(c=>c.dataset.id===n);';
+const search = (lib, word) => lib.run(`(()=>{const s=document.querySelector('#search');s.value=${JSON.stringify(word)};s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+const online = async on => { quiet(() => sh(`cmd connectivity airplane-mode ${on ? 'disable' : 'enable'}`)); await until(() => { let r = 'no'; try { r = sh('ping -c1 -W2 1.1.1.1 >/dev/null 2>&1 && echo yes || echo no'); } catch (_) { /* no */ } const seen = /mNetworkCapabilities|NOT_SUSPENDED|VALIDATED/.test(sh('dumpsys connectivity | grep -m1 "Active default network"')) || !/none/i.test(sh('dumpsys connectivity | grep -m1 "Active default network"')); return on ? seen : !seen || r === 'no'; }, on ? 'the network' : 'no network', 40000); await wait(1500); };
+const results = []; let bad = 0;
+async function step(name, f) { const t = Date.now(); try { const say = await f(); results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('android.mjs'))?.trim() || ''}`); } }
+
+console.log(`Android ${sh('getprop ro.build.version.release')} (API ${sh('getprop ro.build.version.sdk')}), web engine ${quiet(() => sh('dumpsys webviewupdate')).match(/Current WebView package[^)]*\)?/)?.[0] || '?'}`);
+quiet(() => adb('uninstall', ID)); adb('install', apk); quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); quiet(() => sh('settings put global window_animation_scale 0')); quiet(() => sh('logcat -c'));
+const disk = what => Number(quiet(() => sh(`du -sk /data/data/${ID}/${what}`)).split(/\s/)[0]) || 0;
+start();
+if (Number(sh('getprop ro.build.version.sdk')) < 33) {          // the web engine of an old emulator image never gets updates
+  await step('says so when the web engine is too old', async () => { await until(() => /too old/.test(sh('uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml')), 'the notice', 40000); shot('too-old'); });
+  process.exit(bad ? 1 : 0);
+}
+let lib, game;
+
+if (every === 'every') {
+  // Every game: get it, start it, see it move, pause it, go back.
+  const [part, of] = (share || '1/1').split('/').map(Number); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games', 40000);
+  const all = JSON.parse(await lib.run(`fetch('last/shelf.json').then(r=>r.text())`)).games.filter(g => g.p).filter((_, i) => i % of === part - 1); let moving = 0;
+  for (const g of all) await step(g.id, async () => {
+    await search(lib, g.n.toLowerCase()); await lib.until(`(()=>{${pick}const c=card(${JSON.stringify(g.id)});if(!c)return false;c.click();return true})()`, 'its card');
+    game = await Page.at(SITE + g.p); await game.until('!!window.__shelfPlay && document.readyState==="complete"', 'the page', 40000); await wait(1500);
+    const s = await state(game); if (s.frames > 0) moving++; if (/copied without permission|play the real one/i.test(await game.run('document.body.innerText.slice(0,400)'))) throw new Error('the copy protection does not know the app');
+    back(); await until(async () => (await state(game)).open, 'its menu'); const a = await state(game); await wait(300); const b = await state(game); assert.equal(b.frames, a.frames, 'pause');
+    await game.run('__shelfPlay.menu(),window.shelfHost.postMessage(JSON.stringify({cmd:"leave"}))').catch(() => {}); game.close(); await lib.until('document.querySelector(".over")||document.querySelector(".card")', 'the library');
+    return `${s.frames} pictures`;
+  });
+  console.log(`${all.length} games, ${bad} bad, ${moving} draw by themselves`); process.exit(bad ? 1 : 0);
+}
+
+await step('first start shows the games', async () => { lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games', 40000); await wait(2500); shot('library'); return lib.run('[...document.querySelectorAll(".chip")].length+" chips, "+navigator.userAgent.match(/Chrome.[0-9.]+/)[0]'); });
+await step('a tap gets the game and starts it', async () => {
+  await search(lib, 'floppy'); await wait(700);
+  const [x, y, r] = await lib.run('(()=>{const r=document.querySelector(".card").getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/3,devicePixelRatio]})()'), [left, top] = sh('uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml').match(/class="android.webkit.WebView"[^>]*bounds="\[(\d+),(\d+)\]/).slice(1).map(Number), t = Date.now();
+  sh(`input tap ${Math.round(left + x * r)} ${Math.round(top + y * r)}`); game = await Page.at(SITE + 'floppybird/floppybird'); await game.until('!!window.__shelfPlay&&__shelfPlay.state().frames>5', 'moving pictures'); const ms = Date.now() - t; await wait(1200); shot('game');
+  assert.ok(!/copied without/.test(await game.run('document.body.innerText'))); assert.equal(await game.run('innerHeight*devicePixelRatio>screen.height*devicePixelRatio*.9'), true, 'it fills the screen'); return `${ms} ms from the tap to moving pictures, download included`;
+});
+await step('the back key opens the menu and the game stands still', async () => {
+  await game.run('window.mark=7'); back(); await until(async () => (await state(game)).open, 'the menu'); await wait(400); shot('menu'); const a = await state(game); await wait(700); assert.equal((await state(game)).frames, a.frames);
+  back(); await until(async () => !(await state(game)).open, 'the menu to close'); await until(async () => (await state(game)).frames > a.frames, 'the game to go on');
+});
+await step('back to the shelf and on again, as it was', async () => {
+  back(); await until(async () => (await state(game)).open, 'the menu'); sh('input keyevent DPAD_UP'); await wait(150); sh('input keyevent ENTER');       // up from the first line is the last one: Back to the shelf
+  await until(async () => (await state(game)).paused && !(await state(game)).open, 'leaving'); await search(lib, ''); await lib.until('document.querySelector(".over")?.textContent==="STILL OPEN"', 'the library'); await wait(700); shot('still-open'); assert.ok((await state(game)).paused);
+  await lib.run('document.querySelector(".go").click()'); await until(async () => !(await state(game)).paused, 'the game to go on'); assert.equal(await game.run('window.mark'), 7);
+});
+await step('another app in front: the game waits with its menu', async () => { sh('input keyevent HOME'); await wait(1500); start(); await until(async () => (await state(game)).open, 'the menu'); back(); await until(async () => !(await state(game)).open, 'closing'); });
+await step('a picture the game makes lands in the gallery', async () => {
+  await game.run('(()=>{const c=document.createElement("canvas");c.width=c.height=64;c.getContext("2d").fillRect(9,9,40,40);const a=document.createElement("a");a.href=c.toDataURL();a.download="shelf test.png";a.click()})()');
+  await until(() => /shelf test/.test(quiet(() => sh('ls "/sdcard/Pictures/Arcade Shelf/"'))), 'the file'); shot('saved');
+});
+await step('the home link of a game leads to the library', async () => { await game.run('location.href="../index.html"').catch(() => {}); await lib.until('!document.hidden||document.querySelector(".over")?.textContent==="STILL OPEN"', 'the library'); await wait(400); assert.equal(await game.run('location.pathname'), '/floppybird/floppybird'); });
+await step('get every game', async () => {
+  await lib.run('scrollTo(0,0)'); const t = Date.now(); await lib.until('(()=>{const b=[...document.querySelectorAll("#device button")].find(b=>/Get all/.test(b.textContent));if(b)b.click();return !!b})()', 'the button'); await wait(2500); shot('saving');
+  await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 240000); const s = (Date.now() - t) / 1000; await wait(500); shot('all-here');
+  const n = Number(sh(`ls /data/data/${ID}/no_backup/packs | grep -c zip`)); assert.ok(n >= 117, n + ' packs'); return `${n} packs in ${s.toFixed(0)} s, ${(disk('no_backup/packs') / 1024).toFixed(1)} MB on disk, ${sh(`ls /data/data/${ID}/no_backup/kept | wc -l`)} files from other sites`;
+});
+await step('without internet, after a restart', async () => {
+  await online(false); stop(); start(); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games'); assert.equal(await lib.run('navigator.onLine'), false); await wait(1200); shot('offline');
+  assert.equal(await lib.run('[...document.querySelectorAll(".card img")].filter(i=>i.complete&&!i.naturalWidth).length'), 0, 'pictures'); await search(lib, 'shatter'); await wait(300); await lib.run('document.querySelector(".card").click()');
+  game = await Page.at(SITE + 'shatter/shatter'); await game.until('!!window.__shelfPlay&&document.readyState==="complete"', 'the game'); await wait(2500); shot('offline-game');
+  return game.run('document.fonts.ready.then(()=>[...document.fonts].filter(f=>f.status==="loaded").length+" fonts loaded, "+__shelfPlay.state().frames+" pictures")');
+});
+await step('a crash of the web engine brings the library back', async () => { game.send('Page.crash').catch(() => {}); await wait(2500); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>3', 'the library'); await wait(600); shot('after-crash'); const said = await lib.run('document.querySelector("#toast").textContent'); assert.match(said, /stopped by itself/); await online(true); });
+await step('an address shared from another browser becomes a game', async () => {
+  start(`-a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://example.com/'`); await lib.until('document.querySelector("#sheet").open', 'the sheet'); assert.equal(await lib.run('document.querySelector("#sheet input").value'), 'https://example.com/'); shot('add'); await lib.run('[...document.querySelectorAll("#sheet button")].find(b=>/Add and play/.test(b.textContent)).click()');
+  game = await Page.at('https://example.com/'); await game.until('!!window.__shelfPlay', 'the play layer'); back(); await until(async () => (await state(game)).open, 'the menu'); await wait(300); shot('web-game');
+  await game.run('shelfHost.postMessage(JSON.stringify({cmd:"file",name:"evil.png",type:"image/png",data:"AAAA"}))'); await wait(800); assert.ok(!/evil/.test(quiet(() => sh('ls "/sdcard/Pictures/Arcade Shelf/"'))), 'other sites cannot store files'); await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))');
+});
+await step('kid mode', async () => {
+  await lib.until('!document.hidden'); await lib.run('document.querySelector("#settings").click()'); await lib.run('[...document.querySelectorAll(".set")].find(b=>/Kid mode/.test(b.textContent)).click()'); await wait(300); shot('kid-setup');
+  await lib.run('(()=>{const [a,b]=document.querySelectorAll("#sheet input[type=password]");a.value=b.value="2468";[...document.querySelectorAll("#sheet button")].find(b=>/Turn on/.test(b.textContent)).click()})()'); await lib.until('document.body.classList.contains("kids")', 'kid mode'); await wait(1200); shot('kid-mode');
+  stop(); start(`-a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://example.com/'`); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>3', 'the games'); await wait(500); assert.equal(await lib.run('document.querySelector("#sheet").open'), false, 'nothing can be added'); assert.ok(await lib.run('document.body.classList.contains("kids")'), 'still on');
+  const n = await lib.run('document.querySelectorAll("#grid .card").length'); start('-a play --es id hooked'); await wait(1200); assert.equal(await lib.run('document.querySelector("#sheet").open||document.hidden'), false, 'a game that is not allowed does not start'); return `${n} games`;
+});
+await step('swipes: near the top they open the menu, lower they belong to the game', async () => {
+  quiet(() => sh('cmd overlay enable com.android.internal.systemui.navbar.gestural')); await wait(2500); await lib.run('document.querySelector("#grid .card").click()'); await wait(3500); const id = await lib.run('document.querySelector("#grid .card").dataset.id'); game = await Page.at(SITE); await game.until('!!window.__shelfPlay', 'the game ' + id); await wait(1500);
+  const [w, h] = sh('wm size').match(/(\d+)x(\d+)\s*$/).slice(1).map(Number), swipe = y => sh(`input swipe 2 ${Math.round(h * y)} ${Math.round(w * .6)} ${Math.round(h * y)} 120`);
+  swipe(.7); await wait(900); const low = (await state(game)).open; swipe(.2); await wait(900); const high = (await state(game)).open; shot('swipe'); assert.deepEqual([low, high], [false, true]);
+});
+const log = quiet(() => sh('logcat -d')); const crash = log.match(/FATAL EXCEPTION[\s\S]{0,1500}/g) || []; for (const c of crash) if (c.includes(ID)) { bad++; console.log('BAD  the app itself crashed:\n' + c); }
+console.log(bad ? `${bad} bad` : `all ${results.length} fine`); process.exit(bad ? 1 : 0);

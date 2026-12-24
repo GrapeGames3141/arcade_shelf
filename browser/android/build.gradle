@@ -1,0 +1,51 @@
+// The Android app. Build it with: gradle assembleRelease      (see ../README.md)
+plugins { id 'com.android.application' version '8.13.2' }
+
+// The permanent key signs the app when this names its file. Without it the build is a test build with a throwaway key,
+// which cannot update an installed app. The file itself is the secret, so its password is no secret.
+def key = System.getenv('SHELF_KEY_FILE')
+
+android {
+    namespace 'com.thearcadeshelf.app'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+    defaultConfig {
+        applicationId 'com.thearcadeshelf.app'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+    }
+    // The library screen and the play layer that come with the app. Newer ones arrive from the site like a game does.
+    sourceSets.main.assets.srcDirs = ['../shelf']
+    signingConfigs {
+        if (key) permanent {
+            storeFile file(key)
+            storePassword 'arcade-shelf'
+            keyAlias 'arcade-shelf'
+            keyPassword 'arcade-shelf'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig key ? signingConfigs.permanent : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    dependenciesInfo { includeInApk false }
+    packaging { resources.excludes += ['kotlin/**', 'META-INF/*.version', 'META-INF/androidx/**', 'DebugProbesKt.bin'] }
+    lint {
+        abortOnError true
+        checkReleaseBuilds true
+        // Checked once at the start (Main.tooOld), and back works in both ways.
+        disable 'RequiresFeature', 'GestureBackNavigation', 'UnusedAttribute', 'SetJavaScriptEnabled', 'OldTargetApi', 'GradleDependency', 'AndroidGradlePluginVersion'
+    }
+}
+
+dependencies { implementation 'androidx.webkit:webkit:1.18.0' }

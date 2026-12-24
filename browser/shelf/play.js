@@ -10,13 +10,22 @@
  *
  * The app talks to it through window.__shelfPlay and sets window.__shelfCfg just before this file:
  *   {name, kind:'android'|'desktop', sharp:'auto'|'sharp'|'fast', fps:bool, keys:[...], move:0..3, pad:bool, kids:bool,
- *    hz:highest screen speed, rate:chosen screen speed, tip:bool, own:bool}
+ *    hz:highest screen speed, rate:chosen screen speed, tip:bool, own:bool, swipe:bool (Android: gestures, no buttons)}
  */
 (() => {
   'use strict';
   if (window.__shelfPlay || window.top !== window.self) return;
   const cfg = Object.assign({ name: '', kind: 'desktop', sharp: 'auto', fps: false, keys: [], move: 1, pad: false, kids: false, hz: 60, rate: 0, tip: false, own: true }, window.__shelfCfg || {});
   try { delete window.__shelfCfg; } catch (_) { /* not important */ }
+  // Settings changed in the menu must survive "Start again", which loads the page anew with the first settings.
+  const CHANGED = '__shelf-set';
+  try { Object.assign(cfg, JSON.parse(sessionStorage.getItem(CHANGED) || '{}')); } catch (_) { /* no storage */ }
+  function prefer(key, value) {
+    cfg[key] = value; tell({ cmd: 'pref', key, value });
+    try { sessionStorage.setItem(CHANGED, JSON.stringify({ sharp: cfg.sharp, fps: cfg.fps, rate: cfg.rate })); } catch (_) { /* no storage */ }
+  }
+  // The app keeps the games itself. The site's offline worker would only store them a second time.
+  if (cfg.own && window.ServiceWorkerContainer) ServiceWorkerContainer.prototype.register = function register() { return Promise.reject(new DOMException('The app keeps this game itself', 'NotSupportedError')); };
   const tell = message => {
     try {
       const text = JSON.stringify(message);
@@ -173,10 +182,10 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
     const list = [
       { text: 'Continue', main: true, go: close },
       { text: 'Start again', go: () => { close(); location.reload(); } },
-      { text: 'Picture', value: SHARP[cfg.sharp] + (shown() < real() ? ` (${+shown().toFixed(2)} of ${+real().toFixed(2)})` : ''), go: () => { const all = Object.keys(SHARP); sharpness(all[(all.indexOf(cfg.sharp) + 1) % all.length]); tell({ cmd: 'pref', key: 'sharp', value: cfg.sharp }); } },
+      { text: 'Picture', value: SHARP[cfg.sharp] + (shown() < real() ? ` (${+shown().toFixed(2)} of ${+real().toFixed(2)})` : ''), go: () => { const all = Object.keys(SHARP); sharpness(all[(all.indexOf(cfg.sharp) + 1) % all.length]); prefer('sharp', cfg.sharp); } },
     ];
-    if (cfg.hz > 65) list.push({ text: 'Screen speed', value: cfg.rate === 60 ? '60, saves battery' : `Up to ${Math.round(cfg.hz)}`, go: () => { cfg.rate = cfg.rate === 60 ? 0 : 60; tell({ cmd: 'pref', key: 'rate', value: cfg.rate }); } });
-    list.push({ text: 'Speed counter', value: cfg.fps ? 'On' : 'Off', go: () => { cfg.fps = !cfg.fps; meter(); tell({ cmd: 'pref', key: 'fps', value: cfg.fps }); } });
+    if (cfg.hz > 65) list.push({ text: 'Screen speed', value: cfg.rate === 60 ? '60, saves battery' : `Up to ${Math.round(cfg.hz)}`, go: () => prefer('rate', cfg.rate === 60 ? 0 : 60) });
+    list.push({ text: 'Speed counter', value: cfg.fps ? 'On' : 'Off', go: () => { prefer('fps', !cfg.fps); meter(); } });
     list.push({ text: cfg.kids ? 'Back to my games' : 'Back to the shelf', go: leave });
     return list;
   }
@@ -334,7 +343,7 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
   });
   const begin = () => {
     if (cfg.fps) meter();
-    if (cfg.tip) tip(cfg.kind === 'android' ? 'Swipe back for the menu' : 'F10 opens the menu');
+    if (cfg.tip) tip(cfg.kind === 'desktop' ? 'F10 opens the menu' : cfg.swipe ? 'For the menu, swipe in from the side, near the top' : 'Back opens the menu', 4500);
     wakePads();
     tell({ cmd: 'ready' });
   };

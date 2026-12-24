@@ -21,7 +21,7 @@
   const game = id => games().find(g => g.id === id);
   const allowed = g => !lib.kid.on || lib.kid.allow.includes(g.id);
   const place = () => shell.kind !== 'android' ? 'this computer' : Math.min(screen.width, screen.height) >= 600 ? 'this tablet' : 'this phone';
-  const picture = g => { const i = make('img'); i.alt = ''; i.loading = 'lazy'; i.decoding = 'async'; i.src = have[g.id] ? `pack/${g.id}/card.webp?v=${have[g.id]}` : 'net/' + (g.img || ''); return i; };
+  const picture = g => { const i = make('img'); i.alt = ''; i.loading = 'lazy'; i.decoding = 'async'; i.src = have[g.id] ? `pack/${g.id}/card.webp?v=${have[g.id]}` : `net/${g.img || ''}${/\?/.test(g.img || '') ? '&' : '?'}pv=${g.v || ''}`; return i; };
   const letter = g => { const d = make('div', 'letter', g.n.trim()[0].toUpperCase()); let h = 0; for (const c of g.url || g.n) h = (h * 31 + c.charCodeAt(0)) % 360; d.style.setProperty('--c1', `hsl(${h} 45% 38%)`); d.style.setProperty('--c2', `hsl(${(h + 50) % 360} 50% 20%)`); return d; };
   const face = g => g.c === 'web' ? letter(g) : picture(g);
   const kindName = c => c === 'web' ? 'From the web' : list.names[c] || c;
@@ -202,6 +202,7 @@
     if (g.c === 'web') row.append(button('soft', 'Remove', () => { lib.web = lib.web.filter(w => w.id !== id); lib.recent = lib.recent.filter(x => x !== id); save(); sheet.close(); draw(); }));
     else if (have[id]) row.append(button('soft', 'Remove from ' + place(), () => { send({ cmd: 'drop', id }); sheet.close(); toast('Removed. Your progress in the game stays.'); }));
     else row.append(button('soft', 'Save for later · ' + size(g.z), () => { want(id); sheet.close(); }));
+    if (shell.pins && !lib.kid.on && have[id]) row.append(button('soft', 'Put on home screen', () => send({ cmd: 'pin', id, name: g.n })));
     box.append(row);
     const facts = [g.v && have[id] ? `Uses ${size(g.z)} on ${place()}` : '', g.pad ? 'Has its own controller support' : '', g.mp ? 'Playing together needs internet' : ''].filter(Boolean);
     if (facts.length) box.append(make('p', '', make('br'), facts.join(' · ')));
@@ -339,7 +340,7 @@
   }
 
   // ---------- the list of games, and updates ----------
-  let checked = 0;
+  let checked = 0, first = '';
   const get = async where => { const r = await fetch(where, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); };
   async function refresh(loud) {
     try { const l = await get('net/packs/shelf.json'); if (!l || l.v !== 1 || !Array.isArray(l.games)) return; checked = Date.now(); list = l; draw(); update(); }
@@ -359,8 +360,10 @@
       if (m.lib) { lib = { ...lib, ...m.lib, set: { ...lib.set, ...(m.lib.set || {}) }, kid: { ...lib.kid, ...(m.lib.kid || {}) } }; }
       ready = true; lib.seen++;
       try { list = await get('last/shelf.json'); } catch (_) { /* the very first start */ }
-      draw(); if (lib.kid.on) send({ cmd: 'stay', on: !!lib.kid.stay }); refresh(); save();
+      draw(); if (lib.kid.on) send({ cmd: 'stay', on: !!lib.kid.stay }); refresh(); save(); if (first) { const id = first; first = ''; play(id); }
     },
+    // A game's own icon on the home screen was tapped.
+    launch(m) { if (ready && list.games.length) play(m.id); else first = m.id; },
     part(m) { const j = jobs.get(m.id); if (j) { j.n = m.n; const p = Math.round(100 * m.n / (j.of || 1)) + '%'; document.querySelectorAll(`.card[data-id="${CSS.escape(m.id)}"] .load i`).forEach(i => i.style.setProperty('--p', p)); if (batch) deviceBar(); } },
     async got(m) {
       have[m.id] = m.v; const j = jobs.get(m.id), g = game(m.id); if (!j) return;
