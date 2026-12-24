@@ -76,6 +76,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"   # else the two tools look in different folders
+          mkdir -p "$ANDROID_AVD_HOME"
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           image="system-images;android-${{ matrix.phone.api }};google_apis;x86_64"
           yes | "$tools/sdkmanager" --licenses > /dev/null || true
@@ -83,7 +85,9 @@ jobs:
           echo no | "$tools/avdmanager" create avd -n phone -k "$image" -d pixel_6 --force
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
-          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done; input keyevent 82'
+          sleep 5
+          kill -0 $! || { cat emulator.log; exit 1; }
+          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done; input keyevent 82' || { tail -50 emulator.log; exit 1; }
       - name: Try it
         run: node browser/test/android.mjs out/*.apk ${{ matrix.phone.mode }}
       - if: always()
