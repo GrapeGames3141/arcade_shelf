@@ -167,7 +167,7 @@
       kids.push(button('soft', 'Stop', stopAll)); const bar = make('div', 'bar', make('i')); bar.firstChild.style.width = Math.min(100, 100 * n / (batch.of || 1)) + '%'; kids.push(bar);
     } else if (away.length) {
       if (here.length) say.append(make('b', '', `${here.length} of ${mine.length} games`), ` are on ${place()} and work without internet.`);
-      else say.append(make('b', '', 'Tap a game to play.'), ` It stays on ${place()} and then works without internet.`);
+      else say.append(make('b', '', (shell.kind === 'android' ? 'Tap' : 'Click') + ' a game to play.'), ` It stays on ${place()} and then works without internet.`);
       const little = mine.filter(g => g.c === 'kids' && !have[g.id]);
       kids.push(button('soft', `Get all · ${size(left)}`, () => wantAll(mine.map(g => g.id))));
       if (little.length && little.length < away.length && !lib.kid.on) kids.push(button('soft', `Kids games · ${size(little.reduce((s, g) => s + g.z, 0))}`, () => wantAll(little.map(g => g.id))));
@@ -222,6 +222,7 @@
     const here = list.games.filter(g => have[g.id]), used = here.reduce((n, g) => n + g.z, 0);
     show(make('div', 'in', make('h2', '', 'Settings'),
       line('Picture', SHARP[s.sharp][1], SHARP[s.sharp][0], again(() => { const all = Object.keys(SHARP); s.sharp = all[(all.indexOf(s.sharp) + 1) % 3]; })),
+      shell.kind === 'desktop' ? line('Full screen', 'Also F11. In a game, F10 or holding Esc opens the menu', 'Switch', () => send({ cmd: 'full' })) : null,
       shell.hz > 65 ? line('Screen speed', s.rate === 60 ? 'Saves battery' : 'The smoothest your screen can do', s.rate === 60 ? '60' : `Up to ${Math.round(shell.hz)}`, again(() => { s.rate = s.rate === 60 ? 0 : 60; })) : null,
       line('Speed counter', 'Shows pictures per second while you play', s.fps ? 'On' : 'Off', again(() => { s.fps = !s.fps; })),
       line('Keep games up to date', 'Only games that changed are downloaded', s.auto ? 'On' : 'Off', again(() => { s.auto = !s.auto; if (s.auto) update(); })),
@@ -319,6 +320,7 @@
     if (best) { best.focus({ preventScroll: true }); best.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   }
   addEventListener('keydown', e => {
+    if (e.key === 'F11' && shell.kind === 'desktop') { e.preventDefault(); if (!e.repeat) send({ cmd: 'full' }); return; }
     const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return;
     const typing = e.target.matches && e.target.matches('input:not([type=checkbox])'); if (typing && d[0]) return;
     e.preventDefault(); walk(...d);

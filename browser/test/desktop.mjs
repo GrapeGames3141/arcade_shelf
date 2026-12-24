@@ -1,0 +1,147 @@
+// The real program on Windows, Mac or Linux: real keys, real clicks, real packs from the site, no internet, crashes.
+//   node browser/test/desktop.mjs path/to/arcade-shelf [every part/of]
+// The program runs scripts that it gets on its standard input (SHELF_TEST in browser/desktop/src/main.rs). Its data lands in
+// a new empty folder, pictures of every step in the folder "shots".
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+const [program, every, share] = process.argv.slice(2), WIN = process.platform === 'win32', MAC = process.platform === 'darwin', LINUX = !WIN && !MAC;
+const home = mkdtempSync(join(tmpdir(), 'shelf-')), data = join(home, 'data'), quiet = f => { try { return f(); } catch (_) { return ''; } }, wait = ms => new Promise(r => setTimeout(r, ms));
+const sh = (cmd, ...a) => execFileSync(cmd, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(), power = code => sh('powershell', '-NoProfile', '-Command', code);
+const until = async (f, what, ms = 20000) => { const end = Date.now() + ms; for (let last; ;) { try { last = await f(); if (last) return last; } catch (e) { last = e.message; } if (Date.now() > end) throw new Error(`waited for ${what} (${String(last).slice(0, 200)})`); await wait(100); } };
+mkdirSync('shots', { recursive: true });
+let shots = 0; const shot = name => {
+  const file = join('shots', `${String(++shots).padStart(2, '0')}-${name}.png`);
+  try { if (LINUX) sh('import', '-window', 'root', file); else if (MAC) sh('screencapture', '-x', file); else power(`Add-Type -A System.Windows.Forms,System.Drawing;$b=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$i=New-Object Drawing.Bitmap $b.Width,$b.Height;[Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size);$i.Save('${join(process.cwd(), file)}')`); } catch (e) { console.log('no picture: ' + String(e.message).split('\n')[0]); }
+};
+
+// ---------- the program, and the pages inside it ----------
+let app = null, seen = [], n = 0; const asked = new Map();
+function start(more = {}, ...args) {
+  const env = { ...process.env, SHELF_TEST: '1', SHELF_DATA: data, ...more }; env[WIN ? 'USERPROFILE' : 'HOME'] = home; if (WIN) env.LOCALAPPDATA ||= home;
+  const p = app = spawn(program, args, { env, stdio: ['pipe', 'pipe', 'inherit'] }); p.on('exit', code => { p.over = code ?? 'killed'; }); p.stdin.on('error', () => {});
+  createInterface({ input: p.stdout }).on('line', line => {
+    seen.push(line); const m = line.match(/^(library|game) (\{.*)$/); if (!m || process.env.SHOW && console.log('     ' + line.slice(0, 200))) return;
+    const d = quiet(() => JSON.parse(m[2])); if (d && d.cmd === 'test' && asked.has(d.n)) { asked.get(d.n)(d); asked.delete(d.n); }
+  });
+}
+// Close the window as a person would. "Hard" is a power cut.
+const stop = async hard => {
+  const p = app; if (!p || p.over !== undefined) return; hard ? p.kill('SIGKILL') : p.stdin.write('close\n');
+  await until(() => p.over !== undefined, 'the end of the program', 10000).catch(e => { p.kill('SIGKILL'); throw e; }); await wait(WIN ? 1500 : 300);
+};
+class Page {
+  constructor(which) { this.which = which; }
+  run(code, ms = 15000) {
+    return new Promise((ok, no) => {
+      const id = ++n; asked.set(id, d => d.bad ? no(new Error(d.bad)) : ok(d.v)); setTimeout(() => { if (asked.delete(id)) no(new Error(this.which + ' did not answer')); }, ms);
+      app.stdin.write(`${this.which} (async()=>(${code}))().then(v=>ipc.postMessage(JSON.stringify({cmd:'test',n:${id},v:v===undefined?null:v})),e=>ipc.postMessage(JSON.stringify({cmd:'test',n:${id},bad:String(e&&e.stack||e)})))\n`.replace(/\n(?=.)/g, ' '));
+    });
+  }
+  until(code, what = code, ms) { return until(() => this.run(code, 3000), what, ms); }
+}
+const lib = new Page('library'), game = new Page('game');
+const at = path => game.until(`location.pathname.startsWith(${JSON.stringify(path)})&&!!window.__shelfPlay&&document.readyState==='complete'`, 'the page ' + path, 40000);
+const state = () => game.run('__shelfPlay.state()'), search = word => lib.run(`(()=>{const s=document.querySelector('#search');s.value=${JSON.stringify(word)};s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+const games = () => lib.until('document.querySelectorAll(".card").length>10', 'the games', 40000), front = () => lib.until('!document.hidden', 'the library in front');
+
+// ---------- a real keyboard and mouse ----------
+const KEYS = { F10: [0x79, 109], F11: [0x7A, 103], Escape: [0x1B, 53], Up: [0x26, 126], Return: [0x0D, 36] };
+const USER32 = `$u=Add-Type -PassThru -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k,byte s,uint f,System.UIntPtr e);[DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);[DllImport("user32.dll")] public static extern void mouse_event(uint f,int x,int y,uint d,System.UIntPtr e);[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();';[void]$u::SetProcessDPIAware();$z=[UIntPtr]::Zero;`;
+function key(name, hold = 40) {
+  const [win, mac] = KEYS[name];
+  if (LINUX) { sh('xdotool', 'keydown', name); execFileSync('sleep', [String(hold / 1000)]); sh('xdotool', 'keyup', name); }
+  else if (WIN) power(`${USER32}$u::keybd_event(${win},0,0,$z);Start-Sleep -Milliseconds ${hold};$u::keybd_event(${win},0,2,$z)`);
+  else sh('osascript', '-e', hold > 100 ? `tell application "System Events"\nkey down ${mac}\ndelay ${hold / 1000}\nkey up ${mac}\nend tell` : `tell application "System Events" to key code ${mac}`);
+}
+async function click(page, code) {
+  const [x, y] = await page.run(`(()=>{const r=(${code}).getBoundingClientRect(),d=${MAC ? 1 : 'devicePixelRatio'},left=screenX+(outerWidth-innerWidth)/2,top=screenY+outerHeight-innerHeight;return [r.x+r.width/2,r.y+r.height/3].map((v,i)=>Math.round((v+(${LINUX}?0:0)+(i?top:left))*d))})()`);
+  if (LINUX) sh('xdotool', 'mousemove', String(x), String(y), 'click', '1');
+  else if (WIN) power(`${USER32}[void]$u::SetCursorPos(${x},${y});Start-Sleep -Milliseconds 60;$u::mouse_event(2,0,0,0,$z);Start-Sleep -Milliseconds 40;$u::mouse_event(4,0,0,0,$z)`);
+  else sh('osascript', '-e', `tell application "System Events" to click at {${x}, ${y}}`);
+}
+// The processes of the web engine that belong to the program, with their memory in MB.
+function engines() {
+  if (WIN) return JSON.parse(power(`$all=Get-CimInstance Win32_Process;$ids=@(${app.pid});do{$n=$ids.Count;$ids+=@($all|?{$ids -contains $_.ParentProcessId -and $ids -notcontains $_.ProcessId}|%{$_.ProcessId})}while($ids.Count -gt $n);ConvertTo-Json @($all|?{$ids -contains $_.ProcessId}|%{@{pid=$_.ProcessId;name=$_.Name;kind=[string]($_.CommandLine -replace '.*--type=([a-z-]+).*','$1');mb=[math]::Round($_.WorkingSetSize/1MB);born=$_.CreationDate.Ticks}})`) || '[]');
+  const all = sh('ps', '-axo', 'pid=,ppid=,rss=,comm=').split('\n').map(l => l.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/)).filter(Boolean).map(m => ({ pid: +m[1], parent: +m[2], mb: Math.round(m[3] / 1024), name: m[4] }));
+  const mine = new Set([app.pid]); for (let more = true; more;) { more = false; for (const p of all) if (mine.has(p.parent) && !mine.has(p.pid)) { mine.add(p.pid); more = true; } }
+  return all.filter(p => mine.has(p.pid) || MAC && /com\.apple\.WebKit/.test(p.name)).map(p => ({ ...p, kind: /WebProc|WebContent/.test(p.name) ? 'renderer' : '', born: p.pid }));
+}
+
+const results = []; let bad = 0;
+async function step(name, f) { const t = Date.now(); try { const say = await f(); results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('desktop.mjs'))?.trim() || ''}\n     last messages: ${seen.slice(-6).map(l => l.slice(0, 160)).join('\n                    ')}`); } }
+const end = async () => { await stop(); console.log(bad ? `${bad} bad` : `all ${results.length} fine`); process.exit(bad ? 1 : 0); };
+const began = Date.now(); start();
+
+if (every === 'every') {
+  // Every game: get it, start it, see it move, pause it, go back.
+  const [part, of] = (share || '1/1').split('/').map(Number); await games();
+  const all = JSON.parse(await lib.run(`fetch('last/shelf.json').then(r=>r.text())`)).games.filter(g => g.p).filter((_, i) => i % of === part - 1); let moving = 0;
+  for (const g of all) await step(g.id, async () => {
+    if (app.over !== undefined) { start(); await games(); }
+    await lib.run(`shelf.on({ev:'launch',id:${JSON.stringify(g.id)}})`); await at('/' + g.p); await wait(1500);
+    const s = await state(); if (s.frames > 0) moving++; if (/copied without permission|play the real one/i.test(await game.run('document.body.innerText.slice(0,400)'))) throw new Error('the copy protection does not know the app');
+    await game.run('__shelfPlay.menu()'); const a = await state(); await wait(300); const b = await state(); assert.ok(b.open); assert.equal(b.frames, a.frames, 'pause');
+    await game.run(`(__shelfPlay.menu(),ipc.postMessage('{"cmd":"leave"}'))`); await front(); return `${s.frames} pictures`;
+  });
+  console.log(`${all.length} games, ${moving} draw by themselves`); await end();
+}
+
+await step('first start shows the games', async () => { await games(); const ms = Date.now() - began; await wait(1500); shot('library'); return `${ms} ms, ${await lib.run('navigator.userAgent')}`; });
+await step('a click gets the game and starts it', async () => {
+  await search('floppy'); await wait(600); const t = Date.now(); await click(lib, 'document.querySelector(".card")'); await at('/floppybird/floppybird'); await game.until('__shelfPlay.state().frames>5', 'moving pictures'); const ms = Date.now() - t; await wait(1200); shot('game');
+  assert.ok(!/copied without/.test(await game.run('document.body.innerText'))); return `${ms} ms from the click to moving pictures, download included; ${await game.run('location.origin+", secure "+isSecureContext')}`;
+});
+await step('F10 opens the menu and the game stands still', async () => {
+  await game.run('window.mark=7'); key('F10'); await until(async () => (await state()).open, 'the menu'); await wait(300); shot('menu'); const a = await state(); await wait(700); assert.equal((await state()).frames, a.frames);
+  key('F10'); await until(async () => !(await state()).open, 'the menu to close'); await until(async () => (await state()).frames > a.frames, 'the game to go on');
+});
+await step('holding Escape does the same', async () => { key('Escape', 1000); await until(async () => (await state()).open, 'the menu'); key('Escape'); await until(async () => !(await state()).open, 'closing'); });
+await step('F11 fills the screen', async () => {
+  const small = await game.run('[innerWidth,innerHeight]'); key('F11'); await game.until('innerWidth>=screen.width-1&&innerHeight>=screen.height-1', 'the full screen'); await wait(800); shot('full'); key('F11'); await game.until(`innerHeight<=${small[1] + 2}`, 'the window'); return small.join('×');
+});
+await step('the full screen button of a game', async () => {
+  await game.run(`(()=>{const b=document.createElement('button');b.id='tryfull';b.style='position:fixed;left:40%;top:40%;width:20%;height:20%;z-index:99999';b.onclick=()=>document.documentElement.requestFullscreen();document.body.append(b)})()`); const small = await game.run('innerHeight');
+  await click(game, 'document.querySelector("#tryfull")'); await game.until('!!document.fullscreenElement&&innerHeight>=screen.height-1', 'the full screen'); await wait(800); await game.run('document.exitFullscreen()'); await game.until(`innerHeight<=${small + 2}`, 'the window again'); await game.run('document.querySelector("#tryfull").remove()');
+});
+await step('a game can catch the mouse', async () => {
+  await game.run(`(()=>{const b=document.createElement('button');b.id='trylock';b.style='position:fixed;left:40%;top:40%;width:20%;height:20%;z-index:99999';b.onclick=()=>b.requestPointerLock();document.body.append(b)})()`); await wait(500);
+  await click(game, 'document.querySelector("#trylock")'); await game.until('!!document.pointerLockElement', 'the mouse', 5000); await game.run('document.exitPointerLock(),document.querySelector("#trylock").remove()');
+});
+await step('back to the shelf and on again, as it was', async () => {
+  await wait(300); key('F10'); await until(async () => (await state()).open, 'the menu'); key('Up'); await wait(150); key('Return');       // up from the first line is the last one: Back to the shelf
+  await front(); await search(''); await lib.until('document.querySelector(".over")?.textContent==="STILL OPEN"', 'the library'); await wait(500); shot('still-open'); assert.ok((await state()).paused);
+  await lib.run('document.querySelector(".go").click()'); await until(async () => !(await state()).paused, 'the game to go on'); assert.equal(await game.run('window.mark'), 7);
+});
+await step('a picture the game makes lands in Downloads', async () => {
+  await game.run('(()=>{const c=document.createElement("canvas");c.width=c.height=64;c.getContext("2d").fillRect(9,9,40,40);const a=document.createElement("a");a.href=c.toDataURL();a.download="shelf test.png";document.body.append(a);a.click()})()');
+  const file = join(home, 'Downloads', 'shelf test.png'); await until(() => existsSync(file) && statSync(file).size > 60, 'the file', 8000);
+});
+await step('the home link of a game leads to the library', async () => { await game.run('(location.href="../index.html",1)').catch(() => {}); await front(); await wait(400); assert.equal(await game.run('location.pathname'), '/floppybird/floppybird'); });
+await step('get every game', async () => {
+  const t = Date.now(); await lib.until('(()=>{const b=[...document.querySelectorAll("#device button")].find(b=>/Get all/.test(b.textContent));if(b)b.click();return !!b})()', 'the button'); await wait(1500); shot('saving');
+  await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 240000); const s = (Date.now() - t) / 1000, packs = readdirSync(join(data, 'packs')).filter(f => f.endsWith('.zip')); assert.ok(packs.length >= 117, packs.length + ' packs');
+  return `${packs.length} packs in ${s.toFixed(0)} s, ${(packs.reduce((sum, f) => sum + statSync(join(data, 'packs', f)).size, 0) / 1048576).toFixed(1)} MB on disk, ${readdirSync(join(data, 'kept')).length} files from other sites`;
+});
+await step('after a restart, with the site out of reach', async () => {
+  await stop(); start({ HTTPS_PROXY: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9', ALL_PROXY: 'http://127.0.0.1:9', all_proxy: 'http://127.0.0.1:9', NO_PROXY: '', no_proxy: '' }, 'shatter'); await at('/shatter/shatter'); await wait(2500); shot('offline-game');
+  const said = await game.run('document.fonts.ready.then(()=>[...document.fonts].filter(f=>f.status==="loaded").length+" fonts loaded, "+__shelfPlay.state().frames+" pictures")'); await game.run(`ipc.postMessage('{"cmd":"leave"}')`); await front(); await lib.run('document.querySelector("#search").blur()'); await wait(800); shot('offline');
+  assert.equal(await lib.run('[...document.querySelectorAll(".card img")].filter(i=>i.complete&&!i.naturalWidth).length'), 0, 'pictures'); return said;
+});
+await step('memory', async () => { await lib.run(`shelf.on({ev:'launch',id:'floppybird'})`); await at('/floppybird'); await wait(3000); const all = engines(); return `${all.reduce((s, p) => s + p.mb, 0)} MB in ${all.length} processes: ${all.map(p => `${p.name.split(/[\\/]/).pop()}${p.kind && WIN ? ' ' + p.kind : ''} ${p.mb}`).join(', ')}`; });
+await step('a crash of the web engine brings the library back', async () => {
+  const last = engines().filter(p => p.kind === 'renderer').sort((a, b) => a.born - b.born).pop(); assert.ok(last, 'a process of the web engine'); process.kill(last.pid, 'SIGKILL');
+  await front(); await lib.until('/stopped by itself/.test(document.querySelector("#toast").textContent)', 'the notice'); await wait(300); shot('after-crash');
+});
+await step('saves survive a restart', async () => {
+  await stop(); start({}, 'floppybird'); await at('/floppybird'); await game.run('(localStorage.setItem("shelf-test","42"),1)'); await wait(1500); await stop(); start({}, 'floppybird'); await at('/floppybird'); assert.equal(await game.run('localStorage.getItem("shelf-test")'), '42'); await game.run(`ipc.postMessage('{"cmd":"leave"}')`); await front();
+});
+await step('a game from another site', async () => {
+  await lib.run(`document.querySelector('#settings').click()`); await lib.run(`[...document.querySelectorAll('.set')].find(b=>/Add a game/.test(b.textContent)).click()`); await lib.run(`(()=>{document.querySelector('#sheet input').value='https://example.com/';[...document.querySelectorAll('#sheet button')].find(b=>/Add and play/.test(b.textContent)).click()})()`);
+  await game.until(`location.hostname==='example.com'&&!!window.__shelfPlay`, 'the page', 30000); key('F10'); await until(async () => (await state()).open, 'the menu'); await wait(300); shot('web-game'); await game.run(`(__shelfPlay.menu(),ipc.postMessage('{"cmd":"leave"}'))`); await front();
+});
+await step('what the web engine offers', async () => game.until('document.readyState==="complete"').then(() => lib.run(`shelf.on({ev:'launch',id:'shatter'})`)).then(() => at('/shatter')).then(() => game.run(`(async()=>{const g=document.createElement('canvas').getContext('webgl2'),d=g&&g.getExtension('WEBGL_debug_renderer_info');return ['WebGL2 '+(g?g.getParameter(d?d.UNMASKED_RENDERER_WEBGL:g.RENDERER):'no'),'WebGPU '+(navigator.gpu?!!(await navigator.gpu.requestAdapter()):'no'),'controllers '+!!navigator.getGamepads,'sound '+!!window.AudioContext,'dot '+devicePixelRatio].join(', ')})()`)));
+await end();

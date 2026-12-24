@@ -167,7 +167,8 @@ final class Store {
     }
 
     // ---------- the app's own screens ----------
-    // They arrive from the site as a pack. If new ones do not work, the app goes back to those it came with.
+    // They arrive from the site as a pack, unless the app came with a later edition. If new ones do not work, the app goes back
+    // to those it came with.
 
     void chooseScreens() {
         if (screenPack != null) screenPack.close();
@@ -179,8 +180,9 @@ final class Store {
         if (tries >= 2) { notes.edit().putString("bad", v).apply(); return; }
         try {
             Pack p = open("_app", v);
-            byte[] about = p.read("app.json");
-            if (about == null || !p.has("shelf.html") || new JSONObject(text(about)).optInt("needs", 1) > NEEDS) { p.close(); return; }
+            byte[] file = p.read("app.json");
+            JSONObject about = file == null ? null : new JSONObject(text(file)), own = new JSONObject(text(screen("app.json")));
+            if (about == null || !p.has("shelf.html") || about.optInt("needs", 1) > NEEDS || about.optInt("edition", 1) < own.optInt("edition", 1)) { p.close(); return; }
             notes.edit().putString("trying", v).putInt("tries", tries + 1).apply();
             screenPack = p;
             screens = v;

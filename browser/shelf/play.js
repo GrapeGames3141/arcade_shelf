@@ -6,6 +6,7 @@
  *   - picture sharpness: "Automatic" lowers it when a game runs slowly on this device, and only if that helps
  *   - a speed counter
  *   - controllers: games without controller support get keys and a pointer from it
+ *   - on a computer: F10, or holding Escape, for the menu, and F11 for the full screen
  *   - on Android: saving pictures, sharing and turning the screen, which its web view cannot do alone
  *
  * The app talks to it through window.__shelfPlay and sets window.__shelfCfg just before this file:
@@ -184,6 +185,7 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
       { text: 'Start again', go: () => { close(); location.reload(); } },
       { text: 'Picture', value: SHARP[cfg.sharp] + (shown() < real() ? ` (${+shown().toFixed(2)} of ${+real().toFixed(2)})` : ''), go: () => { const all = Object.keys(SHARP); sharpness(all[(all.indexOf(cfg.sharp) + 1) % all.length]); prefer('sharp', cfg.sharp); } },
     ];
+    if (cfg.kind === 'desktop') list.push({ text: 'Full screen', value: 'F11', go: () => tell({ cmd: 'full' }) });
     if (cfg.hz > 65) list.push({ text: 'Screen speed', value: cfg.rate === 60 ? '60, saves battery' : `Up to ${Math.round(cfg.hz)}`, go: () => prefer('rate', cfg.rate === 60 ? 0 : 60) });
     list.push({ text: 'Speed counter', value: cfg.fps ? 'On' : 'Off', go: () => { prefer('fps', !cfg.fps); meter(); } });
     list.push({ text: cfg.kids ? 'Back to my games' : 'Back to the shelf', go: leave });
@@ -227,12 +229,15 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
       const x = e.clientX, y = e.clientY;
       for (const b of el.back.querySelectorAll('button')) { const r = b.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return act(+b.dataset.i); }
     }, { capture: true, passive: true });
+  let escTimer = 0;
   for (const type of ['keydown', 'keyup', 'keypress'])
     window.addEventListener(type, e => {
-      if (cfg.kind === 'desktop' && e.key === 'F10') { e.preventDefault(); e.stopImmediatePropagation(); if (type === 'keydown' && !e.repeat) toggle(); return; }
+      if (cfg.kind === 'desktop' && (e.key === 'F10' || e.key === 'F11')) { e.preventDefault(); e.stopImmediatePropagation(); if (type === 'keydown' && !e.repeat) e.key === 'F10' ? toggle() : tell({ cmd: 'full' }); return; }
+      // Some keyboards hide F10 behind another key, so holding Escape does the same.
+      if (cfg.kind === 'desktop' && e.key === 'Escape' && e.isTrusted) { if (type === 'keyup') { clearT(escTimer); escTimer = 0; } else if (!escTimer && !open) escTimer = setT(openMenu, 700); }
       if (!open) return;
       e.preventDefault(); e.stopImmediatePropagation();
-      if (type === 'keydown') steer(({ ArrowUp: 'up', ArrowDown: 'down', Enter: 'go', ' ': 'go', Escape: 'close' })[e.key]);
+      if (type === 'keydown' && (!e.repeat || e.key.startsWith('Arrow'))) steer(({ ArrowUp: 'up', ArrowDown: 'down', Enter: 'go', ' ': 'go', Escape: 'close' })[e.key]);
     }, { capture: true });
   function steer(what) {
     if (what === 'close') close(); else if (what === 'go') act(pick);
@@ -318,6 +323,9 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
   function wakePads() { if (!looping && [...pads()].some(Boolean)) { looping = true; lastPad = now(); raf(readPads); } }
   window.addEventListener('gamepadconnected', wakePads);
 
+  // A game's own full screen button: the window has to follow.
+  if (cfg.kind === 'desktop') document.addEventListener('fullscreenchange', () => tell({ cmd: 'full', on: !!document.fullscreenElement }));
+
   // ---------- what Android's web view cannot do alone ----------
   if (cfg.kind === 'android') {
     // Saving a picture or a file: games click a link with a "download" name and a blob or data address.
@@ -343,7 +351,7 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
   });
   const begin = () => {
     if (cfg.fps) meter();
-    if (cfg.tip) tip(cfg.kind === 'desktop' ? 'F10 opens the menu' : cfg.swipe ? 'For the menu, swipe in from the side, near the top' : 'Back opens the menu', 4500);
+    if (cfg.tip) tip(cfg.kind === 'desktop' ? 'Hold Esc for the menu' : cfg.swipe ? 'For the menu, swipe in from the side, near the top' : 'Back opens the menu', 4500);
     wakePads();
     tell({ cmd: 'ready' });
   };
