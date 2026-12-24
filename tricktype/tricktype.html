@@ -444,7 +444,19 @@ let gestured = false;
 function buzz(ms) { try { if (gestured && save.settings.haptics && navigator.vibrate && ('ontouchstart' in window)) navigator.vibrate(ms); } catch (e) { } }
 window.addEventListener('pointerdown', () => { gestured = true; }, { capture: true, passive: true });
 // ============================================================ 3D core: math, GL helpers, shared GLSL
-const stage = $('#stage'), glcv = $('#gl'), cv = $('#cv'), ctx = cv.getContext('2d');
+const app = $('#app'), stage = $('#stage'), glcv = $('#gl'), cv = $('#cv'), ctx = cv.getContext('2d');
+// Android can leave the layout viewport underneath its persistent navigation bar.
+// Keep the flex app inside the actually visible viewport so its final keyboard row
+// is never covered; CSS 100dvh remains the no-JavaScript fallback.
+function syncViewportHeight() {
+  const vv = window.visualViewport;
+  const height = vv && Math.abs((vv.scale || 1) - 1) < .01 && vv.height > 0 ? vv.height : window.innerHeight;
+  const next = Math.floor(height) + 'px';
+  if (app.style.maxHeight !== next) app.style.maxHeight = next;
+}
+syncViewportHeight();
+window.addEventListener('resize', syncViewportHeight);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', syncViewportHeight);
 const U = .0234;                      // metres per game unit (a 35-unit deck is 82 cm)
 let gl = null, GLOK = false, HDRFMT = 0, HDRTYPE = 0;
 
