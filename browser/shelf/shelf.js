@@ -15,7 +15,7 @@
 
   // ---------- what we know ----------
   let shell = { kind: 'android', ver: '', code: 0, engine: '', hz: 60 }, have = {}, list = { games: [], names: {} }, live = null, ready = false, offline = false;
-  let lib = { set: { sharp: 'auto', fps: false, rate: 0, auto: true }, recent: [], web: [], kid: { on: false, allow: [], pin: null, stay: false }, tips: 0, seen: 0, hidden: '' };
+  let lib = { set: { sharp: 'auto', fps: false, rate: 0, auto: true }, recent: [], web: [], kid: { on: false, allow: [], pin: null, stay: false }, tips: 0, seen: 0, hidden: '', old: {} };
   const save = () => send({ cmd: 'save', lib });
   const games = () => [...list.games, ...lib.web.map(w => ({ id: w.id, n: w.n, t: new URL(w.url).hostname, c: 'web', s: w.url, url: w.url, own: false }))];
   const game = id => games().find(g => g.id === id);
@@ -80,7 +80,7 @@
     if (sheet.open) sheet.close();
     $('#search').blur();                    // else the keyboard is back as soon as the library is
     if (g.url) send({ cmd: 'open', id: g.id, url: g.url, name: g.n, fresh: !!fresh, cfg: prefs(g) });
-    else send({ cmd: 'play', id: g.id, v: have[g.id], p: g.p, cs: g.cs || '', name: g.n, fresh: !!fresh, cfg: prefs(g) });
+    else { const o = lib.old[g.id], at = o && o.v === have[g.id] ? o : g; send({ cmd: 'play', id: g.id, v: have[g.id], p: at.p, cs: at.cs || '', name: g.n, fresh: !!fresh, cfg: prefs(g) }); }
     live = g.id;
   }
 
@@ -352,8 +352,12 @@
   let checked = 0, first = '';
   const get = async where => { const r = await fetch(where, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); };
   async function refresh(loud) {
-    try { const l = await get('net/packs/shelf.json'); if (!l || l.v !== 1 || !Array.isArray(l.games)) return; checked = Date.now(); offline = false; list = l; draw(); update(); }
+    try { const l = await get('net/packs/shelf.json'); if (!l || l.v !== 1 || !Array.isArray(l.games)) return; checked = Date.now(); offline = false; moved(l.games); list = l; draw(); update(); }
     catch (_) { offline = true; if (!list.games.length) draw(); if (loud) toast('Still no connection.'); }
+  }
+  // A game can move to another address and keep its ID. An older pack on this device still belongs to the old address.
+  function moved(now) {
+    for (const g of now) { const o = list.games.find(x => x.id === g.id), v = have[g.id], known = lib.old[g.id]; if (o && o.p !== g.p && v && v !== g.v && !(known && known.v === v)) { lib.old[g.id] = { v, p: o.p, cs: o.cs }; save(); } }
   }
   // Fetch only what changed: games that are here in an older version, and the app's own screens.
   function update() {

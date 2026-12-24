@@ -17,6 +17,8 @@ It brings no web engine of its own. Every system already has one (Android System
 
 Every game is one zip file, `https://thearcadeshelf.com/packs/<id>-<version>.zip`. The version is a hash of the content, so an app can check every byte, and only games that changed are downloaded again. `packs/shelf.json` lists all games with their names, kinds, sizes and keys. The packs are the packaged pages of the website, with the watermark and the copy protection. The server only hands them out with the header `X-Shelf-App: 1` (`tools/game-guard.mjs`).
 
+A game that moves to another folder keeps its ID (`LEGACY_PACK_IDS` in `tools/build-packs.py`), so kid mode, home screen icons and the list of last games still find it. As long as the old pack is on the device, the library starts it at its old address.
+
 The library screen and the play layer travel the same way, as the pack `_app`. So most improvements reach installed apps without a new version of the app. `shelf/app.json` holds three numbers for this:
 
 - `needs`: what the screens need from an app. An app takes them only if its own number (`NEEDS` in `Store.java` and `store.rs`) is not lower. Raise both when the screens cannot work without a new message or address.

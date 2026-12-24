@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-const [apk, every, share] = process.argv.slice(2), ID = 'com.thearcadeshelf.app', PORT = 9333, PATIENCE = every === 'every' ? 60000 : 15000;
+const [apk, every, share] = process.argv.slice(2), ID = 'com.thearcadeshelf.app', PORT = 9333, PATIENCE = every ? 60000 : 15000;
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1e8 }).trim(), sh = c => adb('shell', c), quiet = f => { try { return f(); } catch (_) { return ''; } };
 const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, what, ms = 20000) => { const end = Date.now() + ms; for (let last; ;) { try { last = await f(); if (last) return last; } catch (e) { last = e.message; } if (Date.now() > end) throw new Error(`waited for ${what} (${String(last).slice(0, 200)})`); await wait(200); } };
 mkdirSync('shots', { recursive: true });
@@ -95,10 +95,10 @@ if (every === 'every') {
 if (every === 'often') {
   // The app and a game from nothing, again and again and without internet: some faults only come now and then.
   lib = await Page.at(APP); await lib.until('(()=>{const b=[...document.querySelectorAll("#device button")].find(b=>/Get all/.test(b.textContent));if(b)b.click();return !!b})()', 'the button', 40000);
-  await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 240000); await online(false); const some = ['shatter', 'floppybird', 'starfighter', 'hooked', 'itwentping'];
+  await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 240000); await online(false); const all = JSON.parse(await lib.run(`fetch('last/shelf.json').then(r=>r.text())`)).games, some = ['shatter', 'floppybird', 'starfighter', 'hooked', 'itwentping'];
   for (let i = 0; i < Number(share || 20); i++) await step(`${i + 1}: ${some[i % some.length]}`, async () => {
     const id = some[i % some.length]; stop(); start(); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games', 40000); await wait(700); await lib.run(`shelf.on({ev:'launch',id:'${id}'})`);
-    game = await Page.at(`${SITE}${id}/${id}`); await game.until('!!window.__shelfPlay&&document.readyState==="complete"', 'the game', 40000); await wait(3500); return (await state(game)).frames + ' pictures';
+    game = await Page.at(SITE + all.find(g => g.id === id).p); await game.until('!!window.__shelfPlay&&document.readyState==="complete"', 'the game', 40000); await wait(3500); return (await state(game)).frames + ' pictures';
   });
   console.log(`${bad} bad`); process.exit(bad ? 1 : 0);
 }

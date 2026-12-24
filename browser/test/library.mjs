@@ -33,6 +33,13 @@ const tests = {
     await q.bringToFront(); await q.evaluate(() => dispatchEvent(new Event('online'))); await q.waitForTimeout(900);
     assert.deepEqual([...new Set(again.log.filter(m => m.cmd === 'get').map(m => m.id))], ['nailit'], 'only the changed game is fetched');
   },
+  async 'a game moves to another address while its old pack is still here'(open) {
+    const list = JSON.parse(JSON.stringify(shelf)), g = list.games.find(g => g.id === 'floppybird'), old = { v: g.v, p: g.p }; Object.assign(g, { v: 'feedfeedfeedfeed', p: 'soggy/pancake' });
+    const tap = async app => { await app.page.fill('#search', 'floppy'); await app.page.click('.card'); await app.page.waitForTimeout(500); return app.log.filter(m => m.cmd === 'play').at(-1); };
+    const app = await open({ have: { floppybird: old.v }, last: shelf, list, lib: { set: { auto: false } } }), first = await tap(app); assert.deepEqual([first.v, first.p], [old.v, old.p]);
+    const again = await open({ have: { ...app.have }, lib: app.lib, last: app.last, net: false }), second = await tap(again); assert.deepEqual([second.v, second.p], [old.v, old.p], 'the same without internet'); assert.ok(await again.game.evaluate(() => !!window.__shelfPlay && document.title.length > 0), 'and it starts');
+    const later = await open({ have: { floppybird: g.v }, lib: again.lib, last: list, list }), third = await tap(later); assert.deepEqual([third.v, third.p], [g.v, g.p], 'the new pack at the new address');
+  },
   async 'the list of games takes a while'(open) {
     const app = await open({ late: 1500, first: '.wait' }), p = app.page; assert.equal(await p.locator('.note').count(), 0, 'no word about a missing connection'); assert.ok(await p.locator('#none').isHidden());
     await p.waitForSelector('.card'); assert.equal(await p.locator('.wait').count(), 0);
