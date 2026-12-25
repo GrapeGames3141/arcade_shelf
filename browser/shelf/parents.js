@@ -42,10 +42,10 @@ window.shelfParents = kit => {
 
   // ---------- websites ----------
   const hostOf = url => { try { return new URL(url).hostname.replace(/^www\./, '').replace(/\.$/, ''); } catch (_) { return ''; } };
-  let once = [];                                  // allowed until the app is closed
-  const inside = host => hosts().some(h => host === h || host.endsWith('.' + h));
-  /** Every host whose pages may open in kid mode. The app checks them. */
-  const hosts = () => [...new Set([...kid.sites.map(s => s.h), ...lib.web.filter(w => kid.allow.includes(w.id)).map(w => hostOf(w.url)), ...once])].filter(Boolean);
+  const always = () => [...kid.sites.map(s => s.h), ...lib.web.filter(w => kid.allow.includes(w.id)).map(w => hostOf(w.url))].filter(Boolean);
+  const inside = host => always().some(h => host === h || host.endsWith('.' + h));
+  /** Every host whose pages may open in kid mode, with those that a parent has allowed only for today. The app checks them. */
+  const hosts = () => [...new Set([...always(), ...(kid.today.day === key(now()) ? kid.today.hosts : [])])];
   const sites = () => kid.on && kit.shell().guard ? kid.sites.filter(s => !s.part).map(s => ({ id: 'site:' + s.h, n: s.n, t: s.h, c: 'site', s: s.h, url: s.url, own: false, site: true, pic: s.pic })) : [];
   /** "part": only what other pages show of it, so it gets no card. */
   function addSite(url, name, part) {
@@ -62,6 +62,7 @@ window.shelfParents = kit => {
     if (!kid.on) return;
     const t = now(), day = key(t), mine = free(m.id), counts = m.id || kit.shell().kind === 'android';        // on a computer the window of the shelf may stand open all day
     if (m.ms > 0 && counts && !parent && (mine ? !kid.shut : !why(t))) { const d = kid.log[day] ||= {}, id = m.id || 'shelf'; d[id] = Math.round(((d[id] || 0) + Math.min(m.ms, 60000) / 1000) * 10) / 10; }
+    if (kid.today.hosts.length && kid.today.day !== day) { kid.today = { day, hosts: [] }; save(); }                  // the app must know that it is over
     const w = why(t), s = left(t);
     if (w && m.id && (w === 'shut' || !mine)) send({ cmd: 'front' });           // the time is up while a game runs
     else if (m.id && !mine) for (const min of [1, 5]) if (s <= min * 60) { if (said !== min && said !== 1) { said = min; send({ cmd: 'tip', text: count(Math.ceil(s / 60), 'minute') + ' left' }); } break; }
@@ -235,7 +236,7 @@ window.shelfParents = kit => {
   /** "Ask a parent" on a page that is not on the list. */
   function ask(m) {
     const h = hostOf(m.url), go = () => { sheet.close(); kit.draw(); kit.visit(kit.games().some(g => g.id === m.id) ? m.id : 'site:' + h, m.url); }; if (!h) return; redraw = null;
-    askPin(() => page('Allow this site?', null, make('div', 'code', h), text('With all its pages.'), make('div', 'row', button('go', 'Allow', () => { addSite(m.url); go(); }), button('soft', 'Only for now', () => { once.push(h); save(); go(); }), button('soft', 'No', () => sheet.close()))), 'To open ' + h);
+    askPin(() => page('Allow this site?', null, make('div', 'code', h), text('With all its pages.'), make('div', 'row', button('go', 'Allow', () => { addSite(m.url); go(); }), button('soft', 'Only today', () => { const day = key(now()); kid.today = { day, hosts: [...(kid.today.day === day ? kid.today.hosts : []), h] }; save(); go(); }), button('soft', 'No', () => sheet.close()))), 'To open ' + h);
   }
   /** What a site says about itself: its name and its icon, for the card. */
   function about(m) {
@@ -262,7 +263,8 @@ window.shelfParents = kit => {
       hold && !h.owner ? flip('Home button leads here', 'Also after a restart. Android asks which home app to use: choose Arcade Shelf', !!h.home, (on, i) => { i.checked = !!h.home; send({ cmd: 'home', on }); }) : null,
       hold && kid.on ? line('Leave for a moment', `Opens the home screen of ${it}. Kid mode stays on and waits here`, '↗', () => { sheet.close(); send({ cmd: 'page', name: 'leave' }); }) : null,
       h.owner ? make('div', 'row last', button('soft', 'Remove the full lock', () => page('Remove the full lock?', lockPage, text(`This app can then no longer hold ${it} by itself. To bring the full lock back, you need a computer again.`), make('div', 'row', button('go', 'Remove', () => { send({ cmd: 'free' }); toast('Removed.'); lockPage(); }), button('soft', 'Keep it', lockPage))))) : null,
-      hold && !h.owner ? make('div', 'more-lines', make('h3', '', 'With Google Family Link'), text(`Open Family Link on your own phone and block the other apps on ${it}. Then there is nowhere else to go. There you can also lock, unlock and limit Arcade Shelf from afar, like any app.`),
+      hold && !h.owner ? make('div', 'more-lines', make('h3', '', 'With Google Family Link'), text(`Open Family Link on your own phone and block the other apps on ${it}. Then there is nowhere else to go, and you can lock, unlock and limit Arcade Shelf from afar, like any app.`),
+        text('If you use the switches above, set the time limits in this app too. Android never pauses its home screen, and it shows no lock screen while an app is pinned, so a limit or a lock from Family Link may not arrive.'),
         text('If Family Link allows only approved websites, add “thearcadeshelf” there, without “.com”, and the websites of your kids. It watches over the pages in this app too.'),
         make('h3', '', 'Full lock'), text(`No way out without the PIN. For a ${tablet()} without a Google account and without Family Link, and it needs a computer once. Keep the PIN and the recovery code: without them, only a factory reset frees the ${tablet()}.`), make('ol', '', ...[`Remove all accounts in the settings of the ${tablet()}.`, 'Switch on USB debugging in its developer options, and connect it to the computer.', 'Run this on the computer (“adb” is part of Google’s free “platform tools”):'].map(x => make('li', '', x))), make('div', 'code small', 'adb shell dpm set-device-owner com.thearcadeshelf.app/.Guard')) : null);
     if (again) sheet.scrollTop = y;
@@ -285,7 +287,7 @@ window.shelfParents = kit => {
 
   /** The settings as they were saved, by any version of the app. */
   function load(saved) {
-    const old = saved || {}; Object.assign(kid, { pin: null, rescue: null, tries: 0, wait: 0, shut: false }, old); kid.time = { week: 0, end: 0, bed: false, from: 1200, to: 420, late: 0, ...(old.time || {}) }; kid.more = { day: '', min: 0, until: 0, ...(old.more || {}) };
+    const old = saved || {}; Object.assign(kid, { pin: null, rescue: null, tries: 0, wait: 0, shut: false }, old); kid.time = { week: 0, end: 0, bed: false, from: 1200, to: 420, late: 0, ...(old.time || {}) }; kid.more = { day: '', min: 0, until: 0, ...(old.more || {}) }; kid.today = { day: '', hosts: [], ...(old.today || {}) };
     for (const k of ['allow', 'sites', 'free', 'ways', 'asked']) if (!Array.isArray(kid[k])) kid[k] = []; if (!kid.log || typeof kid.log !== 'object') kid.log = {};
   }
   load({});

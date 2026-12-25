@@ -76,20 +76,23 @@ export default async function parents(phone) {
       await game.run(`(location.href=${JSON.stringify(url)},1)`).catch(() => {}); await wait(500); assert.ok(mine(), `${url} opened ${front()}`); assert.equal(await game.run('location.hostname'), 'localhost', url); if ((await state(game)).open) await off();
     }
     await game.run(`(()=>{const f=document.createElement('input');f.type='file';document.body.append(f);f.click()})()`); await wait(1500); assert.ok(mine(), 'a file chooser: ' + front());
+    // A question of the page has a text field of Android itself. A long press there chooses a word, without the menu that leads to other apps.
+    await game.run(`(setTimeout(()=>{window.said=prompt('What is this?','elephant')},50),1)`); const [x, y] = await until(() => button('elephant'), 'the question of the page', 40000); sh(`input swipe ${x >> 1} ${y} ${x >> 1} ${y} 900`); await wait(1500); shot('question-of-a-page');
+    assert.ok(!['Share', 'Copy', 'Select all'].some(t => button(t, '--windows')), 'a menu over the chosen word'); await press2('android:id/button1'); await game.until('window.said', 'the answer'); assert.equal(await game.run('window.said'), 'elephant');
   });
   await step('a page that is broken does not end the visit', async () => { await go('next'); await on('two'); await go('one'); await on('dead', 'one'); await go('dead'); await wait(1500); await on('one'); shot('broken'); assert.equal(await game.run('location.hostname'), 'localhost'); assert.ok(await run('document.hidden')); });
   await step('“Ask a parent” opens the page', async () => {
-    await go('away'); await says(); sh('input keyevent DPAD_DOWN'); await wait(200); sh('input keyevent ENTER'); await sheet('Enter the PIN'); await still('ask'); await run(pin(PIN)); await sheet('Allow this site?'); await still('allow'); await run(knob('Only for now'));
+    await go('away'); await says(); sh('input keyevent DPAD_DOWN'); await wait(200); sh('input keyevent ENTER'); await sheet('Enter the PIN'); await still('ask'); await run(pin(PIN)); await sheet('Allow this site?'); await still('allow'); await run(knob('Only today'));
     await on('else', 'that was asked for'); assert.equal(await game.run('location.hostname'), '127.0.0.1'); await game.run(`(location.href='${site.good}parts',1)`); await on('parts'); await game.until('told.includes("it runs")', 'the part, now that it is allowed');
     await game.run('shelfHost.postMessage(\'{"cmd":"leave"}\')'); await when('!document.hidden', 'the shelf');
-    stop(); start(); await open(); assert.ok(!saved().kid.hosts.includes('127.0.0.1'), '“for now” ends with the app');
+    stop(); start(); await open(); assert.ok(saved().kid.hosts.includes('127.0.0.1'), 'it is still today');
   });
 
   // ---------- the time ----------
   const change = how => { const s = saved(), here = join(tmpdir(), 'state.json'); how(s); writeFileSync(here, JSON.stringify(s)); adb('push', here, '/data/local/tmp/state.json'); sh(`cat /data/local/tmp/state.json > ${file}`); };
   await step('the time is up in the middle of a website', async () => {
-    stop(); await wait(500); const day = sh('date +%Y-%m-%d'); change(s => { Object.assign(s.kid.time, { week: 15, end: 15 }); s.kid.log = { [day]: { 'site:localhost': 15 * 60 - 45 } }; });
-    start(); await open(); assert.match(await run('document.querySelector("#left").innerText'), /^1 min left/); await still('one-minute'); await press('document.querySelector("[data-c=site] .card")'); game = await Page.at(site.good); await on('one'); const t = Date.now();
+    stop(); await wait(500); const day = sh('date +%Y-%m-%d'); change(s => { Object.assign(s.kid.time, { week: 15, end: 15 }); s.kid.log = { [day]: { 'site:localhost': 15 * 60 - 45 } }; s.kid.today.day = '2026-01-01'; });
+    start(); await open(); await until(() => !saved().kid.hosts.includes('127.0.0.1'), 'the end of “only today”'); assert.match(await run('document.querySelector("#left").innerText'), /^1 min left/); await still('one-minute'); await press('document.querySelector("[data-c=site] .card")'); game = await Page.at(site.good); await on('one'); const t = Date.now();
     await when('/Time is up for today/.test(document.body.innerText)&&!document.hidden', 'the end', 90000); const s = Math.round((Date.now() - t) / 1000); await still('time-up'); assert.equal(await run('document.querySelectorAll(".card").length'), 0);
     start('-a play --es id popquiz'); await wait(1000); assert.equal(await run('document.hidden'), false, 'no game starts now');
     await press('document.querySelector(".stop button")'); await sheet('Enter the PIN'); await fingers(PIN); await sheet('More time'); await still('more-time'); await finger('15 minutes'); await when('!!document.querySelector("[data-c=site] .card")', 'the shelf again'); return `after ${s} s`;
@@ -112,9 +115,15 @@ export default async function parents(phone) {
     quiet(() => sh('am start -n com.android.settings/.Settings')); await wait(1500); assert.ok(mine(), 'another app came in front: ' + front());
     await press('document.querySelector("[data-c=site] .card")'); game = await Page.at(site.good); await on('one'); home(); await wait(1000); assert.ok(mine(), 'the home button in a website'); await game.run('shelfHost.postMessage(\'{"cmd":"leave"}\')'); await when('!document.hidden', 'the shelf');
   });
+  // Family Link and other parental controls pause an app that is blocked or out of time. Android itself does the rest.
+  const paused = on => sh(`pm ${on ? 'suspend' : 'unsuspend'} ${ID} 2>&1`);
+  await step('other parental controls can pause a pinned app', async () => {
+    phone.gone(); const said = paused(true); assert.match(said, /state: true/, said); await until(() => mode() === 'NONE' && !mine(), 'the end of the pin'); quiet(() => sh(`am start -n ${ID}/.Main`)); await wait(2500); shot('paused'); assert.ok(!mine() || /Suspended/.test(front()), 'in front: ' + front()); assert.equal(mode(), 'NONE');
+    back(); paused(false); start(); await open(); await kids(true); await gotIt();
+  });
   await step('the home button leads here', async () => {
     const before = homeApp(); await parent(); await finger('Lock this'); await finger('Home button leads here'); await until(() => button('Arcade Shelf', '--windows'), 'the question for a home screen', 40000); shot('home-question'); await press2('Arcade Shelf'); await wait(700); await press2('android:id/button1', '“Set as default”');
-    await until(() => homeApp().includes(ID), 'the new home screen'); await gotIt(); await still('lock-home'); await finger('Leave for a moment'); await until(() => !mine() && /[Ll]auncher/.test(front()), 'the other home screen'); await wait(800); shot('left'); assert.equal(mode(), 'NONE');
+    await until(() => homeApp().includes(ID), 'the new home screen'); await gotIt(); assert.match(paused(true), /state: false/, 'Android never pauses the home screen'); await still('lock-home'); await finger('Leave for a moment'); await until(() => !mine() && /[Ll]auncher/.test(front()), 'the other home screen'); await wait(800); shot('left'); assert.equal(mode(), 'NONE');
     home(); await until(mine, 'the shelf, from the home button'); await gotIt(); return `${before} before, ${homeApp()} now`;
   });
   await step('after a restart the shelf is there by itself, and holds the device', async () => {

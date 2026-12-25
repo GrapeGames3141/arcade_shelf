@@ -14,7 +14,7 @@
   const send = message => { const text = JSON.stringify(message); if (window.shelfHost) window.shelfHost.postMessage(text); else if (window.ipc) window.ipc.postMessage(text); };
 
   // ---------- what we know ----------
-  let shell = { kind: 'android', ver: '', code: 0, engine: '', hz: 60 }, have = {}, list = { games: [], names: {} }, live = null, ready = false, offline = false;
+  let shell = { kind: 'android', ver: '', code: 0, engine: '', hz: 60 }, have = {}, list = { games: [], names: {} }, live = null, stale = '', ready = false, offline = false;
   const lib = { set: { sharp: 'auto', fps: false, rate: 0, auto: true }, recent: [], web: [], kid: { on: false, allow: [], pin: null, stay: false }, tips: 0, seen: 0, hidden: '', old: {} };
   const save = () => { lib.kid.hosts = parents.hosts(); send({ cmd: 'save', lib }); };
   const games = () => [...list.games, ...lib.web.map(w => ({ id: w.id, n: w.n, t: new URL(w.url).hostname, c: 'web', s: w.url, url: w.url, own: false })), ...parents.sites()];
@@ -76,6 +76,7 @@
     start(g, fresh);
   }
   function start(g, fresh, to) {
+    fresh ||= stale === g.id; stale = '';
     lib.recent = [g.id, ...lib.recent.filter(x => x !== g.id)].slice(0, 12); if (lib.tips < 3) lib.tips++; save();
     if (sheet.open) sheet.close();
     $('#search').blur();                    // else the keyboard is back as soon as the library is
@@ -279,7 +280,8 @@
   const parents = window.shelfParents({
     lib, make, button, line, count, send, save, show, sheet, toast, place, sha, enter, address, games, face, kindName, newest, draw, left, wantAll,
     shell: () => shell, names: () => list.names,
-    fresh() { filter = 'all'; words = ''; $('#search').value = ''; draw(); scrollTo(0, 0); },
+    // Kid mode was switched. A game that is still open has the menu and the rights of before, so it has to start again.
+    fresh() { stale = live || stale; live = null; filter = 'all'; words = ''; $('#search').value = ''; draw(); scrollTo(0, 0); },
     visit(id, url) { const g = game(id); if (g && allowed(g)) start(g, false, url); },
   });
 

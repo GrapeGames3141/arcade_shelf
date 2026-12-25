@@ -69,7 +69,9 @@ In kid mode a page may fill the screen only if its host, or a domain above it, i
 | Windows, Mac | the navigation handler | emptied by the play layer before their own scripts run |
 | Linux | the answer of the site, because only there WebKit tells a whole page from a part | the same |
 
-The page before stays, and a card offers "Ask a parent": after the PIN the page opens, only for now or for good. Pictures, videos and scripts that an allowed page brings along from elsewhere are not touched, because hardly any site works without them. So parents should allow only sites they trust.
+The page before stays, and a card offers "Ask a parent": after the PIN the page opens, for today or for good. Pictures, videos and scripts that an allowed page brings along from elsewhere are not touched, because hardly any site works without them. So parents should allow only sites they trust.
+
+A game or page that was opened before kid mode was switched on starts again afterwards, because it still has the menu and the rights of before.
 
 ### Holding an Android device
 
@@ -85,7 +87,7 @@ A computer cannot be held by an app. Give children an account of their own there
 
 ### Other parental controls
 
-- **Google Family Link** has no way for other apps to check its password or parent code. It works from the other side: Family Link treats this app like any app, so parents can lock, unlock, limit or block it from their own phone. If Family Link allows only approved websites, its filter reaches into this app. Then add `thearcadeshelf` there, without `.com`, because an address would not cover `app.thearcadeshelf.com`, and the websites of the kids.
+- **Google Family Link** has no way for other apps to check its password or parent code. It works from the other side: Family Link treats this app like any app, so parents can lock, unlock, limit or block it from their own phone. Two rules of Android get in its way. An app that is out of time is paused, and Android takes its screen away even if it is pinned, but it never pauses the home screen. And there is no lock screen while an app is pinned. So parents who hold the device with this app should also set the limits in it. If Family Link allows only approved websites, its filter reaches into this app. Then add `thearcadeshelf` there, without `.com`, because an address would not cover `app.thearcadeshelf.com`, and the websites of the kids.
 - **Android's own parental controls**: from Android 17 on, an app may ask Android for the parent's PIN (`CONFIRM_SUPERVISION_CREDENTIALS`), and that opens the parents area. Android 16 keeps the question for its own apps.
 - **The screen lock** of the device can open it too, if the kids do not know it.
 

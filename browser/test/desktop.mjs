@@ -253,7 +253,7 @@ await step('kid mode: only the website that parents allow, on every way', async 
   await game.run('(history.back(),1)'); await on('next', 'one');
 });
 await step('kid mode: “Ask a parent” opens the page', async () => {
-  await go('away'); await says(); key('Down'); await wait(150); key('Return'); await sheet('Enter the PIN'); await lib.run(pin(PIN)); await sheet('Allow this site?'); shot('kid-ask'); await lib.run(press('Only for now')); await on('else', 'that was asked for'); assert.equal(await game.run('location.hostname'), '127.0.0.1');
+  await go('away'); await says(); key('Down'); await wait(150); key('Return'); await sheet('Enter the PIN'); await lib.run(pin(PIN)); await sheet('Allow this site?'); shot('kid-ask'); await lib.run(press('Only today')); await on('else', 'that was asked for'); assert.equal(await game.run('location.hostname'), '127.0.0.1');
   await game.run(`(location.href='${site.good}parts',1)`); await on('parts'); await game.until('told.includes("it runs")', 'the part, now that it is allowed'); await game.run(`ipc.postMessage('{"cmd":"leave"}')`); await front();
 });
 await step('kid mode: the time is up in the middle of a page', async () => {

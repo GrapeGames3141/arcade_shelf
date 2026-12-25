@@ -32,8 +32,11 @@ import android.provider.MediaStore;
 import android.provider.Settings;
 import android.text.InputType;
 import android.util.Base64;
+import android.view.ActionMode;
 import android.view.Display;
 import android.view.Gravity;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -93,6 +96,13 @@ public final class Main extends Activity {
     private static final int FILL = ViewGroup.LayoutParams.MATCH_PARENT, PICK_FILE = 1, WRITE_FILE = 2, UNLOCK = 3, HOME = 4, TICK = 15_000;
     private static final int NO_SHARING = WebSettings.MENU_ITEM_SHARE | WebSettings.MENU_ITEM_WEB_SEARCH | WebSettings.MENU_ITEM_PROCESS_TEXT;
     private static final String LAYER = "window.__shelfPlay&&__shelfPlay.";
+    /** No menu over chosen text: "Share" and "Translate" lead to other apps. */
+    private static final ActionMode.Callback NO_MENU = new ActionMode.Callback() {
+        @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) { return false; }
+        @Override public boolean onPrepareActionMode(ActionMode mode, Menu menu) { return false; }
+        @Override public boolean onActionItemClicked(ActionMode mode, MenuItem item) { return false; }
+        @Override public void onDestroyActionMode(ActionMode mode) { }
+    };
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService lanes = Executors.newFixedThreadPool(6), writer = Executors.newSingleThreadExecutor();
@@ -918,8 +928,9 @@ public final class Main extends Activity {
         String safe = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
         byte[] b;
         try { b = Base64.decode(data, Base64.DEFAULT); } catch (IllegalArgumentException e) { return; }
-        if (Build.VERSION.SDK_INT < 29) {             // older Android: the person picks the place
+        if (Build.VERSION.SDK_INT < 29) {             // older Android: the person picks the place, among all the files. That is not for children
             ui.post(() -> {
+                if (kid) { tip(getString(R.string.not_saved)); return; }
                 toWrite = b;
                 picking = true;
                 try { startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, safe), WRITE_FILE); } catch (ActivityNotFoundException e) { picking = false; tip(getString(R.string.not_saved)); }
@@ -1000,6 +1011,7 @@ public final class Main extends Activity {
             EditText field = new EditText(Main.this);
             field.setInputType(InputType.TYPE_CLASS_TEXT);
             field.setText(value);
+            if (kid) { field.setCustomSelectionActionModeCallback(NO_MENU); field.setCustomInsertionActionModeCallback(NO_MENU); }
             unask();
             asking = new AlertDialog.Builder(Main.this).setMessage(text).setView(field).setPositiveButton(android.R.string.ok, (d, w) -> r.confirm(field.getText().toString()))
                     .setNegativeButton(android.R.string.cancel, (d, w) -> r.cancel()).setOnCancelListener(d -> r.cancel()).show();
