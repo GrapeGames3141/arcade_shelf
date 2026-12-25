@@ -117,6 +117,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | It Went Ping | `itwentping/itwentping.html` | `http://127.0.0.1:8000/itwentping/itwentping.html` |
 | Slash & Burn | `slashandburn/slashandburn.html` | `http://127.0.0.1:8000/slashandburn/slashandburn.html` |
 | Space Gunner | `space-gunner/space-gunner.html` | `http://127.0.0.1:8000/space-gunner/space-gunner.html` |
+| Escape from Mr. Pottlewick's Garden | `pottlewick/pottlewick.html` | `http://127.0.0.1:8000/pottlewick/pottlewick.html` |
 | Plot Armor | `experiments/plotarmor/plotarmor.html` | `http://127.0.0.1:8000/experiments/plotarmor/plotarmor.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
