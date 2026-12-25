@@ -136,7 +136,7 @@ Castle Defense / Bastion of the Four Roads is based on `GrapeGames3141/castle-de
 
 ## Gaming browser
 
-[`browser/`](browser/README.md) holds a small gaming browser for Android, Windows, Mac and Linux: the shelf as a library, games kept on the device as one small file each, full screen, a pause menu, controllers and automatic picture sharpness. The website build also publishes the game packs it downloads (`tools/build-packs.py`, `/packs/`). The workflow `Build the gaming browser` (`.github/workflows/browser.yml`) builds the apps and tries them on real systems; the finished files are the artifacts of each run.
+[`browser/`](browser/README.md) holds a small gaming browser for Android, Windows, Mac and Linux: the shelf as a library, games kept on the device as one small file each, full screen, a pause menu, controllers, automatic picture sharpness, and parental controls (a PIN, allowed games and websites, time limits, and an Android tablet that is held in the app). The website build also publishes the game packs it downloads (`tools/build-packs.py`, `/packs/`). The workflow `Build the gaming browser` (`.github/workflows/browser.yml`) builds the apps and tries them on real systems; the finished files are the artifacts of each run.
 
 ### Publishing (Cloudflare Pages)
 

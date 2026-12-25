@@ -137,7 +137,7 @@ Cache keys drop `.html` and the query string, because Cloudflare redirects `x.ht
 
 ## Gaming browser
 
-`browser/` is a gaming browser for Android, Windows, Mac and Linux that runs the same games without changes. Read `browser/README.md` and `browser/AGENTS.md` before touching it. It is not a game and not part of the website, but the Pages build also runs `tools/build-packs.py`, which turns every packaged page into one small zip under `/packs/` for the apps, with a list (`packs/shelf.json`) built from the lobby cards and guides. A new game is covered automatically. The apps fetch a game again only when its content changed, and `browser/shelf/` reaches installed apps the same way with every push to `main`.
+`browser/` is a gaming browser for Android, Windows, Mac and Linux that runs the same games without changes. Read `browser/README.md` and `browser/AGENTS.md` before touching it. It is not a game and not part of the website, but the Pages build also runs `tools/build-packs.py`, which turns every packaged page into one small zip under `/packs/` for the apps, with a list (`packs/shelf.json`) built from the lobby cards and guides. A new game is covered automatically. The apps fetch a game again only when its content changed, and `browser/shelf/` reaches installed apps the same way with every push to `main`. Its parental controls (`browser/shelf/parents.js`) are its own, with their own PIN, apart from the lobby's Kid mode below.
 
 ## Kid mode
 
