@@ -130,11 +130,12 @@ export default async function parents(phone) {
   });
 
   // ---------- Android's own questions ----------
-  const field = async () => { await until(() => !mine() || /BiometricPrompt|ConfirmDevice|ConfirmLock|Supervision/.test(front()), 'the question of Android'); await wait(2500); };
+  const asks = () => !mine() || /BiometricPrompt|ConfirmDevice|ConfirmLock|Supervision/.test(front()), field = async () => { await until(asks, 'the question of Android'); await wait(2500); };
+  const cancel = async () => { for (let i = 0; i < 4 && asks(); i++) { back(); await wait(1500); } };            // the first press may only close the keyboard
   const answer = async digits => { await field(); shot('question'); sh('input text ' + digits); await wait(500); sh('input keyevent ENTER'); };
   await step('the screen lock of the device is a second key', async () => {
     await run('document.querySelector("#sheet").close()').catch(() => {}); sh('locksettings set-pin ' + LOCK); secured = true; await again(); await gotIt(); await parent(); await finger('PIN'); await sheet('PIN'); await still('pin-page'); await finger('The phone’s screen lock'); await answer(LOCK); await until(() => saved().kid.ways.includes('device'), 'the proof'); await wait(800); assert.equal(mode(), 'PINNED');
-    await again(); await gotIt(); await run('document.querySelector("#parents").click()'); await finger('Use the phone’s screen lock'); await field(); back(); await when('/did not work/.test(document.querySelector("#sheet .bad").textContent)', 'the refusal'); await still('second-key'); await finger('Use the phone’s screen lock'); await answer(LOCK); await sheet('Parents');
+    await again(); await gotIt(); await run('document.querySelector("#parents").click()'); await finger('Use the phone’s screen lock'); await field(); await cancel(); await when('/did not work/.test(document.querySelector("#sheet .bad").textContent)', 'the refusal'); await still('second-key'); await finger('Use the phone’s screen lock'); await answer(LOCK); await sheet('Parents');
   });
   await step('who unpins the app ends at the lock screen', async () => {
     await run('document.querySelector("#sheet").close()'); sh('am task lock stop'); await until(locked, 'the lock screen'); await wait(1200); shot('unpinned');

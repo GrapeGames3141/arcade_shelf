@@ -118,7 +118,7 @@ window.shelfParents = kit => {
     const code = digits(12); kid.rescue = seal(code); save();
     page('Your recovery code', null, make('p', '', 'If you forget the PIN, this code opens the parents area. Write it down, or take a picture with your phone. It is shown only now.'), make('div', 'code', code.replace(/(\d{4})(?=\d)/g, '$1 ')), make('div', 'row', button('go', 'I wrote it down', then)));
   }
-    function askPin(then, text = 'For parents.') {
+  function askPin(then, text = 'For parents.') {
     parent = false; if (kid.wait > now() + 900000) kid.wait = now() + 900000;       // somebody has set the clock back
     const minutes = () => Math.ceil((kid.wait - now()) / 60000), closed = () => minutes() > 0 ? `Too many wrong tries. Wait ${count(minutes(), 'minute')}.` : '';
     const bad = pad('Enter the PIN', text, null, kid.pin.n || 0, (code, ok) => {

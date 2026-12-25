@@ -157,8 +157,8 @@ const tests = {
     await app.say({ ev: 'backkey' }); await p.waitForTimeout(50); assert.equal(app.log.at(-1).cmd, 'quit');
   },
 };
-let bad = 0; const only = process.argv[2];
-await Promise.all(Object.entries(tests).filter(([n]) => !only || n.includes(only)).map(async ([name, run]) => {
+let bad = 0; const only = process.argv[2], chosen = Object.entries(tests).filter(([n]) => !only || n.includes(only)); if (!chosen.length) { bad++; console.log(`BAD  no test has “${only}” in its name`); }
+await Promise.all(chosen.map(async ([name, run]) => {
   const contexts = [], apps = [], t = Date.now();
   const open = async options => { const c = await browser.newContext({ viewport: { width: 412, height: 823 }, serviceWorkers: 'block' }); c.setDefaultTimeout(8000); contexts.push(c); const a = new FakeApp(c, options); apps.push(a); await a.start(); await a.page.waitForTimeout(250); return a; };
   try { await run(open); const e = apps.flatMap(a => a.errors); assert.deepEqual(e, []); console.log(`ok   ${name} (${Date.now() - t} ms)`); } catch (e) { bad++; console.log(`BAD  ${name}\n     ${String(e.message).split('\n').slice(0, 9).join('\n     ')}\n     ${(e.stack || '').split('\n').filter(l => l.includes('library.mjs')).map(l => l.trim()).join('\n     ')}`); }
