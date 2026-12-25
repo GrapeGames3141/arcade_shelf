@@ -16,7 +16,7 @@ public final class Home extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable lead = this::lead;
     private int tries;
-    private long held;                                    // since when, although nothing is to hold the device
+    private static long held;                             // since when, although nothing is to hold the device. With the lock Android also ends this window and starts it anew
 
     @Override protected void onResume() {
         super.onResume();
@@ -33,10 +33,11 @@ public final class Home extends Activity {
         Intent shelf = new Intent(this, Main.class).setAction(ACTION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
         long now = SystemClock.uptimeMillis();
         boolean there = Guard.kid(this) && !Guard.broken(this);
-        // Still held, although nothing is to hold the device? Then no other home screen opens, and this one is empty.
-        // It can end its own lock. The one of the shelf only the shelf can, so it has to come if that is still true a little later.
+        // Still held, although nothing is to hold the device? Then no other home screen opens, and this one is empty. The shelf
+        // may have ended before it could let go. Without the permission, Android ends the lock of all windows of this app.
+        // Should that ever not be enough, the shelf has to come: it can end its own lock.
         if (there || !Guard.locked(this)) held = 0;
-        else try { stopLockTask(); } catch (RuntimeException e) { if (held == 0) held = now; there = now - held > 1500; }
+        else { Guard.loose(this); if (held == 0) held = now; there = now - held > 5000; }
         if (there) Guard.go(this, shelf); else Guard.go(this, Guard.launcher(this), shelf);
         if (--tries > 0) ui.postDelayed(lead, 2000);          // still in front? For some seconds after a pinned app has ended, Android starts nothing
     }

@@ -16,9 +16,11 @@ export async function sites() {
     if (path === '/turnform') { q.resume(); a.writeHead(307, { location: `${bad}turnedform` }); a.end(); return; }
     if (path === '/meta') { page('Soon', `<h1 id="soon">Soon</h1><meta http-equiv="refresh" content="0;url=${bad}meta">`); return; }
     if (path === '/dead') { q.socket.destroy(); return; }
+    if (path === '/slow' && !q.url.includes('now')) { setTimeout(() => { a.writeHead(302, { location: '/slow?now' }); a.end(); }, 500); return; }
     if (host !== 'localhost') { page('Somewhere else', `<h1 id="else">Somewhere else</h1><script>document.title='It runs';parent.postMessage('it runs','*')</script>`); return; }
     if (path === '/two') { page('Page two', '<h1 id="two">Page two</h1><a id="one" href="/">Page one</a>'); return; }
-    if (path === '/parts') { page('Parts', `<h1 id="parts">Parts</h1><script>window.told=[];addEventListener('message',e=>told.push(e.data))</script><iframe id="bad" src="${bad}part" width="300" height="180"></iframe><iframe id="good" src="/two" width="300" height="180"></iframe>`); return; }
+    if (path === '/parts') { page('Parts', `<h1 id="parts">Parts</h1><script>window.told=[];addEventListener('message',e=>told.push(e.data))</script><iframe id="bad" src="${bad}part" width="300" height="180"></iframe><iframe id="good" src="/two" width="300" height="180"></iframe><iframe id="box" sandbox src="${bad}box" width="300" height="180"></iframe>`); return; }
+    if (path === '/late') { page('Late', `<h1 id="late">Late</h1><script>window.ends=[];addEventListener('load',()=>ends.push(performance.now()|0))</script><iframe src="${bad}slow" width="300" height="180"></iframe>`); return; }       // nothing on the page ends later than its forbidden part
     if (path === '/form') { page('Sent', '<h1 id="sent">Sent</h1>'); return; }
     const row = (id, html) => `<p style="margin:0 0 18px">${html.replace(/^<(\w+)/, `<$1 id="${id}" style="display:inline-block;padding:8px"`)}</p>`;
     page('Little Bird | Songs for kids', `<h1 id="one">Little Bird</h1>${row('next', '<a href="/two">Page two</a>')}${row('away', `<a href="${bad}away">Away</a>`)}${row('turn', '<a href="/turn">Around the corner</a>')}${row('window', `<a target="_blank" href="${bad}window">A window</a>`)}${row('window2', '<a target="_blank" href="/two">Page two in a window</a>')}

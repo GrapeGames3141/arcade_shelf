@@ -64,7 +64,7 @@ function alive(name) {
   }
   pid = now;
 }
-async function step(name, f) { const t = Date.now(); try { const say = await f(); row = 0; results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('android.mjs'))?.trim() || ''}`); if (recover) { quiet(() => writeFileSync(`shots/log-BAD-${name.replace(/\W+/g, '-')}.txt`, sh('logcat -b all -d -t 9000'))); await recover().catch(e => console.log('     and then: ' + e.message)); } else if (/page is gone/.test(e.message) && !long) { evidence(name); lib = await Page.at(APP).catch(() => lib); } if (bad > 4 && !long && every !== 'parents' || ++row > 5) { console.log('That is enough.'); process.exit(1); } } alive(name); if (every === 'upto' && name === share) { console.log(`${bad} bad`); process.exit(bad ? 1 : 0); } }
+async function step(name, f) { const t = Date.now(); try { const say = await f(); row = 0; results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('android.mjs'))?.trim() || ''}`); quiet(() => writeFileSync(`shots/log-BAD-${name.replace(/\W+/g, '-')}.txt`, sh('logcat -b all -d -t 9000'))); if (recover) { await recover().catch(e => console.log('     and then: ' + e.message)); } else if (/page is gone/.test(e.message) && !long) { evidence(name); lib = await Page.at(APP).catch(() => lib); } if (bad > 4 && !long && every !== 'parents' || ++row > 5) { console.log('That is enough.'); process.exit(1); } } alive(name); if (every === 'upto' && name === share) { console.log(`${bad} bad`); process.exit(bad ? 1 : 0); } }
 
 console.log(`Android ${sh('getprop ro.build.version.release')} (API ${sh('getprop ro.build.version.sdk')}), web engine ${quiet(() => sh('dumpsys webviewupdate')).match(/Current WebView package[^)]*\)?/)?.[0] || '?'}`);
 quiet(() => adb('uninstall', ID)); adb('install', apk); quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); quiet(() => sh('logcat -b all -c'));
@@ -239,7 +239,7 @@ await step('a crash of the web engine brings the library back', async () => { ga
 await step('a busy game: the question goes away as soon as it answers', async () => {
   await launch('floppybird'); await wait(800); const busy = game.run('(()=>{const t=Date.now();while(Date.now()-t<9000);return 1})()'); await wait(400); back(); back();      // somebody impatient
   await until(asked, 'the question', 8000); shot('no-answer'); await busy; await until(async () => (await state(game)).open, 'the menu'); await until(() => !asked(), 'the question to go', 3000);
-  back(); await until(async () => !(await state(game)).open, 'the menu to close');
+  await until(() => /app\.Main\}/.test(front()), 'the game in front', 5000); await wait(400); back(); await until(async () => !(await state(game)).open, 'the menu to close');
 });
 await step('a game in an endless loop can be left', async () => {
   game.run('for(;;);').catch(() => {}); await wait(400); back(); tap(await until(() => button('android:id/button2'), 'the question'));      // the game's own menu has a "Back to the shelf" as well

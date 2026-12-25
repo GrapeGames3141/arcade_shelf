@@ -250,7 +250,7 @@ await step('kid mode: only the website that parents allow, on every way', async 
   await click(game, `document.querySelector('#window2')`); await on('two', 'two, instead of a window'); await go('one'); await on('next', 'one'); await go('send2'); await on('sent'); await game.run('(history.back(),1)'); await on('next', 'one');
   // A part from another site: nothing of it is shown or runs, and the parents hear of it.
   await game.run(`(location.href='/parts',1)`); await on('parts'); await until(() => saved().kid.asked.some(a => a.part), 'the word about the part'); await wait(700); shot('kid-part'); assert.deepEqual(await game.run('told'), [], 'the part from the other site ran'); assert.equal((await state()).open, false, 'no card for a part');
-  await game.run('(history.back(),1)'); await on('next', 'one');
+  await game.run(`(location.href='/late',1)`); await on('late', 'late, although its forbidden part comes last'); await game.run('(history.back(),1)'); await on('parts'); await game.run('(history.back(),1)'); await on('next', 'one');
 });
 await step('kid mode: “Ask a parent” opens the page', async () => {
   await go('away'); await says(); key('Down'); await wait(150); key('Return'); await sheet('Enter the PIN'); await lib.run(pin(PIN)); await sheet('Allow this site?'); shot('kid-ask'); await lib.run(press('Only today')); await on('else', 'that was asked for'); assert.equal(await game.run('location.hostname'), '127.0.0.1');

@@ -8,9 +8,11 @@ import { join } from 'node:path';
 import { pin, PIN, press as knob, sites, title, type } from './sites.mjs';
 
 export default async function parents(phone) {
-  const { ID, APP, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step, touch } = phone;
+  const { ID, APP, API, Page, adb, sh, quiet, wait, shot, still, start, stop, back, state, button, tap, front, calm, step, touch } = phone;
+  // Without a graphics card the app may need seconds for one picture. Android then says that it "isn't responding", and that notice takes all taps and keys.
+  const until = (f, what, ms) => { let look = Date.now() + 3000; return phone.until(() => { if (Date.now() > look) { calm(); look = Date.now() + 3000; } return f(); }, what, ms); };
   const site = await sites(), reach = () => adb('reverse', `tcp:${site.port}`, `tcp:${site.port}`);
-  const run = code => phone.lib.run(code), when = (code, what, ms) => phone.lib.until(code, what, ms), sheet = text => when(title(text), `“${text}”`), kids = on => when(`document.body.classList.contains("kids")===${on}`, 'kid mode ' + (on ? 'on' : 'off'));
+  const run = code => phone.lib.run(code), when = (code, what = code, ms) => until(() => run(code), what, ms), sheet = text => when(title(text), `“${text}”`), kids = on => when(`document.body.classList.contains("kids")===${on}`, 'kid mode ' + (on ? 'on' : 'off'));
   // On a slow emulator a tap can hit nothing while a window of Android goes away, or a notice that the app "isn't responding". So the page counts what arrives.
   const press = async (what, name = what) => { for (let i = 1; ; i++) {
     calm(); const before = await run('window.taps??(addEventListener("click",()=>{taps++},true),window.taps=0)'); await touch(what, name);
@@ -27,8 +29,9 @@ export default async function parents(phone) {
   const unlock = async () => { if (locked()) await typed(LOCK, () => !locked(), 'the end of the lock screen', async () => { sh('input keyevent WAKEUP'); sh('wm dismiss-keyguard'); await wait(2000); }); };
   const ended = async () => { await until(() => mode() === 'NONE', 'the end of the pin', 30000); if (secured) await until(locked, 'the lock screen', 15000); await wait(700); await unlock(); };
   const again = async () => { const held = mode() === 'PINNED'; stop(); if (held) await ended(); else await wait(700); start(); await open(); }, parent = async () => { await run('document.querySelector("#parents").click()'); await sheet('Enter the PIN'); await run(pin(PIN)); await sheet('Parents'); };
-  // Android's own questions are windows of the system.
-  const press2 = async (what, name = what, ms = 40000) => tap(await until(() => button(what, '--windows'), name, ms));
+  // Android's own questions are windows of the system. After a restart it puts the one about pinning up twice. Looking for its button takes seconds, and a tap after it has gone would start a game behind it.
+  const asking = () => [...new Set(quiet(() => sh('dumpsys window windows')).match(/Window\{\w+ u\d+ ScreenPinningConfirmation\}/g))].sort().join();
+  const press2 = async (what, name = what, ms = 40000) => tap(await until(() => { const old = asking(), at = button(what, '--windows'); return at && asking() === old && at; }, name, ms));
   const PINNING = 'com.android.systemui:id/screen_pinning_', gotIt = async () => { for (let i = 0, open = true; open; i++) { await press2(PINNING + 'ok_button', 'the question of Android'); if (await until(() => mode() === 'PINNED', 'the pin', 8000).catch(() => false)) return; open = i < 2 && button(PINNING + 'ok_button', '--windows'); } await until(() => mode() === 'PINNED', 'the pin'); };
   const reboot = async () => {
     phone.gone(); quiet(() => adb('reboot')); await wait(10000); adb('wait-for-device'); await until(() => sh('getprop sys.boot_completed') === '1', 'Android after the restart', 240000);
@@ -72,7 +75,8 @@ export default async function parents(phone) {
   });
   await step('a part from another site is not even fetched', async () => {
     await game.run(`(location.href='/parts',1)`); await on('parts'); await until(() => saved().kid.asked.some(a => a.part), 'the word about the part'); await wait(900); shot('part');
-    assert.deepEqual(await game.run('told'), [], 'it ran'); assert.equal((await state(game)).open, false, 'no card for a part'); assert.deepEqual(site.asked.filter(a => /^127/.test(a)), [], 'it was fetched'); await game.run('(history.back(),1)'); await on('next', 'one');
+    assert.deepEqual(await game.run('told'), [], 'it ran'); assert.equal((await state(game)).open, false, 'no card for a part'); assert.deepEqual(site.asked.filter(a => /^127/.test(a)), [], 'it was fetched');
+    await game.run(`(location.href='/late',1)`); await on('late', 'late, although its forbidden part comes last'); await game.run('(history.back(),1)'); await on('parts'); await game.run('(history.back(),1)'); await on('next', 'one');
   });
   await step('a form that a page sends on to another site ends the visit', async () => {
     await go('send3').catch(() => {}); await when('!document.hidden', 'the shelf'); await sheet('Not on your list'); await still('sent-on'); await run(knob('OK'));
@@ -147,7 +151,7 @@ export default async function parents(phone) {
   });
 
   // ---------- Android's own questions ----------
-  const asks = () => !mine() || /BiometricPrompt|ConfirmDevice|ConfirmLock|Supervision/.test(front()), field = async () => { await until(asks, 'the question of Android'); await wait(2500); };
+  const asks = () => { calm(); return !mine() || /BiometricPrompt|ConfirmDevice|ConfirmLock|Supervision/.test(front()); }, field = async () => { await until(asks, 'the question of Android'); await wait(2500); };
   const cancel = async () => { for (let i = 0; i < 4 && asks(); i++) { back(); await wait(1500); } };            // the first press may only close the keyboard
   const answer = async digits => { await field(); shot('question'); await typed(digits, () => !asks(), 'the end of the question'); };
   await step('the screen lock of the device is a second key', async () => {

@@ -23,24 +23,27 @@
 
   // ---------- parts of a page (frames) ----------
   // If parents allow only some sites, a part from any other site stays empty. Videos in a part stop with the page around it.
-  const HUSH = '__shelf-hush', GO_ON = '__shelf-go-on', PART = '__shelf-part';
+  const HUSH = '__shelf-hush', GO_ON = '__shelf-go-on', PART = '__shelf-part=';
   const inside = what => { for (let i = 0; i < window.length; i++) window[i].postMessage(what, '*'); };
   if (window.top !== window.self) {
-    const stopped = [], at = location.hostname.replace(/^www\./, '');
+    const stopped = [], instead = location.href.startsWith('about:blank#' + PART), page = instead ? location.hash.slice(PART.length + 1) : location.href;
     window.addEventListener('message', e => {
       if (e.data !== HUSH && e.data !== GO_ON || e.source !== window.parent) return;
       e.stopImmediatePropagation(); inside(e.data);
       if (e.data === GO_ON) for (const m of stopped.splice(0)) m.play().catch(() => {}); else for (const m of document.querySelectorAll('video,audio')) if (!m.paused) { stopped.push(m); m.pause(); }
     }, true);
-    if (!cfg.only || !/^https?:$/.test(location.protocol) || cfg.only.some(h => at === h || at.endsWith('.' + h))) return;
-    window.stop();
+    if (!cfg.only || !/^https?:\/\/./.test(page)) return;
+    const from = new URL(page), at = from.hostname.replace(/^www\./, '');
+    if (cfg.only.some(h => at === h || at.endsWith('.' + h))) { if (instead) location.replace(page); return; }       // allowed in the meantime, and somebody went back
+    // WebKit does not tell the page around it that a part was stopped, and that page then waits for it for ever. An empty page instead counts as loaded.
+    if (!instead) { window.stop(); if (window.webkit) { location.replace('about:blank#' + PART + page); return; } }
     const html = document.createElement('html'), body = document.createElement('body'); html.append(body);
     body.style.cssText = 'margin:0;display:grid;place-items:center;height:100vh;box-sizing:border-box;padding:12px;background:#1e251f;color:#cdd5ca;font:600 15px/1.4 system-ui,sans-serif;text-align:center';
     if (document.documentElement) document.documentElement.remove(); document.append(html);        // WebKit refuses both in one step
     // Small parts are mostly advertisements and counters: they say nothing. WebKit gives a part its size only a moment later.
     let told = false; const fit = () => {
       body.textContent = innerWidth < 200 || innerHeight < 90 ? '' : `This part comes from ${at}. A parent has to allow it first.`;
-      if (!told && innerWidth >= 240 && innerHeight >= 150) { told = true; window.top.postMessage(PART, '*'); }
+      if (!told && innerWidth >= 240 && innerHeight >= 150) { told = true; window.top.postMessage(PART + from.origin, '*'); }
     };
     fit(); window.addEventListener('resize', fit); for (const ms of [50, 400, 2000]) setTimeout(fit, ms);
     return;
@@ -409,7 +412,10 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
   }
 
   // A part can be there before the page around it is.
-  if (cfg.only) window.addEventListener('message', e => { if (e.data === PART && /^https?:/.test(e.origin)) { e.stopImmediatePropagation(); tell({ cmd: 'frame', url: e.origin + '/' }); } }, true);
+  if (cfg.only) window.addEventListener('message', e => {
+    if (typeof e.data !== 'string' || !e.data.startsWith(PART)) return;
+    e.stopImmediatePropagation(); const from = e.data.slice(PART.length); if (/^https?:\/\/[^/]+$/.test(from)) tell({ cmd: 'frame', url: from + '/' });
+  }, true);
   window.__shelfPlay = Object.freeze({
     menu: toggle, sleep, wake() { resume(); return true; }, tip, blocked,
     state: () => ({ open, says: notice ? notice.title : '', paused, cap, shown: shown(), real: real(), speed: speed(), tuned: tuning.log.slice(), sharp: cfg.sharp, frames: steps, asks }),
