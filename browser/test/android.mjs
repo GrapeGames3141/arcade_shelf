@@ -81,7 +81,9 @@ if (/1/.test(sh('getprop ro.boot.qemu; getprop ro.kernel.qemu'))) for (const c o
   // "isn't responding", because that takes every key, and no watchdog that restarts Android.
   ...(every === 'every' ? ['wm size 360x800', 'wm density 140', `am set-debug-app --persistent ${ID}`, 'settings put global system_server_watchdog_timeout_ms 1800000'] : []),
 ]) quiet(() => sh(c));
-await wait(1500);
+// A new phone sets itself up after its first start. An emulator then has no time left for anything else, so wait for it.
+const work = async () => { const at = () => sh('cat /proc/stat').split('\n')[0].trim().split(/\s+/).slice(1, 9).map(Number), a = at(); await wait(2000); const d = at().map((v, i) => v - a[i]); return 1 - (d[3] + d[4]) / d.reduce((x, y) => x + y); };
+{ const t = Date.now(); let busy = 1; for (let quietly = 0; quietly < 3 && Date.now() - t < 90000;) { busy = await work().catch(() => 1); quietly = busy < .4 ? quietly + 1 : 0; } console.log(`     Android has set itself up after ${Math.round((Date.now() - t) / 1000)} s, ${Math.round(busy * 100)} % busy`); }
 const disk = what => Number(quiet(() => sh(`du -sk /data/data/${ID}/${what}`)).split(/\s/)[0]) || 0;
 const API = Number(sh('getprop ro.build.version.sdk')); let lib, game;
 const keys = () => /mInputShown=true/.test(quiet(() => sh('dumpsys input_method | grep mInputShown')));
@@ -181,21 +183,23 @@ await step('the first notice about the full screen does no harm', async () => {
   if ((await state(game)).open) { back(); await until(async () => !(await state(game)).open, 'the menu to close'); }
   const a = await state(game); await until(async () => (await state(game)).frames > a.frames, 'the game to go on'); return stays ? 'it waits for "Got it"' : 'the back key closes it';
 });
+// The back key opens and closes the menu. A slow emulator can lose a key, and it can say that the app "isn't responding". Then once more.
+const menu = async open => { for (let i = 1; ; i++) { calm(); const t = clock(); back(); try { return await until(async () => (await state(game)).open === open, open ? 'the menu' : 'the menu to close', 12000); } catch (e) { if (i > 3) throw e; lost('the menu', t); } } };
 await step('the back key opens the menu and the game stands still', async () => {
-  await game.run('window.mark=7'); back(); await until(async () => (await state(game)).open, 'the menu'); await wait(400); shot('menu'); const a = await state(game); await wait(700); assert.equal((await state(game)).frames, a.frames);
-  back(); await until(async () => !(await state(game)).open, 'the menu to close'); await until(async () => (await state(game)).frames > a.frames, 'the game to go on');
+  await game.run('window.mark=7'); await menu(true); await wait(400); shot('menu'); const a = await state(game); await wait(700); assert.equal((await state(game)).frames, a.frames);
+  await menu(false); await until(async () => (await state(game)).frames > a.frames, 'the game to go on');
 });
 await step('back to the shelf and on again, as it was', async () => {
-  back(); await until(async () => (await state(game)).open, 'the menu'); sh('input keyevent DPAD_UP'); await wait(150); sh('input keyevent ENTER');       // up from the first line is the last one: Back to the shelf
+  await menu(true); sh('input keyevent DPAD_UP'); await wait(150); sh('input keyevent ENTER');       // up from the first line is the last one: Back to the shelf
   await until(async () => (await state(game)).paused && !(await state(game)).open, 'leaving'); await search(lib, ''); await lib.until('document.querySelector(".over")?.textContent==="STILL OPEN"', 'the library'); await still('still-open'); assert.ok((await state(game)).paused); assert.notEqual(await lib.run('document.activeElement.id'), 'search', 'no keyboard');
   await lib.run('document.querySelector(".go").click()'); await until(async () => !(await state(game)).paused, 'the game to go on'); assert.equal(await game.run('window.mark'), 7);
 });
-await step('another app in front: the game waits with its menu', async () => { sh('input keyevent HOME'); await wait(1500); start(); await until(async () => (await state(game)).open, 'the menu'); back(); await until(async () => !(await state(game)).open, 'closing'); });
+await step('another app in front: the game waits with its menu', async () => { sh('input keyevent HOME'); await wait(1500); start(); await until(async () => (await state(game)).open, 'the menu'); await menu(false); });
 await step('turning the phone: the same game goes on, menu and shelf fit', async () => {
   const turn = n => sh(`settings put system accelerometer_rotation 0; settings put system user_rotation ${n}`);
   try {
     turn(1); await game.until('innerWidth>innerHeight', 'the game sideways'); await wait(1000); const a = await state(game); await until(async () => (await state(game)).frames > a.frames, 'the game to go on'); shot('sideways');
-    back(); await until(async () => (await state(game)).open, 'the menu'); await wait(400); shot('sideways-menu'); sh('input keyevent DPAD_UP'); await wait(150); sh('input keyevent ENTER');
+    await menu(true); await wait(400); shot('sideways-menu'); sh('input keyevent DPAD_UP'); await wait(150); sh('input keyevent ENTER');
     await lib.until('!document.hidden&&innerWidth>innerHeight', 'the library'); await still('sideways-shelf'); assert.equal(await lib.run('document.documentElement.scrollWidth<=innerWidth'), true, 'nothing sticks out');
   } finally { turn(0); }
   await lib.until('innerHeight>innerWidth', 'upright again'); await press('document.querySelector(".go")'); await until(async () => !(await state(game)).paused, 'the game to go on'); assert.equal(await game.run('window.mark'), 7, 'the same game');
