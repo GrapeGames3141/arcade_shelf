@@ -41,7 +41,8 @@ class Page {
       app.stdin.write(`${this.which} (async()=>(${code}))().then(v=>ipc.postMessage(JSON.stringify({cmd:'test',n:${id},v:v===undefined?null:v})),e=>ipc.postMessage(JSON.stringify({cmd:'test',n:${id},bad:String(e&&e.stack||e)})))\n`.replace(/\n(?=.)/g, ' '));
     });
   }
-  until(code, what = code, ms) { return until(() => this.run(code, 3000), what, ms); }
+  // A page that has just been left never answers, so ask again soon. But without a graphics card a heavy game needs long for every answer.
+  until(code, what = code, ms) { let patience = 2000; return until(() => this.run(code, patience = Math.min(patience * 1.5, 30000)), what, ms); }
 }
 const lib = new Page('library'), game = new Page('game');
 const at = path => game.until(`location.pathname.startsWith(${JSON.stringify(path)})&&!!window.__shelfPlay&&document.readyState==='complete'`, 'the page ' + path, 120000);       // the machines of GitHub have no graphics card

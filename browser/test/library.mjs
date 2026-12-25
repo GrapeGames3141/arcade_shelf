@@ -10,6 +10,7 @@ const tests = {
     assert.equal(await p.locator('#device b').textContent(), 'Tap a game to play.');
     assert.equal(await p.locator('.chip').first().textContent(), 'All games' + shelf.games.length);
     await p.fill('#search', 'floppy'); assert.equal(await p.locator('.card').count(), 1);
+    await p.keyboard.press('Enter'); assert.equal(await p.evaluate(() => document.activeElement.dataset.id), 'floppybird', 'Enter goes to the first result'); assert.equal(app.log.filter(m => m.cmd === 'get' && m.id !== '_app').length, 0, 'and does not start it yet');
     await p.click('.card'); await p.waitForSelector('.load'); assert.match(await p.locator('.load').textContent(), /Starting/);
     await p.waitForFunction(() => !document.querySelector('.load')); for (let i = 0; !app.game && i < 40; i++) await p.waitForTimeout(100);
     const game = app.game; await game.waitForFunction(() => window.__shelfPlay && document.readyState === 'complete'); assert.equal(game.url(), 'https://thearcadeshelf.com/floppybird/floppybird');
@@ -70,7 +71,7 @@ const tests = {
   async 'a game from the web, details, settings and removing'(open) {
     const app = await open({ have: { hooked: shelf.games.find(g => g.id === 'hooked').v } }), p = app.page; await app.context.route('https://example.com/**', r => r.fulfill({ contentType: 'text/html', body: '<title>Moon</title><canvas></canvas><script>addEventListener("keydown",()=>{window.hit=1})</script>' }));
     await p.click('#settings'); await p.click('.set:has-text("from the web")'); await p.fill('#sheet input >> nth=0', 'javascript:alert(1)'); await p.click('.go:has-text("Add")'); assert.match(await p.locator('.bad').textContent(), /address/);
-    await p.fill('#sheet input >> nth=0', 'example.com/moon'); await p.fill('#sheet input >> nth=1', 'Moon Miner'); await p.click('.go:has-text("Add")'); await p.waitForTimeout(700);
+    await p.fill('#sheet input >> nth=0', 'example.com/moon'); await p.fill('#sheet input >> nth=1', 'Moon Miner'); await p.keyboard.press('Enter'); await p.waitForTimeout(700);
     assert.equal(app.game.url(), 'https://example.com/moon'); const sent = app.log.find(m => m.cmd === 'open'); assert.equal(sent.cfg.own, false); await app.game.evaluate(() => window.__shelfPlay.menu()); await app.game.keyboard.press('KeyA'); assert.equal(await app.game.evaluate(() => window.hit), undefined, 'the menu keeps keys from the game');
     await p.bringToFront(); await p.click('.chip:has-text("From the web")'); assert.equal(await p.locator('.card h3').textContent(), 'Moon Miner'); await p.click('.more'); await p.click('.soft:has-text("Remove")'); assert.equal(app.lib.web.length, 0);
     await p.click('.chip >> nth=0'); await p.fill('#search', 'hooked'); await p.click('.more'); await p.waitForSelector('#sheet ol li'); assert.match(await p.locator('#sheet').textContent(), /How to play[\s\S]*Controls[\s\S]*Tips/); await p.click('.soft:has-text("Remove from")'); assert.ok(!app.have.hooked); assert.equal(app.log.at(-1).cmd, 'drop');

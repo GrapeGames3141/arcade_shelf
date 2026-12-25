@@ -194,6 +194,8 @@
 
   // ---------- sheets ----------
   const sheet = $('#sheet');
+  // Enter in a text field. Without preventDefault the same key press also lands on the button that gets the focus next, and closes the next sheet at once.
+  const enter = (field, then) => field.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); then(); } });
   function show(...inside) {
     const x = button('x', '✕', () => sheet.close()); x.setAttribute('aria-label', 'Close'); swap(sheet, x, ...inside); sheet.scrollTop = 0; if (!sheet.open) sheet.showModal();
     (sheet.querySelector('[data-first]') || x).focus({ preventScroll: true });
@@ -242,10 +244,11 @@
     const url = make('input'), name = make('input'), bad = make('p', 'bad'); url.placeholder = 'Address, like example.com/game'; url.inputMode = 'url'; url.autocapitalize = 'off'; url.spellcheck = false; name.placeholder = 'Name (you choose)'; name.maxLength = 40; url.dataset.first = '';
     if (typeof preset === 'string') url.value = preset;
     const parse = () => { let t = url.value.trim(); if (!/^[a-z][a-z0-9+.-]*:/i.test(t)) t = 'https://' + t; try { const u = new URL(t); if (/^https?:$/.test(u.protocol) && /\.|^localhost$/.test(u.hostname)) return u; } catch (_) { /* not an address */ } bad.textContent = 'That does not look like a web address.'; return null; };
+    const add = button('go', 'Add and play', () => { const u = parse(); if (!u) return; const w = { id: 'web:' + Date.now().toString(36), n: name.value.trim() || u.hostname.replace(/^www\./, ''), url: u.href }; lib.web.unshift(w); save(); draw(); play(w.id); });
+    enter(url, () => add.click()); enter(name, () => add.click());
     show(make('div', 'in', make('h2', '', 'Add a game from the web'), make('p', '', 'It opens in full screen, with the same menu, speed counter and controller help. Games from other sites need internet, and nobody here has checked them.'),
       make('div', 'field', url), make('div', 'field', name), bad,
-      make('div', 'row', button('go', 'Add and play', () => { const u = parse(); if (!u) return; const w = { id: 'web:' + Date.now().toString(36), n: name.value.trim() || u.hostname.replace(/^www\./, ''), url: u.href }; lib.web.unshift(w); save(); draw(); play(w.id); }),
-        button('soft', 'Just try it', () => { const u = parse(); if (!u) return; sheet.close(); send({ cmd: 'open', id: 'try', url: u.href, name: u.hostname, fresh: true, cfg: prefs({ n: u.hostname, own: false }) }); }))));
+      make('div', 'row', add, button('soft', 'Just try it', () => { const u = parse(); if (!u) return; sheet.close(); send({ cmd: 'open', id: 'try', url: u.href, name: u.hostname, fresh: true, cfg: prefs({ n: u.hostname, own: false }) }); }))));
   }
 
   // ---------- kid mode ----------
@@ -263,8 +266,6 @@
     return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
   }
   const pinInput = (label, first) => { const i = make('input'); i.type = 'password'; i.inputMode = 'numeric'; i.maxLength = 8; i.autocomplete = 'off'; i.placeholder = label; i.setAttribute('aria-label', label); if (first) i.dataset.first = ''; return i; };
-  // Without preventDefault the same key press also lands on the button that gets the focus next, and closes the next sheet at once.
-  const enter = (field, then) => field.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); then(); } });
   let wrong = 0, closedUntil = 0;
   function askPin(then) {
     const pin = pinInput('PIN', true), bad = make('p', 'bad');
@@ -297,7 +298,7 @@
     };
     show(make('div', 'in', make('h2', '', 'Kid mode'), make('p', '', 'Shows only the games you tick. Turning it off needs your PIN.'),
       first ? make('div', 'field', a) : null, first ? make('div', 'field', b) : null,
-      shell.kind === 'android' ? make('label', 'set', make('span', '', 'Stay in this app', make('small', '', `Pins the app to the screen, so ${place()} cannot be used for anything else`)), stay) : null,
+      shell.kind === 'android' ? make('label', 'set', make('span', '', 'Stay in this app', make('small', '', `Pins the app to the screen. Set a screen lock on ${place()}, so that only you can unpin it`)), stay) : null,
       make('div', 'row', button('soft', 'Kids games', () => mark(i => i.dataset.c === 'kids')), button('soft', 'All', () => mark(() => true)), button('soft', 'None', () => mark(() => false))),
       make('h3', '', 'Allowed: ', total), picks,
       make('div', 'end', bad, make('div', 'row', button('go', k.on ? 'Save' : 'Turn on kid mode', done), k.on ? button('soft', 'Turn off', () => { k.on = false; save(); send({ cmd: 'stay', on: false }); sheet.close(); draw(); }) : null, !first ? button('soft', 'New PIN', () => kidMode(true)) : null))));
@@ -311,6 +312,7 @@
   $('#settings').addEventListener('click', settings);
   $('#parents').addEventListener('click', () => askPin(() => kidMode()));
   $('#search').addEventListener('input', e => { words = e.target.value.trim().toLowerCase(); if (words) filter = 'all'; draw(); });
+  enter($('#search'), () => { const hit = words && $('#grid .card'); if (hit) hit.focus({ preventScroll: true }); else $('#search').blur(); });     // the keyboard goes and the games are in view
   $('#clear').addEventListener('click', () => pickKind('all'));
   let wasWide = 0; addEventListener('resize', () => { if (innerWidth !== wasWide) { wasWide = innerWidth; draw(); } });
   addEventListener('online', () => refresh()); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - checked > 3 * 3600e3) refresh(); });
