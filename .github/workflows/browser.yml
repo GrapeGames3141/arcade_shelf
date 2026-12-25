@@ -139,8 +139,10 @@ jobs:
       - name: What Linux needs
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update -q > /dev/null
-          sudo apt-get install -y -q libwebkit2gtk-4.1-dev libssl-dev xvfb xdotool imagemagick openbox > /dev/null
+          # A mirror that hangs may cost a minute, not the whole round. Only downloads are ever cut off.
+          fetch() { for i in 1 2 3 4; do sudo timeout -k 5 150 apt-get -q -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 "$@" > /dev/null && return; echo "again: $1"; done; return 1; }
+          needs="libwebkit2gtk-4.1-dev libssl-dev xvfb xdotool imagemagick openbox"
+          fetch update; fetch install -y --download-only $needs; sudo apt-get install -y -q $needs > /dev/null
       - name: Build
         run: |
           rustup update stable --no-self-update > /dev/null 2>&1 || true

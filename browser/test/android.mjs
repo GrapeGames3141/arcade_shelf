@@ -264,7 +264,8 @@ await step('swipes: near the top they open the menu, lower they belong to the ga
   const [w, h] = sh('wm size').match(/(\d+)x(\d+)\s*$/).slice(1).map(Number), swipe = y => sh(`input swipe 2 ${Math.round(h * y)} ${Math.round(w * .6)} ${Math.round(h * y)} 250`);
   swipe(.7); await wait(2500); assert.equal((await state(game)).open, false, 'a swipe lower down stays with the game');
   // "input swipe" waits for the app after every step. On a slow phone it takes longer than the 0.7 seconds that count as a swipe; a finger does not wait.
-  let tries = 0, ms; do { const t = Date.now(); swipe(.2); ms = Date.now() - t; await until(async () => (await state(game)).open, 'the menu', 5000).catch(e => { if (ms < 1200 || tries > 2) throw new Error(`${e.message}, a swipe of ${ms} ms`); }); } while (!(await state(game)).open && ++tries);
+  const timed = f => { const t = Date.now(); f(); return Date.now() - t; }, begin = Math.min(...[1, 2, 3].map(() => timed(() => quiet(() => sh('input')))));       // how long "input" alone takes to begin
+  let tries = 0, ms; do { ms = timed(() => swipe(.2)) - begin; await until(async () => (await state(game)).open, 'the menu', 5000).catch(e => { if (ms < 600 || tries > 7) throw new Error(`${e.message}, a swipe of ${ms} ms`); }); } while (!(await state(game)).open && ++tries);
   await wait(400); shot('swipe'); await wait(1500); assert.equal((await state(game)).open, true, 'it stays open'); return `${ms} ms, after ${tries} that were too slow`;
 });
 done();

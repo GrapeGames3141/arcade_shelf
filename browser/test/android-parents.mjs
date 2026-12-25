@@ -120,8 +120,8 @@ export default async function parents(phone) {
   // Family Link and other parental controls pause an app that is blocked or out of time. Android itself does the rest.
   const paused = on => sh(`pm ${on ? 'suspend' : 'unsuspend'} ${ID} 2>&1`);
   await step('other parental controls can pause a pinned app', async () => {
-    phone.gone(); const said = paused(true); assert.match(said, /state: true/, said); await until(() => mode() === 'NONE' && !mine(), 'the end of the pin'); quiet(() => sh(`am start -n ${ID}/.Main`)); await wait(2500); shot('paused'); assert.ok(!mine() || /Suspended/.test(front()), 'in front: ' + front()); assert.equal(mode(), 'NONE');
-    back(); paused(false); start(); await open(); await kids(true); await gotIt();
+    phone.gone(); const said = paused(true); assert.match(said, /state: true/, said); await until(() => mode() === 'NONE' && !mine(), 'the end of the pin'); const t = Date.now(); await until(() => !quiet(() => sh('dumpsys window windows | grep "Window #"')).includes(ID + '/'), 'the end of its window'); const s = ((Date.now() - t) / 1000).toFixed(1); await wait(1500); shot('paused');
+    quiet(() => sh(`am start -n ${ID}/.Main`)); await wait(4000); shot('paused-start'); const now = front(); assert.ok(!mine(), 'in front: ' + now); assert.equal(mode(), 'NONE'); back(); paused(false); start(); await open(); await kids(true); await gotIt(); return `its window is gone ${s} s after the pin, and a start leads to ${now.slice(-70)}`;
   });
   await step('the home button leads here', async () => {
     const before = homeApp(); await parent(); await finger('Lock this'); await finger('Home button leads here'); await until(() => button('Arcade Shelf', '--windows'), 'the question for a home screen', 40000); shot('home-question'); await press2('Arcade Shelf'); await wait(700); await press2('android:id/button1', '“Set as default”');
