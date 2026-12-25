@@ -93,7 +93,8 @@ const place = wide => until(async () => {
 }, 'the place of the page', 40000);
 // A finger on something in the library: where it is on the page, plus where the page is on the screen. It has to be in view and stand still,
 // because a sheet moves up when the keyboard opens. Returns the time of the tap.
-const corner = {}, press = async (what, name = what) => {
+let corner = {};                                  // measured again after the app ended: an emulator can have another bar at the top after a restart
+const press = async (what, name = what) => {
   let last = ''; const look = () => until(async () => {
     const now = await lib.run(`(()=>{const e=${what};if(!e||!e.getClientRects().length)return '';e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return JSON.stringify([r.x+r.width/2,r.y+r.height/2,devicePixelRatio,innerWidth>innerHeight])})()`), same = now && now === last; last = now; return same;
   }, name);
@@ -106,7 +107,7 @@ const done = () => {
 };
 if (every === 'parents') {
   const { default: parents } = await import('./android-parents.mjs');
-  await parents({ ID, APP, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, step, press, gone: () => { pid = ''; }, set recover(f) { recover = f; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
+  await parents({ ID, APP, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, step, press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
 }
 start();
 if (API < 33) {          // the web engine of an old emulator image never gets updates
