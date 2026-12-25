@@ -7,9 +7,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { pin, PIN, press as knob } from './sites.mjs';
 const [apk, every, share] = process.argv.slice(2), ID = 'com.thearcadeshelf.app', PORT = 9333, long = every === 'every' || every === 'often', PATIENCE = long ? 60000 : 15000;
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1e8 }).trim(), sh = c => adb('shell', c), quiet = f => { try { return f(); } catch (_) { return ''; } };
-const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, what, ms = 20000) => { const end = Date.now() + ms; for (let last; ;) { try { last = await f(); if (last) return last; } catch (e) { last = e.message; } if (Date.now() > end) throw new Error(`waited for ${what} (${String(last).slice(0, 200)})`); await wait(200); } };
+const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, what, ms = 20000) => { const end = Date.now() + ms; let look = Date.now() + 3000; for (let last; ;) { try { last = await f(); if (last) return last; } catch (e) { last = e.message; } if (Date.now() > end) throw new Error(`waited for ${what} (${String(last).slice(0, 200)})`); if (Date.now() > look) { calm(); look = Date.now() + 3000; } await wait(200); } };
 mkdirSync('shots', { recursive: true });
-let shots = 0; const grab = () => quiet(() => execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 }).toString('latin1')), shot = (name, picture = grab()) => quiet(() => writeFileSync(`shots/${String(++shots).padStart(2, '0')}-${name}.png`, picture, 'latin1'));
+let shots = 0; const grab = () => quiet(() => execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 }).toString('latin1')), shot = (name, picture = grab()) => { const file = `shots/${String(++shots).padStart(2, '0')}-${name}.png`; quiet(() => writeFileSync(file, picture, 'latin1')); return file; };
 // The library, once the phone really shows what the page has drawn. Without a graphics card that can take seconds.
 async function still(name) {
   await lib.until('[...document.images].every(i=>i.complete||!i.offsetParent||i.getBoundingClientRect().top>innerHeight)', 'the pictures in view'); await lib.run('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
@@ -32,7 +32,7 @@ class Page {
   close() { this.ws.close(); }
 }
 const APP = 'https://app.thearcadeshelf.com/', SITE = 'https://thearcadeshelf.com/';
-const start = (...more) => { sh(['am start -W -n', `${ID}/.Main`, ...(more.length ? more : ['-a android.intent.action.MAIN -c android.intent.category.LAUNCHER'])].join(' ')); pid ||= quiet(() => sh(`pidof ${ID}`)).split(' ')[0]; }, back = () => sh('input keyevent BACK'), stop = () => { pid = ''; return sh(`am force-stop ${ID}`); };
+const start = (...more) => { sh(['am start -W -n', `${ID}/.Main`, ...(more.length ? more : ['-a android.intent.action.MAIN -c android.intent.category.LAUNCHER'])].join(' ')); pid ||= quiet(() => sh(`pidof ${ID}`)).split(' ')[0]; }, back = () => sh('input keyevent BACK'), stop = () => { pid = ''; nagged = false; return sh(`am force-stop ${ID}`); };
 const state = g => g.run('JSON.stringify(__shelfPlay.state())').then(JSON.parse), pick = 'const card=n=>[...document.querySelectorAll(".card")].find(c=>c.dataset.id===n);';
 // The middle of a button in a notice, by its text or its name in Android (android:id/button1). While a picture moves, "uiautomator dump" gives up and leaves the old file; a notice itself never moves.
 const button = (what, where = '') => { const n = quiet(() => sh(`uiautomator dump ${where} /sdcard/ui.xml | grep -q dumped && cat /sdcard/ui.xml`)).match(new RegExp(`(?:text|resource-id)="${what}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]`)); return n && [(+n[1] + +n[3]) >> 1, (+n[2] + +n[4]) >> 1]; }, tap = ([x, y]) => sh(`input tap ${Math.round(x)} ${Math.round(y)}`);
@@ -42,7 +42,10 @@ const asked = () => (quiet(() => sh('dumpsys window windows')).match(/Window #\d
 const front = () => quiet(() => sh('dumpsys window | grep mCurrentFocus | tail -1')).trim().replace(/\s+/g, ' ');        // the last one: after an app was "not responding", its old window stands above
 // Without a graphics card, a heavy 3D game lets the app wait for seconds. Android then shows that it "isn't responding", and that notice takes
 // every key. Another notice may come up at any moment, with "Close app" in the place of "Wait".
-const calm = () => { const f = front(); if (!/Not Responding/.test(f)) return; console.log('     ' + f); const go = button('Wait'); if (go && front() === f) tap(go); };
+// If the app goes on before the notice is there, Android misses that and asks every five seconds from then on. In the dark it cannot ask, and ends the app. Only a new start stops it.
+// On a busy emulator, Android's own home screen gets such a notice as well.
+let nagged = false;
+const calm = () => { const f = front(), who = f.match(/Not Responding: ([\w.]+)/)?.[1]; if (!who) return; console.log('     ' + f); if (/launcher/.test(who)) { quiet(() => sh('am force-stop ' + who)); return; } if (who === ID) nagged = true; const go = button('Wait'); if (go && front() === f) tap(go); };
 // One press of the back key that did nothing. Android cancels a key when the app waits for the graphics for 5 seconds. Any other reason is a fault.
 const clock = () => sh("date '+%m-%d %H:%M:%S.000'"), lost = (id, since) => {
   const all = quiet(() => sh(`logcat -b all -t '${since}'`)).split('\n'), why = all.find(l => /is not responding\. Waited|isCanceled=true|GPU hang/.test(l)), now = front();
@@ -109,7 +112,7 @@ const done = () => {
 };
 if (every === 'parents') {
   const { default: parents } = await import('./android-parents.mjs');
-  await parents({ ID, APP, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
+  await parents({ ID, APP, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get nagged() { return nagged; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
 }
 start();
 if (API < 33) {          // the web engine of an old emulator image never gets updates

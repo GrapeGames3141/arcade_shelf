@@ -5,14 +5,13 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { boxes } from './png.mjs';
 import { pin, PIN, press as knob, sites, title, type } from './sites.mjs';
 
 export default async function parents(phone) {
-  const { ID, APP, API, Page, adb, sh, quiet, wait, shot, still, start, stop, back, state, button, tap, front, calm, step, touch } = phone;
-  // Without a graphics card the app may need seconds for one picture. Android then says that it "isn't responding", and that notice takes all taps and keys.
-  const until = (f, what, ms) => { let look = Date.now() + 3000; return phone.until(() => { if (Date.now() > look) { calm(); look = Date.now() + 3000; } return f(); }, what, ms); };
+  const { ID, APP, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step, touch } = phone;
   const site = await sites(), reach = () => adb('reverse', `tcp:${site.port}`, `tcp:${site.port}`);
-  const run = code => phone.lib.run(code), when = (code, what = code, ms) => until(() => run(code), what, ms), sheet = text => when(title(text), `“${text}”`), kids = on => when(`document.body.classList.contains("kids")===${on}`, 'kid mode ' + (on ? 'on' : 'off'));
+  const run = code => phone.lib.run(code), when = (code, what, ms) => phone.lib.until(code, what, ms), sheet = text => when(title(text), `“${text}”`), kids = on => when(`document.body.classList.contains("kids")===${on}`, 'kid mode ' + (on ? 'on' : 'off'));
   // On a slow emulator a tap can hit nothing while a window of Android goes away, or a notice that the app "isn't responding". So the page counts what arrives.
   const press = async (what, name = what) => { for (let i = 1; ; i++) {
     calm(); const before = await run('window.taps??(addEventListener("click",()=>{taps++},true),window.taps=0)'); await touch(what, name);
@@ -74,7 +73,7 @@ export default async function parents(phone) {
     assert.deepEqual(site.asked.filter(a => /^127/.test(a)), [], 'nothing was fetched from the other site');
   });
   await step('a part from another site is not even fetched', async () => {
-    await game.run(`(location.href='/parts',1)`); await on('parts'); await until(() => saved().kid.asked.some(a => a.part), 'the word about the part'); await wait(900); shot('part');
+    await game.run(`(location.href='/parts',1)`); await on('parts'); await until(() => saved().kid.asked.some(a => a.part), 'the word about the part'); await wait(900); const drawn = boxes(shot('part')); assert.ok(drawn > 60000, `the page does not show why the part is missing (${drawn})`);
     assert.deepEqual(await game.run('told'), [], 'it ran'); assert.equal((await state(game)).open, false, 'no card for a part'); assert.deepEqual(site.asked.filter(a => /^127/.test(a)), [], 'it was fetched');
     await game.run(`(location.href='/late',1)`); await on('late', 'late, although its forbidden part comes last'); await game.run('(history.back(),1)'); await on('parts'); await game.run('(history.back(),1)'); await on('next', 'one');
   });
@@ -159,7 +158,7 @@ export default async function parents(phone) {
     await again(); await gotIt(); await run('document.querySelector("#parents").click()'); await finger('Use the phone’s screen lock'); await field(); await cancel(); await when('/did not work/.test(document.querySelector("#sheet .bad").textContent)', 'the refusal'); await still('second-key'); await finger('Use the phone’s screen lock'); await answer(LOCK); await sheet('Parents');
   });
   // The children must not need a parent each time the screen goes dark.
-  const nap = async how => { sh('input keyevent SLEEP'); await until(() => /mWakefulness=(Asleep|Dozing)/.test(quiet(() => sh('dumpsys power | grep mWakefulness='))), 'the dark screen'); await wait(9000); sh('input keyevent WAKEUP'); await wait(3000); shot('awake-' + how); assert.ok(!locked(), 'a lock screen'); assert.ok(mine(), 'in front: ' + front()); assert.equal(mode(), how); };
+  const nap = async how => { if (phone.nagged) { await again(); if (how === 'PINNED') await gotIt(); else await until(() => mode() === how, how); } sh('input keyevent SLEEP'); await until(() => /mWakefulness=(Asleep|Dozing)/.test(quiet(() => sh('dumpsys power | grep mWakefulness='))), 'the dark screen'); await wait(9000); sh('input keyevent WAKEUP'); await wait(3000); shot('awake-' + how); assert.ok(!locked(), 'a lock screen'); assert.ok(mine(), 'in front: ' + front()); assert.equal(mode(), how); };
   await step('a pinned device sleeps and wakes up without a lock screen', async () => { await run('document.querySelector("#sheet").close()'); await nap('PINNED'); });
   await step('who unpins the app ends at the lock screen', async () => {
     sh('am task lock stop'); await until(locked, 'the lock screen'); await wait(1200); shot('unpinned');

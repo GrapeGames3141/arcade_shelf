@@ -66,8 +66,11 @@ In kid mode a page may fill the screen only if its host, or a domain above it, i
 | System | Whole pages | Parts of a page (frames) |
 | --- | --- | --- |
 | Android | `shouldOverrideUrlLoading` (links, scripts, redirects), `shouldInterceptRequest` (sent forms), `onPageStarted` (whatever is left) | not fetched, an empty page takes their place |
-| Windows, Mac | the navigation handler | emptied by the play layer before their own scripts run |
+| Windows | the navigation handler | not fetched (`check_parts`), an empty page takes their place |
+| Mac | the navigation handler | the play layer puts an empty page in their place before their own scripts run |
 | Linux | the answer of the site, because only there WebKit tells a whole page from a part | the same |
+
+In the empty page the play layer says that a parent has to allow this part first, and the library tells the parents.
 
 The page before stays, and a card offers "Ask a parent": after the PIN the page opens, for today or for good. Pictures, videos and scripts that an allowed page brings along from elsewhere are not touched, because hardly any site works without them. So parents should allow only sites they trust.
 
@@ -81,7 +84,7 @@ Each step makes it firmer. Parents choose them on the page "Lock this tablet":
 2. **Home button leads here** makes `Home.java` the home screen. In kid mode it opens the shelf, also after a restart, else the home screen that was there before.
 3. **Full lock** makes the app the "device owner" (`Guard.java`). It needs no question and has no way out except the PIN, also after a restart. It takes one command from a computer, on a device without any account, so not together with Google Family Link: `adb shell dpm set-device-owner com.thearcadeshelf.app/.Guard`. The parents area can remove it. It never forbids a factory reset. The lock screen of Android then says that the device belongs to your organization.
 
-If Android ends the app (too little memory, a new version of the web engine), it starts it again in the same place, still held: that is what `stateNotNeeded` in the manifest is for. If the app crashes, screen pinning ends in front of the screen lock. And if the shelf does not come up four times in a row, the app lets go of the device, and the home button leads to the other home screen. Under the full lock Android locks the app by itself at each start. So whenever the app lets go, it takes back that permission too (`Guard.loose`), until it holds the device again. Its home screen does the same if the shelf ended before it could. "Force stop" of a pinned app is slower: for five seconds Android then starts nothing, and Android 16 tries it over and over.
+If Android ends the app (too little memory, a new version of the web engine), it starts it again in the same place, still held: that is what `stateNotNeeded` in the manifest is for. If the app crashes, screen pinning ends in front of the screen lock, and Android forgets which home screen was chosen and asks again (it does that with every home screen from a shop or a file). So a device that is held without the full lock needs a screen lock that the kids do not know. And if the shelf does not come up four times in a row, the app lets go of the device, and the home button leads to the other home screen. Under the full lock Android locks the app by itself at each start. So whenever the app lets go, it takes back that permission too (`Guard.loose`), until it holds the device again. Its home screen does the same if the shelf ended before it could. "Force stop" of a pinned app is slower: for five seconds Android then starts nothing, and Android 16 tries it over and over.
 
 A computer cannot be held by an app. Give children an account of their own there.
 

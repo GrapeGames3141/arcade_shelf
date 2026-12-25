@@ -8,15 +8,17 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { boxes } from './png.mjs';
 import { pin, PIN, press, sites, title, type } from './sites.mjs';
 const [program, every, share] = process.argv.slice(2), WIN = process.platform === 'win32', MAC = process.platform === 'darwin', LINUX = !WIN && !MAC;
 const home = mkdtempSync(join(tmpdir(), 'shelf-')), data = join(home, 'data'), quiet = f => { try { return f(); } catch (_) { return ''; } }, wait = ms => new Promise(r => setTimeout(r, ms));
 const sh = (cmd, ...a) => execFileSync(cmd, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(), power = code => sh('powershell', '-NoProfile', '-Command', code);
 const until = async (f, what, ms = 20000) => { const end = Date.now() + ms; for (let last; ;) { try { last = await f(); if (last) return last; } catch (e) { last = e.message; } if (Date.now() > end) throw new Error(`waited for ${what} (${String(last).slice(0, 200)})`); await wait(100); } };
 mkdirSync('shots', { recursive: true });
-let shots = 0; const shot = name => {
+let shots = 0; const shot = name => {        // gives back the name of the file
   const file = join('shots', `${String(++shots).padStart(2, '0')}-${name}.png`);
   try { if (LINUX) sh('import', '-window', 'root', file); else if (MAC) sh('screencapture', '-x', file); else power(`Add-Type -A System.Windows.Forms,System.Drawing;$b=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$i=New-Object Drawing.Bitmap $b.Width,$b.Height;[Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size);$i.Save('${join(process.cwd(), file)}')`); } catch (e) { console.log('no picture: ' + String(e.message).split('\n')[0]); }
+  return file;
 };
 
 // ---------- the program, and the pages inside it ----------
@@ -242,14 +244,14 @@ await step('kid mode: a parent chooses a PIN and one website', async () => {
   await until(() => saved().kid.on && saved().kid.hosts.includes('localhost'), 'the saved settings');
 });
 await step('kid mode: only the website that parents allow, on every way', async () => {
-  await click(lib, 'document.querySelector("[data-c=site] .card")'); await on('one'); await wait(800); shot('kid-site'); await until(() => { const s = saved().kid.sites[0]; return s.n === 'Little Bird' && /^data:image/.test(s.pic || ''); }, 'its name and icon');
+  await click(lib, 'document.querySelector("[data-c=site] .card")'); await on('one'); await wait(800); const plain = shot('kid-site'); await until(() => { const s = saved().kid.sites[0]; return s.n === 'Little Bird' && /^data:image/.test(s.pic || ''); }, 'its name and icon');
   await go('next'); await on('two', 'two'); await go('one'); await on('next', 'one');                        // its own pages are fine
   for (const id of ['away', 'turn', 'script']) await stays(id);
   await stays('send'); await stays('send3'); await game.run(`(location.href='/meta',1)`); await says(); assert.equal(await game.run('location.pathname'), '/meta'); await game.run('__shelfPlay.menu()'); await game.run('(history.back(),1)'); await on('next', 'one');
   await stays('window', id => click(game, `document.querySelector('#${id}')`));
   await click(game, `document.querySelector('#window2')`); await on('two', 'two, instead of a window'); await go('one'); await on('next', 'one'); await go('send2'); await on('sent'); await game.run('(history.back(),1)'); await on('next', 'one');
   // A part from another site: nothing of it is shown or runs, and the parents hear of it.
-  await game.run(`(location.href='/parts',1)`); await on('parts'); await until(() => saved().kid.asked.some(a => a.part), 'the word about the part'); await wait(700); shot('kid-part'); assert.deepEqual(await game.run('told'), [], 'the part from the other site ran'); assert.equal((await state()).open, false, 'no card for a part');
+  await game.run(`(location.href='/parts',1)`); await on('parts'); await until(() => saved().kid.asked.some(a => a.part), 'the word about the part'); await wait(700); const drawn = boxes(shot('kid-part'), MAC) - boxes(plain, MAC); assert.ok(drawn > 30000, `the page does not show why the part is missing (${drawn})`); if (WIN) assert.deepEqual(site.asked.filter(a => /^127.*(part|box)/.test(a)), [], 'the parts were fetched'); assert.deepEqual(await game.run('told'), [], 'the part from the other site ran'); assert.equal((await state()).open, false, 'no card for a part');
   await game.run(`(location.href='/late',1)`); await on('late', 'late, although its forbidden part comes last'); await game.run('(history.back(),1)'); await on('parts'); await game.run('(history.back(),1)'); await on('next', 'one');
 });
 await step('kid mode: “Ask a parent” opens the page', async () => {

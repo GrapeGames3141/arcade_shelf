@@ -35,17 +35,17 @@
     if (!cfg.only || !/^https?:\/\/./.test(page)) return;
     const from = new URL(page), at = from.hostname.replace(/^www\./, '');
     if (cfg.only.some(h => at === h || at.endsWith('.' + h))) { if (instead) location.replace(page); return; }       // allowed in the meantime, and somebody went back
-    // WebKit does not tell the page around it that a part was stopped, and that page then waits for it for ever. An empty page instead counts as loaded.
-    if (!instead) { window.stop(); if (window.webkit) { location.replace('about:blank#' + PART + page); return; } }
-    const html = document.createElement('html'), body = document.createElement('body'); html.append(body);
-    body.style.cssText = 'margin:0;display:grid;place-items:center;height:100vh;box-sizing:border-box;padding:12px;background:#1e251f;color:#cdd5ca;font:600 15px/1.4 system-ui,sans-serif;text-align:center';
-    if (document.documentElement) document.documentElement.remove(); document.append(html);        // WebKit refuses both in one step
+    // An empty page takes its place and says why. Chromium does not draw a page that was stopped before it began, and WebKit does not tell the page around it, which then waits for ever.
+    if (!instead) { window.stop(); location.replace('about:blank#' + PART + page); return; }
     // Small parts are mostly advertisements and counters: they say nothing. WebKit gives a part its size only a moment later.
     let told = false; const fit = () => {
-      body.textContent = innerWidth < 200 || innerHeight < 90 ? '' : `This part comes from ${at}. A parent has to allow it first.`;
+      document.body.textContent = innerWidth < 200 || innerHeight < 90 ? '' : `This part comes from ${at}. A parent has to allow it first.`;
       if (!told && innerWidth >= 240 && innerHeight >= 150) { told = true; window.top.postMessage(PART + from.origin, '*'); }
+    }, show = () => {
+      document.body.style.cssText = 'margin:0;display:grid;place-items:center;height:100vh;box-sizing:border-box;padding:12px;background:#1e251f;color:#cdd5ca;font:600 15px/1.4 system-ui,sans-serif;text-align:center';
+      fit(); window.addEventListener('resize', fit); for (const ms of [50, 400, 2000]) setTimeout(fit, ms);
     };
-    fit(); window.addEventListener('resize', fit); for (const ms of [50, 400, 2000]) setTimeout(fit, ms);
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show, { once: true }); else show();
     return;
   }
 

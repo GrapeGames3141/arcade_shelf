@@ -501,6 +501,10 @@ impl App {
         if !own {
             check_pages(&web, number, self.rules.clone(), say.clone());
         }
+        #[cfg(windows)]
+        if !own {
+            check_parts(&web, self.rules.clone());
+        }
         watch(&web, number, say);
         Ok(View { web, _context: context })
     }
@@ -733,6 +737,41 @@ fn check_pages(web: &WebView, number: u32, rules: Arc<Mutex<Rules>>, say: EventL
         decision.ignore();
         true
     });
+}
+
+/// A part of a page from a site that parents have not allowed is not even fetched: an empty page takes its place, and the play layer
+/// in it says why (play.js). The layer alone is not enough, because it does not run in a part whose scripts the page has switched off.
+#[cfg(windows)]
+fn check_parts(web: &WebView, rules: Arc<Mutex<Rules>>) {
+    use webview2_com::{Microsoft::Web::WebView2::Win32::*, WebResourceRequestedEventHandler, take_pwstr};
+    use windows::core::{Interface, PWSTR, w};
+    use wry::WebViewExtWindows;
+    let (view, environment) = (web.webview(), web.environment());
+    let handler = WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else { return Ok(()) };
+        unsafe {
+            let mut url = PWSTR::null();
+            args.Request()?.Uri(&mut url)?;
+            let url = take_pwstr(url);
+            if web_address(&url) && !rules.lock().unwrap().allow(&url) {
+                args.SetResponse(&environment.CreateWebResourceResponse(None, 200, w!("OK"), w!("Content-Type: text/html"))?)?;
+            }
+        }
+        Ok(())
+    }));
+    let mut token = Default::default();
+    unsafe {
+        // An older engine does not ask for parts that run in a process of their own.
+        let _ = match view.cast::<ICoreWebView2_22>() {
+            Ok(view) => view.AddWebResourceRequestedFilterWithRequestSourceKinds(
+                w!("*"),
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
+                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+            ),
+            Err(_) => view.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT),
+        };
+        let _ = view.add_WebResourceRequested(&handler, &mut token);
+    }
 }
 
 /// WebKit on a Mac asks for the parts of a page as well, and wry does not say which of the two it is. Parts are up to the play
