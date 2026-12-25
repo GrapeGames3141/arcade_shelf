@@ -263,6 +263,8 @@
     return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
   }
   const pinInput = (label, first) => { const i = make('input'); i.type = 'password'; i.inputMode = 'numeric'; i.maxLength = 8; i.autocomplete = 'off'; i.placeholder = label; i.setAttribute('aria-label', label); if (first) i.dataset.first = ''; return i; };
+  // Without preventDefault the same key press also lands on the button that gets the focus next, and closes the next sheet at once.
+  const enter = (field, then) => field.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); then(); } });
   let wrong = 0, closedUntil = 0;
   function askPin(then) {
     const pin = pinInput('PIN', true), bad = make('p', 'bad');
@@ -271,7 +273,7 @@
       if (sha(lib.kid.pin.salt + ':' + pin.value) === lib.kid.pin.hash) { wrong = 0; then(); return; }
       closedUntil = Date.now() + Math.min(60, 2 ** ++wrong) * 1000; bad.textContent = 'That PIN is not right.'; pin.value = '';
     };
-    pin.addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
+    enter(pin, check);
     show(make('div', 'in', make('h2', '', 'Parents'), make('p', '', 'Enter your PIN to change kid mode.'), make('div', 'field', pin), bad, make('div', 'row', button('go', 'Unlock', check))));
   }
   function kidMode(newPin) {
@@ -299,7 +301,7 @@
       make('div', 'row', button('soft', 'Kids games', () => mark(i => i.dataset.c === 'kids')), button('soft', 'All', () => mark(() => true)), button('soft', 'None', () => mark(() => false))),
       make('h3', '', 'Allowed: ', total), picks,
       make('div', 'end', bad, make('div', 'row', button('go', k.on ? 'Save' : 'Turn on kid mode', done), k.on ? button('soft', 'Turn off', () => { k.on = false; save(); send({ cmd: 'stay', on: false }); sheet.close(); draw(); }) : null, !first ? button('soft', 'New PIN', () => kidMode(true)) : null))));
-    a.addEventListener('keydown', e => { if (e.key === 'Enter') b.focus(); }); b.addEventListener('keydown', e => { if (e.key === 'Enter') b.blur(); });     // no keyboard in front of the list any more
+    enter(a, () => b.focus()); enter(b, () => b.blur());     // no keyboard in front of the list any more
     recount();
   }
 
