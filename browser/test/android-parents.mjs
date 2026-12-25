@@ -17,7 +17,9 @@ export default async function parents(phone) {
   const open = async () => { await until(async () => { if (phone.lib) phone.lib.close(); phone.lib = await Page.at(APP); await wait(600); return run('document.querySelectorAll(".card").length>3||!!document.querySelector(".stop")||!!document.querySelector("[data-c=site] .card")'); }, 'the shelf', 60000); };
   // A device with a screen lock shows it as soon as a pinned app ends. After "force stop" that takes Android five seconds, and until then it starts nothing.
   const LOCK = '1234', locked = () => /KeyguardShowing=true/.test(quiet(() => sh('dumpsys activity activities | grep KeyguardShowing'))); let secured = false;
-  const unlock = async () => { if (!locked()) return; sh('input keyevent WAKEUP'); sh('wm dismiss-keyguard'); await wait(1500); sh('input text ' + LOCK); sh('input keyevent ENTER'); await until(() => !locked(), 'the end of the lock screen', 30000); };
+  // A slow emulator can lose digits that come while its PIN pad still opens. Then once more: half a PIN only empties the pad, and only the fifth wrong one shuts it.
+  const typed = async (digits, done, what, pad = () => {}) => { for (let i = 1; ; i++) { await pad(); sh('input text ' + digits); await wait(500); sh('input keyevent ENTER'); try { return await until(done, what, 8000); } catch (e) { if (i > 3) throw e; } } };
+  const unlock = async () => { if (locked()) await typed(LOCK, () => !locked(), 'the end of the lock screen', async () => { sh('input keyevent WAKEUP'); sh('wm dismiss-keyguard'); await wait(2000); }); };
   const ended = async () => { await until(() => mode() === 'NONE', 'the end of the pin', 30000); if (secured) await until(locked, 'the lock screen', 15000); await wait(700); await unlock(); };
   const again = async () => { const held = mode() === 'PINNED'; stop(); if (held) await ended(); else await wait(700); start(); await open(); }, parent = async () => { await run('document.querySelector("#parents").click()'); await sheet('Enter the PIN'); await run(pin(PIN)); await sheet('Parents'); };
   // Android's own questions are windows of the system.
@@ -141,7 +143,7 @@ export default async function parents(phone) {
   // ---------- Android's own questions ----------
   const asks = () => !mine() || /BiometricPrompt|ConfirmDevice|ConfirmLock|Supervision/.test(front()), field = async () => { await until(asks, 'the question of Android'); await wait(2500); };
   const cancel = async () => { for (let i = 0; i < 4 && asks(); i++) { back(); await wait(1500); } };            // the first press may only close the keyboard
-  const answer = async digits => { await field(); shot('question'); sh('input text ' + digits); await wait(500); sh('input keyevent ENTER'); };
+  const answer = async digits => { await field(); shot('question'); await typed(digits, () => !asks(), 'the end of the question'); };
   await step('the screen lock of the device is a second key', async () => {
     await run('document.querySelector("#sheet").close()').catch(() => {}); sh('locksettings set-pin ' + LOCK); secured = true; await again(); await gotIt(); await parent(); await finger('PIN'); await sheet('PIN'); await still('pin-page'); await finger('The phone’s screen lock'); await answer(LOCK); await until(() => saved().kid.ways.includes('device'), 'the proof'); await wait(800); assert.equal(mode(), 'PINNED');
     await again(); await gotIt(); await run('document.querySelector("#parents").click()'); await finger('Use the phone’s screen lock'); await field(); await cancel(); await when('/did not work/.test(document.querySelector("#sheet .bad").textContent)', 'the refusal'); await still('second-key'); await finger('Use the phone’s screen lock'); await answer(LOCK); await sheet('Parents');
