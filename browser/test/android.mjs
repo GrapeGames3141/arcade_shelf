@@ -1,10 +1,10 @@
 // The real app on a real Android (an emulator in the workflow, or a phone with USB debugging): real taps, the back key, real packs
-// from the site, no internet, crashes.    node browser/test/android.mjs app.apk [every part/of | often starts/returns]
+// from the site, no internet, crashes.    node browser/test/android.mjs app.apk [every part/of | often starts/returns | upto 'name of a step']
 // Pictures of every step land in the folder "shots".
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-const [apk, every, share] = process.argv.slice(2), ID = 'com.thearcadeshelf.app', PORT = 9333, PATIENCE = every ? 60000 : 15000;
+const [apk, every, share, how] = process.argv.slice(2), ID = 'com.thearcadeshelf.app', PORT = 9333, long = every === 'every' || every === 'often', PATIENCE = long ? 60000 : 15000;
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1e8 }).trim(), sh = c => adb('shell', c), quiet = f => { try { return f(); } catch (_) { return ''; } };
 const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, what, ms = 20000) => { const end = Date.now() + ms; for (let last; ;) { try { last = await f(); if (last) return last; } catch (e) { last = e.message; } if (Date.now() > end) throw new Error(`waited for ${what} (${String(last).slice(0, 200)})`); await wait(200); } };
 mkdirSync('shots', { recursive: true });
@@ -22,7 +22,7 @@ class Page {
     return until(async () => {
       const pid = sh(`pidof ${ID}`).split(' ')[0]; adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`);
       const t = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find(x => x.type === 'page' && x.url.startsWith(match)); if (!t) return null;
-      const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; }); return new Page(ws);
+      const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; }); const page = new Page(ws); if (how === 'nocv' && match === APP) await page.run(`document.head.append(Object.assign(document.createElement('style'),{textContent:'.card{content-visibility:visible!important;contain-intrinsic-size:none!important}'}))`); return page;
     }, 'the page ' + match, 30000);
   }
   send(method, params = {}) { return new Promise((ok, no) => { if (this.ws.readyState !== 1) return no(new Error('the page is gone')); const id = ++this.n; this.open.set(id, d => d.error ? no(new Error(d.error.message)) : ok(d.result)); this.ws.send(JSON.stringify({ id, method, params })); setTimeout(() => { if (this.open.delete(id)) no(new Error(method + ' did not answer')); }, PATIENCE); }); }
@@ -63,14 +63,14 @@ function alive(name) {
   }
   pid = now;
 }
-async function step(name, f) { const t = Date.now(); try { const say = await f(); row = 0; results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('android.mjs'))?.trim() || ''}`); if (/page is gone/.test(e.message) && !every) { evidence(name); lib = await Page.at(APP).catch(() => lib); } if (bad > 4 && !every || ++row > 5) { console.log('That is enough.'); process.exit(1); } } alive(name); }
+async function step(name, f) { const t = Date.now(); try { const say = await f(); row = 0; results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('android.mjs'))?.trim() || ''}`); if (/page is gone/.test(e.message) && !long) { evidence(name); lib = await Page.at(APP).catch(() => lib); } if (bad > 4 && !long || ++row > 5) { console.log('That is enough.'); process.exit(1); } } alive(name); if (every === 'upto' && name === share) { console.log(`${bad} bad`); process.exit(bad ? 1 : 0); } }
 
 console.log(`Android ${sh('getprop ro.build.version.release')} (API ${sh('getprop ro.build.version.sdk')}), web engine ${quiet(() => sh('dumpsys webviewupdate')).match(/Current WebView package[^)]*\)?/)?.[0] || '?'}`);
 quiet(() => adb('uninstall', ID)); adb('install', apk); quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); quiet(() => sh('logcat -b all -c'));
 // An emulator is set up for the test. Somebody's own phone stays as it is.
 if (/1/.test(sh('getprop ro.boot.qemu; getprop ro.kernel.qemu'))) for (const c of [
   'settings put global window_animation_scale 0', 'cmd overlay enable com.android.internal.systemui.navbar.gestural',
-  ...(every ? [
+  ...(long ? [
     'settings put secure immersive_mode_confirmations confirmed',        // Android's notice about the full screen would take the back key; the ordinary test tries that
     // On a new phone, Google Play services restart while they set themselves up. Android then ends every app that is just using them, and
     // the web engine asks them for fonts at each start. Without them, other apps complain with notices.
@@ -198,7 +198,7 @@ await step('get every game', async () => {
   // Somebody plays while the rest arrives.
   const here = () => Number(sh(`ls /data/data/${ID}/no_backup/packs | grep -c zip`)), before = here(); await lib.run(`shelf.on({ev:'launch',id:'floppybird'})`); await until(async () => !(await state(game)).paused, 'the game');
   await until(() => here() >= 117, 'the games to arrive behind the running one', 240000); const s = (Date.now() - t) / 1000, n = here(); assert.equal((await state(game)).paused, false, 'the game runs'); await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))');
-  await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 30000); await still('all-here'); return `${n} packs in ${s.toFixed(0)} s (${n - before} of them behind a running game), ${(disk('no_backup/packs') / 1024).toFixed(1)} MB on disk, ${sh(`ls /data/data/${ID}/no_backup/kept | wc -l`)} files from other sites`;
+  await lib.until('/^All \\d+ games/.test(document.querySelector("#device").textContent)', 'all games', 30000); if (how === 'nostill') { await wait(5000); await lib.run('1'); shot('all-here'); } else await still('all-here'); return `${n} packs in ${s.toFixed(0)} s (${n - before} of them behind a running game), ${(disk('no_backup/packs') / 1024).toFixed(1)} MB on disk, ${sh(`ls /data/data/${ID}/no_backup/kept | wc -l`)} files from other sites`;
 });
 const launch = async id => { await lib.run(`shelf.on({ev:'launch',id:'${id}'})`); game = await Page.at(`${SITE}${id}/${id}`); await game.until('!!window.__shelfPlay&&document.readyState==="complete"&&!__shelfPlay.state().paused', 'the game ' + id, 40000); };
 await step('requests that a game gives up halfway', async () => {
