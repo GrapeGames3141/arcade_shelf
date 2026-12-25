@@ -257,6 +257,7 @@ public final class Main extends Activity {
         for (int i = 0; i < buttons.length; i += 2) {
             Button go = new Button(this);
             go.setText((int) buttons[i]);
+            go.setAllCaps(false);
             Runnable then = (Runnable) buttons[i + 1];
             go.setOnClickListener(v -> then.run());
             box.addView(go, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -327,9 +328,9 @@ public final class Main extends Activity {
             case "open": play(m, false); break;
             case "front": if (playing()) leave(true, ""); break;
             case "tip": tip(m.optString("text")); break;
-            case "stay": stay = m.optBoolean("on"); if (!stay) let(); Guard.hold(this, stay); stay(); held(); break;
+            case "stay": stay = m.optBoolean("on"); stay(); if (!stay) Guard.hold(this, false); held(); break;
             case "home": home(m.optBoolean("on")); break;
-            case "free": let(); Guard.free(this); held(); break;
+            case "free": let(); Guard.free(this); stay(); held(); break;
             case "unlock": unlock(m.optString("how")); break;
             case "page": page(m.optString("name")); break;
             case "pin": pin(id, m.optString("name")); break;
@@ -873,8 +874,12 @@ public final class Main extends Activity {
 
     /** Hold the device in this app, or let it go. Android calls it screen pinning, and with the full lock "lock task mode". Leaving needs the PIN in the library. */
     private void stay() {
+        if (!stay) { let(); return; }
+        boolean owner = Guard.owner(this);            // the device may have been handed over just now, while it was only pinned
+        if (trouble != null || !active || locked() && (!owner || getSystemService(ActivityManager.class).getLockTaskModeState() == ActivityManager.LOCK_TASK_MODE_LOCKED)) return;
         try {
-            if (stay && trouble == null && active && !locked()) startLockTask(); else if (!stay) let();
+            if (owner) { let(); Guard.hold(this, true); }
+            startLockTask();
         } catch (RuntimeException ignored) { /* not offered on this device */ }
     }
 

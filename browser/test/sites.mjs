@@ -1,6 +1,6 @@
 // A small website for the tests of kid mode. It answers on two names, so for a web engine it is two sites: "localhost", which the
-// parents allow, and "127.0.0.1", which they do not. Its first page has every way to leave it: a link, a redirect, a form, a new
-// window, a script, a part (a frame) and a page that is broken.
+// parents allow, and "127.0.0.1", which they do not. Its first page has every way to leave it: a link, a redirect, forms, a new
+// window, a script, a page that moves on by itself, a part (a frame) and a page that is broken.
 import { createServer } from 'node:http';
 
 export const PIN = '2468';
@@ -13,6 +13,8 @@ export async function sites() {
     const page = (title, body, code = 200, more = {}) => { a.writeHead(code, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...more }); a.end(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><link rel="icon" href="/bird.png"></head><body style="font:20px sans-serif;margin:70px 16px 16px;background:#fff">${body}</body></html>`); };
     if (path === '/bird.png') { a.writeHead(200, { 'content-type': 'image/png' }); a.end(PIC); return; }
     if (path === '/turn') { a.writeHead(302, { location: `${bad}turned` }); a.end(); return; }
+    if (path === '/turnform') { q.resume(); a.writeHead(307, { location: `${bad}turnedform` }); a.end(); return; }
+    if (path === '/meta') { page('Soon', `<h1 id="soon">Soon</h1><meta http-equiv="refresh" content="0;url=${bad}meta">`); return; }
     if (path === '/dead') { q.socket.destroy(); return; }
     if (host !== 'localhost') { page('Somewhere else', `<h1 id="else">Somewhere else</h1><script>document.title='It runs';parent.postMessage('it runs','*')</script>`); return; }
     if (path === '/two') { page('Page two', '<h1 id="two">Page two</h1><a id="one" href="/">Page one</a>'); return; }
@@ -20,7 +22,7 @@ export async function sites() {
     if (path === '/form') { page('Sent', '<h1 id="sent">Sent</h1>'); return; }
     const row = (id, html) => `<p style="margin:0 0 18px">${html.replace(/^<(\w+)/, `<$1 id="${id}" style="display:inline-block;padding:8px"`)}</p>`;
     page('Little Bird | Songs for kids', `<h1 id="one">Little Bird</h1>${row('next', '<a href="/two">Page two</a>')}${row('away', `<a href="${bad}away">Away</a>`)}${row('turn', '<a href="/turn">Around the corner</a>')}${row('window', `<a target="_blank" href="${bad}window">A window</a>`)}${row('window2', '<a target="_blank" href="/two">Page two in a window</a>')}
-      <form method="post" action="${bad}form">${row('send', '<button>Send away</button>')}</form><form method="post" action="/form">${row('send2', '<button>Send</button>')}</form>${row('script', `<button onclick="location.href='${bad}script'">Script</button>`)}${row('dead', '<a href="/dead">Broken</a>')}<input id="field" value="some words">`);
+      <form method="post" action="${bad}form">${row('send', '<button>Send away</button>')}</form><form method="post" action="/turnform">${row('send3', '<button>Send around the corner</button>')}</form><form method="post" action="/form">${row('send2', '<button>Send</button>')}</form>${row('script', `<button onclick="location.href='${bad}script'">Script</button>`)}${row('dead', '<a href="/dead">Broken</a>')}<input id="field" value="some words">`);
   });
   await new Promise(ok => server.listen(0, '0.0.0.0', ok));
   const port = server.address().port, good = `http://localhost:${port}/`, bad = `http://127.0.0.1:${port}/`;
