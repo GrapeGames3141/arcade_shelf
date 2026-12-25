@@ -11,9 +11,9 @@ use serde_json::{Value, json};
 use std::{
     path::PathBuf,
     process::Command,
-    sync::Arc,
+    sync::{Arc, Mutex},
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 use store::{Answer, Pack, SITE, Store};
 use tao::{
@@ -25,8 +25,10 @@ use tao::{
 use wry::{NewWindowResponse, PermissionKind, PermissionResponse, RequestAsyncResponder, WebContext, WebView, WebViewBuilder, http::Request};
 
 /// Raise it with every published version, like versionCode in browser/android/build.gradle.
-const CODE: u32 = 1;
+const CODE: u32 = 2;
 const LAYER: &str = "window.__shelfPlay&&__shelfPlay.";
+/// How often the library hears how long the children have played.
+const TICK: Duration = Duration::from_secs(15);
 const BACK: (u8, u8, u8, u8) = (18, 23, 19, 255);
 
 /// What the web views and the worker threads tell the window.
@@ -35,10 +37,31 @@ enum Say {
     Game(u32, String),
     Tell(Value),
     Leave(u32, bool, &'static str),
+    Go(u32, String),
+    Blocked(u32, String),
     Link(String),
     Tip(String),
     Test(bool, String),
     Close,
+}
+
+/// What parents allow in kid mode: these sites with all their pages, and nothing else. The library says so with every "save".
+#[derive(Default)]
+struct Rules {
+    kid: bool,
+    hosts: Vec<String>,
+}
+
+impl Rules {
+    fn read(lib: &Value) -> Rules {
+        let hosts = lib["kid"]["hosts"].as_array().into_iter().flatten().filter_map(|h| h.as_str().map(str::to_owned)).collect();
+        Rules { kid: lib["kid"]["on"] == true, hosts }
+    }
+
+    fn allow(&self, url: &str) -> bool {
+        let there = host(url);
+        !self.kid || self.hosts.iter().any(|h| there == *h || there.ends_with(&format!(".{h}")))
+    }
 }
 
 struct View {
@@ -52,6 +75,9 @@ struct Game {
     number: u32,
     own: bool,
     shown: bool,
+    begun: bool,     // a page of it is there
+    only: Value,     // the sites that were allowed when it was opened
+    blocked: String, // the last page that was not
     view: View,
 }
 
@@ -63,7 +89,8 @@ struct App {
     library: Option<View>,
     game: Option<Game>,
     count: u32,
-    kid: bool,
+    rules: Arc<Mutex<Rules>>,
+    beat: Instant, // up to when the time of the children is counted
     ready: bool,
     alive: bool,
     born: Instant,
@@ -102,7 +129,7 @@ fn main() {
         .build(&events)
         .expect("a window");
     dress(&window);
-    let kid = store.state("state.json")["kid"]["on"] == true;
+    let rules = Arc::new(Mutex::new(Rules::read(&store.state("state.json"))));
     let mut app = App {
         window,
         say: events.create_proxy(),
@@ -111,7 +138,8 @@ fn main() {
         library: None,
         game: None,
         count: 0,
-        kid,
+        rules,
+        beat: Instant::now(),
         ready: false,
         alive: false,
         born: Instant::now(),
@@ -128,7 +156,14 @@ fn main() {
     }
 
     events.run(move |event, _, flow| {
-        *flow = if app.alive { ControlFlow::Wait } else { ControlFlow::WaitUntil(Instant::now() + Duration::from_secs(1)) };
+        if app.alive && app.kid() && app.beat.elapsed() >= TICK {
+            app.tick();
+        }
+        *flow = match app.alive {
+            false => ControlFlow::WaitUntil(Instant::now() + Duration::from_secs(1)),
+            true if app.kid() => ControlFlow::WaitUntil(app.beat + TICK),
+            true => ControlFlow::Wait,
+        };
         let _ = &lock;
         match event {
             Event::UserEvent(Say::Close) | Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => *flow = ControlFlow::Exit,
@@ -186,7 +221,10 @@ impl App {
             .with_url("app://thearcadeshelf.com/shelf.html");
         let web = attach(b, &self.window)?;
         #[cfg(target_os = "macos")]
-        allow_mouse_lock(&web);
+        {
+            allow_mouse_lock(&web);
+            only_whole_pages(&web);
+        }
         self.library = Some(View { web, _context: context });
         Ok(())
     }
@@ -202,6 +240,12 @@ impl App {
             Say::Library(text) => self.hear_library(serde_json::from_str(&text).unwrap_or_default()),
             Say::Game(number, text) if self.is(number) => self.hear_game(serde_json::from_str(&text).unwrap_or_default()),
             Say::Leave(number, live, why) if self.is(number) => self.leave(live, why),
+            Say::Go(number, url) if self.is(number) => {
+                if let Some(g) = &self.game {
+                    let _ = g.view.web.load_url(&url);
+                }
+            }
+            Say::Blocked(number, url) if self.is(number) => self.blocked(url),
             Say::Tell(e) => self.tell(&e),
             Say::Link(url) => self.link(&url),
             Say::Tip(text) => self.tip(&text),
@@ -225,7 +269,11 @@ impl App {
                     self.alive = true;
                     self.store.screens_work();
                 }
-                self.kid = m["lib"]["kid"]["on"] == true;
+                let was = self.kid();
+                *self.rules.lock().unwrap() = Rules::read(&m["lib"]);
+                if !was {
+                    self.beat = Instant::now();
+                }
                 self.store.save("state.json", &m["lib"]);
             }
             "get" => {
@@ -254,8 +302,10 @@ impl App {
                 self.store.remove(&id);
                 self.tell(&json!({ "ev": "dropped", "id": id }));
             }
-            "play" => self.play(&m, true),
-            "open" => self.play(&m, false),
+            "play" => self.play(m, true),
+            "open" => self.play(m, false),
+            "front" if self.shown() => self.leave(true, ""),
+            "tip" => self.tip(&text("text")),
             "link" => self.link(&url),
             "full" => self.full(None),
             _ => {}
@@ -268,11 +318,48 @@ impl App {
         let e = json!({
             "ev": "state", "kind": "desktop", "ver": env!("CARGO_PKG_VERSION"), "code": CODE, "needs": store::NEEDS, "engine": engine, "hz": 60,
             "app": store.screens(), "have": *store.have.lock().unwrap(), "lib": store.state("state.json"), "live": self.game.as_ref().map(|g| &g.id),
+            "guard": 1,
         });
         self.tell(&e);
         self.ready = true;
         if let Some(id) = self.first.take() {
             self.tell(&json!({ "ev": "launch", "id": id }));
+        }
+    }
+
+    // ---------- for parents ----------
+
+    fn kid(&self) -> bool {
+        self.rules.lock().unwrap().kid
+    }
+
+    fn allow(&self, url: &str) -> bool {
+        self.rules.lock().unwrap().allow(url)
+    }
+
+    /// The library counts how long the children play (browser/shelf/parents.js), and says when the time is up.
+    fn tick(&mut self) {
+        let ms = if self.window.is_minimized() { 0 } else { self.beat.elapsed().as_millis() as u64 };
+        self.beat = Instant::now();
+        if !self.ready || !self.kid() {
+            return;
+        }
+        let id = self.game.as_ref().filter(|g| g.shown).map_or("", |g| &g.id);
+        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
+        self.tell(&json!({ "ev": "tick", "ms": ms, "id": id, "now": now }));
+    }
+
+    /// A page was on its way that parents have not allowed. The page before it stays, or the shelf says what happened.
+    fn blocked(&mut self, url: String) {
+        let Some(g) = &mut self.game else { return };
+        g.blocked = url.clone();
+        let (id, gone) = (g.id.clone(), !g.begun);
+        log(&format!("blocked {url}"));
+        self.tell(&json!({ "ev": "blocked", "id": id, "url": url, "gone": gone }));
+        if gone {
+            self.leave(false, "");
+        } else if let Some(g) = &self.game {
+            let _ = g.view.web.evaluate_script(&format!("{LAYER}blocked({})", json!(url)));
         }
     }
 
@@ -282,10 +369,22 @@ impl App {
         self.game.as_ref().is_some_and(|g| g.number == number)
     }
 
-    fn play(&mut self, m: &Value, own: bool) {
+    fn shown(&self) -> bool {
+        self.game.as_ref().is_some_and(|g| g.shown)
+    }
+
+    fn play(&mut self, mut m: Value, own: bool) {
         let id = m["id"].as_str().unwrap_or("").to_owned();
-        if self.game.as_ref().is_some_and(|g| g.id == id) && m["fresh"] != true {
-            return self.show();
+        if let Some(g) = self.game.as_ref().filter(|g| g.id == id && m["fresh"] != true) {
+            let here = g.view.web.url().unwrap_or_default();
+            let fine = own || self.allow(&here);
+            if fine && m["to"] != true && (own || g.only == m["cfg"]["only"]) {
+                return self.show();
+            }
+            // The parents have changed the list since, so the page begins anew. "to": it is the one they have just allowed.
+            if fine && m["to"] != true {
+                m["url"] = json!(here);
+            }
         }
         self.game = None;
         self.count += 1;
@@ -295,11 +394,12 @@ impl App {
             self.store.remove(&id);
             self.tell(&json!({ "ev": "dropped", "id": id }));
         }
-        let result = if own && pack.is_none() { Err("not here".into()) } else { self.start(m, pack) };
+        let result = if own && pack.is_none() { Err("not here".into()) } else { self.start(&m, pack) };
         log(&format!("play {id}: {}", result.as_ref().map_or_else(|e| e.clone(), |_| "started".into())));
         match result {
             Ok(view) => {
-                self.game = Some(Game { id, name: m["name"].as_str().unwrap_or("").into(), number: self.count, own, shown: false, view });
+                let (name, only) = (m["name"].as_str().unwrap_or("").into(), m["cfg"]["only"].clone());
+                self.game = Some(Game { id, name, number: self.count, own, shown: false, begun: false, only, blocked: String::new(), view });
                 self.show();
             }
             Err(_) => self.tell(&json!({ "ev": "back", "id": id, "live": false, "why": "web" })),
@@ -311,7 +411,8 @@ impl App {
         let (number, say, store, own) = (self.count, self.say.clone(), self.store.clone(), pack.is_some());
         let layer = format!("self.__shelfCfg={};\n{}", m["cfg"], String::from_utf8_lossy(&store.screen("play.js").unwrap_or_default()));
         let mut context = WebContext::new(Some(self.dir.join(if own || cfg!(windows) { "web" } else { "web-other" })));
-        let mut b = builder(&mut context).with_initialization_script_for_main_only(layer, true);
+        // On pages from other sites it runs in their parts too: there it stops those that parents have not allowed.
+        let mut b = builder(&mut context).with_initialization_script_for_main_only(layer, own);
         let heard = say.clone();
         b = b.with_ipc_handler(move |r: Request<String>| drop(heard.send_event(Say::Game(number, r.into_body()))));
 
@@ -342,17 +443,35 @@ impl App {
             });
             format!("{}{}", if cfg!(windows) { SITE } else { "shelf://thearcadeshelf.com/" }, m["p"].as_str().unwrap_or(""))
         } else {
-            let url = m["url"].as_str().filter(|u| u.starts_with("https://") || u.starts_with("http://")).ok_or("not an address")?.to_owned();
-            let (home, kid) = (host(&url), self.kid);
-            b = b.with_navigation_handler(move |url| {
-                let there = host(&url);
-                url.starts_with("about:") || url.starts_with("blob:") || (url.starts_with("http") && (!kid || there == home || there.ends_with(&format!(".{home}"))))
-            });
-            let out = say.clone();
+            let url = m["url"].as_str().filter(|u| web_address(u)).ok_or("not an address")?.to_owned();
+            if !self.allow(&url) {
+                return Err("not allowed".into());
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                let (rules, out) = (self.rules.clone(), say.clone());
+                b = b.with_navigation_handler(move |url| {
+                    let fine = web_address(&url) && rules.lock().unwrap().allow(&url);
+                    if !fine && web_address(&url) {
+                        let _ = out.send_event(Say::Blocked(number, url.clone()));
+                    }
+                    fine || url.starts_with("about:") || url.starts_with("blob:")
+                });
+            }
+            // A link that wants a new window: outside of kid mode it goes to the normal browser, in kid mode it stays here.
+            let (rules, out) = (self.rules.clone(), say.clone());
             b = b.with_new_window_req_handler(move |url, _| {
-                let _ = out.send_event(Say::Link(url));
+                let rules = rules.lock().unwrap();
+                let _ = match (rules.kid, rules.allow(&url)) {
+                    (false, _) => out.send_event(Say::Link(url)),
+                    (true, true) => out.send_event(Say::Go(number, url)),
+                    (true, false) if web_address(&url) => out.send_event(Say::Blocked(number, url)),
+                    _ => Ok(()),
+                };
                 NewWindowResponse::Deny
             });
+            // A page to read, not a game: the usual keys make it bigger.
+            b = b.with_hotkeys_zoom(m["cfg"]["site"].is_string());
             #[cfg(windows)]
             {
                 use wry::WebViewBuilderExtWindows;
@@ -360,7 +479,7 @@ impl App {
             }
             url
         };
-        let kid = self.kid && !own;
+        let rules = self.rules.clone();
         let done = say.clone();
         b = b
             .with_download_started_handler(move |_, path| {
@@ -368,7 +487,7 @@ impl App {
                 if let Some(free) = free_name(&downloads(), &name.to_string_lossy()) {
                     *path = free;
                 }
-                !kid
+                own || !rules.lock().unwrap().kid
             })
             .with_download_completed_handler(move |_, _, good| drop(done.send_event(Say::Tip(if good { "Saved in Downloads" } else { "That file could not be saved." }.into()))));
         #[cfg(target_os = "macos")]
@@ -378,16 +497,31 @@ impl App {
             b = b.with_on_web_content_process_terminate_handler(move || drop(out.send_event(Say::Leave(number, false, "crash"))));
         }
         let web = attach(b.with_url(&address), &self.window).map_err(|e| e.to_string())?;
+        #[cfg(target_os = "linux")]
+        if !own {
+            check_pages(&web, number, self.rules.clone(), say.clone());
+        }
         watch(&web, number, say);
         Ok(View { web, _context: context })
     }
 
     fn hear_game(&mut self, m: Value) {
-        let own = self.game.as_ref().is_some_and(|g| g.own);
+        let Some(g) = &mut self.game else { return };
+        let (own, id, wanted) = (g.own, g.id.clone(), g.blocked.clone());
         log(&format!("game {m}"));
         match m["cmd"].as_str().unwrap_or("") {
-            "ready" => self.focus(),              // the page is there now, so the keyboard belongs to it
+            // The page is there now, so the keyboard belongs to it.
+            "ready" => {
+                g.begun = true;
+                self.focus();
+            }
             "leave" => self.leave(true, ""),
+            "ask" if !wanted.is_empty() => {
+                self.leave(true, "");
+                self.tell(&json!({ "ev": "ask", "id": id, "url": wanted }));
+            }
+            "frame" if m["url"].is_string() => self.tell(&json!({ "ev": "blocked", "id": id, "url": m["url"], "part": true })),
+            "about" if !own => self.tell(&json!({ "ev": "about", "id": id, "title": m["title"].as_str(), "pic": m["pic"].as_str() })),
             "pref" => self.tell(&json!({ "ev": "pref", "key": m["key"], "value": m["value"] })),
             // A Mac gives a page the full screen by itself. Everywhere else the window has to follow.
             "full" if m["on"].is_boolean() => {
@@ -403,6 +537,7 @@ impl App {
 
     /// Put the game in front, new or as it was left.
     fn show(&mut self) {
+        self.tick();
         let Some(g) = &mut self.game else { return };
         g.shown = true;
         let _ = g.view.web.set_visible(true);
@@ -417,6 +552,7 @@ impl App {
 
     /// Back to the library. The game sleeps behind it, so that it can go on at once, unless it is over.
     fn leave(&mut self, live: bool, why: &str) {
+        self.tick();
         let Some(g) = &mut self.game else { return };
         g.shown = false;
         let id = g.id.clone();
@@ -482,10 +618,10 @@ impl App {
 
     /// Open an address in the normal browser.
     fn link(&self, url: &str) {
-        if !(url.starts_with("https://") || url.starts_with("http://") || url.starts_with("mailto:")) {
+        if !(web_address(url) || url.starts_with("mailto:")) {
             return;
         }
-        if self.kid {
+        if self.kid() {
             return self.tip("Links are off in kid mode.");
         }
         let _ = if cfg!(windows) {
@@ -515,8 +651,14 @@ fn own_page(pack: &Pack, number: u32, say: &EventLoopProxy<Say>, url: &str) -> b
     inside
 }
 
+fn web_address(url: &str) -> bool {
+    url.starts_with("https://") || url.starts_with("http://")
+}
+
+/// The host of an address as the web engine writes it. "name:password@" may stand before it, and a page must not hide behind that.
 fn host(url: &str) -> String {
-    url.split("://").nth(1).unwrap_or("").split(['/', '?', '#', ':']).next().unwrap_or("").to_ascii_lowercase()
+    let place = url.split_once("://").map_or("", |u| u.1).split(['/', '\\', '?', '#']).next().unwrap_or("");
+    place.rsplit('@').next().unwrap_or("").split(':').next().unwrap_or("").trim_end_matches('.').to_ascii_lowercase()
 }
 
 /// What both web views have in common.
@@ -562,6 +704,72 @@ fn attach(b: WebViewBuilder, window: &Window) -> wry::Result<WebView> {
 fn area(window: &Window) -> wry::Rect {
     let size = window.inner_size();
     wry::Rect { position: tao::dpi::PhysicalPosition::new(0, 0).into(), size: tao::dpi::PhysicalSize::new(size.width, size.height).into() }
+}
+
+/// Only whole pages are checked here. WebKit asks for the parts of a page as well, and those are up to the play layer in them
+/// (play.js), so this looks at the answer of the site, where WebKit says which of the two it is.
+#[cfg(target_os = "linux")]
+fn check_pages(web: &WebView, number: u32, rules: Arc<Mutex<Rules>>, say: EventLoopProxy<Say>) {
+    use gtk::glib::object::Cast;
+    use webkit2gtk::{
+        NavigationPolicyDecision, NavigationPolicyDecisionExt, PolicyDecisionExt, ResponsePolicyDecision, ResponsePolicyDecisionExt, URIRequestExt, URIResponseExt, WebViewExt,
+    };
+    use wry::WebViewExtUnix;
+    web.webview().connect_decide_policy(move |_, decision, _| {
+        if let Some(d) = decision.downcast_ref::<ResponsePolicyDecision>() {
+            let url = d.response().and_then(|r| r.uri()).unwrap_or_default().to_string();
+            if !d.is_main_frame_main_resource() || !web_address(&url) || rules.lock().unwrap().allow(&url) {
+                return false;
+            }
+            decision.ignore();
+            let _ = say.send_event(Say::Blocked(number, url));
+            return true;
+        }
+        let Some(d) = decision.downcast_ref::<NavigationPolicyDecision>() else { return false };
+        let url = d.navigation_action().and_then(|a| a.request()).and_then(|r| r.uri()).unwrap_or_default();
+        if web_address(&url) || url.starts_with("about:") || url.starts_with("blob:") || url.is_empty() {
+            return false;
+        }
+        decision.ignore();
+        true
+    });
+}
+
+/// WebKit on a Mac asks for the parts of a page as well, and wry does not say which of the two it is. Parts are up to the play
+/// layer in them (play.js), so they are let through before wry is asked. The library's web view stands for all, see above.
+#[cfg(target_os = "macos")]
+fn only_whole_pages(web: &WebView) {
+    use objc2::{
+        ffi::{class_replaceMethod, object_getClass},
+        msg_send,
+        runtime::{AnyObject, Imp, Sel},
+        sel,
+    };
+    use std::sync::OnceLock;
+    use wry::WebViewExtMacOS;
+    type Decide = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject, *mut AnyObject, &block2::Block<dyn Fn(isize)>);
+    static WRY: OnceLock<Decide> = OnceLock::new();
+    unsafe extern "C-unwind" fn decide(me: *mut AnyObject, name: Sel, web: *mut AnyObject, action: *mut AnyObject, answer: &block2::Block<dyn Fn(isize)>) {
+        unsafe {
+            let target: *mut AnyObject = msg_send![action, targetFrame];
+            let whole: bool = target.is_null() || msg_send![target, isMainFrame];
+            match WRY.get() {
+                Some(wry) if whole => wry(me, name, web, action, answer),
+                _ => answer.call((1,)), // allow
+            }
+        }
+    }
+    unsafe {
+        let asked: *mut AnyObject = msg_send![&*web.webview(), navigationDelegate];
+        if asked.is_null() || WRY.get().is_some() {
+            return;
+        }
+        let class = object_getClass(asked) as *mut _;
+        let name = sel!(webView:decidePolicyForNavigationAction:decisionHandler:);
+        if let Some(old) = class_replaceMethod(class, name, std::mem::transmute::<Decide, Imp>(decide), c"v@:@@@?".as_ptr()) {
+            let _ = WRY.set(std::mem::transmute::<Imp, Decide>(old));
+        }
+    }
 }
 
 /// Notice when the engine of a game stops, so that the library can come back.

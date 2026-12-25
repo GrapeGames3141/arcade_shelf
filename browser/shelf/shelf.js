@@ -1,8 +1,8 @@
 /* The Arcade Shelf browser: the library screen, the same on every platform.
  *
- * All decisions are made here: what to download, what is allowed in kid mode, which game was played last. The app
- * around it (browser/android, browser/desktop) only does what a page cannot: it stores packs, starts games in full
- * screen and keeps the settings. They talk in short JSON messages, described in browser/README.md.
+ * All decisions are made here and in parents.js: what to download, what kids may open and for how long, which game was
+ * played last. The app around it (browser/android, browser/desktop) only does what a page cannot: it stores packs, starts
+ * games in full screen and keeps the settings. They talk in short JSON messages, described in browser/README.md.
  */
 (() => {
   'use strict';
@@ -15,16 +15,16 @@
 
   // ---------- what we know ----------
   let shell = { kind: 'android', ver: '', code: 0, engine: '', hz: 60 }, have = {}, list = { games: [], names: {} }, live = null, ready = false, offline = false;
-  let lib = { set: { sharp: 'auto', fps: false, rate: 0, auto: true }, recent: [], web: [], kid: { on: false, allow: [], pin: null, stay: false }, tips: 0, seen: 0, hidden: '', old: {} };
-  const save = () => send({ cmd: 'save', lib });
-  const games = () => [...list.games, ...lib.web.map(w => ({ id: w.id, n: w.n, t: new URL(w.url).hostname, c: 'web', s: w.url, url: w.url, own: false }))];
+  const lib = { set: { sharp: 'auto', fps: false, rate: 0, auto: true }, recent: [], web: [], kid: { on: false, allow: [], pin: null, stay: false }, tips: 0, seen: 0, hidden: '', old: {} };
+  const save = () => { lib.kid.hosts = parents.hosts(); send({ cmd: 'save', lib }); };
+  const games = () => [...list.games, ...lib.web.map(w => ({ id: w.id, n: w.n, t: new URL(w.url).hostname, c: 'web', s: w.url, url: w.url, own: false })), ...parents.sites()];
   const game = id => games().find(g => g.id === id);
-  const allowed = g => !lib.kid.on || lib.kid.allow.includes(g.id);
+  const allowed = g => parents.may(g);
   const place = () => shell.kind !== 'android' ? 'this computer' : Math.min(screen.width, screen.height) >= 600 ? 'this tablet' : 'this phone';
   const picture = g => { const i = make('img'); i.alt = ''; i.loading = 'lazy'; i.decoding = 'async'; i.onerror = () => { i.style.visibility = 'hidden'; }; i.src = have[g.id] ? `pack/${g.id}/card.webp?v=${have[g.id]}` : `net/${g.img || ''}${/\?/.test(g.img || '') ? '&' : '?'}pv=${g.v || ''}`; return i; };
-  const letter = g => { const d = make('div', 'letter', g.n.trim()[0].toUpperCase()); let h = 0; for (const c of g.url || g.n) h = (h * 31 + c.charCodeAt(0)) % 360; d.style.setProperty('--c1', `hsl(${h} 45% 38%)`); d.style.setProperty('--c2', `hsl(${(h + 50) % 360} 50% 20%)`); return d; };
-  const face = g => g.c === 'web' ? letter(g) : picture(g);
-  const kindName = c => c === 'web' ? 'From the web' : list.names[c] || c;
+  const letter = g => { const d = make('div', 'letter', g.n.trim()[0].toUpperCase()); let h = 0; for (const c of g.url || g.n) h = (h * 31 + c.charCodeAt(0)) % 360; d.style.setProperty('--c1', `hsl(${h} 45% 38%)`); d.style.setProperty('--c2', `hsl(${(h + 50) % 360} 50% 20%)`); if (g.pic) { const i = make('img'); i.alt = ''; i.src = g.pic; d.replaceChildren(i); } return d; };
+  const face = g => g.url ? letter(g) : picture(g);
+  const kindName = c => ({ web: 'From the web', site: 'Website' })[c] || list.names[c] || c;
 
   // ---------- downloads ----------
   // One small file per game. Four at a time, the one somebody is waiting for first.
@@ -66,7 +66,7 @@
   }
 
   // ---------- playing ----------
-  const prefs = g => ({ name: g.n, kind: shell.kind, sharp: lib.set.sharp, fps: lib.set.fps, rate: lib.set.rate, hz: shell.hz, keys: g.k || [], move: g.own === false ? 1 : g.mv || 0, pad: !!g.pad, kids: lib.kid.on, own: g.own !== false, tip: lib.tips < 3 && !lib.kid.on });
+  const prefs = g => ({ name: g.n, kind: shell.kind, sharp: lib.set.sharp, fps: lib.set.fps, rate: lib.set.rate, hz: shell.hz, keys: g.k || [], move: g.own === false ? 1 : g.mv || 0, pad: !!g.pad, kids: lib.kid.on, own: g.own !== false, tip: lib.tips < 3 && !lib.kid.on, ...(g.site ? { site: g.url, look: !g.pic } : {}), ...(g.own === false && lib.kid.on && shell.guard ? { only: parents.hosts() } : {}) });
   function play(id, fresh) {
     const g = game(id); if (!g || !allowed(g)) return;
     if (g.v && !have[id]) {
@@ -75,11 +75,11 @@
     }
     start(g, fresh);
   }
-  function start(g, fresh) {
+  function start(g, fresh, to) {
     lib.recent = [g.id, ...lib.recent.filter(x => x !== g.id)].slice(0, 12); if (lib.tips < 3) lib.tips++; save();
     if (sheet.open) sheet.close();
     $('#search').blur();                    // else the keyboard is back as soon as the library is
-    if (g.url) send({ cmd: 'open', id: g.id, url: g.url, name: g.n, fresh: !!fresh, cfg: prefs(g) });
+    if (g.url) send({ cmd: 'open', id: g.id, url: to || g.url, name: g.n, fresh: !!fresh, ...(to ? { to: true } : {}), cfg: prefs(g) });
     else { const o = lib.old[g.id], at = o && o.v === have[g.id] ? o : g; send({ cmd: 'play', id: g.id, v: have[g.id], p: at.p, cs: at.cs || '', name: g.n, fresh: !!fresh, cfg: prefs(g) }); }
     live = g.id;
   }
@@ -110,16 +110,23 @@
 
   function draw() {
     if (!ready) return;
-    const kid = lib.kid.on, all = games().filter(allowed).sort(newest), at = document.activeElement?.closest('#grid') ? document.activeElement.dataset.id : '';
+    const kid = lib.kid.on, all = games().filter(allowed).sort(newest), at = document.activeElement?.closest('#grid') ? document.activeElement.dataset.id : '', box = $('#grid'), stop = parents.stop();
     document.body.classList.toggle('kids', kid);
-    $('#settings').hidden = $('#search-box').hidden = kid; $('#parents').hidden = !kid;
-    notes(); hero(all); deviceBar(); chips(all);
+    $('#settings').hidden = $('#search-box').hidden = kid; $('#parents').hidden = !kid; left();
+    const plain = (c, title, some) => { const s = make('section', 'shelf', make('div', 'head', make('h2', '', title)), make('div', 'grid', ...some.map(g => card(g)))); s.dataset.c = c; return s; };
+    if (stop) {                                                 // the time is up, or a parent has locked the shelf
+      $('#none').hidden = $('#device').hidden = $('#chips').hidden = true; $('#hero').hidden = false; swap($('#notes')); swap($('#hero'), stop);
+      box.className = 'shelves'; swap(box, all.length ? plain('kids', 'Always allowed', all) : null); return;
+    }
+    notes(); hero(all); deviceBar(); chips(all); $('#none').firstChild.data = kid ? 'Nothing is allowed yet. A parent can choose games and websites under “Parents”.' : 'No game fits that. '; $('#clear').hidden = kid;
     if (!all.length && !list.games.length && !offline) {        // the very first start: the list of games is on its way
-      $('#none').hidden = true; $('#grid').className = 'grid'; swap($('#hero'), make('div', 'wait')); swap($('#grid'), ...Array.from({ length: 12 }, () => make('div', 'wait'))); return;
+      $('#none').hidden = true; box.className = 'grid'; swap($('#hero'), make('div', 'wait')); swap(box, ...Array.from({ length: 12 }, () => make('div', 'wait'))); return;
     }
     const found = all.filter(g => (filter === 'all' || (filter === 'here' ? have[g.id] || g.url : g.c === filter)) && words.split(/\s+/).every(w => `${g.n} ${g.t} ${g.s} ${kindName(g.c)}`.toLowerCase().includes(w)));
-    const box = $('#grid'); $('#none').hidden = found.length > 0 || !all.length;
+    $('#none').hidden = found.length > 0 || !all.length && !kid;
     const same = () => { if (at) box.querySelector(`.card[data-id="${CSS.escape(at)}"]`)?.focus({ preventScroll: true }); };     // the cards are new, the place is not
+    const sites = found.filter(g => g.site), rest = found.filter(g => !g.site);
+    if (sites.length) { box.className = 'shelves'; swap(box, plain('site', 'Websites', sites), rest.length ? plain('kids', 'Games', rest) : null); same(); return; }
     if (kid || filter !== 'all' || words) { box.className = 'grid'; swap(box, ...found.map(g => card(g))); same(); return; }
     // The overview: the newest games, then two rows of every kind.
     box.className = 'shelves';
@@ -135,6 +142,8 @@
       ...order.map(c => { const some = all.filter(g => g.c === c); return part(c, kindName(c), some.slice(0, across * rows), some.length); }));
     same();
   }
+  /** How long the kids may still play, at the top. */
+  function left(text = parents.pill()) { const box = $('#left'); box.hidden = !text; box.textContent = text && text + ' left'; }
   const updated = all => { const fresh = new Set(all.filter(g => g.c !== 'experiments').slice(0, 10).map(g => g.id)); return all.filter(g => g.up && !fresh.has(g.id)).sort((a, b) => a.up - b.up); };
   function pickKind(c) { filter = c; words = ''; $('#search').value = ''; draw(); scrollTo(0, Math.max(0, $('#chips').offsetTop - 72)); }
 
@@ -204,7 +213,7 @@
   const lines = (tag, some) => make(tag, '', ...some.map(x => make('li', '', x)));
 
   async function about(id) {
-    const g = game(id); if (!g) return;
+    const g = game(id); if (!g || lib.kid.on) return;
     const box = make('div', 'in', make('h2', '', g.n), make('p', '', g.t || '')), row = make('div', 'row');
     const go = button('go', live === id ? '▶ Continue' : '▶ Play', () => play(id)); go.dataset.first = ''; row.append(go);
     if (g.c === 'web') row.append(button('soft', 'Remove', () => { lib.web = lib.web.filter(w => w.id !== id); lib.recent = lib.recent.filter(x => x !== id); save(); sheet.close(); draw(); }));
@@ -235,15 +244,17 @@
       line('Speed counter', 'Shows pictures per second while you play', s.fps ? 'On' : 'Off', again(() => { s.fps = !s.fps; })),
       line('Keep games up to date', 'Only games that changed are downloaded', s.auto ? 'On' : 'Off', again(() => { s.auto = !s.auto; if (s.auto) update(); })),
       line('Add a game from the web', 'Any address, with the same full screen and menu', '+', addWeb),
-      line('Kid mode', 'Only the games you allow, behind a PIN', '🔒', kidMode),
+      line('Parental controls', shell.guard ? 'Allowed games and websites, time limits, a PIN' : 'Only the games you allow, behind a PIN', '🔒', () => parents.open()),
       here.length ? line('Remove all saved games', `${count(here.length, 'game')}, ${size(used)}. Your progress stays`, '', () => { here.forEach(g => send({ cmd: 'drop', id: g.id })); sheet.close(); toast('Removed. Games come back when you play them.'); }) : null,
       line('Website', 'thearcadeshelf.com', '↗', () => send({ cmd: 'link', url: 'https://thearcadeshelf.com/' })),
       make('p', '', make('br'), `App ${shell.ver || '?'} · screens ${shell.app || 'built in'} · ${shell.engine || 'engine unknown'}`)));
   }
+  /** A web address as somebody types it, or null. */
+  function address(text) { let t = text.trim(); if (!/^[a-z][a-z0-9+.-]*:/i.test(t)) t = 'https://' + t; try { const u = new URL(t); if (/^https?:$/.test(u.protocol) && /\.|^localhost$/.test(u.hostname)) return u; } catch (_) { /* not an address */ } return null; }
   function addWeb(preset) {
     const url = make('input'), name = make('input'), bad = make('p', 'bad'); url.placeholder = 'Address, like example.com/game'; url.inputMode = 'url'; url.autocapitalize = 'off'; url.spellcheck = false; name.placeholder = 'Name (you choose)'; name.maxLength = 40; url.dataset.first = '';
     if (typeof preset === 'string') url.value = preset;
-    const parse = () => { let t = url.value.trim(); if (!/^[a-z][a-z0-9+.-]*:/i.test(t)) t = 'https://' + t; try { const u = new URL(t); if (/^https?:$/.test(u.protocol) && /\.|^localhost$/.test(u.hostname)) return u; } catch (_) { /* not an address */ } bad.textContent = 'That does not look like a web address.'; return null; };
+    const parse = () => { const u = address(url.value); if (!u) bad.textContent = 'That does not look like a web address.'; return u; };
     const add = button('go', 'Add and play', () => { const u = parse(); if (!u) return; const w = { id: 'web:' + Date.now().toString(36), n: name.value.trim() || u.hostname.replace(/^www\./, ''), url: u.href }; lib.web.unshift(w); save(); draw(); play(w.id); });
     enter(url, () => add.click()); enter(name, () => add.click());
     show(make('div', 'in', make('h2', '', 'Add a game from the web'), make('p', '', 'It opens in full screen, with the same menu, speed counter and controller help. Games from other sites need internet, and nobody here has checked them.'),
@@ -251,7 +262,7 @@
       make('div', 'row', add, button('soft', 'Just try it', () => { const u = parse(); if (!u) return; sheet.close(); send({ cmd: 'open', id: 'try', url: u.href, name: u.hostname, fresh: true, cfg: prefs({ n: u.hostname, own: false }) }); }))));
   }
 
-  // ---------- kid mode ----------
+  // ---------- kid mode and everything for parents ----------
   // SHA-256, small, because not every platform offers it to a page like this one.
   function sha(text) {
     const K = [], H = []; for (let n = 2, i = 0; i < 64; n++) { let p = true; for (let d = 2; d * d <= n; d++) if (n % d === 0) { p = false; break; } if (p) { if (i < 8) H[i] = (Math.sqrt(n) % 1 * 4294967296) | 0; K[i++] = (Math.cbrt(n) % 1 * 4294967296) | 0; } }
@@ -265,52 +276,18 @@
     }
     return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
   }
-  const pinInput = (label, first) => { const i = make('input'); i.type = 'password'; i.inputMode = 'numeric'; i.maxLength = 8; i.autocomplete = 'off'; i.placeholder = label; i.setAttribute('aria-label', label); if (first) i.dataset.first = ''; return i; };
-  let wrong = 0, closedUntil = 0;
-  function askPin(then) {
-    const pin = pinInput('PIN', true), bad = make('p', 'bad');
-    const check = () => {
-      if (Date.now() < closedUntil) { bad.textContent = `Wait ${Math.ceil((closedUntil - Date.now()) / 1000)} seconds.`; return; }
-      if (sha(lib.kid.pin.salt + ':' + pin.value) === lib.kid.pin.hash) { wrong = 0; then(); return; }
-      closedUntil = Date.now() + Math.min(60, 2 ** ++wrong) * 1000; bad.textContent = 'That PIN is not right.'; pin.value = '';
-    };
-    enter(pin, check);
-    show(make('div', 'in', make('h2', '', 'Parents'), make('p', '', 'Enter your PIN to change kid mode.'), make('div', 'field', pin), bad, make('div', 'row', button('go', 'Unlock', check))));
-  }
-  function kidMode(newPin) {
-    const k = lib.kid, first = newPin === true || !k.pin, a = pinInput('New PIN, 4 to 8 digits', first), b = pinInput('The same PIN again'), bad = make('p', 'bad'), all = games().sort(newest);
-    const on = new Set(k.allow.length ? k.allow : all.filter(g => g.c === 'kids').map(g => g.id)), picks = make('div', 'picks'), total = make('b'), stay = make('input'); stay.type = 'checkbox'; stay.checked = !!k.stay;
-    const recount = () => { total.textContent = count(on.size, 'game'); };
-    for (const c of ['kids', ...Object.keys(list.names).filter(x => x !== 'kids'), 'web']) {
-      const some = all.filter(g => g.c === c); if (!some.length) continue; const h = make('h4', '', kindName(c)); h.dataset.c = c; picks.append(h);
-      for (const g of some) { const i = make('input'); i.type = 'checkbox'; i.checked = on.has(g.id); i.dataset.g = g.id; i.dataset.c = c; i.addEventListener('change', () => { i.checked ? on.add(g.id) : on.delete(g.id); recount(); }); picks.append(make('label', '', i, face(g), make('span', '', g.n))); }
-    }
-    const mark = test => { picks.querySelectorAll('input').forEach(i => { i.checked = test(i); i.checked ? on.add(i.dataset.g) : on.delete(i.dataset.g); }); recount(); };
-    const done = () => {
-      if (!on.size) { bad.textContent = 'Allow at least one game.'; return; }
-      if (first) {
-        if (!/^\d{4,8}$/.test(a.value)) { bad.textContent = 'Choose a PIN of 4 to 8 digits.'; return; }
-        if (a.value !== b.value) { bad.textContent = 'The two PINs are not the same.'; return; }
-        const salt = [...crypto.getRandomValues(new Uint8Array(8))].map(x => x.toString(16).padStart(2, '0')).join(''); k.pin = { salt, hash: sha(salt + ':' + a.value) };
-      }
-      Object.assign(k, { on: true, allow: [...on], stay: stay.checked }); filter = 'all'; words = ''; save(); sheet.close(); draw(); scrollTo(0, 0);
-      send({ cmd: 'stay', on: k.stay }); wantAll(k.allow);
-    };
-    show(make('div', 'in', make('h2', '', 'Kid mode'), make('p', '', 'Shows only the games you tick. Turning it off needs your PIN.'),
-      first ? make('div', 'field', a) : null, first ? make('div', 'field', b) : null,
-      shell.kind === 'android' ? make('label', 'set', make('span', '', 'Stay in this app', make('small', '', `Pins the app to the screen. Set a screen lock on ${place()}, so that only you can unpin it`)), stay) : null,
-      make('div', 'row', button('soft', 'Kids games', () => mark(i => i.dataset.c === 'kids')), button('soft', 'All', () => mark(() => true)), button('soft', 'None', () => mark(() => false))),
-      make('h3', '', 'Allowed: ', total), picks,
-      make('div', 'end', bad, make('div', 'row', button('go', k.on ? 'Save' : 'Turn on kid mode', done), k.on ? button('soft', 'Turn off', () => { k.on = false; save(); send({ cmd: 'stay', on: false }); sheet.close(); draw(); }) : null, !first ? button('soft', 'New PIN', () => kidMode(true)) : null))));
-    enter(a, () => b.focus()); enter(b, () => b.blur());     // no keyboard in front of the list any more
-    recount();
-  }
+  const parents = window.shelfParents({
+    lib, make, button, line, count, send, save, show, sheet, toast, place, sha, enter, address, games, face, kindName, newest, draw, left, wantAll,
+    shell: () => shell, names: () => list.names,
+    fresh() { filter = 'all'; words = ''; $('#search').value = ''; draw(); scrollTo(0, 0); },
+    visit(id, url) { const g = game(id); if (g && allowed(g)) start(g, false, url); },
+  });
 
   // ---------- small things ----------
   let toastTimer = 0;
   function toast(text) { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3800); }
   $('#settings').addEventListener('click', settings);
-  $('#parents').addEventListener('click', () => askPin(() => kidMode()));
+  $('#parents').addEventListener('click', () => parents.open());
   $('#search').addEventListener('input', e => { words = e.target.value.trim().toLowerCase(); if (words) filter = 'all'; draw(); });
   enter($('#search'), () => { const hit = words && $('#grid .card'); if (hit) hit.focus({ preventScroll: true }); else $('#search').blur(); });     // the keyboard goes and the games are in view
   $('#clear').addEventListener('click', () => pickKind('all'));
@@ -350,7 +327,7 @@
   }
   addEventListener('gamepadconnected', () => { if (!looping) { looping = true; pads(); } });
   function back() {
-    if (sheet.open) sheet.close(); else if (filter !== 'all' || words) pickKind('all'); else if (!lib.kid.on || !lib.kid.stay) send({ cmd: 'quit' });
+    if (sheet.open) parents.back(); else if (filter !== 'all' || words) pickKind('all'); else if (!lib.kid.on || !lib.kid.stay) send({ cmd: 'quit' });
   }
 
   // ---------- the list of games, and updates ----------
@@ -375,7 +352,7 @@
   const on = {
     async state(m) {
       shell = m; have = m.have || {}; live = m.live || null;
-      if (m.lib) { lib = { ...lib, ...m.lib, set: { ...lib.set, ...(m.lib.set || {}) }, kid: { ...lib.kid, ...(m.lib.kid || {}) } }; }
+      if (m.lib) { const { set, kid, ...more } = m.lib; Object.assign(lib, more); Object.assign(lib.set, set); parents.load(kid); }
       ready = true; lib.seen++;
       try { list = await get('last/shelf.json'); } catch (_) { /* the very first start */ }
       draw(); if (lib.kid.on) send({ cmd: 'stay', on: !!lib.kid.stay }); refresh(); save(); if (first) { const id = first; first = ''; play(id); }
@@ -401,6 +378,7 @@
     pref(m) { if (m.key in lib.set) { lib.set[m.key] = m.value; save(); } },
     ended() { live = null; draw(); },
     backkey: back,
+    tick: parents.tick, hold: parents.held, unlocked: parents.unlocked, blocked: parents.blocked, ask: parents.ask, about: parents.about,
     shared(m) { const u = String(m.text || '').match(/https?:\/\/\S+/); if (u && !lib.kid.on) addWeb(u[0]); },
     toast(m) { toast(m.text); },
   };

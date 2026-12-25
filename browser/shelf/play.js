@@ -8,16 +8,44 @@
  *   - controllers: games without controller support get keys and a pointer from it
  *   - on a computer: F10, or holding Escape, for the menu, and F11 for the full screen
  *   - on Android: saving pictures, sharing and turning the screen, which its web view cannot do alone
+ *   - on websites that parents allow: a button for the menu, with "Back one page", and the word that a page is not allowed
  *
  * The app talks to it through window.__shelfPlay and sets window.__shelfCfg just before this file:
  *   {name, kind:'android'|'desktop', sharp:'auto'|'sharp'|'fast', fps:bool, keys:[...], move:0..3, pad:bool, kids:bool,
- *    hz:highest screen speed, rate:chosen screen speed, tip:bool, own:bool, swipe:bool (Android: gestures, no buttons)}
+ *    hz:highest screen speed, rate:chosen screen speed, tip:bool, own:bool, swipe:bool (Android: gestures, no buttons),
+ *    only:[hosts that parents allow], site:the first page of a website, look:bool (its name and icon are still wanted)}
  */
 (() => {
   'use strict';
-  if (window.__shelfPlay || window.top !== window.self) return;
-  const cfg = Object.assign({ name: '', kind: 'desktop', sharp: 'auto', fps: false, keys: [], move: 1, pad: false, kids: false, hz: 60, rate: 0, tip: false, own: true }, window.__shelfCfg || {});
+  if (window.__shelfPlay) return;
+  const cfg = Object.assign({ name: '', kind: 'desktop', sharp: 'auto', fps: false, keys: [], move: 1, pad: false, kids: false, hz: 60, rate: 0, tip: false, own: true, only: null, site: '' }, window.__shelfCfg || {});
   try { delete window.__shelfCfg; } catch (_) { /* not important */ }
+
+  // ---------- parts of a page (frames) ----------
+  // If parents allow only some sites, a part from any other site stays empty. Videos in a part stop with the page around it.
+  const HUSH = '__shelf-hush', GO_ON = '__shelf-go-on', PART = '__shelf-part';
+  const inside = what => { for (let i = 0; i < window.length; i++) window[i].postMessage(what, '*'); };
+  if (window.top !== window.self) {
+    const stopped = [], at = location.hostname.replace(/^www\./, '');
+    window.addEventListener('message', e => {
+      if (e.data !== HUSH && e.data !== GO_ON || e.source !== window.parent) return;
+      e.stopImmediatePropagation(); inside(e.data);
+      if (e.data === GO_ON) for (const m of stopped.splice(0)) m.play().catch(() => {}); else for (const m of document.querySelectorAll('video,audio')) if (!m.paused) { stopped.push(m); m.pause(); }
+    }, true);
+    if (!cfg.only || !/^https?:$/.test(location.protocol) || cfg.only.some(h => at === h || at.endsWith('.' + h))) return;
+    window.stop();
+    const html = document.createElement('html'), body = document.createElement('body'); html.append(body);
+    body.style.cssText = 'margin:0;display:grid;place-items:center;height:100vh;box-sizing:border-box;padding:12px;background:#1e251f;color:#cdd5ca;font:600 15px/1.4 system-ui,sans-serif;text-align:center';
+    if (document.documentElement) document.documentElement.remove(); document.append(html);        // WebKit refuses both in one step
+    // Small parts are mostly advertisements and counters: they say nothing. WebKit gives a part its size only a moment later.
+    let told = false; const fit = () => {
+      body.textContent = innerWidth < 200 || innerHeight < 90 ? '' : `This part comes from ${at}. A parent has to allow it first.`;
+      if (!told && innerWidth >= 240 && innerHeight >= 150) { told = true; window.top.postMessage(PART, '*'); }
+    };
+    fit(); window.addEventListener('resize', fit); for (const ms of [50, 400, 2000]) setTimeout(fit, ms);
+    return;
+  }
+
   // Settings changed in the menu must survive "Start again", which loads the page anew with the first settings.
   const CHANGED = '__shelf-set';
   try { Object.assign(cfg, JSON.parse(sessionStorage.getItem(CHANGED) || '{}')); } catch (_) { /* no storage */ }
@@ -90,15 +118,17 @@
   }
   if (window.HTMLMediaElement) {
     const start = HTMLMediaElement.prototype.play;
-    HTMLMediaElement.prototype.play = function play() { if (!this.__shelfSeen) { Object.defineProperty(this, '__shelfSeen', { value: true }); sounds.add(new WeakRef(this)); } return start.call(this); };
+    HTMLMediaElement.prototype.play = function play() { know(this); return start.call(this); };
   }
+  function know(media) { if (!media.__shelfSeen) { Object.defineProperty(media, '__shelfSeen', { value: true }); sounds.add(new WeakRef(media)); } }
   function hush() {
+    document.querySelectorAll('video,audio').forEach(know); inside(HUSH);           // also what somebody started with its own button
     for (const ref of sounds) {
       const s = ref.deref(); if (!s) { sounds.delete(ref); continue; }
       if (s.suspend ? s.state === 'running' : !s.paused) { quiet.push(s); try { s.suspend ? s.suspend().catch(() => {}) : s.pause(); } catch (_) { /* already gone */ } }
     }
   }
-  function unhush() { for (const s of quiet.splice(0)) try { const p = s.resume ? s.resume() : s.play(); if (p) p.catch(() => {}); } catch (_) { /* already gone */ } }
+  function unhush() { inside(GO_ON); for (const s of quiet.splice(0)) try { const p = s.resume ? s.resume() : s.play(); if (p) p.catch(() => {}); } catch (_) { /* already gone */ } }
 
   function pause() { if (paused) return; paused = true; hush(); }
   function resume() {
@@ -149,7 +179,7 @@
     const want = mode === 'fast' ? (real() > 1.25 ? 1.25 : .75) : mode === 'auto' ? memo() : 0;
     if (first) cap = want; else { if (mode === 'auto') memo(0); setCap(mode === 'auto' ? 0 : want); }
   }
-  sharpness(cfg.sharp, true);
+  sharpness(cfg.site ? 'sharp' : cfg.sharp, true);
 
   // ---------- the menu ----------
   const CSS = `:host{all:initial;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f3f1e4;-webkit-user-select:none;user-select:none}
@@ -163,8 +193,9 @@
 .card h2{margin:0 0 2px;font:800 21px/1.2 inherit;font-size:21px;font-weight:800;letter-spacing:-.02em}.card p{margin:0 0 14px;font-size:13px;color:#a8b1a4}
 button{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:50px;margin:0 0 9px;padding:8px 16px;border-radius:14px;background:#ffffff12;font-weight:650;cursor:pointer}
 button b{font-weight:650;color:#d8f56b;text-align:right}button.on,button:hover{background:#ffffff24}button.on{box-shadow:0 0 0 2px #d8f56b}
+.tab{position:absolute;left:0;top:58%;width:34px;min-height:58px;height:58px;margin:0;padding:0;justify-content:center;border-radius:0 16px 16px 0;background:#d8f56be6;color:#172019;font-size:20px;font-weight:900;box-shadow:0 2px 12px #0009;pointer-events:auto}.tab:hover{background:#d8f56b}
 button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.on{box-shadow:0 0 0 2px #121713,0 0 0 5px #d8f56b}`;
-  let root = null, el = {}, open = false, pick = 0, items = [];
+  let root = null, el = {}, open = false, pick = 0, items = [], notice = null;
   function layer() {
     if (root) { if (!root.isConnected) (document.documentElement || document).append(root); return; }
     root = document.createElement('div'); root.id = 'shelf-layer';
@@ -180,12 +211,16 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
   const SHARP = { auto: 'Automatic', sharp: 'Sharpest', fast: 'Fastest' };
   const KEYNAME = { Space: 'Space', Enter: 'Enter', ShiftLeft: 'Shift' };
   function entries() {
+    if (notice) return notice.items;
+    const full = { text: 'Full screen', value: /Macintosh/.test(navigator.userAgent) ? '⌃⌘F' : 'F11', go: () => fullKey() };         // a Mac keeps F11 for itself
+    if (cfg.site) return [{ text: 'Continue', main: true, go: close }, ...(history.length > 1 ? [{ text: 'Back one page', go() { close(); history.back(); } }] : []), { text: 'Load this page again', go: () => location.reload() },
+      { text: 'First page', go() { close(); location.href = cfg.site; } }, ...(cfg.kind === 'desktop' ? [full] : []), { text: 'Back to my shelf', go: leave }];
     const list = [
       { text: 'Continue', main: true, go: close },
       { text: 'Start again', go: () => location.reload() },
       { text: 'Picture', value: SHARP[cfg.sharp] + (shown() < real() ? ` (${+shown().toFixed(2)} of ${+real().toFixed(2)})` : ''), go: () => { const all = Object.keys(SHARP); sharpness(all[(all.indexOf(cfg.sharp) + 1) % all.length]); prefer('sharp', cfg.sharp); } },
     ];
-    if (cfg.kind === 'desktop') list.push({ text: 'Full screen', value: /Macintosh/.test(navigator.userAgent) ? '⌃⌘F' : 'F11', go: () => fullKey() });     // a Mac keeps F11 for itself
+    if (cfg.kind === 'desktop') list.push(full);
     if (cfg.hz > 65) list.push({ text: 'Screen speed', value: cfg.rate === 60 ? '60, saves battery' : `Up to ${Math.round(cfg.hz)}`, go: () => prefer('rate', cfg.rate === 60 ? 0 : 60) });
     list.push({ text: 'Speed counter', value: cfg.fps ? 'On' : 'Off', go: () => { prefer('fps', !cfg.fps); meter(); } });
     list.push({ text: cfg.kids ? 'Back to my games' : 'Back to the shelf', go: leave });
@@ -197,8 +232,8 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
   function draw() {
     items = entries(); pick = Math.min(pick, items.length - 1);
     const s = speed(), card = document.createElement('div'); card.className = 'card';
-    const h = document.createElement('h2'); h.textContent = cfg.name || document.title || location.hostname;
-    const p = document.createElement('p'); p.textContent = (cfg.own ? '' : location.hostname + ' · ') + (s ? `Paused at ${Math.round(s.fps)} pictures a second` : 'Paused') + (padHelp() ? ' · ' + padHelp() : '');
+    const h = document.createElement('h2'); h.textContent = notice ? notice.title : cfg.name || document.title || location.hostname;
+    const p = document.createElement('p'); p.textContent = notice ? notice.text : cfg.site ? location.hostname : (cfg.own ? '' : location.hostname + ' · ') + (s ? `Paused at ${Math.round(s.fps)} pictures a second` : 'Paused') + (padHelp() ? ' · ' + padHelp() : '');
     card.append(h, p);
     items.forEach((item, i) => {
       const b = document.createElement('button'); b.type = 'button'; b.dataset.i = i; if (item.main) b.classList.add('main'); if (i === pick) b.classList.add('on');
@@ -212,13 +247,33 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
     try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) { /* fine */ }
     draw(); el.back.hidden = false; el.tip.hidden = true; front();
   }
-  function close() { if (!open) return; open = false; el.back.hidden = true; resume(); }
+  function close() { if (!open) return; open = false; notice = null; el.back.hidden = true; resume(); }
+  /** The app has stopped a page that parents have not allowed. */
+  function blocked(url) {
+    let host = url; try { host = new URL(url).hostname.replace(/^www\./, ''); } catch (_) { /* then the whole address */ }
+    notice = { title: 'Not on your list', text: `This page is on ${host}. A parent has to allow it first.`, items: [{ text: 'OK', main: true, go: close }, { text: 'Ask a parent', go() { sleep(); notice = null; tell({ cmd: 'ask' }); } }] };
+    pick = 0; if (open) draw(); else openMenu(); return true;
+  }
   const act = i => { const item = items[i]; if (!item) return; pick = i; item.go(); if (open) draw(); };
   function tip(text, ms = 3200) { layer(); el.tip.textContent = text; el.tip.style.opacity = 1; el.tip.hidden = false; front(); setT(() => { el.tip.style.opacity = 0; setT(() => { el.tip.hidden = true; }, 450); }, ms); }
   let meterTimer = 0;
   function meter() {
     clearT(meterTimer); layer(); el.fps.hidden = !cfg.fps; if (!cfg.fps) return; front();
     meterTimer = setI(() => { const s = speed(); el.fps.textContent = s && now() - lastFrame < 1500 ? `${Math.round(s.fps)} fps · slowest ${Math.round(s.low)} · ×${+shown().toFixed(2)}` : 'still picture'; }, 500);
+  }
+
+  // A website has no pause menu that children would look for, so there it gets a button of its own. It also tells its name and icon once, for the card on the shelf.
+  function website() {
+    layer(); const b = document.createElement('button'); b.type = 'button'; b.className = 'tab'; b.textContent = 'S'; b.setAttribute('aria-label', 'Menu of Arcade Shelf'); b.addEventListener('click', e => { e.stopPropagation(); openMenu(); }); el.back.before(b);
+    if (cfg.look) window.addEventListener('load', () => setT(look, 600), { once: true });
+  }
+  async function look() {
+    const size = l => /apple/.test(l.rel) ? 180 : parseInt(l.sizes && l.sizes[0]) || 32, links = [...document.querySelectorAll('link[rel~="icon"],link[rel^="apple-touch-icon"]')].sort((a, b) => size(b) - size(a)); let pic = '';
+    for (const src of [...links.map(l => l.href), location.origin + '/favicon.ico'].slice(0, 5)) try {
+      const i = new Image(), c = document.createElement('canvas'); if (new URL(src).origin !== location.origin) i.crossOrigin = 'anonymous'; i.src = src; await i.decode();
+      c.width = c.height = 96; c.getContext('2d').drawImage(i, 0, 0, 96, 96); pic = c.toDataURL('image/png'); if (pic.length > 16000) pic = c.toDataURL('image/webp', .8); break;
+    } catch (_) { /* not readable from here, try the next one */ }
+    tell({ cmd: 'about', title: document.title, pic });
   }
 
   // While the menu is open the game must not see any input. These listeners are registered before the game's own, so
@@ -232,7 +287,8 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
       for (const b of el.back.querySelectorAll('button')) { const r = b.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return act(+b.dataset.i); }
     }, { capture: true, passive: true });
   // No menu of the web engine over a game: its "Reload" would end it. Text fields keep theirs, for copy and paste.
-  window.addEventListener('contextmenu', e => { if (!(e.target.closest && e.target.closest('input,textarea,[contenteditable]'))) e.preventDefault(); }, true);
+  // In kid mode not even those: on a Mac that menu leads to a search in another browser.
+  window.addEventListener('contextmenu', e => { if (cfg.kids || !(e.target.closest && e.target.closest('input,textarea,[contenteditable]'))) e.preventDefault(); }, true);
   let escTimer = 0;
   for (const type of ['keydown', 'keyup', 'keypress'])
     window.addEventListener(type, e => {
@@ -247,7 +303,8 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
     if (what === 'close') close(); else if (what === 'go') act(pick);
     else if (what) { pick = (pick + (what === 'up' ? items.length - 1 : 1)) % items.length; draw(); }
   }
-  const toggle = () => { open ? close() : openMenu(); return true; };
+  /** "back": there is a page to go back to, so a website shows that one first. */
+  const toggle = back => { if (open) close(); else if (back === true && cfg.site) history.back(); else openMenu(); return true; };
 
   // ---------- controllers ----------
   const PAD = 97531;                       // the pointer number of the controller's pointer
@@ -351,11 +408,14 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
     }
   }
 
+  // A part can be there before the page around it is.
+  if (cfg.only) window.addEventListener('message', e => { if (e.data === PART && /^https?:/.test(e.origin)) { e.stopImmediatePropagation(); tell({ cmd: 'frame', url: e.origin + '/' }); } }, true);
   window.__shelfPlay = Object.freeze({
-    menu: toggle, sleep, wake() { resume(); return true; }, tip,
-    state: () => ({ open, paused, cap, shown: shown(), real: real(), speed: speed(), tuned: tuning.log.slice(), sharp: cfg.sharp, frames: steps, asks }),
+    menu: toggle, sleep, wake() { resume(); return true; }, tip, blocked,
+    state: () => ({ open, says: notice ? notice.title : '', paused, cap, shown: shown(), real: real(), speed: speed(), tuned: tuning.log.slice(), sharp: cfg.sharp, frames: steps, asks }),
   });
   const begin = () => {
+    if (cfg.site) website();
     if (cfg.fps) meter();
     if (cfg.tip) tip(cfg.kind === 'desktop' ? 'Hold Esc for the menu' : cfg.swipe ? 'For the menu, swipe in from the side, near the top' : 'Back opens the menu', 4500);
     wakePads();

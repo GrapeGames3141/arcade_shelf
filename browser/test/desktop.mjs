@@ -1,5 +1,5 @@
-// The real program on Windows, Mac or Linux: real keys, real clicks, real packs from the site, no internet, crashes.
-//   node browser/test/desktop.mjs path/to/arcade-shelf [every part/of]
+// The real program on Windows, Mac or Linux: real keys, real clicks, real packs from the site, no internet, crashes, kid mode.
+//   node browser/test/desktop.mjs path/to/arcade-shelf [every part/of]        ONLY='kid mode|first start' before it: only these steps
 // The program runs scripts that it gets on its standard input (SHELF_TEST in browser/desktop/src/main.rs). Its data lands in
 // a new empty folder, pictures of every step in the folder "shots".
 import assert from 'node:assert/strict';
@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { pin, PIN, press, sites, title, type } from './sites.mjs';
 const [program, every, share] = process.argv.slice(2), WIN = process.platform === 'win32', MAC = process.platform === 'darwin', LINUX = !WIN && !MAC;
 const home = mkdtempSync(join(tmpdir(), 'shelf-')), data = join(home, 'data'), quiet = f => { try { return f(); } catch (_) { return ''; } }, wait = ms => new Promise(r => setTimeout(r, ms));
 const sh = (cmd, ...a) => execFileSync(cmd, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(), power = code => sh('powershell', '-NoProfile', '-Command', code);
@@ -38,7 +39,7 @@ class Page {
   run(code, ms = 15000) {
     return new Promise((ok, no) => {
       const id = ++n; asked.set(id, d => d.bad ? no(new Error(d.bad)) : ok(d.v)); setTimeout(() => { if (asked.delete(id)) no(new Error(this.which + ' did not answer')); }, ms);
-      app.stdin.write(`${this.which} (async()=>(${code}))().then(v=>ipc.postMessage(JSON.stringify({cmd:'test',n:${id},v:v===undefined?null:v})),e=>ipc.postMessage(JSON.stringify({cmd:'test',n:${id},bad:String(e&&e.stack||e)})))\n`.replace(/\n(?=.)/g, ' '));
+      app.stdin.write(`${this.which} (async()=>(${code}))().then(v=>ipc.postMessage(JSON.stringify({cmd:'test',n:${id},v:v===undefined?null:v})),e=>ipc.postMessage(JSON.stringify({cmd:'test',n:${id},bad:e&&e.message?e.message+' '+e.stack:String(e)})))\n`.replace(/\n(?=.)/g, ' '));
     });
   }
   // A page that has just been left never answers, so ask again soon. But without a graphics card a heavy game needs long for every answer.
@@ -50,7 +51,7 @@ const state = () => game.run('__shelfPlay.state()'), search = word => lib.run(`(
 const games = () => lib.until('document.querySelectorAll(".card").length>10', 'the games', 40000), front = () => lib.until('!document.hidden', 'the library in front');
 
 // ---------- a real keyboard and mouse ----------
-const KEYS = { F10: [0x79, 109], F11: [0x7A, 103], Escape: [0x1B, 53], Up: [0x26, 126], Return: [0x0D, 36] };
+const KEYS = { F10: [0x79, 109], F11: [0x7A, 103], Escape: [0x1B, 53], Up: [0x26, 126], Down: [0x28, 125], Return: [0x0D, 36] };
 // On a Mac, a few lines of C are the hand: AppleScript has no real mouse, and WebKit does not tell a page where its window is.
 const HAND = join(home, 'hand');
 if (MAC) {
@@ -96,7 +97,9 @@ const still = async page => { let last = ''; return until(async () => { const no
 async function click(page, code) {
   const spot = 'const r=(' + code + ').getBoundingClientRect(),v=[r.x+r.width/2,r.y+r.height/3];';
   if (MAC) { const [x, y, tall] = await page.run(`(()=>{${spot}return [...v,innerHeight]})()`), [left, top, , height] = (await still(page)).split(' ').map(Number); hand('click', left + x, top + height - tall + y); return; }
-  const [x, y] = await page.run(`(()=>{${spot}const left=screenX+(outerWidth-innerWidth)/2,top=screenY+outerHeight-innerHeight;return v.map((v,i)=>Math.round((v+(i?top:left))*(window.__shelfPlay?__shelfPlay.state().real:devicePixelRatio)))})()`);     // a game may see a lower ratio
+  // On Linux, WebKit does not know where its window is, but the window manager does.
+  const [, wx, wy] = LINUX && quiet(() => sh('xdotool', 'getactivewindow', 'getwindowgeometry', '--shell')).match(/X=(-?\d+)\s+Y=(-?\d+)/) || [], put = wx === undefined ? 'const left=screenX+(outerWidth-innerWidth)/2,top=screenY+outerHeight-innerHeight;' : `const left=${wx},top=${wy};`;
+  const [x, y] = await page.run(`(()=>{${spot}${put}return v.map((v,i)=>Math.round((v+(i?top:left))*(window.__shelfPlay?__shelfPlay.state().real:devicePixelRatio)))})()`);     // a game may see a lower ratio
   if (LINUX) sh('xdotool', 'mousemove', String(x), String(y), 'click', '1');
   else power(`${USER32}[void]$u::SetCursorPos(${x},${y});Start-Sleep -Milliseconds 60;$u::mouse_event(2,0,0,0,$z);Start-Sleep -Milliseconds 40;$u::mouse_event(4,0,0,0,$z)`);
 }
@@ -113,8 +116,8 @@ function engines() {
   return all.filter(p => mine.has(p.pid) || MAC && /com\.apple\.WebKit/.test(p.name)).map(p => ({ ...p, kind: /WebProc|WebContent/.test(p.name) ? 'renderer' : '', born: p.pid }));
 }
 
-const results = []; let bad = 0, row = 0;
-async function step(name, f) { const t = Date.now(); try { const say = await f(); row = 0; results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${app.over === undefined ? '' : `THE PROGRAM IS GONE (${app.over}). `}${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('desktop.mjs'))?.trim() || ''}\n     last messages: ${seen.slice(-6).map(l => l.slice(0, 160)).join('\n                    ')}${MAC ? '\n     the screen: ' + quiet(() => sh('sh', '-c', 'pmset -g log | grep -i "display is turned" | tail -4; uptime; date')).replace(/\n/g, '\n                 ') : ''}`); if (bad > 4 && !every || ++row > 5) { app.kill('SIGKILL'); console.log('That is enough.'); process.exit(1); } } }
+const results = [], only = new RegExp(process.env.ONLY || ''); let bad = 0, row = 0;
+async function step(name, f) { if (!only.test(name)) return; const t = Date.now(); try { const say = await f(); row = 0; results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${app.over === undefined ? '' : `THE PROGRAM IS GONE (${app.over}). `}${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('desktop.mjs'))?.trim() || ''}\n     last messages: ${seen.slice(-6).map(l => l.slice(0, 160)).join('\n                    ')}${MAC ? '\n     the screen: ' + quiet(() => sh('sh', '-c', 'pmset -g log | grep -i "display is turned" | tail -4; uptime; date')).replace(/\n/g, '\n                 ') : ''}`); if (bad > 4 && !every || ++row > 5) { app.kill('SIGKILL'); console.log('That is enough.'); process.exit(1); } } }
 const end = async () => { await stop(); console.log(bad ? `${bad} bad` : `all ${results.length} fine`); process.exit(bad ? 1 : 0); };
 const began = Date.now();
 if (MAC) spawn('caffeinate', ['-dimsu', '-w', String(process.pid)], { stdio: 'ignore' });         // the screen of a test machine must not go to sleep by itself
@@ -226,5 +229,40 @@ await step('a game from another site', async () => {
   await lib.run(`document.querySelector('#settings').click()`); await lib.run(`[...document.querySelectorAll('.set')].find(b=>/Add a game/.test(b.textContent)).click()`); await lib.run(`(()=>{document.querySelector('#sheet input').value='https://example.com/';[...document.querySelectorAll('#sheet button')].find(b=>/Add and play/.test(b.textContent)).click()})()`);
   await game.until(`location.hostname==='example.com'&&!!window.__shelfPlay`, 'the page', 30000); await wait(500); key('F10'); await until(async () => (await state()).open, 'the menu'); await wait(300); shot('web-game'); await game.run(`(__shelfPlay.menu(),ipc.postMessage('{"cmd":"leave"}'))`); await front();
 });
+// ---------- kid mode ----------
+const site = await sites(), saved = () => JSON.parse(readFileSync(join(data, 'state.json'), 'utf8')), on = (page, what = page) => game.until(`!!document.querySelector('#${page}')&&!!window.__shelfPlay&&document.readyState==='complete'`, 'the page ' + what, 30000);
+const says = (what = 'Not on your list') => until(async () => (await state()).says === what, `“${what}”`), sheet = text => lib.until(title(text), `“${text}”`), go = id => game.run(`(document.querySelector('#${id}').click(),1)`);
+// Every way out of an allowed page. The page stays, a card says why, and "OK" goes on.
+const stays = async (id, by = go) => { await by(id); await says().catch(e => { throw new Error(`${id}: ${e.message}`); }); assert.equal(await game.run('location.hostname'), 'localhost', id); if (id === 'away') { await wait(300); shot('kid-blocked'); } await game.run('__shelfPlay.menu()'); assert.equal((await state()).open, false); await wait(200); };
+await step('kid mode: a parent chooses a PIN and one website', async () => {
+  if (await lib.run('document.querySelector("#sheet").open')) await lib.run('document.querySelector("#sheet").close()');
+  await lib.run(`document.querySelector('#settings').click()`); await lib.run(press('Parental controls')); await lib.run(press('Choose a PIN')); await lib.run(pin(PIN)); await lib.run(pin(PIN)); await sheet('Your recovery code'); await lib.run(press('I wrote it down')); await sheet('Parents');
+  await lib.run(press('Websites')); await lib.run(type(site.good)); await lib.run(press('Allow')); await lib.until('/All its pages/.test(document.querySelector("#sheet").innerText)', 'the site'); await wait(500); shot('kid-sites');
+  await lib.run(press('‹')); await sheet('Parents'); await lib.run(press('Turn on kid mode')); await lib.until('document.body.classList.contains("kids")&&!!document.querySelector("[data-c=site] .card")', 'the website on the shelf'); await wait(500); shot('kid-shelf');
+  await until(() => saved().kid.on && saved().kid.hosts.includes('localhost'), 'the saved settings');
+});
+await step('kid mode: only the website that parents allow, on every way', async () => {
+  await click(lib, 'document.querySelector("[data-c=site] .card")'); await on('one'); await wait(800); shot('kid-site'); await until(() => { const s = saved().kid.sites[0]; return s.n === 'Little Bird' && /^data:image/.test(s.pic || ''); }, 'its name and icon');
+  await go('next'); await on('two', 'two'); await go('one'); await on('next', 'one');                        // its own pages are fine
+  for (const id of ['away', 'turn', 'script']) await stays(id);
+  await stays('send'); await stays('window', id => click(game, `document.querySelector('#${id}')`));
+  await click(game, `document.querySelector('#window2')`); await on('two', 'two, instead of a window'); await go('one'); await on('next', 'one'); await go('send2'); await on('sent'); await game.run('(history.back(),1)'); await on('next', 'one');
+  // A part from another site: nothing of it is shown or runs, and the parents hear of it.
+  await game.run(`(location.href='/parts',1)`); await on('parts'); await until(() => saved().kid.asked.some(a => a.part), 'the word about the part'); await wait(700); shot('kid-part'); assert.deepEqual(await game.run('told'), [], 'the part from the other site ran'); assert.equal((await state()).open, false, 'no card for a part');
+  await game.run('(history.back(),1)'); await on('next', 'one');
+});
+await step('kid mode: “Ask a parent” opens the page', async () => {
+  await go('away'); await says(); key('Down'); await wait(150); key('Return'); await sheet('Enter the PIN'); await lib.run(pin(PIN)); await sheet('Allow this site?'); shot('kid-ask'); await lib.run(press('Only for now')); await on('else', 'that was asked for'); assert.equal(await game.run('location.hostname'), '127.0.0.1');
+  await game.run(`(location.href='${site.good}parts',1)`); await on('parts'); await game.until('told.includes("it runs")', 'the part, now that it is allowed'); await game.run(`ipc.postMessage('{"cmd":"leave"}')`); await front();
+});
+await step('kid mode: the time is up in the middle of a page', async () => {
+  await stop(); const s = saved(), d = new Date(), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); assert.ok(!s.kid.hosts.includes('127.0.0.1') || s.kid.hosts.length > 1); Object.assign(s.kid.time, { week: 15, end: 15 }); s.kid.log = { [day]: { 'site:localhost': 15 * 60 - 20 } }; writeFileSync(join(data, 'state.json'), JSON.stringify(s));
+  const t = Date.now(); start(); await lib.until('!!document.querySelector("[data-c=site] .card")', 'the shelf', 40000); assert.match(await lib.run('document.querySelector("#left").innerText'), /^1 min left/); await click(lib, 'document.querySelector("[data-c=site] .card")'); await on('one'); await lib.until('/Time is up for today/.test(document.body.innerText)', 'the end', 60000); await front(); shot('kid-time');
+  assert.equal(await lib.run('document.querySelectorAll(".card").length'), 0); await lib.run(`document.querySelector('.stop button').click()`); await lib.run(pin(PIN)); await sheet('More time'); await lib.run(press('15 minutes')); await lib.until('!!document.querySelector("[data-c=site] .card")', 'the shelf again'); return `after ${Math.round((Date.now() - t) / 1000)} s`;
+});
+await step('kid mode: off again with the PIN', async () => {
+  await lib.run(`document.querySelector('#parents').click()`); await lib.run(pin('1357', false)); await lib.until('/not right/.test(document.querySelector("#sheet .bad").textContent)', 'the refusal'); await lib.run(pin(PIN)); await sheet('Parents'); await lib.run(press('Kid mode')); await lib.until('!document.body.classList.contains("kids")', 'everything again'); await until(() => !saved().kid.on, 'the saved settings');
+});
+site.close();
 await step('what the web engine offers', async () => game.until('document.readyState==="complete"').then(() => lib.run(`shelf.on({ev:'launch',id:'shatter'})`)).then(() => at('/shatter')).then(() => game.run(`(async()=>{const g=document.createElement('canvas').getContext('webgl2'),d=g&&g.getExtension('WEBGL_debug_renderer_info');return ['WebGL2 '+(g?g.getParameter(d?d.UNMASKED_RENDERER_WEBGL:g.RENDERER):'no'),'WebGPU '+(navigator.gpu?!!(await navigator.gpu.requestAdapter()):'no'),'controllers '+!!navigator.getGamepads,'sound '+!!window.AudioContext,'dot '+devicePixelRatio].join(', ')})()`)));
 await end();

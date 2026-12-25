@@ -3,6 +3,8 @@ package com.thearcadeshelf.app;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
+import android.app.admin.DevicePolicyManager;
+import android.app.role.RoleManager;
 import android.content.ActivityNotFoundException;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -39,6 +41,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
+import android.view.textclassifier.TextClassifier;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
 import android.webkit.PermissionRequest;
@@ -59,18 +62,23 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.webkit.ScriptHandler;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import androidx.webkit.WebViewRenderProcess;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -82,7 +90,8 @@ import java.util.concurrent.Executors;
  * a page cannot do. The messages between them are listed in browser/README.md.
  */
 public final class Main extends Activity {
-    private static final int FILL = ViewGroup.LayoutParams.MATCH_PARENT, PICK_FILE = 1, WRITE_FILE = 2;
+    private static final int FILL = ViewGroup.LayoutParams.MATCH_PARENT, PICK_FILE = 1, WRITE_FILE = 2, UNLOCK = 3, HOME = 4, TICK = 15_000;
+    private static final int NO_SHARING = WebSettings.MENU_ITEM_SHARE | WebSettings.MENU_ITEM_WEB_SEARCH | WebSettings.MENU_ITEM_PROCESS_TEXT;
     private static final String LAYER = "window.__shelfPlay&&__shelfPlay.";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -94,7 +103,13 @@ public final class Main extends Activity {
     private FrameLayout root;
     private WebView library;
     private Game game;
-    private boolean ready, alive, active, kid, stay, picking;
+    private boolean ready, alive, active, stay, picking, choosing;    // choosing: Android asks which home screen to use
+    private volatile boolean kid;
+    private volatile Set<String> hosts = Collections.emptySet();       // the sites that parents allow
+    private long beat;                                // up to when the time of the children is counted
+    private final Runnable pulse = this::pulse;
+    private String asked = "";                        // the way in which Android was asked for a parent
+    private View trouble;                             // the notice that the library does not open
     private int rate;
     private String lost;                              // a game that crashed, until the library knows
     private View fullView;                            // a part of a page that asked for the full screen
@@ -107,11 +122,13 @@ public final class Main extends Activity {
     private AlertDialog asking;                       // a question about the game in front, from the app or from the game itself
 
     private static final class Game {
-        String id, host, charset = "utf-8";
-        boolean own, shown;
+        String id, charset = "utf-8";
+        boolean own, shown, site, begun;              // site: a website that parents allow. begun: a page of it is there
+        String only = "", blocked = "", say = "";     // the sites that were allowed when its page began, the last page that was not, and what to say on the next page
         long asked;                                   // when it was asked for its menu, 0 as soon as it has answered
         Store.Pack pack;
         WebView view;
+        ScriptHandler layer;
         int turn = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
     }
 
@@ -119,12 +136,13 @@ public final class Main extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(null);
+        Guard.began(this);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         String agent;
         try {
             agent = WebSettings.getDefaultUserAgent(this);
-            if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) { tooOld(); return; }
-        } catch (RuntimeException e) { tooOld(); return; }      // no web engine at all
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) { noEngine(false); return; }
+        } catch (RuntimeException e) { noEngine(true); return; }
         // Developer tools only on devices where somebody switched on USB debugging.
         WebView.setWebContentsDebuggingEnabled(Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1);
         // The games' own offline worker is not needed here, the app keeps the games.
@@ -133,7 +151,9 @@ public final class Main extends Activity {
         });
         store = new Store(this, agent);
         writer.execute(store::tidy);
-        remember(store.state());
+        JSONObject lib = store.state(), k = lib == null ? null : lib.optJSONObject("kid");
+        remember(lib);
+        stay = kid && k != null && k.optBoolean("stay");                // from the first moment on, before the library is there
 
         root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.back));
@@ -164,11 +184,18 @@ public final class Main extends Activity {
     /** A game's icon on the home screen, or an address shared from another browser. */
     private void arrived(Intent i) {
         if (i == null || i.getAction() == null) return;
-        if (i.getAction().equals("play") && i.getStringExtra("id") != null) later("launch", "id", i.getStringExtra("id"));
+        if (i.getAction().equals(Home.ACTION)) { if (kid && playing()) leave(true, ""); }
+        else if (i.getAction().equals("play") && i.getStringExtra("id") != null) later("launch", "id", i.getStringExtra("id"));
         else if (i.getAction().equals(Intent.ACTION_SEND) && i.getStringExtra(Intent.EXTRA_TEXT) != null && !kid) {
             if (playing()) leave(true, "");
             later("shared", "text", i.getStringExtra(Intent.EXTRA_TEXT));
         }
+    }
+
+    /** Back from the settings: the web engine may be there now. */
+    @Override protected void onRestart() {
+        super.onRestart();
+        if (store == null) recreate();
     }
 
     @Override protected void onResume() {
@@ -176,13 +203,19 @@ public final class Main extends Activity {
         active = true;
         if (store == null || root == null) return;
         if (playing()) { game.view.onResume(); game.view.requestFocus(); bars(false); }
-        if (stay) stay(true);
+        beat = SystemClock.elapsedRealtime();
+        pulse();
+        if (choosing && !Guard.isHome(this)) Guard.offerHome(this, false);
+        choosing = false;
+        held();
     }
 
     /** Another app is in front: stop the game and show its menu, so that nobody comes back into a running fight. */
     @Override protected void onPause() {
         super.onPause();
+        tick(true);
         active = false;
+        ui.removeCallbacks(pulse);
         if (!playing() || picking) return;
         game.view.evaluateJavascript("window.__shelfPlay&&(__shelfPlay.state().open||__shelfPlay.menu())", null);
         game.view.onPause();
@@ -191,6 +224,8 @@ public final class Main extends Activity {
     @Override public void onWindowFocusChanged(boolean on) {
         super.onWindowFocusChanged(on);
         if (on && playing()) bars(false);
+        // Android asks before it holds the device in this app, in front of this window. "No thanks" is not up to the children.
+        if (on && ready) ui.postDelayed(() -> { if (hasWindowFocus()) { stay(); held(); } }, 700);
     }
 
     @Override protected void onDestroy() {
@@ -204,22 +239,40 @@ public final class Main extends Activity {
 
     private boolean playing() { return game != null && game.shown; }
 
-    private void tooOld() {
+    /** A notice in place of the shelf, with buttons: a text and what it does, in turns. The device is never held behind one. */
+    private View notice(int text, Object... buttons) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
+        box.setBackgroundColor(getColor(R.color.back));
+        box.setClickable(true);
         int gap = (int) (28 * getResources().getDisplayMetrics().density);
         box.setPadding(gap, gap, gap, gap);
         TextView say = new TextView(this);
-        say.setText(R.string.too_old);
+        say.setText(text);
         say.setTextSize(18);
         say.setGravity(Gravity.CENTER);
-        Button go = new Button(this);
-        go.setText(R.string.update);
-        go.setOnClickListener(v -> link(Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.webview")));
+        say.setPadding(0, 0, 0, gap);
         box.addView(say);
-        box.addView(go, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        setContentView(box);
+        for (int i = 0; i < buttons.length; i += 2) {
+            Button go = new Button(this);
+            go.setText((int) buttons[i]);
+            Runnable then = (Runnable) buttons[i + 1];
+            go.setOnClickListener(v -> then.run());
+            box.addView(go, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        let();
+        return box;
+    }
+
+    /** Games and pages need Android's own web engine. It is separate from Chrome, but it can be too old, or somebody has switched it off. */
+    private void noEngine(boolean none) {
+        String engine = "com.google.android.webview";
+        boolean off = false;
+        for (String p : new String[] { "com.android.webview", engine }) try { if (none && !getPackageManager().getApplicationInfo(p, 0).enabled) { off = true; engine = p; } } catch (PackageManager.NameNotFoundException ignored) { /* the other one, then */ }
+        Uri u = Uri.parse(off ? "package:" + engine : "market://details?id=" + engine), site = Uri.parse("https://play.google.com/store/apps/details?id=" + engine);
+        Runnable fix = off ? () -> Guard.go(this, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, u)) : () -> Guard.go(this, new Intent(Intent.ACTION_VIEW, u), new Intent(Intent.ACTION_VIEW, site));
+        setContentView(notice(off ? R.string.engine_off : R.string.too_old, off ? R.string.switch_on : R.string.update, fix, R.string.home_screen, (Runnable) this::out));
     }
 
     // ---------- the library ----------
@@ -231,6 +284,7 @@ public final class Main extends Activity {
         w.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return store.forLibrary(r.getUrl()); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
+            @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) noShelf(v); }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { gone(v); return true; }
         });
         WebViewCompat.addWebMessageListener(w, "shelfHost", Collections.singleton("https://" + Store.APP_HOST), (v, m, from, top, reply) -> { if (v == library) hear(m.getData()); });
@@ -238,6 +292,19 @@ public final class Main extends Activity {
         w.loadUrl("https://" + Store.APP_HOST + "/shelf.html");
         // New screens from the site that never answer: go back to the ones this app came with.
         ui.postDelayed(() -> { if (w == library && !alive && store.screensFail()) { remove(w); openLibrary(); } }, 12_000);
+        ui.postDelayed(() -> { if (!alive) noShelf(w); }, 20_000);
+    }
+
+    /** Not even those: another program keeps the web engine from showing them, most likely the parental controls of the device. */
+    private void noShelf(WebView w) {
+        if (w != library || ready || trouble != null || playing()) return;
+        trouble = notice(R.string.no_shelf, R.string.again, (Runnable) () -> { calm(); remove(library); openLibrary(); }, R.string.home_screen, (Runnable) this::out);
+        root.addView(trouble, new FrameLayout.LayoutParams(FILL, FILL));
+    }
+
+    private void calm() {
+        if (trouble != null) root.removeView(trouble);
+        trouble = null;
     }
 
     private void hear(String text) {
@@ -249,7 +316,7 @@ public final class Main extends Activity {
             case "save":
                 JSONObject lib = m.optJSONObject("lib");
                 if (lib == null) break;
-                if (!alive) { alive = true; store.screensWork(); }
+                if (!alive) { alive = true; store.screensWork(); Guard.works(this); }
                 remember(lib);
                 writer.execute(() -> store.state(lib));
                 break;
@@ -258,7 +325,13 @@ public final class Main extends Activity {
             case "keep": lanes.execute(() -> { String css = store.keep(url); ui.post(() -> tell("kept", "url", url, "text", css)); }); break;
             case "play": play(m, true); break;
             case "open": play(m, false); break;
-            case "stay": stay = m.optBoolean("on"); stay(stay); break;
+            case "front": if (playing()) leave(true, ""); break;
+            case "tip": tip(m.optString("text")); break;
+            case "stay": stay = m.optBoolean("on"); if (!stay) let(); Guard.hold(this, stay); stay(); held(); break;
+            case "home": home(m.optBoolean("on")); break;
+            case "free": let(); Guard.free(this); held(); break;
+            case "unlock": unlock(m.optString("how")); break;
+            case "page": page(m.optString("name")); break;
             case "pin": pin(id, m.optString("name")); break;
             case "link": link(Uri.parse(url)); break;
             case "quit": moveTaskToBack(true); break;
@@ -280,8 +353,10 @@ public final class Main extends Activity {
         for (Display.Mode m : getWindowManager().getDefaultDisplay().getSupportedModes()) hz = Math.max(hz, m.getRefreshRate());
         boolean pins = Build.VERSION.SDK_INT >= 26 && getSystemService(ShortcutManager.class).isRequestPinShortcutSupported();
         tell("state", "kind", "android", "ver", version, "code", code, "needs", Store.NEEDS, "engine", engine, "hz", Math.round(hz), "app", store.screens, "pins", pins,
-                "have", new JSONObject(store.have), "lib", store.state(), "live", game == null ? null : game.id);
+                "have", new JSONObject(store.have), "lib", store.state(), "live", game == null ? null : game.id, "guard", 1);
         ready = true;
+        calm();
+        held();
         for (JSONObject e : waiting) tell(e);
         waiting.clear();
         report();
@@ -290,8 +365,100 @@ public final class Main extends Activity {
     /** The parts of the settings that matter here. */
     private void remember(JSONObject lib) {
         JSONObject k = lib == null ? null : lib.optJSONObject("kid"), s = lib == null ? null : lib.optJSONObject("set");
+        JSONArray some = k == null ? null : k.optJSONArray("hosts");
+        Set<String> all = new HashSet<>();
+        for (int i = 0; some != null && i < some.length(); i++) all.add(some.optString(i));
+        hosts = all;
+        boolean was = kid;
         kid = k != null && k.optBoolean("on");
+        Guard.kid(this, kid);
         rate = s == null ? 0 : s.optInt("rate");
+        if (kid != was && library != null) library.getSettings().setDisabledActionModeMenuItems(kid ? NO_SHARING : 0);
+    }
+
+    // ---------- for parents ----------
+
+    /** May this address fill the screen? In kid mode only the sites on the list of the parents, with all their pages. */
+    private boolean allowed(Uri u) {
+        if (!kid) return true;
+        String host = String.valueOf(u.getHost()).toLowerCase(Locale.ROOT);
+        if (host.endsWith(".")) host = host.substring(0, host.length() - 1);
+        for (String h : hosts) if (host.equals(h) || host.endsWith("." + h)) return true;
+        return false;
+    }
+
+    private static boolean web(Uri u) { return "https".equals(u.getScheme()) || "http".equals(u.getScheme()); }
+
+    /** A page was on its way that parents have not allowed. The page before it stays, or the shelf says what happened. */
+    private void blocked(Game g, Uri u) {
+        if (g != game) return;
+        g.blocked = u.toString();
+        tell("blocked", "id", g.id, "url", g.blocked, "gone", !g.begun);
+        if (g.begun) g.view.evaluateJavascript(LAYER + "blocked(" + JSONObject.quote(g.blocked) + ")", null); else leave(false, "");
+    }
+
+    /** The library counts how long the children play (browser/shelf/parents.js), and says when the time is up. */
+    private void tick(boolean end) {
+        long now = SystemClock.elapsedRealtime(), ms = now - beat;
+        beat = now;
+        if (ready && kid && active) tell("tick", "ms", ms, "id", playing() ? game.id : "", "now", time(), "end", end);
+    }
+
+    private void pulse() {
+        ui.removeCallbacks(pulse);
+        tick(false);
+        // Without the focus, Android's own question may still be open. Under the full lock it never asks, so that one closes at once.
+        if (hasWindowFocus() || stay && Guard.owner(this)) stay();
+        ui.postDelayed(pulse, TICK);
+    }
+
+    /** The time from the network, if Android knows it: somebody may have set the clock of the device. */
+    private static long time() {
+        if (Build.VERSION.SDK_INT >= 33) try { return SystemClock.currentNetworkTimeClock().millis(); } catch (RuntimeException ignored) { /* not since the last start */ }
+        return System.currentTimeMillis();
+    }
+
+    /** Tell the library how firmly the device is held, and what else could prove that a parent is here. */
+    private void held() {
+        if (!ready) return;
+        JSONArray ways = new JSONArray();
+        boolean secure = Guard.secure(this);
+        if (secure) ways.put("device");
+        if (Guard.ask(this, "parents") != null) ways.put("parents");
+        tell("hold", "held", locked(), "home", Guard.isHome(this), "owner", Guard.owner(this), "secure", secure, "ways", ways, "sdk", Build.VERSION.SDK_INT);
+    }
+
+    /** Ask Android itself whether a parent is here. */
+    private void unlock(String how) {
+        asked = how;
+        Intent i = Guard.ask(this, how);
+        if (locked()) Guard.guest(this, i);
+        try { if (i != null) { startActivityForResult(i, UNLOCK); return; } } catch (RuntimeException ignored) { /* said below */ }
+        if (locked()) Guard.guest(this, null);
+        tell("unlocked", "how", how, "ok", false);
+    }
+
+    /** The home button leads here, also after a restart, or no longer. */
+    private void home(boolean on) {
+        Guard.offerHome(this, on);
+        if (!on || Guard.isHome(this)) { held(); return; }
+        let();
+        choosing = true;                              // the answer is looked up in onResume
+        try { startActivityForResult(Build.VERSION.SDK_INT >= 29 ? getSystemService(RoleManager.class).createRequestRoleIntent(RoleManager.ROLE_HOME) : new Intent(Settings.ACTION_HOME_SETTINGS), HOME); } catch (RuntimeException e) { choosing = false; Guard.offerHome(this, false); held(); }
+    }
+
+    /** A place outside of this app: the home screen, or a page of Android's settings. */
+    private void page(String name) {
+        if (name.equals("leave")) { out(); return; }
+        let();
+        if (name.equals("parents")) Guard.go(this, new Intent("android.settings.SUPERVISION_SETTINGS"), new Intent(Settings.ACTION_SETTINGS));
+        else Guard.go(this, new Intent(DevicePolicyManager.ACTION_SET_NEW_PASSWORD), new Intent(Settings.ACTION_SECURITY_SETTINGS));
+    }
+
+    /** A parent wants to use the device for a moment. The home button, or a tap on the icon of this app, leads back and holds it again. */
+    private void out() {
+        let();
+        if (!Guard.go(this, Guard.launcher(this))) moveTaskToBack(true);
     }
 
     private void get(String id, String v, long size) {
@@ -338,6 +505,7 @@ public final class Main extends Activity {
         s.setSupportZoom(false);
         s.setTextZoom(100);
         s.setNeedInitialFocus(false);                 // else a page comes back with its first field chosen and the keyboard open
+        s.setDisabledActionModeMenuItems(kid ? NO_SHARING : 0);          // the menu over chosen text leads to other apps
         if (fromTheWeb) s.setUserAgentString(s.getUserAgentString().replace("; wv)", ")").replace("Version/4.0 ", ""));
         w.setBackgroundColor(getColor(R.color.back));
         w.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -345,12 +513,22 @@ public final class Main extends Activity {
         // A long press selects text and takes the finger away from the game. Allow it only in text fields.
         w.setOnLongClickListener(v -> w.getHitTestResult().getType() != WebView.HitTestResult.EDIT_TEXT_TYPE);
         w.setHapticFeedbackEnabled(false);
+        if (Build.VERSION.SDK_INT >= 27) w.setTextClassifier(TextClassifier.NO_OP);        // no "open" or "call" next to chosen text
         return w;
     }
 
     private void play(JSONObject m, boolean own) {
         String id = m.optString("id");
-        if (game != null && game.id.equals(id) && !m.optBoolean("fresh")) { show(); return; }
+        JSONObject cfg = m.optJSONObject("cfg") == null ? new JSONObject() : m.optJSONObject("cfg");
+        try { cfg.put("swipe", getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)); } catch (JSONException ignored) { /* then the other hint is shown */ }
+        if (game != null && game.id.equals(id) && !m.optBoolean("fresh")) {
+            // A page from another site goes on with the list that the parents have now. "to": the page it wanted is on it now.
+            boolean same = own || game.only.equals(cfg.optString("only"));
+            if (!same) layer(game, cfg);
+            if (m.optBoolean("to") || !own && !allowed(Uri.parse(String.valueOf(game.view.getUrl())))) game.view.loadUrl(m.optString("url")); else if (!same) game.view.reload();
+            show();
+            return;
+        }
         close();
         Game g = new Game();
         g.id = id;
@@ -361,19 +539,18 @@ public final class Main extends Activity {
             u = Uri.parse(Store.SITE + Uri.encode(m.optString("p"), "/"));
             if (!m.optString("cs").isEmpty()) g.charset = m.optString("cs");
         } else u = Uri.parse(m.optString("url"));
-        if (!"https".equals(u.getScheme()) && !"http".equals(u.getScheme())) return;
-        g.host = String.valueOf(u.getHost());
+        if (!web(u) || !own && !allowed(u)) return;
 
-        JSONObject cfg = m.optJSONObject("cfg");
-        try {
-            if (cfg == null) cfg = new JSONObject();
-            cfg.put("swipe", getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN));
-        } catch (JSONException ignored) { /* then the other hint is shown */ }
-        String layer = "self.__shelfCfg=" + cfg + ";\n" + Store.text(store.screen("play.js"));
-        Set<String> where = Collections.singleton(own ? "https://" + Store.HOST : "*");
         WebView w = g.view = view(!own);
-        WebViewCompat.addDocumentStartJavaScript(w, layer, where);
-        WebViewCompat.addWebMessageListener(w, "shelfHost", where, (v, data, from, top, reply) -> { if (top && g == game) hearGame(g, data.getData()); });
+        g.site = cfg.has("site");
+        if (g.site) {                                 // a page to read, not a game: two fingers make it bigger
+            w.getSettings().setSupportZoom(true);
+            w.getSettings().setBuiltInZoomControls(true);
+            w.getSettings().setDisplayZoomControls(false);
+        }
+        if (!own && kid && Build.VERSION.SDK_INT >= 26) w.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        layer(g, cfg);
+        WebViewCompat.addWebMessageListener(w, "shelfHost", from(g), (v, data, from, top, reply) -> { if (top && g == game) hearGame(g, data.getData()); });
         w.setWebViewClient(new GameClient(g));
         root.addView(w, new FrameLayout.LayoutParams(FILL, FILL));
         game = g;
@@ -381,12 +558,24 @@ public final class Main extends Activity {
         show();
     }
 
+    private static Set<String> from(Game g) { return Collections.singleton(g.own ? "https://" + Store.HOST : "*"); }
+
+    /** What comes in front of every page of this game: the play layer with its settings. */
+    private void layer(Game g, JSONObject cfg) {
+        if (g.layer != null) g.layer.remove();
+        g.only = cfg.optString("only");
+        g.layer = WebViewCompat.addDocumentStartJavaScript(g.view, "self.__shelfCfg=" + cfg + ";\n" + Store.text(store.screen("play.js")), from(g));
+    }
+
     private void hearGame(Game g, String text) {
         JSONObject m;
         try { m = new JSONObject(text == null ? "" : text); } catch (JSONException e) { return; }
-        // These four are harmless, so pages from other sites may send them too.
+        // These are harmless, so pages from other sites may send them too.
         switch (m.optString("cmd")) {
             case "leave": leave(true, ""); return;
+            case "ask": if (!g.blocked.isEmpty()) { leave(true, ""); tell("ask", "id", g.id, "url", g.blocked); } return;
+            case "frame": tell("blocked", "id", g.id, "url", m.optString("url"), "part", true); return;
+            case "about": if (g.site) tell("about", "id", g.id, "title", m.optString("title"), "pic", m.optString("pic")); return;
             case "pref":
                 if (m.optString("key").equals("rate")) { rate = m.optInt("value"); smooth(); }
                 tell("pref", "key", m.optString("key"), "value", m.opt("value"));
@@ -415,7 +604,9 @@ public final class Main extends Activity {
     /** Put the game in front, new or as it was left. */
     private void show() {
         Game g = game;
+        tick(false);
         g.shown = true;
+        mute(g, false);
         noKeyboard();                                 // it was open for the search, and nobody else closes it once the library is out of sight
         g.view.setVisibility(View.VISIBLE);
         g.view.onResume();
@@ -430,7 +621,9 @@ public final class Main extends Activity {
     private void leave(boolean live, String why) {
         Game g = game;
         if (g == null) return;
+        tick(false);
         g.shown = false;
+        mute(g, true);
         unask();
         endFull();
         g.view.evaluateJavascript(LAYER + "sleep()", null);
@@ -441,6 +634,9 @@ public final class Main extends Activity {
         shelf();
         tell("back", "id", g.id, "live", live, "why", why);
     }
+
+    /** The play layer stops the sound of a game. A page can have parts that it does not reach. */
+    private static void mute(Game g, boolean on) { if (WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)) WebViewCompat.setAudioMuted(g.view, on); }
 
     private void noKeyboard() { getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0); }
 
@@ -490,24 +686,59 @@ public final class Main extends Activity {
         GameClient(Game g) { this.g = g; }
 
         @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-            return g.own ? store.forGame(g.pack, g.charset, r) : null;
+            if (g.own) return store.forGame(g.pack, g.charset, r);
+            Uri u = r.getUrl();
+            if (allowed(u) || !web(u)) return null;
+            // A sent form does not come through shouldOverrideUrlLoading. "No content" leaves the page as it is.
+            if (r.isForMainFrame()) { ui.post(() -> blocked(g, u)); return empty(204); }
+            // A part of the page from another site. Nothing of it is fetched, and the play layer in it says why (play.js).
+            String wants = r.getRequestHeaders().get("Accept");
+            return wants != null && wants.contains("text/html") ? empty(200) : null;
+        }
+
+        private WebResourceResponse empty(int code) { return new WebResourceResponse("text/html", "utf-8", code, code == 200 ? "OK" : "No Content", Collections.emptyMap(), new ByteArrayInputStream(new byte[0])); }
+
+        /** The last word: whatever way a page came here, one that is not allowed does not stay. */
+        @Override public void onPageStarted(WebView v, String url, Bitmap icon) {
+            Uri u = Uri.parse(url);
+            if (g.own || g != game || !web(u) || allowed(u)) return;
+            v.stopLoading();
+            g.begun = false;
+            ui.post(() -> blocked(g, u));
+        }
+
+        @Override public void onPageCommitVisible(WebView v, String url) {
+            g.begun = true;
+            if (!g.say.isEmpty() && g == game) tip(g.say);
+            g.say = "";
         }
 
         @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
             if (!r.isForMainFrame()) return false;
             if (g != game) return true;               // just closed
             Uri u = r.getUrl();
-            boolean web = "https".equals(u.getScheme()) || "http".equals(u.getScheme());
-            String host = String.valueOf(u.getHost());
-            if (!g.own) return !web || kid && !host.equals(g.host) && !host.endsWith("." + g.host);
-            if (host.equals(Store.HOST)) {
+            if (!g.own) {
+                if (web(u) && allowed(u)) return false;
+                if (web(u)) ui.post(() -> blocked(g, u));
+                return true;
+            }
+            if (String.valueOf(u.getHost()).equals(Store.HOST)) {
                 if (Store.find(g.pack, u) != null) return false;
                 leave(true, "");                      // "Arcade Shelf" in a game leads to this library, not to the site
             } else link(u);
             return true;
         }
 
-        @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame() && g == game) leave(false, "web"); }
+        @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+            if (!r.isForMainFrame() || g != game) return;
+            if (!g.site || !g.begun) { leave(false, "web"); return; }
+            ui.postDelayed(() -> {                    // one bad link does not end the visit
+                if (g != game) return;
+                if (!v.canGoBack()) { leave(false, "web"); return; }
+                g.say = getString(R.string.no_page);
+                v.goBack();
+            }, 400);
+        }
 
         @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { gone(v); return true; }
     }
@@ -558,7 +789,7 @@ public final class Main extends Activity {
         if (!playing()) { if (ready) tell("backkey"); else moveTaskToBack(true); return; }
         Game g = game;
         // While a busy game has not answered the last press, one more must not close the menu again that the last one is about to open.
-        String press = (g.asked == 0 ? "" : "__shelfPlay.state().open||") + "__shelfPlay.menu()";
+        String press = (g.asked == 0 ? "" : "__shelfPlay.state().open||") + "__shelfPlay.menu(" + (g.site && g.view.canGoBack()) + ")";
         long at = g.asked = SystemClock.uptimeMillis();
         g.view.evaluateJavascript("window.__shelfPlay?" + press + ":false", r -> {
             if (g.asked == at) g.asked = 0;
@@ -633,20 +864,24 @@ public final class Main extends Activity {
     // ---------- what pages may ask of the device ----------
 
     private void link(Uri u) {
-        if (!"https".equals(u.getScheme()) && !"http".equals(u.getScheme()) && !"mailto".equals(u.getScheme())) return;
+        if (!web(u) && !"mailto".equals(u.getScheme())) return;
         if (kid) { if (playing()) tip(getString(R.string.kid_link)); return; }
         try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException ignored) { /* no other browser */ }
     }
 
     private void tip(String text) { if (game != null) game.view.evaluateJavascript(LAYER + "tip(" + JSONObject.quote(text) + ")", null); }
 
-    /** Hold the device in this app (Android calls it screen pinning). Leaving needs the parents' PIN in the library. */
-    private void stay(boolean on) {
+    /** Hold the device in this app, or let it go. Android calls it screen pinning, and with the full lock "lock task mode". Leaving needs the PIN in the library. */
+    private void stay() {
         try {
-            boolean held = getSystemService(ActivityManager.class).getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE;
-            if (on && !held && active) startLockTask(); else if (!on && held) stopLockTask();
+            if (stay && trouble == null && active && !locked()) startLockTask(); else if (!stay) let();
         } catch (RuntimeException ignored) { /* not offered on this device */ }
     }
+
+    /** Only until this app is in front again. */
+    private void let() { if (locked()) try { stopLockTask(); } catch (RuntimeException ignored) { /* then it was held by somebody else */ } }
+
+    private boolean locked() { return getSystemService(ActivityManager.class).getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE; }
 
     /** Give one game its own icon on the home screen, made from its picture. */
     private void pin(String id, String name) {
@@ -700,6 +935,7 @@ public final class Main extends Activity {
 
     @Override protected void onActivityResult(int what, int result, Intent data) {
         picking = false;
+        if (what == UNLOCK) { if (stay) Guard.guest(this, null); tell("unlocked", "how", asked, "ok", result == RESULT_OK); }
         if (what == PICK_FILE && chosen != null) { chosen.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)); chosen = null; }
         if (what == WRITE_FILE && toWrite != null) {
             boolean done = result == RESULT_OK && data != null && data.getData() != null && write(data.getData(), toWrite);
@@ -727,9 +963,14 @@ public final class Main extends Activity {
 
         @Override public void onHideCustomView() { endFull(); }
         @Override public void onCloseWindow(WebView w) { if (game != null && w == game.view) leave(false, ""); }
-        @Override public void onPermissionRequest(PermissionRequest r) { r.deny(); }
+        /** Nothing of the device. Only films that are protected against copying may play, as in every browser. */
+        @Override public void onPermissionRequest(PermissionRequest r) {
+            for (String what : r.getResources()) if (what.equals(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)) { r.grant(new String[] { what }); return; }
+            r.deny();
+        }
 
         @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> answer, FileChooserParams what) {
+            if (kid) return false;                    // the files of the parents are not for the children
             if (chosen != null) chosen.onReceiveValue(null);
             chosen = answer;
             picking = true;

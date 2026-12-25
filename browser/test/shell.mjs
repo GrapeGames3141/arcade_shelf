@@ -58,7 +58,7 @@ export const address = game => `${SITE}/${game.p}`;
 
 /** A stand-in app around the library screen. It keeps its state in memory, like the real ones keep it on disk. */
 export class FakeApp {
-  constructor(context, options = {}) { Object.assign(this, { context, have: {}, lib: null, last: null, log: [], live: null, game: null, net: true, slow: 0, kind: 'android', hz: 120, list: shelf, errors: [] }, options); }
+  constructor(context, options = {}) { Object.assign(this, { context, have: {}, lib: null, last: null, log: [], live: null, game: null, net: true, slow: 0, kind: 'android', hz: 120, guard: 1, hold: null, unlocks: true, list: shelf, errors: [] }, options); }
   async start() {
     await this.context.route(APP + '/**', route => this.serve(route));
     this.page = await this.context.newPage(); this.watch(this.page, 'library');
@@ -83,7 +83,12 @@ export class FakeApp {
   }
   async hear(m, from) {
     this.log.push(m); const wait = ms => new Promise(r => setTimeout(r, ms));
-    if (m.cmd === 'hello') return this.say({ ev: 'state', kind: this.kind, ver: '1.0', code: 1, needs: 1, engine: 'Chromium test', hz: this.hz, app: '', have: { ...this.have }, lib: this.lib, live: this.live });
+    const hold = more => { if (this.hold) { Object.assign(this.hold, more); return this.say({ ev: 'hold', ...this.hold }); } };
+    if (m.cmd === 'hello') { await this.say({ ev: 'state', kind: this.kind, ver: '1.0', code: 1, needs: 1, engine: 'Chromium test', hz: this.hz, app: '', have: { ...this.have }, lib: this.lib, live: this.live, guard: this.guard }); return hold({}); }
+    if (m.cmd === 'stay') return hold({ held: m.on });
+    if (m.cmd === 'home') return hold({ home: m.on });
+    if (m.cmd === 'free') return hold({ owner: false });
+    if (m.cmd === 'unlock') return this.say({ ev: 'unlocked', how: m.how, ok: this.unlocks });
     if (m.cmd === 'save') this.lib = JSON.parse(JSON.stringify(m.lib));
     if (m.cmd === 'get') {
       const file = m.id === '_app' ? null : new URL(`${m.id}-${m.v}.zip`, packs);
@@ -95,16 +100,34 @@ export class FakeApp {
     if (m.cmd === 'drop') { delete this.have[m.id]; return this.say({ ev: 'dropped', id: m.id }); }
     if (m.cmd === 'keep') return this.say({ ev: 'kept', url: m.url, text: /css/.test(m.url) ? '/* latin */ @font-face{src:url(https://fonts.gstatic.com/x.woff2)}' : '' });
     if (m.cmd === 'play' || m.cmd === 'open') {
-      if (this.game && this.live === m.id && !m.fresh) { await this.game.bringToFront(); await this.game.evaluate(() => window.__shelfPlay.wake()); return; }
-      if (this.game) await this.game.close();
-      this.live = m.id; const g = shelf.games.find(x => x.id === m.id), page = this.game = await this.context.newPage(); this.watch(page, m.id);
+      if (this.game && this.live === m.id && !m.fresh) { this.front = true; await this.game.bringToFront(); if (m.to) await this.game.goto(m.url); else await this.game.evaluate(() => window.__shelfPlay.wake()); return; }
+      if (this.game) { const old = this.game; this.game = null; await old.close(); }
+      this.front = true; this.live = m.id; const g = shelf.games.find(x => x.id === m.id), page = this.game = await this.context.newPage(); this.watch(page, m.id);
       if (g) { await page.route(SITE + '/**', route => { const f = pack(g), name = find(f, new URL(route.request().url()).pathname); return name ? route.fulfill({ status: 200, body: f.get(name)(), contentType: typeOf(name) + '; charset=' + (m.cs || 'utf-8') }) : route.fulfill({ status: 404, body: '' }); }); }
       await page.exposeFunction('__toApp', text => this.hear(JSON.parse(text), page));
+      // Kid mode: a page only opens if its host is on the list. The real apps do this in their web engine.
+      if (!g) await page.route(() => true, route => {
+        const r = route.request(), host = new URL(r.url()).hostname.replace(/^www\./, ''), kid = this.lib.kid;
+        if (!kid.on || !r.isNavigationRequest() || r.frame() !== page.mainFrame() || kid.hosts.some(h => host === h || host.endsWith('.' + h))) return route.fallback();
+        this.blocked = r.url(); const gone = page.url() === 'about:blank'; route.abort('aborted'); this.say({ ev: 'blocked', id: m.id, url: r.url(), gone });
+        return gone ? this.leave(false, '') : page.evaluate(u => { window.__shelfPlay.blocked(u); }, r.url());
+      });
       await page.addInitScript(() => { window.ipc = { postMessage: t => window.__toApp(t) }; });
       await page.addInitScript(`self.__shelfCfg=${JSON.stringify(m.cfg)};\n` + LAYER);
-      await page.goto(g ? `${SITE}/${m.p}` : m.url).catch(() => this.say({ ev: 'back', id: m.id, live: false, why: 'web' })); return;
+      await page.goto(g ? `${SITE}/${m.p}` : m.url).catch(() => this.live === m.id && this.say({ ev: 'back', id: m.id, live: false, why: 'web' })); return;
     }
-    if (m.cmd === 'leave') { await this.page.bringToFront(); return this.say({ ev: 'back', id: this.live, live: true }); }
+    if (m.cmd === 'leave' || m.cmd === 'front') return this.leave(true, '');
     if (m.cmd === 'pref') return this.say({ ev: 'pref', key: m.key, value: m.value });
+    if (m.cmd === 'tip') return this.game && this.game.evaluate(t => window.__shelfPlay.tip(t), m.text);
+    if (m.cmd === 'ask') { await this.leave(true, ''); return this.say({ ev: 'ask', id: this.live, url: this.blocked }); }
+    if (m.cmd === 'frame') return this.say({ ev: 'blocked', id: this.live, url: m.url, part: true });
+    if (m.cmd === 'about') return this.say({ ev: 'about', id: this.live, title: m.title, pic: m.pic });
   }
+  async leave(live, why) {
+    this.front = false; const id = this.live, game = this.game; if (!live) this.live = this.game = null;
+    if (game && live) await game.evaluate(() => { window.__shelfPlay.sleep(); }).catch(() => {}); await this.page.bringToFront(); if (game && !live) await game.close().catch(() => {});
+    return this.say({ ev: 'back', id, live, why });
+  }
+  /** Some time goes by, as the real apps report it. "now" is a time of the day, like '2026-03-02T19:30', or left out. */
+  async pass(minutes, now) { for (let left = minutes * 60000; left > 0; left -= 60000) await this.say({ ev: 'tick', ms: Math.min(60000, left), id: this.front ? this.live : '', ...(now ? { now: +new Date(now) + minutes * 60000 - left + 60000 } : {}) }); }
 }
