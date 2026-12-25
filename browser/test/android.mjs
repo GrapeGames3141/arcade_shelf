@@ -39,7 +39,7 @@ const button = (what, where = '') => { const n = quiet(() => sh(`uiautomator dum
 const search = (lib, word) => lib.run(`(()=>{const s=document.querySelector('#search');s.value=${JSON.stringify(word)};s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
 // Is a question of the app in front of the game? It is a second window of the same name. The list of windows comes at once, "uiautomator dump" can take ten seconds.
 const asked = () => (quiet(() => sh('dumpsys window windows')).match(/Window #\d+ Window\{\S+ u\d+ com\.thearcadeshelf\.app\/com\.thearcadeshelf\.app\.Main\}/g) || []).length > 1;
-const front = () => quiet(() => sh('dumpsys window | grep mCurrentFocus')).trim().replace(/\s+/g, ' ');
+const front = () => quiet(() => sh('dumpsys window | grep mCurrentFocus | tail -1')).trim().replace(/\s+/g, ' ');        // the last one: after an app was "not responding", its old window stands above
 // Without a graphics card, a heavy 3D game lets the app wait for seconds. Android then shows that it "isn't responding", and that notice takes
 // every key. Another notice may come up at any moment, with "Close app" in the place of "Wait".
 const calm = () => { const f = front(); if (!/Not Responding/.test(f)) return; console.log('     ' + f); const go = button('Wait'); if (go && front() === f) tap(go); };
@@ -109,7 +109,7 @@ const done = () => {
 };
 if (every === 'parents') {
   const { default: parents } = await import('./android-parents.mjs');
-  await parents({ ID, APP, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, step, press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
+  await parents({ ID, APP, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
 }
 start();
 if (API < 33) {          // the web engine of an old emulator image never gets updates
