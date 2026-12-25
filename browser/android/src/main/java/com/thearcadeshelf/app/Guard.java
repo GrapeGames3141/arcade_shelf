@@ -38,8 +38,8 @@ public final class Guard extends DeviceAdminReceiver {
     static boolean kid(Context c) { return notes(c).getBoolean(KID, false); }
 
     /**
-     * Starts in a row, one right after the other, in which the shelf never came up. After four of them the home button leads to the
-     * other home screen: a fault in this app must not keep a family out of its own device.
+     * Starts in a row, one right after the other, in which the shelf did not run for ten seconds. After four of them the home
+     * button leads to the other home screen: a fault in this app must not keep a family out of its own device.
      */
     @SuppressLint("ApplySharedPref") static void began(Context c) {
         SharedPreferences p = notes(c);
@@ -76,7 +76,7 @@ public final class Guard extends DeviceAdminReceiver {
             if (n.getPackageName().equals(c.getPackageName()) || r.priority < 0 || n.getClassName().endsWith("FallbackHome")) continue;
             if (first == null || n.equals(old)) first = n;
         }
-        return first == null ? null : homes().setComponent(first).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return first == null ? null : homes().setComponent(first).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
     }
 
     private static ComponentName name(ActivityInfo a) { return new ComponentName(a.packageName, a.name); }

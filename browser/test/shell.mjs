@@ -88,7 +88,7 @@ export class FakeApp {
     if (m.cmd === 'stay') return hold({ held: m.on });
     if (m.cmd === 'home') return hold({ home: m.on });
     if (m.cmd === 'free') return hold({ owner: false });
-    if (m.cmd === 'unlock') return this.say({ ev: 'unlocked', how: m.how, ok: this.unlocks });
+    if (m.cmd === 'unlock') { await this.say({ ev: 'unlocked', how: m.how, ok: this.unlocks }); if (!this.hold) return; const held = this.hold.held; await hold({ held: !held }); return hold({ held }); }      // back from its own question, Android tells everything again
     if (m.cmd === 'save') this.lib = JSON.parse(JSON.stringify(m.lib));
     if (m.cmd === 'get') {
       const file = m.id === '_app' ? null : new URL(`${m.id}-${m.v}.zip`, packs);

@@ -136,7 +136,10 @@ window.shelfParents = kit => {
   // ---------- holding the tablet, and its own ways to know a parent ----------
   let hold = null;                                // the last word of the app about it, or null where there is no such thing
   const ways = () => (hold && hold.ways || []).filter(w => kid.ways.includes(w));
-  function held(m) { hold = m; if (redraw && sheet.open) redraw(); }
+  function held(m) {
+    const same = JSON.stringify(m) === JSON.stringify(hold); hold = m; if (same || !redraw || !sheet.open) return;
+    const said = sheet.querySelector('.bad')?.textContent; redraw(); const b = sheet.querySelector('.bad'); if (b && said) b.textContent = said;       // an answer of a moment ago stays
+  }
   function unlocked(m) {
     const then = waiting; waiting = null;
     if (m.ok && then) { kid.tries = kid.wait = 0; save(); then(); } else if (!m.ok && then && sheet.open) { const b = sheet.querySelector('.bad'); if (b) b.textContent = redraw === pinPage ? 'That did not work. Is it set up on this device?' : 'That did not work. Use the PIN.'; }
@@ -269,8 +272,8 @@ window.shelfParents = kit => {
     redraw = pinPage; const list = hold && hold.ways || [], way = (w, title, more) => flip(title, more, kid.ways.includes(w), (on, i) => { if (!on) { mark(kid.ways, w, false); save(); return; } i.checked = false; waiting = () => { mark(kid.ways, w, true); save(); pinPage(); toast('That works.'); }; send({ cmd: 'unlock', how: w }); });
     page('PIN', hub, line('Change the PIN', '', '›', () => newPin(pinPage, pinPage)), line(kid.rescue ? 'New recovery code' : 'Make a recovery code', 'Opens this area if you forget the PIN', '›', () => newCode(pinPage)),
       ...(hold ? [make('h3', '', 'Also unlock with'), list.includes('parents') ? way('parents', `The ${tablet()}’s parental controls`, 'Android asks for the parent’s PIN, and that opens this area too. You try it once now. If you ever remove those controls, switch this off first') : null, list.includes('device') ? way('device', `The ${tablet()}’s screen lock`, 'Its PIN or your fingerprint. Only if your kids cannot open it') : null,
-        make('p', 'bad'), hold.sdk >= 37 ? make('div', 'row', button('soft', 'Android’s parental controls', () => send({ cmd: 'page', name: 'parents' }))) : text(`From Android 17 on, the PIN of the ${tablet()}’s own parental controls can open this area too.`),
-        list.includes('device') ? null : text(`A screen lock can open this area too, once the ${tablet()} has one.`)] : []));
+        make('p', 'bad'), list.includes('device') ? null : text(`A screen lock can open this area too, once the ${tablet()} has one.`),
+        hold.sdk >= 37 ? make('div', 'row', button('soft', 'Android’s parental controls', () => send({ cmd: 'page', name: 'parents' }))) : text(`From Android 17 on, the PIN of the ${tablet()}’s own parental controls can open this area too.`)] : []));
   }
 
   // ---------- what the kids see when nothing can be opened ----------

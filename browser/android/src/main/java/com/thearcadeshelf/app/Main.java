@@ -317,7 +317,7 @@ public final class Main extends Activity {
             case "save":
                 JSONObject lib = m.optJSONObject("lib");
                 if (lib == null) break;
-                if (!alive) { alive = true; store.screensWork(); Guard.works(this); }
+                if (!alive) { alive = true; store.screensWork(); ui.postDelayed(() -> Guard.works(this), 10_000); }
                 remember(lib);
                 writer.execute(() -> store.state(lib));
                 break;
@@ -867,10 +867,11 @@ public final class Main extends Activity {
     private void link(Uri u) {
         if (!web(u) && !"mailto".equals(u.getScheme())) return;
         if (kid) { if (playing()) tip(getString(R.string.kid_link)); return; }
-        try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException ignored) { /* no other browser */ }
+        try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException e) { say(getString(R.string.no_browser)); }
     }
 
     private void tip(String text) { if (game != null) game.view.evaluateJavascript(LAYER + "tip(" + JSONObject.quote(text) + ")", null); }
+    private void say(String text) { if (playing()) tip(text); else tell("toast", "text", text); }
 
     /** Hold the device in this app, or let it go. Android calls it screen pinning, and with the full lock "lock task mode". Leaving needs the PIN in the library. */
     private void stay() {

@@ -14,8 +14,11 @@ export default async function parents(phone) {
   const finger = text => press(`[...document.querySelectorAll('#sheet button,#sheet label')].find(b=>b.innerText.trim().startsWith(${JSON.stringify(text)}))`, `“${text}”`), fingers = async digits => { for (const d of digits) await press(`[...document.querySelectorAll('#sheet .pad button')].find(b=>b.textContent===${JSON.stringify(d)})`, 'the key ' + d); };
   const mode = () => quiet(() => sh('dumpsys activity activities | grep -m1 mLockTaskModeState')).match(/mLockTaskModeState=(\w+)/)?.[1] || '?', mine = () => front().includes(ID + '/'), home = () => sh('input keyevent HOME');
   const file = `/data/data/${ID}/files/state.json`, saved = () => JSON.parse(sh('cat ' + file));
-  const open = async () => { phone.lib = await Page.at(APP); await when('document.querySelectorAll(".card").length>3||!!document.querySelector(".stop")||!!document.querySelector("[data-c=site] .card")', 'the shelf', 60000); };
-  const again = async () => { stop(); start(); await open(); }, parent = async () => { await run('document.querySelector("#parents").click()'); await sheet('Enter the PIN'); await run(pin(PIN)); await sheet('Parents'); };
+  const open = async () => { await until(async () => { if (phone.lib) phone.lib.close(); phone.lib = await Page.at(APP); await wait(600); return run('document.querySelectorAll(".card").length>3||!!document.querySelector(".stop")||!!document.querySelector("[data-c=site] .card")'); }, 'the shelf', 60000); };
+  // A device with a screen lock shows it as soon as a pinned app ends.
+  const LOCK = '1234', locked = () => /KeyguardShowing=true/.test(quiet(() => sh('dumpsys activity activities | grep KeyguardShowing')));
+  const unlock = async () => { if (!locked()) return; sh('input keyevent WAKEUP'); sh('wm dismiss-keyguard'); await wait(1500); sh('input text ' + LOCK); sh('input keyevent ENTER'); await until(() => !locked(), 'the end of the lock screen', 30000); };
+  const again = async () => { stop(); await wait(700); await unlock(); start(); await open(); }, parent = async () => { await run('document.querySelector("#parents").click()'); await sheet('Enter the PIN'); await run(pin(PIN)); await sheet('Parents'); };
   // Android's own questions are windows of the system.
   const press2 = async (what, name = what, ms = 40000) => tap(await until(() => button(what, '--windows'), name, ms));
   const PINNING = 'com.android.systemui:id/screen_pinning_', gotIt = async () => { await press2(PINNING + 'ok_button', 'the question of Android'); await until(() => mode() === 'PINNED', 'the pin'); };
@@ -23,13 +26,17 @@ export default async function parents(phone) {
     phone.gone(); quiet(() => adb('reboot')); await wait(10000); adb('wait-for-device'); await until(() => sh('getprop sys.boot_completed') === '1', 'Android after the restart', 240000);
     quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); reach(); sh('input keyevent WAKEUP'); quiet(() => sh('wm dismiss-keyguard'));
   };
+  const settled = () => wait(9000);                 // a few seconds after a restart, Android starts every screen again, because its colours have come
+  phone.recover = async () => { phone.gone(); await again(); await wait(2500); const go = button(PINNING + 'ok_button', '--windows'); if (go) tap(go); await wait(1500); };
   const homeApp = () => quiet(() => sh('cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME')).split('\n').pop();
   let game;
 
   await step('Chrome is switched off, and the app does not need it', async () => {
-    const there = /^package:com\.android\.chrome$/m.test(sh('pm list packages')); if (there) sh('pm disable-user --user 0 com.android.chrome'); reach();
+    const all = sh('pm list packages') + '\n', there = all.includes('package:com.android.chrome\n'); for (const p of ['com.android.chrome', 'org.chromium.webview_shell']) if (all.includes(`package:${p}\n`)) sh('pm disable-user --user 0 ' + p); reach();
     sh('settings put secure immersive_mode_confirmations confirmed');         // the notice about the full screen has its place in the ordinary round
-    start(); await open(); return `${there ? 'Chrome is off' : 'this Android has no Chrome'}. ${quiet(() => sh('dumpsys webviewupdate')).match(/Current WebView package[^:]*: *(.*)/)?.[1]} shows the pages`;
+    start(); await open();
+    if (/No activity/.test(quiet(() => sh('cmd package resolve-activity --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d https://thearcadeshelf.com/')))) { await press('document.querySelector("#settings")'); await finger('Website'); await when('/no other browser/.test(document.querySelector("#toast").textContent)', 'the word about other browsers'); assert.ok(mine()); await run('document.querySelector("#sheet").close()'); }
+    return `${there ? 'Chrome is off' : 'this Android has no Chrome'}. ${quiet(() => sh('dumpsys webviewupdate')).match(/Current WebView package[^:]*: *(.*)/)?.[1]} shows the pages`;
   });
 
   // ---------- a parent sets it up ----------
@@ -50,7 +57,7 @@ export default async function parents(phone) {
   await step('only the website that parents allow, on every way', async () => {
     await press('document.querySelector("[data-c=site] .card")'); game = await Page.at(site.good); await on('one'); await wait(1200); shot('website'); await until(() => { const s = saved().kid.sites[0]; return s.n === 'Little Bird' && /^data:image/.test(s.pic || ''); }, 'its name and icon');
     await go('next'); await on('two'); back(); await on('one'); assert.equal((await state(game)).open, false, 'the back key goes back in a website');
-    for (const id of ['away', 'turn', 'script', 'send', 'send3', 'window']) await stays(id);
+    for (const id of ['away', 'turn', 'script', 'send', 'window']) await stays(id);
     await game.run(`(location.href='/meta',1)`); await on('soon'); await says(); await off(); assert.equal(await game.run('location.pathname'), '/meta'); await game.run('(history.back(),1)'); await on('next', 'one');
     await go('window2'); await on('two', 'two, instead of a window'); await go('one'); await on('next', 'one'); await go('send2'); await on('sent'); await game.run('(history.back(),1)'); await on('next', 'one');
     assert.deepEqual(site.asked.filter(a => /^127/.test(a)), [], 'nothing was fetched from the other site');
@@ -58,6 +65,10 @@ export default async function parents(phone) {
   await step('a part from another site is not even fetched', async () => {
     await game.run(`(location.href='/parts',1)`); await on('parts'); await until(() => saved().kid.asked.some(a => a.part), 'the word about the part'); await wait(900); shot('part');
     assert.deepEqual(await game.run('told'), [], 'it ran'); assert.equal((await state(game)).open, false, 'no card for a part'); assert.deepEqual(site.asked.filter(a => /^127/.test(a)), [], 'it was fetched'); await game.run('(history.back(),1)'); await on('next', 'one');
+  });
+  await step('a form that a page sends on to another site ends the visit', async () => {
+    await go('send3').catch(() => {}); await when('!document.hidden', 'the shelf'); await sheet('Not on your list'); await still('sent-on'); await run(knob('OK'));
+    await press('document.querySelector("[data-c=site] .card")'); game = await Page.at(site.good); await on('one');
   });
   await step('no way into other apps', async () => {
     for (const url of ['intent://x#Intent;action=android.settings.SETTINGS;end', 'intent://example.com/#Intent;scheme=https;end', 'tel:123', 'mailto:a@example.com', 'market://details?id=com.android.chrome', 'sms:123', 'file:///sdcard/', 'content://settings/system']) {
@@ -106,19 +117,19 @@ export default async function parents(phone) {
     home(); await until(mine, 'the shelf, from the home button'); await gotIt(); return `${before} before, ${homeApp()} now`;
   });
   await step('after a restart the shelf is there by itself, and holds the device', async () => {
-    const t = Date.now(); await reboot(); await until(mine, 'the app in front', 120000); const s = Math.round((Date.now() - t) / 1000); await open(); await kids(true); await gotIt(); await still('restarted'); home(); await wait(1000); assert.ok(mine()); return `${s} s`;
+    const t = Date.now(); await reboot(); await until(mine, 'the app in front', 120000); const s = Math.round((Date.now() - t) / 1000); await settled(); await open(); await kids(true); await gotIt(); await still('restarted'); home(); await wait(1000); assert.ok(mine()); return `${s} s`;
   });
 
   // ---------- Android's own questions ----------
-  const LOCK = '1234', field = async () => { await until(() => !mine() || /BiometricPrompt|ConfirmDevice|ConfirmLock|Supervision/.test(front()), 'the question of Android'); await wait(2500); };
+  const field = async () => { await until(() => !mine() || /BiometricPrompt|ConfirmDevice|ConfirmLock|Supervision/.test(front()), 'the question of Android'); await wait(2500); };
   const answer = async digits => { await field(); shot('question'); sh('input text ' + digits); await wait(500); sh('input keyevent ENTER'); };
   await step('the screen lock of the device is a second key', async () => {
     sh('locksettings set-pin ' + LOCK); await again(); await gotIt(); await parent(); await finger('PIN'); await sheet('PIN'); await still('pin-page'); await finger('The phone’s screen lock'); await answer(LOCK); await until(() => saved().kid.ways.includes('device'), 'the proof'); await wait(800); assert.equal(mode(), 'PINNED');
     await again(); await gotIt(); await run('document.querySelector("#parents").click()'); await finger('Use the phone’s screen lock'); await field(); back(); await when('/did not work/.test(document.querySelector("#sheet .bad").textContent)', 'the refusal'); await still('second-key'); await finger('Use the phone’s screen lock'); await answer(LOCK); await sheet('Parents');
   });
   await step('who unpins the app ends at the lock screen', async () => {
-    await run('document.querySelector("#sheet").close()'); sh('am task lock stop'); await until(() => /KeyguardShowing=true/.test(quiet(() => sh('dumpsys activity activities | grep KeyguardShowing'))), 'the lock screen'); await wait(1200); shot('unpinned');
-    sh('input keyevent WAKEUP'); sh('wm dismiss-keyguard'); await wait(1500); sh('input text ' + LOCK); sh('input keyevent ENTER'); await until(mine, 'the app after the lock screen', 30000); await gotIt();
+    await run('document.querySelector("#sheet").close()'); sh('am task lock stop'); await until(locked, 'the lock screen'); await wait(1200); shot('unpinned');
+    await unlock(); await until(mine, 'the app after the lock screen', 30000); await gotIt();
   });
 
   // ---------- the full lock ----------
@@ -129,16 +140,16 @@ export default async function parents(phone) {
   });
   await step('the second key works under the full lock too', async () => { await run('document.querySelector("#sheet").close()'); await run('document.querySelector("#parents").click()'); await finger('Use the phone’s screen lock'); await answer(LOCK); await sheet('Parents'); assert.equal(mode(), 'LOCKED'); quiet(() => sh('am start -n com.android.settings/.Settings')); await wait(1500); assert.ok(!/settings\.Settings/.test(front()), 'the settings are shut again: ' + front()); if (!mine()) back(); });
   await step('the full lock after a restart, without a single tap', async () => {
-    quiet(() => sh('locksettings clear --old ' + LOCK)); await reboot(); await until(() => mine() && mode() === 'LOCKED', 'the full lock', 120000); await open(); await kids(true); await still('full-lock-restarted');
+    quiet(() => sh('locksettings clear --old ' + LOCK)); await reboot(); await until(() => mine() && mode() === 'LOCKED', 'the full lock', 120000); await settled(); await open(); await kids(true); assert.equal(mode(), 'LOCKED'); await still('full-lock-restarted');
   });
   await step('a parent switches kid mode off, and the device is free', async () => {
     await parent(); await finger('Kid mode'); await kids(false); await until(() => mode() === 'NONE', 'the end of the lock'); home(); await until(() => !mine(), 'the other home screen'); await wait(800); shot('free'); start(); await open();
     await run('document.querySelector("#settings").click()'); await run(knob('Parental controls')); await sheet('Enter the PIN'); await run(pin(PIN)); await sheet('Parents'); await finger('Turn on kid mode'); await kids(true); await until(() => mode() === 'LOCKED', 'the full lock again');
   });
   await step('a shelf that keeps crashing lets go of the device', async () => {
-    sh('settings put global hide_error_dialogs 1'); stop(); for (let i = 0; i < 5; i++) { quiet(() => sh(`am start -n ${ID}/.Main; sleep .4; am crash ${ID}`)); await wait(900); }
+    sh('settings put global hide_error_dialogs 1'); for (let i = 0; i < 5; i++) { quiet(() => sh(`am start -n ${ID}/.Main; sleep 1; kill -9 $(pidof ${ID})`)); await wait(900); }
     const out = () => /[Ll]auncher/.test(front()); for (let i = 0; i < 3 && !out(); i++) { home(); await wait(1500); } const other = front(); assert.ok(out(), 'stuck: ' + other); shot('let-go'); assert.equal(mode(), 'NONE');
-    quiet(() => sh('logcat -b all -c')); phone.gone(); start(); await open(); await until(() => mode() === 'LOCKED', 'the lock, once it works again'); home(); await wait(1000); assert.ok(mine()); return other.slice(-70);
+    phone.gone(); start(); await open(); await until(() => mode() === 'LOCKED', 'the lock, once it works again'); await wait(11000); home(); await wait(1000); assert.ok(mine()); return other.slice(-70);
   });
   await step('the full lock can be removed again', async () => {
     await parent(); await finger('Lock this'); await finger('Remove the full lock'); await finger('Remove'); await until(() => !quiet(() => sh('dumpsys device_policy | grep -A3 "Device Owner"')).includes(ID), 'the end of the full lock'); await gotIt(); await still('no-full-lock');
@@ -154,8 +165,9 @@ export default async function parents(phone) {
 
   // ---------- no web engine ----------
   await step('without Android’s web engine the app says what to do, and goes on by itself', async () => {
-    const engine = quiet(() => sh('dumpsys webviewupdate')).match(/Current WebView package[^:]*: *\(?([\w.]+)/)?.[1] || 'com.google.android.webview'; stop(); sh(`pm disable-user --user 0 ${engine}`);
-    try { start(); await press2('Switch it on', 'the notice'); shot('no-engine'); await until(() => /settings/i.test(front()), 'the page of the settings'); await wait(1500); shot('switch-it-on'); } finally { sh(`pm enable ${engine}`); }
+    const engine = quiet(() => sh('dumpsys webviewupdate')).match(/Current WebView package[^:]*: *\(?([\w.]+)/)?.[1] || 'com.google.android.webview'; stop(); sh(`pm disable-user --user 0 ${engine}`); await wait(3000);
+    if (!sh('pm list packages -d').includes(engine)) { phone.gone(); start(); await open(); return `Android has switched ${engine} on again by itself`; }        // Android 15 and newer
+    try { start(); const go = await until(() => button('Switch it on', '--windows'), 'the notice', 40000); shot('no-engine'); tap(go); await until(() => /settings/i.test(front()), 'the page of the settings'); await wait(1500); shot('switch-it-on'); } finally { sh(`pm enable ${engine}`); phone.gone(); }
     await wait(1500); back(); await until(mine, 'the app again'); await open(); return engine;
   });
   site.close();
