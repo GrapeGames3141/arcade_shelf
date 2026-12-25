@@ -1,5 +1,5 @@
 // The real app on a real Android (an emulator in the workflow, or a phone with USB debugging): real taps, the back key, real packs
-// from the site, no internet, crashes.    node browser/test/android.mjs app.apk [every part/of | often times]
+// from the site, no internet, crashes.    node browser/test/android.mjs app.apk [every part/of | often starts/returns]
 // Pictures of every step land in the folder "shots".
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -50,16 +50,20 @@ const clock = () => sh("date '+%m-%d %H:%M:%S.000'"), lost = (id, since) => {
 };
 const online = async on => { quiet(() => sh(`cmd connectivity airplane-mode ${on ? 'disable' : 'enable'}`)); await until(() => { let r = 'no'; try { r = sh('ping -c1 -W2 1.1.1.1 >/dev/null 2>&1 && echo yes || echo no'); } catch (_) { /* no */ } const seen = /mNetworkCapabilities|NOT_SUSPENDED|VALIDATED/.test(sh('dumpsys connectivity | grep -m1 "Active default network"')) || !/none/i.test(sh('dumpsys connectivity | grep -m1 "Active default network"')); return on ? seen : !seen || r === 'no'; }, on ? 'the network' : 'no network', 40000); await wait(1500); };
 const results = []; let bad = 0, row = 0, pid = '';
+// The phone's own log as a file, and the lines that say why something went away.
+function evidence(name) {
+  const all = quiet(() => sh('logcat -b all -d')); writeFileSync(`shots/log-${name.replace(/\W+/g, '-')}.txt`, all);
+  console.log(all.split('\n').filter(l => /FATAL|Fatal signal|DEBUG   :|am_crash|am_anr|am_proc_died|am_kill|am_low_memory|lowmemorykiller|lmkd|has died|Killing |tombstone|chromium: \[|Renderer process|ANR in|JNI DETECTED|Abort message/.test(l)).slice(-70).map(l => '     ' + l.slice(0, 260)).join('\n')); return all;
+}
 // The app must never go away by itself. If it does, the phone's log says why.
 function alive(name) {
   const now = quiet(() => sh(`pidof ${ID}`)).split(' ')[0]; if (pid && now !== pid) {
-    const all = quiet(() => sh('logcat -b all -d')); writeFileSync(`shots/log-${name.replace(/\W+/g, '-')}.txt`, all); bad++; const play = new RegExp(`Killing ${pid}:.* depends on provider com.google.android.gms`).test(all);
+    bad++; const play = new RegExp(`Killing ${pid}:.* depends on provider com.google.android.gms`).test(evidence(name));
     console.log(play ? `BAD  Google Play services restarted, and Android ended the app with them. Not a fault of the app, try again: ${name}` : `BAD  the app went away by itself: ${name}`);
-    console.log(all.split('\n').filter(l => /FATAL|Fatal signal|DEBUG   :|am_crash|am_anr|am_proc_died|am_kill|am_low_memory|lowmemorykiller|lmkd|has died|Killing |tombstone|chromium: \[|ANR in|JNI DETECTED|Abort message/.test(l)).slice(-70).map(l => '     ' + l.slice(0, 260)).join('\n'));
   }
   pid = now;
 }
-async function step(name, f) { const t = Date.now(); try { const say = await f(); row = 0; results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('android.mjs'))?.trim() || ''}`); if (bad > 4 && !every || ++row > 5) { console.log('That is enough.'); process.exit(1); } } alive(name); }
+async function step(name, f) { const t = Date.now(); try { const say = await f(); row = 0; results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('android.mjs'))?.trim() || ''}`); if (/page is gone/.test(e.message) && !every) { evidence(name); lib = await Page.at(APP).catch(() => lib); } if (bad > 4 && !every || ++row > 5) { console.log('That is enough.'); process.exit(1); } } alive(name); }
 
 console.log(`Android ${sh('getprop ro.build.version.release')} (API ${sh('getprop ro.build.version.sdk')}), web engine ${quiet(() => sh('dumpsys webviewupdate')).match(/Current WebView package[^)]*\)?/)?.[0] || '?'}`);
 quiet(() => adb('uninstall', ID)); adb('install', apk); quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); quiet(() => sh('logcat -b all -c'));
@@ -120,12 +124,22 @@ if (every === 'often') {
     calm(); const t = clock(); pressed++; back();
     try { await until(async () => (await state(game)).open, 'the menu', 8000); worked++; } catch (_) { lost(id, t); }
   };
-  for (let i = 0; i < Number(share || 20); i++) await step(`${i + 1}: ${some[i % some.length]}`, async () => {
+  const [starts, returns] = (share || '20/40').split('/').map(Number);
+  for (let i = 0; i < starts; i++) await step(`${i + 1}: ${some[i % some.length]}`, async () => {
     const id = some[i % some.length]; stop(); start(); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games', 40000); await wait(700); await lib.run(`shelf.on({ev:'launch',id:'${id}'})`);
     game = await Page.at(SITE + all.find(g => g.id === id).p); await game.until('!!window.__shelfPlay&&document.readyState==="complete"', 'the game', 40000); await wait(3500); const frames = (await state(game)).frames;
     for (const n of [2 * i, 2 * i + 1]) { game.close(); await key(light[n % light.length], n * 377 % 1500); } return frames + ' pictures';
   });
-  console.log(`${bad} bad, the back key opened the menu ${worked} of ${pressed} times`); process.exit(bad ? 1 : 0);
+  // Back to the shelf, again and again. It must still be the same page, not one that had to start anew.
+  await lib.run('window.mark=1'); let backs = 0;
+  for (let i = 0; i < returns; i++) {
+    const g = all.find(g => g.id === light[i % light.length]);
+    try {
+      await lib.run(`shelf.on({ev:'launch',id:'${g.id}'})`); game = await Page.at(SITE + g.p); await game.until('!!window.__shelfPlay', 'the game', 40000); await wait(i * 277 % 1200); await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))'); game.close();
+      await lib.until('!document.hidden&&[...document.images].every(i=>i.complete||!i.offsetParent||i.getBoundingClientRect().top>innerHeight)', 'the pictures in view'); assert.equal(await lib.run('window.mark'), 1, 'the same page'); backs++;
+    } catch (e) { bad++; console.log(`BAD  back from ${g.id}: ${e.message}`); evidence('back-' + i); lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>3', 'the library'); await lib.run('window.mark=1'); if (++row > 5) break; }
+  }
+  console.log(`${bad} bad, the back key opened the menu ${worked} of ${pressed} times, back to the same shelf ${backs} of ${returns} times`); process.exit(bad ? 1 : 0);
 }
 
 await step('first start shows the games', async () => { lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games', 40000); await still('library'); return lib.run('[...document.querySelectorAll(".chip")].length+" chips, "+navigator.userAgent.match(/Chrome.[0-9.]+/)[0]'); });
