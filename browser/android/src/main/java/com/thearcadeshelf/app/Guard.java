@@ -2,6 +2,7 @@ package com.thearcadeshelf.app;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.KeyguardManager;
 import android.app.admin.DeviceAdminReceiver;
 import android.app.admin.DevicePolicyManager;
@@ -86,6 +87,12 @@ public final class Guard extends DeviceAdminReceiver {
     // ---------- the full lock ----------
 
     static boolean owner(Context c) { return c.getSystemService(DevicePolicyManager.class).isDeviceOwnerApp(c.getPackageName()); }
+
+    /** Is the device held in an app right now? Android says so only a moment after a start, and a moment after the end. */
+    static boolean locked(Context c) { return c.getSystemService(ActivityManager.class).getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE; }
+
+    /** Under the full lock Android itself locks this app at each start. Not after it has let go: hold() asks for it again. */
+    static void loose(Context c) { if (owner(c)) c.getSystemService(DevicePolicyManager.class).setLockTaskPackages(me(c), new String[0]); }
 
     /** While kid mode holds the device, nothing but this app can be in front, also after a restart. Without the full lock this does nothing. */
     static void hold(Context c, boolean on) {

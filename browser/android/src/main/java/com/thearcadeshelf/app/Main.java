@@ -270,7 +270,7 @@ public final class Main extends Activity {
             go.setText((int) buttons[i]);
             go.setAllCaps(false);
             Runnable then = (Runnable) buttons[i + 1];
-            go.setOnClickListener(v -> then.run());
+            go.setOnClickListener(v -> { let(); then.run(); });          // once more: right after a start it was too early
             box.addView(go, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         let();
@@ -903,9 +903,9 @@ public final class Main extends Activity {
     }
 
     /** Only until this app is in front again. */
-    private void let() { if (locked()) try { stopLockTask(); } catch (RuntimeException ignored) { /* then it was held by somebody else */ } }
+    private void let() { if (locked()) try { stopLockTask(); Guard.loose(this); } catch (RuntimeException ignored) { /* then it was held by somebody else */ } }
 
-    private boolean locked() { return getSystemService(ActivityManager.class).getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE; }
+    private boolean locked() { return Guard.locked(this); }
 
     /** Give one game its own icon on the home screen, made from its picture. */
     private void pin(String id, String name) {
@@ -960,7 +960,7 @@ public final class Main extends Activity {
 
     @Override protected void onActivityResult(int what, int result, Intent data) {
         picking = false;
-        if (what == UNLOCK) { if (stay) Guard.guest(this, null); tell("unlocked", "how", asked, "ok", result == RESULT_OK); }
+        if (what == UNLOCK) { if (locked()) Guard.guest(this, null); tell("unlocked", "how", asked, "ok", result == RESULT_OK); }
         if (what == PICK_FILE && chosen != null) { chosen.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)); chosen = null; }
         if (what == WRITE_FILE && toWrite != null) {
             boolean done = result == RESULT_OK && data != null && data.getData() != null && write(data.getData(), toWrite);
