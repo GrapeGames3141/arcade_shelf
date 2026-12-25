@@ -1,0 +1,3 @@
+// What a stand-in player ends up building: node test/peek.cjs <page> <bot> [seed] [level]
+const B = require('./bots.cjs'), C = require('../parts/10-core.js'), P = require('../parts/15-pages.js'); const p = P.find((q) => q.id === process.argv[2]), q = B.play(p, process.argv[3], process.argv[5] || 'normal', +process.argv[4] || 1);
+console.log(q.won ? 'won' : 'lost', q.end, 'letters unspent', q.left, 'ending per wave', q.per.join(' ')); q.g.towers.forEach((t) => t && console.log('  slot', t.slot, C.phrase(q.g, t), 'dmg', t.s.dmg.toFixed(1), 'x' + t.s.n, 'every', t.s.period.toFixed(2), 'burn', t.s.burn, 'gifts', t.s.gifts.join(','))); console.log(C.story(q.g).map((o) => o.t).join(''));

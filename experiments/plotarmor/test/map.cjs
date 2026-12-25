@@ -1,0 +1,7 @@
+// Draws every map as a plain diagram: node test/map.cjs > shots/maps.svg, then node test/snap.cjs shots/maps.svg shots/maps.png 1040 820
+const C = require('../parts/10-core.js'), P = require('../parts/15-pages.js'); let o = '';
+P.forEach((p, k) => { const ox = 20 + (k % 3) * 340, oy = 20 + Math.floor(k / 3) * 400, X = (x) => ox + (x + 4) * 40, Y = (v) => oy + (9 - v) * 40; o += `<g><rect x="${X(-4)}" y="${Y(9)}" width="320" height="360" fill="#eee" stroke="#333"/>`;
+  p.paths.forEach((q) => { const T = C.trail(q); o += `<polyline points="${T.P.map((a) => X(a[0]) + ',' + Y(a[1])).join(' ')}" fill="none" stroke="#a86" stroke-width="26" stroke-linejoin="round" opacity=".6"/>`; o += `<text x="${X(-3.9)}" y="${Y(8.6)}" font-size="13">${p.id} len ${T.len.toFixed(1)}</text>`; });
+  p.slots.forEach((s, i) => { const T = p.paths.map(C.trail); let m = 9; T.forEach((t) => t.P.forEach((a) => { m = Math.min(m, Math.hypot(a[0] - s[0], a[1] - s[1])); })); o += `<circle cx="${X(s[0])}" cy="${Y(s[1])}" r="17" fill="${s[2] ? '#69c' : '#fff'}" stroke="${m < .72 ? 'red' : '#333'}" stroke-width="2"/><text x="${X(s[0]) - 13}" y="${Y(s[1]) + 5}" font-size="11">${i}:${m.toFixed(2)}</text>`; });
+  for (let i = 0; i < 16; i++) o += `<rect x="${X(C.letterX(i)) - 6}" y="${Y(.35) - 8}" width="12" height="16" fill="#c33"/>`; o += '</g>'; });
+console.log(`<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="820" style="background:#fff">${o}</svg>`);

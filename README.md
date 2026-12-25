@@ -117,12 +117,15 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | It Went Ping | `itwentping/itwentping.html` | `http://127.0.0.1:8000/itwentping/itwentping.html` |
 | Slash & Burn | `slashandburn/slashandburn.html` | `http://127.0.0.1:8000/slashandburn/slashandburn.html` |
 | Space Gunner | `space-gunner/space-gunner.html` | `http://127.0.0.1:8000/space-gunner/space-gunner.html` |
+| Plot Armor | `experiments/plotarmor/plotarmor.html` | `http://127.0.0.1:8000/experiments/plotarmor/plotarmor.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 
 ## Experiments
 
 Development prototypes live under [`experiments/`](experiments/), outside the arcade catalog and Pages package unless explicitly curated. `experiments/Astra-demo/Astra-demo.html`, `experiments/demo/demo.html`, `experiments/procedural-demo/procedural-demo.html`, `experiments/art-demo/art-demo.html`, `experiments/rain-dragon-express/fable.html`, `experiments/aurora-slipway/aurora-slipway.html`, `experiments/astra-6-3-test/astra-6-3-test.html`, `experiments/hearthfire/hearthfire.html`, `experiments/dawnbound/dawnbound.html`, `experiments/find-the-frog/find-the-frog.html`, `experiments/downhill/downhill.html`, `experiments/gaffer/gaffer.html`, `experiments/waggle/waggle.html`, and `experiments/knightcycle/knightcycle.html` are the fourteen curated nested experiment entrypoints. Gaffer, Waggle and Knightcycle include their bundled font license notices in the Pages package. Rain Dragon Express and Aurora Slipway are copied byte-for-byte without the shared home tab. Aurora Slipway is ISO-8859-15 (`l9`) and relies on its Pages headers for `no-transform` caching and its declared charset. The [Humanoid Model Experiment](experiments/humanoid-model-experiment/README.md) remains intentionally excluded.
+
+`experiments/plotarmor/plotarmor.html` is a curated Kids entrypoint. Its bundled SIL OFL font notices are included in the Pages package.
 
 ## Arcade website
 

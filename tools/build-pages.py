@@ -67,6 +67,7 @@ PROMOTED_EXPERIMENTS = (
     Path("experiments/gaffer/gaffer.html"),
     Path("experiments/waggle/waggle.html"),
     Path("experiments/knightcycle/knightcycle.html"),
+    Path("experiments/plotarmor/plotarmor.html"),
 ) + BYTE_EXACT_EXPERIMENTS
 PROMOTED_EXPERIMENT_COMPANIONS = (
     Path("experiments/gaffer/fonts/OFL-Caprasimo.txt"),
@@ -75,6 +76,8 @@ PROMOTED_EXPERIMENT_COMPANIONS = (
     Path("experiments/waggle/fonts/OFL-NunitoSans.txt"),
     Path("experiments/knightcycle/fonts/OFL-grenze-gotisch.txt"),
     Path("experiments/knightcycle/fonts/OFL-grenze.txt"),
+    Path("experiments/plotarmor/fonts/OFL-londrina-solid.txt"),
+    Path("experiments/plotarmor/fonts/OFL-young-serif.txt"),
 )
 EXTERNAL_LOBBY_URLS = frozenset({"https://multiplayer.thearcadeshelf.com/"})
 

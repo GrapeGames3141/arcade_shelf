@@ -114,6 +114,7 @@ The root repository uses branch `main` and has origin `https://github.com/GrapeG
 | It Went Ping | `itwentping\itwentping.html` | none yet |
 | Slash & Burn | `slashandburn\slashandburn.html` | none yet |
 | Space Gunner | `space-gunner\space-gunner.html` | none yet |
+| Plot Armor | `experiments\plotarmor\plotarmor.html` | none yet |
 
 `experiments\Astra-demo\Astra-demo.html`, `experiments\demo\demo.html`, `experiments\procedural-demo\procedural-demo.html`, `experiments\art-demo\art-demo.html`, `experiments\rain-dragon-express\fable.html`, `experiments\aurora-slipway\aurora-slipway.html`, `experiments\astra-6-3-test\astra-6-3-test.html`, `experiments\\hearthfire\\hearthfire.html`, `experiments\\dawnbound\\dawnbound.html`, `experiments\\find-the-frog\\find-the-frog.html`, `experiments\\downhill\\downhill.html`, `experiments\\gaffer\\gaffer.html`, `experiments\\waggle\\waggle.html`, and `experiments\\knightcycle\\knightcycle.html` are explicitly curated nested arcade and Pages entrypoints. Gaffer, Waggle and Knightcycle's bundled SIL OFL font notices are copied with their entrypoints. Rain Dragon Express and Aurora Slipway are copied byte-for-byte and have no shared home tab. Aurora Slipway uses ISO-8859-15 (`l9`) bytes, so preserve its Pages `no-transform` and content-type headers. Hearthfire has its own Arcade Shelf link. The remaining curated entries receive the standard home tab. Their evidence, plans, build notes, and sibling experiments stay excluded. `experiments\humanoid-model-experiment\humanoid-model-experiment.html` remains a development prototype, not an arcade entry. Its historical Drive export is `human.html`; do not update that copy unless the user asks.
 
@@ -122,6 +123,8 @@ Drive releases belong in `H:\My Drive\AI Projects\Prism Swarm`. Do not publish o
 Downhill is a curated Puzzle entrypoint at `experiments\\downhill\\downhill.html`.
 
 Gaffer and Waggle are curated Experiment entrypoints at `experiments\\gaffer\\gaffer.html` and `experiments\\waggle\\waggle.html`. Knightcycle is a curated Action entrypoint at `experiments\\knightcycle\\knightcycle.html`. Their bundled SIL OFL font notices are packaged with their standalone entrypoints.
+
+Plot Armor is a curated Kids entrypoint at `experiments\\plotarmor\\plotarmor.html`. Its bundled SIL OFL font notices are packaged with its standalone entrypoint.
 
 ## Offline play
 
