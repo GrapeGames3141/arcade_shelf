@@ -137,8 +137,11 @@ export default async function parents(phone) {
     await run('document.querySelector("#sheet").close()').catch(() => {}); sh('locksettings set-pin ' + LOCK); secured = true; await again(); await gotIt(); await parent(); await finger('PIN'); await sheet('PIN'); await still('pin-page'); await finger('The phone’s screen lock'); await answer(LOCK); await until(() => saved().kid.ways.includes('device'), 'the proof'); await wait(800); assert.equal(mode(), 'PINNED');
     await again(); await gotIt(); await run('document.querySelector("#parents").click()'); await finger('Use the phone’s screen lock'); await field(); await cancel(); await when('/did not work/.test(document.querySelector("#sheet .bad").textContent)', 'the refusal'); await still('second-key'); await finger('Use the phone’s screen lock'); await answer(LOCK); await sheet('Parents');
   });
+  // The children must not need a parent each time the screen goes dark.
+  const nap = async how => { sh('input keyevent SLEEP'); await until(() => /mWakefulness=(Asleep|Dozing)/.test(quiet(() => sh('dumpsys power | grep mWakefulness='))), 'the dark screen'); await wait(9000); sh('input keyevent WAKEUP'); await wait(3000); shot('awake-' + how); assert.ok(!locked(), 'a lock screen'); assert.ok(mine(), 'in front: ' + front()); assert.equal(mode(), how); };
+  await step('a pinned device sleeps and wakes up without a lock screen', async () => { await run('document.querySelector("#sheet").close()'); await nap('PINNED'); });
   await step('who unpins the app ends at the lock screen', async () => {
-    await run('document.querySelector("#sheet").close()'); sh('am task lock stop'); await until(locked, 'the lock screen'); await wait(1200); shot('unpinned');
+    sh('am task lock stop'); await until(locked, 'the lock screen'); await wait(1200); shot('unpinned');
     await unlock(); await until(mine, 'the app after the lock screen', 30000); await gotIt();
   });
   await step('a shelf that keeps crashing lets go of a pinned device', async () => {
@@ -155,7 +158,7 @@ export default async function parents(phone) {
     for (const k of ['HOME', 'APP_SWITCH', 'BACK', 'ALL_APPS', 'NOTIFICATION']) { sh('input keyevent ' + k); await wait(900); assert.ok(mine(), `${k} leads to ${front()}`); } sh('cmd statusbar expand-notifications'); await wait(900); shot('full-lock'); assert.ok(mine(), 'the notifications');
     quiet(() => sh('am start -n com.android.settings/.Settings')); await wait(1500); assert.ok(mine() || /BlockedApp/.test(front()), 'another app came in front: ' + front()); if (!mine()) back(); await parent(); await finger('Lock this'); await still('full-lock-page'); return said.split('\n')[0].slice(0, 90);
   });
-  await step('the second key works under the full lock too', async () => { await run('document.querySelector("#sheet").close()'); await run('document.querySelector("#parents").click()'); await finger('Use the phone’s screen lock'); await answer(LOCK); await sheet('Parents'); assert.equal(mode(), 'LOCKED'); quiet(() => sh('am start -n com.android.settings/.Settings')); await wait(1500); assert.ok(!/settings\.Settings/.test(front()), 'the settings are shut again: ' + front()); if (!mine()) back(); });
+  await step('the second key works under the full lock too', async () => { await run('document.querySelector("#sheet").close()'); await run('document.querySelector("#parents").click()'); await finger('Use the phone’s screen lock'); await answer(LOCK); await sheet('Parents'); assert.equal(mode(), 'LOCKED'); quiet(() => sh('am start -n com.android.settings/.Settings')); await wait(1500); assert.ok(!/settings\.Settings/.test(front()), 'the settings are shut again: ' + front()); if (!mine()) back(); await nap('LOCKED'); });
   await step('the full lock after a restart, without a single tap', async () => {
     quiet(() => sh('locksettings clear --old ' + LOCK)); secured = false; await reboot(); await until(() => mine() && mode() === 'LOCKED', 'the full lock', 120000); await settled(); await open(); await kids(true); assert.equal(mode(), 'LOCKED'); await still('full-lock-restarted');
   });
