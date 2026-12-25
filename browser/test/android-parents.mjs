@@ -13,7 +13,7 @@ export default async function parents(phone) {
   const run = code => phone.lib.run(code), when = (code, what, ms) => phone.lib.until(code, what, ms), sheet = text => when(title(text), `“${text}”`), kids = on => when(`document.body.classList.contains("kids")===${on}`, 'kid mode ' + (on ? 'on' : 'off'));
   const finger = text => press(`[...document.querySelectorAll('#sheet button,#sheet label')].find(b=>b.innerText.trim().startsWith(${JSON.stringify(text)}))`, `“${text}”`), fingers = async digits => { for (const d of digits) await press(`[...document.querySelectorAll('#sheet .pad button')].find(b=>b.textContent===${JSON.stringify(d)})`, 'the key ' + d); };
   const mode = () => quiet(() => sh('dumpsys activity activities | grep -m1 mLockTaskModeState')).match(/mLockTaskModeState=(\w+)/)?.[1] || '?', mine = () => front().includes(ID + '/'), home = () => sh('input keyevent HOME');
-  const file = `/data/data/${ID}/no_backup/state.json`, saved = () => JSON.parse(sh('cat ' + file));
+  const file = `/data/data/${ID}/files/state.json`, saved = () => JSON.parse(sh('cat ' + file));
   const open = async () => { phone.lib = await Page.at(APP); await when('document.querySelectorAll(".card").length>3||!!document.querySelector(".stop")||!!document.querySelector("[data-c=site] .card")', 'the shelf', 60000); };
   const again = async () => { stop(); start(); await open(); }, parent = async () => { await run('document.querySelector("#parents").click()'); await sheet('Enter the PIN'); await run(pin(PIN)); await sheet('Parents'); };
   // Android's own questions are windows of the system.
@@ -28,6 +28,7 @@ export default async function parents(phone) {
 
   await step('Chrome is switched off, and the app does not need it', async () => {
     const there = /^package:com\.android\.chrome$/m.test(sh('pm list packages')); if (there) sh('pm disable-user --user 0 com.android.chrome'); reach();
+    sh('settings put secure immersive_mode_confirmations confirmed');         // the notice about the full screen has its place in the ordinary round
     start(); await open(); return `${there ? 'Chrome is off' : 'this Android has no Chrome'}. ${quiet(() => sh('dumpsys webviewupdate')).match(/Current WebView package[^:]*: *(.*)/)?.[1]} shows the pages`;
   });
 
@@ -112,8 +113,8 @@ export default async function parents(phone) {
   const LOCK = '1234', field = async () => { await until(() => !mine() || /BiometricPrompt|ConfirmDevice|ConfirmLock|Supervision/.test(front()), 'the question of Android'); await wait(2500); };
   const answer = async digits => { await field(); shot('question'); sh('input text ' + digits); await wait(500); sh('input keyevent ENTER'); };
   await step('the screen lock of the device is a second key', async () => {
-    sh('locksettings set-pin ' + LOCK); await again(); await gotIt(); await parent(); await finger('PIN'); await sheet('PIN'); await still('pin-page'); await finger('The tablet’s screen lock'); await answer(LOCK); await until(() => saved().kid.ways.includes('device'), 'the proof'); await wait(800); assert.equal(mode(), 'PINNED');
-    await again(); await gotIt(); await run('document.querySelector("#parents").click()'); await finger('Use the tablet’s screen lock'); await field(); back(); await when('/did not work/.test(document.querySelector("#sheet .bad").textContent)', 'the refusal'); await still('second-key'); await finger('Use the tablet’s screen lock'); await answer(LOCK); await sheet('Parents');
+    sh('locksettings set-pin ' + LOCK); await again(); await gotIt(); await parent(); await finger('PIN'); await sheet('PIN'); await still('pin-page'); await finger('The phone’s screen lock'); await answer(LOCK); await until(() => saved().kid.ways.includes('device'), 'the proof'); await wait(800); assert.equal(mode(), 'PINNED');
+    await again(); await gotIt(); await run('document.querySelector("#parents").click()'); await finger('Use the phone’s screen lock'); await field(); back(); await when('/did not work/.test(document.querySelector("#sheet .bad").textContent)', 'the refusal'); await still('second-key'); await finger('Use the phone’s screen lock'); await answer(LOCK); await sheet('Parents');
   });
   await step('who unpins the app ends at the lock screen', async () => {
     await run('document.querySelector("#sheet").close()'); sh('am task lock stop'); await until(() => /KeyguardShowing=true/.test(quiet(() => sh('dumpsys activity activities | grep KeyguardShowing'))), 'the lock screen'); await wait(1200); shot('unpinned');
@@ -126,7 +127,7 @@ export default async function parents(phone) {
     for (const k of ['HOME', 'APP_SWITCH', 'BACK', 'ALL_APPS', 'NOTIFICATION']) { sh('input keyevent ' + k); await wait(900); assert.ok(mine(), `${k} leads to ${front()}`); } sh('cmd statusbar expand-notifications'); await wait(900); shot('full-lock'); assert.ok(mine(), 'the notifications');
     quiet(() => sh('am start -n com.android.settings/.Settings')); await wait(1500); assert.ok(mine() || /BlockedApp/.test(front()), 'another app came in front: ' + front()); if (!mine()) back(); await parent(); await finger('Lock this'); await still('full-lock-page'); return said.split('\n')[0].slice(0, 90);
   });
-  await step('the second key works under the full lock too', async () => { await run('document.querySelector("#sheet").close()'); await run('document.querySelector("#parents").click()'); await finger('Use the tablet’s screen lock'); await answer(LOCK); await sheet('Parents'); assert.equal(mode(), 'LOCKED'); quiet(() => sh('am start -n com.android.settings/.Settings')); await wait(1500); assert.ok(!/settings\.Settings/.test(front()), 'the settings are shut again: ' + front()); if (!mine()) back(); });
+  await step('the second key works under the full lock too', async () => { await run('document.querySelector("#sheet").close()'); await run('document.querySelector("#parents").click()'); await finger('Use the phone’s screen lock'); await answer(LOCK); await sheet('Parents'); assert.equal(mode(), 'LOCKED'); quiet(() => sh('am start -n com.android.settings/.Settings')); await wait(1500); assert.ok(!/settings\.Settings/.test(front()), 'the settings are shut again: ' + front()); if (!mine()) back(); });
   await step('the full lock after a restart, without a single tap', async () => {
     quiet(() => sh('locksettings clear --old ' + LOCK)); await reboot(); await until(() => mine() && mode() === 'LOCKED', 'the full lock', 120000); await open(); await kids(true); await still('full-lock-restarted');
   });
@@ -146,9 +147,9 @@ export default async function parents(phone) {
 
   // ---------- Android's own parental controls ----------
   if (API >= 37) await step('the PIN of Android’s own parental controls opens this area too', async () => {
-    await run('document.querySelector("#settings").click()'); await run(knob('Parental controls')); await run(pin(PIN)); await sheet('Parents'); await finger('PIN'); await sheet('PIN'); await still('android-ways'); await finger('The tablet’s parental controls'); await when('/did not work/.test(document.querySelector("#sheet .bad").textContent)', 'the refusal without such controls', 30000).catch(async e => { shot('no-controls'); throw e; });
+    await run('document.querySelector("#settings").click()'); await run(knob('Parental controls')); await run(pin(PIN)); await sheet('Parents'); await finger('PIN'); await sheet('PIN'); await still('android-ways'); await finger('The phone’s parental controls'); await when('/did not work/.test(document.querySelector("#sheet .bad").textContent)', 'the refusal without such controls', 30000).catch(async e => { shot('no-controls'); throw e; });
     const made = sh('pm create-user --user-type android.os.usertype.profile.SUPERVISING Parent 2>&1'), id = made.match(/id (\d+)/)?.[1]; console.log('     ' + made); assert.ok(id, made); console.log('     ' + quiet(() => sh(`locksettings set-pin --user ${id} 4321 2>&1; cmd supervision enable 0 2>&1; dumpsys supervision | head -20`)).replace(/\n/g, '\n     '));
-    await finger('The tablet’s parental controls'); await answer('4321'); await until(() => saved().kid.ways.includes('parents'), 'the proof'); await run('document.querySelector("#sheet").close()'); await run('document.querySelector("#settings").click()'); await run(knob('Parental controls')); await finger('Use the tablet’s parental controls'); await answer('4321'); await sheet('Parents'); await still('opened-by-android');
+    await finger('The phone’s parental controls'); await answer('4321'); await until(() => saved().kid.ways.includes('parents'), 'the proof'); await run('document.querySelector("#sheet").close()'); await run('document.querySelector("#settings").click()'); await run(knob('Parental controls')); await finger('Use the phone’s parental controls'); await answer('4321'); await sheet('Parents'); await still('opened-by-android');
   });
 
   // ---------- no web engine ----------

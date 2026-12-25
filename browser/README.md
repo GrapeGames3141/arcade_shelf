@@ -1,12 +1,12 @@
 # The Arcade Shelf browser
 
-A small gaming browser for Android, Windows, Mac and Linux. It shows the shelf as a library, keeps games on the device as one small file each, and runs them in full screen with a pause menu, controller support and automatic picture sharpness. The games themselves need no changes.
+A small gaming browser for Android, Windows, Mac and Linux. It shows the shelf as a library, keeps games on the device as one small file each, and runs them in full screen with a pause menu, controller support and automatic picture sharpness. Parents can limit it to the games, websites and times they allow, and an Android tablet can be held in it. The games themselves need no changes.
 
 It brings no web engine of its own. Every system already has one (Android System WebView, WebView2 on Windows, WebKit on Mac and Linux), so the apps are tiny: about 0.1 MB on Android and 1 to 3 MB on a computer. iPhones and iPads allow no such app outside their store; there, the installable website is the way.
 
 | Part | What it is |
 | --- | --- |
-| `shelf/` | The library screen (`shelf.html`, `.css`, `.js`) and the play layer (`play.js`), the same on every system |
+| `shelf/` | The library screen (`shelf.html`, `.css`, `.js`), the parents area (`parents.js`) and the play layer (`play.js`), the same on every system |
 | `android/` | The Android app, plain Java |
 | `desktop/` | The Windows, Mac and Linux app, one small Rust program |
 | `test/` | Tests of the shared parts in Chromium, and of the real apps |
@@ -35,7 +35,7 @@ The library runs at `https://app.thearcadeshelf.com/` (Mac and Linux: `app://the
 
 | Address | Answer |
 | --- | --- |
-| `shelf.html`, `shelf.css`, `shelf.js`, `play.js`, `app.json` | the screens |
+| `shelf.html`, `shelf.css`, `shelf.js`, `parents.js`, `play.js`, `app.json` | the screens |
 | `last/shelf.json` | the list of games as it was last seen |
 | `net/packs/shelf.json` | the list of games, fresh from the website |
 | `net/assets/…?pv=<version>` | a picture from the website, kept on the device |
@@ -51,9 +51,51 @@ It is part of the play layer and really stops the game: pictures, timers and sou
 - Computer: holding Escape, or F10. F11 is the full screen (Mac: ⌃⌘F, because macOS keeps F11 for itself).
 - Controller: hold Start, or press the middle button.
 
+A website that parents allow is a page, not a game: there the back key goes back a page first, two fingers make it bigger, and a small tab at the side opens the menu.
+
+## Parental controls
+
+One PIN opens the parents area (`shelf/parents.js`). A recovery code of 12 digits, shown once, replaces a forgotten PIN. After five wrong PINs every further try has to wait, up to 15 minutes. Parents choose the games and websites, a daily limit for school days and weekends, bedtime, and what works even when the time is up. They can lock everything at once, give more time, and see the time of the last seven days. All of it stays on the device, in `lib.kid`; the PIN and the code only as salted SHA-256.
+
+The library decides and counts, the apps only enforce. They read `on`, `hosts` and `stay` out of every `save`. While an app is in front it sends a `tick` every 15 seconds. The library adds them up and answers with `front` when the time is over. On a computer only games and websites count, not a shelf that stands open.
+
+### Only allowed websites
+
+In kid mode a page may fill the screen only if its host, or a domain above it, is in `lib.kid.hosts`. Each app checks at the last point where it can still say no:
+
+| System | Whole pages | Parts of a page (frames) |
+| --- | --- | --- |
+| Android | `shouldOverrideUrlLoading` (links, scripts, redirects), `shouldInterceptRequest` (sent forms), `onPageStarted` (whatever is left) | not fetched, an empty page takes their place |
+| Windows, Mac | the navigation handler | emptied by the play layer before their own scripts run |
+| Linux | the answer of the site, because only there WebKit tells a whole page from a part | the same |
+
+The page before stays, and a card offers "Ask a parent": after the PIN the page opens, only for now or for good. Pictures, videos and scripts that an allowed page brings along from elsewhere are not touched, because hardly any site works without them. So parents should allow only sites they trust.
+
+### Holding an Android device
+
+Each step makes it firmer. Parents choose them on the page "Lock this tablet":
+
+1. **Stay in this app** uses Android's screen pinning. Android asks at each start. If the device has a screen lock, leaving the app ends in front of it.
+2. **Home button leads here** makes `Home.java` the home screen. In kid mode it opens the shelf, also after a restart, else the home screen that was there before.
+3. **Full lock** makes the app the "device owner" (`Guard.java`). It needs no question and has no way out except the PIN, also after a restart. It takes one command from a computer, on a device without any account, so not together with Google Family Link: `adb shell dpm set-device-owner com.thearcadeshelf.app/.Guard`. The parents area can remove it. It never forbids a factory reset, and if the shelf does not come up four times in a row, the home button leads to the other home screen.
+
+A computer cannot be held by an app. Give children an account of their own there.
+
+### Other parental controls
+
+- **Google Family Link** has no way for other apps to check its password or parent code. It works from the other side: Family Link treats this app like any app, so parents can lock, unlock, limit or block it from their own phone. If Family Link allows only approved websites, its filter reaches into this app. Then add `thearcadeshelf` there, without `.com`, because an address would not cover `app.thearcadeshelf.com`, and the websites of the kids.
+- **Android's own parental controls**: from Android 17 on, an app may ask Android for the parent's PIN (`CONFIRM_SUPERVISION_CREDENTIALS`), and that opens the parents area. Android 16 keeps the question for its own apps.
+- **The screen lock** of the device can open it too, if the kids do not know it.
+
+Parents switch on each of the last two in the parents area, and prove once that it works.
+
+### Without Chrome
+
+The pages come from Android System WebView, since Android 10 a part of its own. Chrome can be blocked, switched off or missing. If somebody has switched off the WebView itself, the app says so, opens the right page of the settings, and goes on by itself afterwards.
+
 ## Messages
 
-All decisions are made in `shelf/shelf.js`. The apps only do what a page cannot. Both sides send short JSON texts: pages call `window.shelfHost.postMessage` (Android) or `window.ipc.postMessage` (desktop), the app calls `window.shelf.on({ev: …})`.
+All decisions are made in `shelf/shelf.js`, those of parents in `shelf/parents.js`. The apps only do what a page cannot. Both sides send short JSON texts: pages call `window.shelfHost.postMessage` (Android) or `window.ipc.postMessage` (desktop), the app calls `window.shelf.on({ev: …})`.
 
 Library to app:
 
@@ -64,24 +106,31 @@ Library to app:
 | `get {id, v, z}`, `drop {id}` | Fetch or remove a pack |
 | `keep {url}` | Fetch and keep a file from another site |
 | `play {id, v, p, cs, name, fresh, cfg}` | Start a game of the shelf, or go on with it unless `fresh` |
-| `open {id, url, name, fresh, cfg}` | The same for a game from another site |
+| `open {id, url, name, fresh, to, cfg}` | The same for a game or website from another site. `to`: go to this address, even if another page of it is open. `cfg` has `only` in kid mode (the allowed hosts) and `site` for a website (its first page) |
 | `link {url}` | Open an address in the normal browser |
 | `full` | Full screen on or off (desktop) |
-| `stay {on}`, `pin {id, name}`, `quit` | Pin the app to the screen, put a game on the home screen, leave (Android) |
+| `front`, `tip {text}` | Bring the library in front of the game, show a short text over the game |
+| `pin {id, name}`, `quit` | Put a game on the home screen, leave (Android) |
+| `stay {on}`, `home {on}`, `free` | Hold the device in the app, lead the home button here, remove the full lock (Android) |
+| `unlock {how}`, `page {name}` | Let Android ask for a parent (`device`, `parents`). Go to the home screen or a page of the settings (`leave`, `security`, `parents`) (Android) |
 
 App to library:
 
 | `ev` | Meaning |
 | --- | --- |
-| `state {kind, ver, code, needs, engine, hz, app, pins, have, lib, live}` | Everything the screen needs at the start |
+| `state {kind, ver, code, needs, engine, hz, app, pins, guard, have, lib, live}` | Everything the screen needs at the start. `guard`: this app can hold websites and times, so the parents area offers them |
 | `part {id, n}`, `got {id, v}`, `miss {id, v, why}` | A download: bytes so far, done, or failed (`net`, `gone`, `space`, `bad`) |
 | `dropped {id}`, `kept {url, text}` | Answers to `drop` and `keep` |
 | `back {id, live, why}` | A game was left. `live`: it sleeps and can go on. `why`: `crash` or `web` if it failed |
 | `pref {key, value}` | A setting was changed in the pause menu |
 | `launch {id}` | Start this game (home screen icon, command line) |
 | `backkey`, `shared {text}`, `ended`, `toast {text}` | The back key, a text shared from another app, the sleeping game was closed, a notice |
+| `tick {ms, id, now, end}` | Kid mode: so long this game was in front (`id` empty: the library), the right time, and whether the app goes away now |
+| `blocked {id, url, part, gone}`, `ask {id, url}` | A page was not allowed. `part`: only a frame in it. `gone`: there is no page to go back to. "Ask a parent" was pressed |
+| `about {id, title, pic}` | The name and icon of an allowed website |
+| `hold {held, home, owner, secure, ways, sdk}`, `unlocked {how, ok}` | How firmly Android holds the device and who else can prove a parent, and that answer |
 
-Game (play layer) to app: `ready`, `leave`, `pref {key, value}`, `turn {way}`, `full` (F11) and `full {on}` (the game's own button), and only from games of the shelf `share {title, text}` and `file {name, type, data}`. Pages from other sites can send these too, so an app must never do anything for them that could harm.
+Game (play layer) to app: `ready`, `leave`, `pref {key, value}`, `turn {way}`, `full` (F11) and `full {on}` (the game's own button), `ask`, `frame {url}` (a part was left out), `about {title, pic}`, and only from games of the shelf `share {title, text}` and `file {name, type, data}`. Pages from other sites can send these too, so an app must never do anything for them that could harm. App to play layer: `__shelfPlay.menu(back)`, `sleep()`, `wake()`, `tip(text)`, `blocked(url)`.
 
 ## Build and run
 
@@ -110,9 +159,10 @@ Phones only accept an update that is signed with the same key as the installed a
 | `node browser/test/library.mjs` | The library with a stand-in app |
 | `node browser/test/games.mjs 1/4` | Every game under the play layer: starts, pauses, goes on (part 1 of 4) |
 | `node browser/test/android.mjs app.apk` | The real app on a phone or an emulator |
+| `node browser/test/android.mjs app.apk parents` | Kid mode the way a family uses it, on an emulator: it restarts it, hands it over to the app and switches parts of Android off |
 | `node browser/test/desktop.mjs path/to/arcade-shelf` | The real program, with real keys and clicks |
 
-The last two take `every 1/3` as well, which starts every single game in the real app. `android.mjs app.apk often 25/40` starts the app and a game from nothing 25 times, presses the back key 50 times and goes back to the shelf 40 times, for faults that only come now and then. On GitHub both run with "Run workflow" or when a commit message contains `[every game]`; `[again]` runs only the second, longer. When something fails, the pictures and the phone's own log are among the files of the run.
+`test/sites.mjs` is the website of these tests, with every known way to leave an allowed page. `android.mjs` and `desktop.mjs` take `every 1/3` as well, which starts every single game in the real app. `android.mjs app.apk often 25/40` starts the app and a game from nothing 25 times, presses the back key 50 times and goes back to the shelf 40 times, for faults that only come now and then. On GitHub both run with "Run workflow" or when a commit message contains `[every game]`; `[again]` runs only the second, longer. `[parents]` runs only kid mode on Android 14, 16 and 17. When something fails, the pictures and the phone's own log are among the files of the run.
 
 The simulated phones there have no graphics card, so a heavy 3D game can take many seconds for one picture. If it takes too long, Android cancels the back key or shows that the app "isn't responding". The test then says why and tries again. A back key that gets lost for any other reason is a fault.
 
@@ -125,3 +175,5 @@ Every pack counts as one request to the site's Pages Function (`tools/game-guard
 - WebKit on a Mac draws at most 60 pictures a second. Windows and Android follow the screen.
 - Linux needs WebKitGTK 2.52 or newer: Ubuntu 24.04, Debian 13, Linux Mint 22 and later. With 2.50 (Ubuntu 22.04, Debian 12), full screen ends the app and games stand still after a pause, so the app says that the system is too old.
 - The Windows and Mac versions are not signed by a paid developer account, so both systems warn at the first start.
+- Kid mode holds the app. Without the full lock, somebody who gets into the settings of the device can still remove the app.
+- Android does not tell apps whether its own parental controls have a PIN. If parents remove those controls one day, they should first switch off that way to unlock.

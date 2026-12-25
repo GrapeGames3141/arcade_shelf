@@ -2,12 +2,15 @@
 
 Read [README.md](README.md) first: it has the parts, the messages, the numbers in `shelf/app.json` and how to build and test.
 
-- Decisions belong in `shelf/shelf.js`, once for all systems. The apps in `android/` and `desktop/` stay thin and do only what a page cannot. A new message needs an entry in the tables of the README and an answer in both apps, or a flag in `state` that hides the button where it does not work.
+- Decisions belong in `shelf/shelf.js` and `shelf/parents.js`, once for all systems. The apps in `android/` and `desktop/` stay thin and do only what a page cannot. A new message needs an entry in the tables of the README and an answer in both apps, or a flag in `state` that hides the button where it does not work.
 - Never change a game to suit the browser. The play layer (`shelf/play.js`) adds what is missing, and it must also be harmless for pages from other sites. It may only wrap what games use, never break it: run `browser/test/games.mjs` after every change to it.
 - Bring no web engine, no framework and no font or library from another server. The size of the apps is a feature.
 - Pages from other sites can send every message a game can. Never give them anything that reads or changes the device.
 - A page may take a request back at any moment, and a game may be closed while it loads. Neither may raise an exception into the web engine, because that ends the whole app. So a pack waits for its readers before it closes (`Store.Pack`), answers on a Mac go out on the main thread (`serve` in `main.rs`), and the desktop app is not built with `panic = "abort"`.
-- Kid mode has to hold in every way into the app: search, home screen icons, shared addresses, links, the "Surprise me" button.
+- Kid mode has to hold in every way into the app: search, home screen icons, shared addresses, links, the "Surprise me" button. And in every way out of an allowed page: put a new one into `test/sites.mjs` first.
+- Every version of the app reads the same `lib.kid`. Never rename a field in it, and fill in what older versions did not have (`load` in `parents.js`).
+- Never hold a device in front of a screen that does not work. Every notice of the Android app lets go, the full lock never forbids a factory reset, and its test comes before any release.
+- Say only what is true about other parental controls: no app can check the password or parent code of Google Family Link.
 - The Android app is not marked as a game (`appCategory`) on purpose: Android 15 and later hold games at 60 pictures a second.
 - The permanent Android key and its text never belong into this repository, a log, or an artifact.
 - `browser/` is not part of the website. `tools/build-pages.py` leaves it out, `tools/build-packs.py` packs `shelf/` for installed apps. A push to `main` that changes `shelf/` therefore reaches every installed app, so test first.

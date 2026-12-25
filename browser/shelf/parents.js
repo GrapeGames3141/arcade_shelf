@@ -118,8 +118,7 @@ window.shelfParents = kit => {
     const code = digits(12); kid.rescue = seal(code); save();
     page('Your recovery code', null, make('p', '', 'If you forget the PIN, this code opens the parents area. Write it down, or take a picture with your phone. It is shown only now.'), make('div', 'code', code.replace(/(\d{4})(?=\d)/g, '$1 ')), make('div', 'row', button('go', 'I wrote it down', then)));
   }
-  const WAYS = { parents: 'Use the tablet’s parental controls', device: 'Use the tablet’s screen lock' };
-  function askPin(then, text = 'For parents.') {
+    function askPin(then, text = 'For parents.') {
     parent = false; if (kid.wait > now() + 900000) kid.wait = now() + 900000;       // somebody has set the clock back
     const minutes = () => Math.ceil((kid.wait - now()) / 60000), closed = () => minutes() > 0 ? `Too many wrong tries. Wait ${count(minutes(), 'minute')}.` : '';
     const bad = pad('Enter the PIN', text, null, kid.pin.n || 0, (code, ok) => {
@@ -127,7 +126,7 @@ window.shelfParents = kit => {
       if (closed()) return closed();
       if (fits(kid.pin, code)) { kid.pin.n = code.length; kid.tries = kid.wait = 0; save(); then(); return true; }
       kid.wait = now() + [0, 0, 0, 0, 0, 1, 2, 5, 10, 15][Math.min(9, ++kid.tries)] * 60000; save(); return closed() || 'That PIN is not right.';
-    }, make('div', 'under', ...ways().map(w => button('soft', WAYS[w], () => { waiting = then; send({ cmd: 'unlock', how: w }); })), kid.rescue ? button('all', 'Forgot the PIN?', () => pad('Recovery code', 'Type the 12 digits you wrote down.', () => askPin(then, text), 12, (code, ok) => {
+    }, make('div', 'under', ...ways().map(w => button('soft', w === 'parents' ? `Use the ${tablet()}’s parental controls` : `Use the ${tablet()}’s screen lock`, () => { waiting = then; send({ cmd: 'unlock', how: w }); })), kid.rescue ? button('all', 'Forgot the PIN?', () => pad('Recovery code', 'Type the 12 digits you wrote down.', () => askPin(then, text), 12, (code, ok) => {
       if (code.length < 12) return ok ? 'It has 12 digits.' : ''; if (!fits(kid.rescue, code)) return 'That code is not right.'; newPin(() => newCode(then)); return true;
     })) : null));
     if (closed()) bad.textContent = closed();
@@ -140,7 +139,7 @@ window.shelfParents = kit => {
   function held(m) { hold = m; if (redraw && sheet.open) redraw(); }
   function unlocked(m) {
     const then = waiting; waiting = null;
-    if (m.ok && then) { kid.tries = kid.wait = 0; save(); then(); } else if (!m.ok && then && sheet.open) { const b = sheet.querySelector('.bad'); if (b) b.textContent = redraw === pinPage ? 'That did not work. Is it set up on this tablet?' : 'That did not work. Use the PIN.'; }
+    if (m.ok && then) { kid.tries = kid.wait = 0; save(); then(); } else if (!m.ok && then && sheet.open) { const b = sheet.querySelector('.bad'); if (b) b.textContent = redraw === pinPage ? 'That did not work. Is it set up on this device?' : 'That did not work. Use the PIN.'; }
   }
 
   // ---------- small parts of the screens ----------
@@ -254,7 +253,7 @@ window.shelfParents = kit => {
 
   function lockPage() {
     redraw = lockPage; const h = hold || {}, y = sheet.scrollTop, again = sheet.open && sheet.querySelector('h2')?.textContent.includes('Lock this'), it = 'this ' + tablet(), settings = (label, name) => button('soft', label, () => send({ cmd: 'page', name }));
-    const stay = flip('Stay in this app', h.owner ? 'No home button, no settings, no other apps. Only the PIN ends it' : 'Android pins the app to the screen and asks once: tap “Got it”', kid.stay, on => { kid.stay = on; save(); if (kid.on) send({ cmd: 'stay', on }); });
+    const stay = flip('Stay in this app', h.owner ? 'No home button, no settings, no other apps. Only the PIN ends it' : 'Android pins the app to the screen. It asks every time: tap “Got it”', kid.stay, on => { kid.stay = on; save(); if (kid.on) send({ cmd: 'stay', on }); });
     page('Lock ' + it, hub, h.owner ? text(make('b', '', 'Full lock is ready. '), 'It holds while kid mode is on, also after a restart.') : text('How firmly it holds your kids in this app. Each step makes it firmer.'), stay,
       hold && !h.owner && !h.secure ? make('div', 'now', make('p', '', make('b', '', 'No screen lock yet. '), `Anyone can unpin the app. Set a screen lock on ${it} that only you know: then unpinning ends at the lock screen.`), make('div', 'row', settings('Set a screen lock', 'security'))) : null,
       hold && !h.owner ? flip('Home button leads here', 'Also after a restart. Android asks which home app to use: choose Arcade Shelf', !!h.home, (on, i) => { i.checked = !!h.home; send({ cmd: 'home', on }); }) : null,
@@ -262,16 +261,16 @@ window.shelfParents = kit => {
       h.owner ? make('div', 'row', button('soft', 'Remove the full lock', () => page('Remove the full lock?', lockPage, text(`This app can then no longer hold ${it} by itself. To bring the full lock back, you need a computer again.`), make('div', 'row', button('go', 'Remove', () => { send({ cmd: 'free' }); toast('Removed.'); lockPage(); }), button('soft', 'Keep it', lockPage))))) : null,
       hold && !h.owner ? make('div', 'more-lines', make('h3', '', 'With Google Family Link'), text(`Open Family Link on your own phone and block the other apps on ${it}. Then there is nowhere else to go. There you can also lock, unlock and limit Arcade Shelf from afar, like any app.`),
         text('If Family Link allows only approved websites, add “thearcadeshelf” there, without “.com”, and the websites of your kids. It watches over the pages in this app too.'),
-        make('h3', '', 'Full lock'), text('No way out without the PIN. For a tablet without a Google account and without Family Link, and it needs a computer once. Keep the PIN and the recovery code: without them, only a factory reset frees the tablet.'), make('ol', '', ...['Remove all accounts in the settings of the tablet.', 'Switch on USB debugging in its developer options, and connect it to the computer.', 'Run this on the computer (“adb” is part of Google’s free “platform tools”):'].map(x => make('li', '', x))), make('div', 'code small', 'adb shell dpm set-device-owner com.thearcadeshelf.app/.Guard')) : null);
+        make('h3', '', 'Full lock'), text(`No way out without the PIN. For a ${tablet()} without a Google account and without Family Link, and it needs a computer once. Keep the PIN and the recovery code: without them, only a factory reset frees the ${tablet()}.`), make('ol', '', ...[`Remove all accounts in the settings of the ${tablet()}.`, 'Switch on USB debugging in its developer options, and connect it to the computer.', 'Run this on the computer (“adb” is part of Google’s free “platform tools”):'].map(x => make('li', '', x))), make('div', 'code small', 'adb shell dpm set-device-owner com.thearcadeshelf.app/.Guard')) : null);
     if (again) sheet.scrollTop = y;
   }
 
   function pinPage() {
     redraw = pinPage; const list = hold && hold.ways || [], way = (w, title, more) => flip(title, more, kid.ways.includes(w), (on, i) => { if (!on) { mark(kid.ways, w, false); save(); return; } i.checked = false; waiting = () => { mark(kid.ways, w, true); save(); pinPage(); toast('That works.'); }; send({ cmd: 'unlock', how: w }); });
     page('PIN', hub, line('Change the PIN', '', '›', () => newPin(pinPage, pinPage)), line(kid.rescue ? 'New recovery code' : 'Make a recovery code', 'Opens this area if you forget the PIN', '›', () => newCode(pinPage)),
-      ...(hold ? [make('h3', '', 'Also unlock with'), list.includes('parents') ? way('parents', 'The tablet’s parental controls', 'Android asks for the parent’s PIN, and that opens this area too. You try it once now. If you ever remove those controls, switch this off first') : null, list.includes('device') ? way('device', 'The tablet’s screen lock', 'Its PIN or your fingerprint. Only if your kids cannot open it') : null,
-        make('p', 'bad'), hold.sdk >= 37 ? make('div', 'row', button('soft', 'Android’s parental controls', () => send({ cmd: 'page', name: 'parents' }))) : text('From Android 17 on, the PIN of the tablet’s own parental controls can open this area too.'),
-        list.includes('device') ? null : text('A screen lock can open this area too, once the tablet has one.')] : []));
+      ...(hold ? [make('h3', '', 'Also unlock with'), list.includes('parents') ? way('parents', `The ${tablet()}’s parental controls`, 'Android asks for the parent’s PIN, and that opens this area too. You try it once now. If you ever remove those controls, switch this off first') : null, list.includes('device') ? way('device', `The ${tablet()}’s screen lock`, 'Its PIN or your fingerprint. Only if your kids cannot open it') : null,
+        make('p', 'bad'), hold.sdk >= 37 ? make('div', 'row', button('soft', 'Android’s parental controls', () => send({ cmd: 'page', name: 'parents' }))) : text(`From Android 17 on, the PIN of the ${tablet()}’s own parental controls can open this area too.`),
+        list.includes('device') ? null : text(`A screen lock can open this area too, once the ${tablet()} has one.`)] : []));
   }
 
   // ---------- what the kids see when nothing can be opened ----------
