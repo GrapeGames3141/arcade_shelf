@@ -136,7 +136,8 @@ public final class Main extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(null);
-        Guard.began(this);
+        boolean fresh = Guard.began(this);
+        if (Guard.broken(this)) let();
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         String agent;
         try {
@@ -173,7 +174,7 @@ public final class Main extends Activity {
         if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::backKey);
         root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> edges());
         openLibrary();
-        if (saved == null) arrived(getIntent());
+        if (saved == null && fresh) arrived(getIntent());               // not the same game again after it has brought the app down
     }
 
     @Override protected void onNewIntent(Intent i) {
@@ -317,7 +318,7 @@ public final class Main extends Activity {
             case "save":
                 JSONObject lib = m.optJSONObject("lib");
                 if (lib == null) break;
-                if (!alive) { alive = true; store.screensWork(); ui.postDelayed(() -> Guard.works(this), 10_000); }
+                if (!alive) { alive = true; store.screensWork(); ui.postDelayed(this::works, 10_000); }
                 remember(lib);
                 writer.execute(() -> store.state(lib));
                 break;
@@ -875,13 +876,20 @@ public final class Main extends Activity {
 
     /** Hold the device in this app, or let it go. Android calls it screen pinning, and with the full lock "lock task mode". Leaving needs the PIN in the library. */
     private void stay() {
-        if (!stay) { let(); return; }
+        if (!stay || Guard.broken(this)) { let(); return; }
         boolean owner = Guard.owner(this);            // the device may have been handed over just now, while it was only pinned
         if (trouble != null || !active || locked() && (!owner || getSystemService(ActivityManager.class).getLockTaskModeState() == ActivityManager.LOCK_TASK_MODE_LOCKED)) return;
         try {
             if (owner) { let(); Guard.hold(this, true); }
             startLockTask();
         } catch (RuntimeException ignored) { /* not offered on this device */ }
+    }
+
+    /** The shelf runs. If it had let go of the device because of many crashes, it holds it again. */
+    private void works() {
+        boolean again = Guard.broken(this) && active;
+        Guard.works(this);
+        if (again) { pulse(); held(); }
     }
 
     /** Only until this app is in front again. */

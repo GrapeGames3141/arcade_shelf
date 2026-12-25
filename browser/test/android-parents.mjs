@@ -15,10 +15,11 @@ export default async function parents(phone) {
   const mode = () => quiet(() => sh('dumpsys activity activities | grep -m1 mLockTaskModeState')).match(/mLockTaskModeState=(\w+)/)?.[1] || '?', mine = () => front().includes(ID + '/'), home = () => sh('input keyevent HOME');
   const file = `/data/data/${ID}/files/state.json`, saved = () => JSON.parse(sh('cat ' + file));
   const open = async () => { await until(async () => { if (phone.lib) phone.lib.close(); phone.lib = await Page.at(APP); await wait(600); return run('document.querySelectorAll(".card").length>3||!!document.querySelector(".stop")||!!document.querySelector("[data-c=site] .card")'); }, 'the shelf', 60000); };
-  // A device with a screen lock shows it as soon as a pinned app ends.
-  const LOCK = '1234', locked = () => /KeyguardShowing=true/.test(quiet(() => sh('dumpsys activity activities | grep KeyguardShowing')));
+  // A device with a screen lock shows it as soon as a pinned app ends. After "force stop" that takes Android five seconds, and until then it starts nothing.
+  const LOCK = '1234', locked = () => /KeyguardShowing=true/.test(quiet(() => sh('dumpsys activity activities | grep KeyguardShowing'))); let secured = false;
   const unlock = async () => { if (!locked()) return; sh('input keyevent WAKEUP'); sh('wm dismiss-keyguard'); await wait(1500); sh('input text ' + LOCK); sh('input keyevent ENTER'); await until(() => !locked(), 'the end of the lock screen', 30000); };
-  const again = async () => { stop(); await wait(700); await unlock(); start(); await open(); }, parent = async () => { await run('document.querySelector("#parents").click()'); await sheet('Enter the PIN'); await run(pin(PIN)); await sheet('Parents'); };
+  const ended = async () => { await until(() => mode() === 'NONE', 'the end of the pin', 30000); if (secured) await until(locked, 'the lock screen', 15000); await wait(700); await unlock(); };
+  const again = async () => { const held = mode() === 'PINNED'; stop(); if (held) await ended(); else await wait(700); start(); await open(); }, parent = async () => { await run('document.querySelector("#parents").click()'); await sheet('Enter the PIN'); await run(pin(PIN)); await sheet('Parents'); };
   // Android's own questions are windows of the system.
   const press2 = async (what, name = what, ms = 40000) => tap(await until(() => button(what, '--windows'), name, ms));
   const PINNING = 'com.android.systemui:id/screen_pinning_', gotIt = async () => { await press2(PINNING + 'ok_button', 'the question of Android'); await until(() => mode() === 'PINNED', 'the pin'); };
@@ -27,7 +28,7 @@ export default async function parents(phone) {
     quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); reach(); sh('input keyevent WAKEUP'); quiet(() => sh('wm dismiss-keyguard'));
   };
   const settled = () => wait(9000);                 // a few seconds after a restart, Android starts every screen again, because its colours have come
-  phone.recover = async () => { phone.gone(); await again(); await wait(2500); const go = button(PINNING + 'ok_button', '--windows'); if (go) tap(go); await wait(1500); };
+  phone.recover = async () => { phone.gone(); await again().catch(() => {}); await unlock(); start(); await open(); await wait(2500); const go = button(PINNING + 'ok_button', '--windows'); if (go) tap(go); await wait(1500); };
   const homeApp = () => quiet(() => sh('cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME')).split('\n').pop();
   let game;
 
@@ -120,16 +121,31 @@ export default async function parents(phone) {
     const t = Date.now(); await reboot(); await until(mine, 'the app in front', 120000); const s = Math.round((Date.now() - t) / 1000); await settled(); await open(); await kids(true); await gotIt(); await still('restarted'); home(); await wait(1000); assert.ok(mine()); return `${s} s`;
   });
 
+  // The app ends, without a word: too little memory, or a new version of the web engine. SEGV: it crashes.
+  const pid = () => quiet(() => sh('pidof ' + ID)).split(' ')[0], end = how => { const old = pid(); phone.gone(); sh(`kill -${how} ${old}`); return old; };
+  const back2 = async old => { const t = Date.now(); await until(() => { const now = pid(); return now && now !== old && mine(); }, 'the app, by itself', 40000); const s = ((Date.now() - t) / 1000).toFixed(1); await open(); await kids(true); return s; };
+  const loop = async () => { sh('settings put global hide_error_dialogs 1'); for (let i = 0; i < 5; i++) { quiet(() => sh(`am start -n ${ID}/.Main; sleep 1; kill -9 $(pidof ${ID})`)); await wait(900); await unlock(); } const out = () => /[Ll]auncher/.test(front()); for (let i = 0; i < 3 && !out(); i++) { home(); await wait(1500); } const other = front(); assert.ok(out(), 'stuck: ' + other); assert.equal(mode(), 'NONE'); return other.slice(-70); };
+  await step('an app that Android ends is back by itself, and still holds the device', async () => {
+    await press('document.querySelector("[data-c=site] .card")'); game = await Page.at(site.good); await on('one'); const s = await back2(end(9)); assert.equal(mode(), 'PINNED'); await wait(1500); shot('back-by-itself'); assert.ok(!button(PINNING + 'ok_button', '--windows'), 'no question'); home(); await wait(1000); assert.ok(mine()); return `after ${s} s`;
+  });
+
   // ---------- Android's own questions ----------
   const field = async () => { await until(() => !mine() || /BiometricPrompt|ConfirmDevice|ConfirmLock|Supervision/.test(front()), 'the question of Android'); await wait(2500); };
   const answer = async digits => { await field(); shot('question'); sh('input text ' + digits); await wait(500); sh('input keyevent ENTER'); };
   await step('the screen lock of the device is a second key', async () => {
-    sh('locksettings set-pin ' + LOCK); await again(); await gotIt(); await parent(); await finger('PIN'); await sheet('PIN'); await still('pin-page'); await finger('The phone’s screen lock'); await answer(LOCK); await until(() => saved().kid.ways.includes('device'), 'the proof'); await wait(800); assert.equal(mode(), 'PINNED');
+    await run('document.querySelector("#sheet").close()').catch(() => {}); sh('locksettings set-pin ' + LOCK); secured = true; await again(); await gotIt(); await parent(); await finger('PIN'); await sheet('PIN'); await still('pin-page'); await finger('The phone’s screen lock'); await answer(LOCK); await until(() => saved().kid.ways.includes('device'), 'the proof'); await wait(800); assert.equal(mode(), 'PINNED');
     await again(); await gotIt(); await run('document.querySelector("#parents").click()'); await finger('Use the phone’s screen lock'); await field(); back(); await when('/did not work/.test(document.querySelector("#sheet .bad").textContent)', 'the refusal'); await still('second-key'); await finger('Use the phone’s screen lock'); await answer(LOCK); await sheet('Parents');
   });
   await step('who unpins the app ends at the lock screen', async () => {
     await run('document.querySelector("#sheet").close()'); sh('am task lock stop'); await until(locked, 'the lock screen'); await wait(1200); shot('unpinned');
     await unlock(); await until(mine, 'the app after the lock screen', 30000); await gotIt();
+  });
+  await step('a shelf that keeps crashing lets go of a pinned device', async () => {
+    const other = await loop(); shot('let-go-pinned'); phone.gone(); start(); await open(); await gotIt(); await wait(1500); assert.ok(mine()); return other;
+  });
+  await step('neither an end nor a crash of the app leads past the screen lock', async () => {
+    await back2(end(9)); assert.equal(mode(), 'PINNED'); assert.ok(!locked(), 'still held, so there is nothing to lock');
+    end('SEGV'); await until(locked, 'the lock screen', 40000); shot('crashed'); await wait(3000); assert.ok(locked(), 'the lock screen stays'); await unlock(); await wait(2500); const now = front(), still = homeApp().includes(ID); start(); await open(); await gotIt(); return `behind it ${now.slice(-60)}, home button ${still ? 'still' : 'no longer'} here`;
   });
 
   // ---------- the full lock ----------
@@ -140,16 +156,15 @@ export default async function parents(phone) {
   });
   await step('the second key works under the full lock too', async () => { await run('document.querySelector("#sheet").close()'); await run('document.querySelector("#parents").click()'); await finger('Use the phone’s screen lock'); await answer(LOCK); await sheet('Parents'); assert.equal(mode(), 'LOCKED'); quiet(() => sh('am start -n com.android.settings/.Settings')); await wait(1500); assert.ok(!/settings\.Settings/.test(front()), 'the settings are shut again: ' + front()); if (!mine()) back(); });
   await step('the full lock after a restart, without a single tap', async () => {
-    quiet(() => sh('locksettings clear --old ' + LOCK)); await reboot(); await until(() => mine() && mode() === 'LOCKED', 'the full lock', 120000); await settled(); await open(); await kids(true); assert.equal(mode(), 'LOCKED'); await still('full-lock-restarted');
+    quiet(() => sh('locksettings clear --old ' + LOCK)); secured = false; await reboot(); await until(() => mine() && mode() === 'LOCKED', 'the full lock', 120000); await settled(); await open(); await kids(true); assert.equal(mode(), 'LOCKED'); await still('full-lock-restarted');
   });
   await step('a parent switches kid mode off, and the device is free', async () => {
     await parent(); await finger('Kid mode'); await kids(false); await until(() => mode() === 'NONE', 'the end of the lock'); home(); await until(() => !mine(), 'the other home screen'); await wait(800); shot('free'); start(); await open();
     await run('document.querySelector("#settings").click()'); await run(knob('Parental controls')); await sheet('Enter the PIN'); await run(pin(PIN)); await sheet('Parents'); await finger('Turn on kid mode'); await kids(true); await until(() => mode() === 'LOCKED', 'the full lock again');
   });
-  await step('a shelf that keeps crashing lets go of the device', async () => {
-    sh('settings put global hide_error_dialogs 1'); for (let i = 0; i < 5; i++) { quiet(() => sh(`am start -n ${ID}/.Main; sleep 1; kill -9 $(pidof ${ID})`)); await wait(900); }
-    const out = () => /[Ll]auncher/.test(front()); for (let i = 0; i < 3 && !out(); i++) { home(); await wait(1500); } const other = front(); assert.ok(out(), 'stuck: ' + other); shot('let-go'); assert.equal(mode(), 'NONE');
-    phone.gone(); start(); await open(); await until(() => mode() === 'LOCKED', 'the lock, once it works again'); await wait(11000); home(); await wait(1000); assert.ok(mine()); return other.slice(-70);
+  await step('the full lock holds an app that ends, and lets go of one that keeps crashing', async () => {
+    const s = await back2(end(9)); assert.equal(mode(), 'LOCKED'); await wait(11000); const other = await loop(); shot('let-go');
+    phone.gone(); start(); await open(); await until(() => mode() === 'LOCKED', 'the lock, once it works again', 40000); home(); await wait(1000); assert.ok(mine()); return `back after ${s} s, let go: ${other}`;
   });
   await step('the full lock can be removed again', async () => {
     await parent(); await finger('Lock this'); await finger('Remove the full lock'); await finger('Remove'); await until(() => !quiet(() => sh('dumpsys device_policy | grep -A3 "Device Owner"')).includes(ID), 'the end of the full lock'); await gotIt(); await still('no-full-lock');

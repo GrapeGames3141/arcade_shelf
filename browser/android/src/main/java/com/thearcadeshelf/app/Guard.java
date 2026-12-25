@@ -25,7 +25,7 @@ import android.provider.Settings;
  * handed to this app with a computer. Android calls that a "device owner", and this class is the receiver it asks for.
  */
 public final class Guard extends DeviceAdminReceiver {
-    private static final String KID = "kid", LAUNCHER = "launcher", STARTS = "starts", LAST = "last", BOOT = "boot";
+    private static final String KID = "kid", LAUNCHER = "launcher", STARTS = "starts", LAST = "last", BOOT = "boot", TASK = "task";
     private static final String[] RULES = { UserManager.DISALLOW_SAFE_BOOT, UserManager.DISALLOW_ADD_USER };     // never "no factory reset": that is the last way out
 
     private static SharedPreferences notes(Context c) { return c.getSharedPreferences("guard", Context.MODE_PRIVATE); }
@@ -38,15 +38,17 @@ public final class Guard extends DeviceAdminReceiver {
     static boolean kid(Context c) { return notes(c).getBoolean(KID, false); }
 
     /**
-     * Starts in a row, one right after the other, in which the shelf did not run for ten seconds. After four of them the home
-     * button leads to the other home screen: a fault in this app must not keep a family out of its own device.
+     * Starts in a row, one right after the other, in which the shelf did not run for ten seconds. After four of them the app lets
+     * go of the device, and the home button leads to the other home screen: a fault in this app must not keep a family out of its
+     * own device. Returns false if Android has only started the app again in its old place, after it had ended there.
      */
-    @SuppressLint("ApplySharedPref") static void began(Context c) {
-        SharedPreferences p = notes(c);
-        int boot = Settings.Global.getInt(c.getContentResolver(), Settings.Global.BOOT_COUNT, 0);
+    @SuppressLint("ApplySharedPref") static boolean began(Activity a) {
+        SharedPreferences p = notes(a);
+        int boot = Settings.Global.getInt(a.getContentResolver(), Settings.Global.BOOT_COUNT, 0), task = a.getTaskId();
         long now = SystemClock.elapsedRealtime();
-        boolean again = p.getInt(BOOT, -1) == boot && now - p.getLong(LAST, 0) < 60_000;
-        p.edit().putInt(BOOT, boot).putLong(LAST, now).putInt(STARTS, again ? p.getInt(STARTS, 0) + 1 : 1).commit();       // now, not a moment later
+        boolean same = p.getInt(BOOT, -1) == boot, again = same && now - p.getLong(LAST, 0) < 60_000, fresh = !same || p.getInt(TASK, -1) != task;
+        p.edit().putInt(BOOT, boot).putInt(TASK, task).putLong(LAST, now).putInt(STARTS, again ? p.getInt(STARTS, 0) + 1 : 1).commit();       // now, not a moment later
+        return fresh;
     }
     static void works(Context c) { notes(c).edit().putInt(STARTS, 0).apply(); }
     static boolean broken(Context c) { return notes(c).getInt(STARTS, 0) > 3; }

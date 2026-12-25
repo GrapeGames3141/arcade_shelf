@@ -77,7 +77,9 @@ Each step makes it firmer. Parents choose them on the page "Lock this tablet":
 
 1. **Stay in this app** uses Android's screen pinning. Android asks at each start. If the device has a screen lock, leaving the app ends in front of it.
 2. **Home button leads here** makes `Home.java` the home screen. In kid mode it opens the shelf, also after a restart, else the home screen that was there before.
-3. **Full lock** makes the app the "device owner" (`Guard.java`). It needs no question and has no way out except the PIN, also after a restart. It takes one command from a computer, on a device without any account, so not together with Google Family Link: `adb shell dpm set-device-owner com.thearcadeshelf.app/.Guard`. The parents area can remove it. It never forbids a factory reset, and if the shelf does not come up four times in a row, the home button leads to the other home screen.
+3. **Full lock** makes the app the "device owner" (`Guard.java`). It needs no question and has no way out except the PIN, also after a restart. It takes one command from a computer, on a device without any account, so not together with Google Family Link: `adb shell dpm set-device-owner com.thearcadeshelf.app/.Guard`. The parents area can remove it. It never forbids a factory reset.
+
+If Android ends the app (too little memory, a new version of the web engine), it starts it again in the same place, still held: that is what `stateNotNeeded` in the manifest is for. If the app crashes, screen pinning ends in front of the screen lock. And if the shelf does not come up four times in a row, the app lets go of the device, and the home button leads to the other home screen. "Force stop" of a pinned app is slower: for five seconds Android then starts nothing, and Android 16 tries it over and over.
 
 A computer cannot be held by an app. Give children an account of their own there.
 
@@ -91,7 +93,7 @@ Parents switch on each of the last two in the parents area, and prove once that 
 
 ### Without Chrome
 
-The pages come from Android System WebView, since Android 10 a part of its own. Chrome can be blocked, switched off or missing. If somebody has switched off the WebView itself, the app says so, opens the right page of the settings, and goes on by itself afterwards.
+The pages come from Android System WebView, since Android 10 a part of its own. Chrome can be blocked, switched off or missing. If somebody has switched off the WebView itself, the app says so, opens the right page of the settings, and goes on by itself afterwards. Android 15 and newer switch it on again by themselves.
 
 ## Messages
 
