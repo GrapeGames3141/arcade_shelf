@@ -41,6 +41,7 @@ SOURCE_ONLY_DIRS = {
     "space-gunner": {"art", "parts", "test"},
     "splatcraft": {"art", "parts", "test"},
     "pottlewick": {"parts", "test"},
+    "noonsight": {"art", "parts", "test", "tools"},
 }
 BYTE_EXACT_EXPERIMENT_ENCODINGS = {
     Path("experiments/rain-dragon-express/fable.html"): "utf-8-sig",
@@ -157,12 +158,13 @@ def runtime_files(folder):
         rel = path.relative_to(folder)
         if any(part.startswith(".") or part.lower() in SKIP_DIRS for part in rel.parts): continue
         font_notice = (folder.name == "whentanksfly" and rel.as_posix() == "fonts/OFL.txt") or (folder.name in {"pigeon", "peregrine", "slashandburn", "space-gunner", "shadowcabinet", "ghostshift", "pottlewick"} and rel.as_posix() == "FONT-LICENSES.txt")
-        if any(part.lower() in SOURCE_ONLY_DIRS.get(folder.name, set()) for part in rel.parts) and not font_notice: continue
+        license_notice = folder.name == "noonsight" and rel.as_posix() == "LICENSES.txt"
+        if any(part.lower() in SOURCE_ONLY_DIRS.get(folder.name, set()) for part in rel.parts) and not (font_notice or license_notice): continue
         if rel.as_posix() in SOURCE_ONLY_FILES.get(folder.name, set()): continue
         # A backup or mockup must never become an alternate, unguarded game.
         if path.suffix.lower() in {".html", ".htm"} and rel.as_posix() != entry: continue
         if path.is_symlink() or not path.is_file(): continue
-        if font_notice:
+        if font_notice or license_notice:
             yield path
             continue
         if folder.name == "lineage" and rel.as_posix() == "art/CREDITS.txt":

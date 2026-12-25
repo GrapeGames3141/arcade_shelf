@@ -1,0 +1,9 @@
+// Every view and quality tier on Direct3D, one picture each. Use with marrowdeep\test\windows\run.sh: run.sh noonsight.html "test" 170 tour.js
+(async()=>{const W8=ms=>new Promise(r=>setTimeout(r,ms));const t0=performance.now();while(!(window.NS&&NS.booted)){if(performance.now()-t0>120000){__L('NOT BOOTED',document.getElementById('lmsg').textContent);__L('DONE');return}await W8(200)}__L('READY',((performance.now()-t0)/1000).toFixed(1)+' s');NS.freeze(true);
+const g=GL.gl;const snap=async n=>{const t=performance.now();NS.tick(.03);NS.tick(.03);const d=document.getElementById('gl').toDataURL('image/jpeg',.85);await fetch('/img?n='+n,{method:'POST',body:d});__L('snap',n,((performance.now()-t)/1000).toFixed(1)+' s','gl error',g.getError(),'lost',g.isContextLost())};
+const T=async(n,f)=>{try{f();await snap(n)}catch(e){__L('FAIL',n,e.message)}};
+await T('title',()=>{});for(const q of['low','medium','high','max']){await T('deck-'+q,()=>{Scene.quality(q);NS.begin('wine',{seed:4});NS.hideCard();NS.view='deck'});}
+Scene.quality('high');await T('outside',()=>{NS.view='orbit'});await T('land',()=>{const v=NS.v;v.pos={lat:32.5,lon:-16.7};v.t+=2;NS.view='deck';NS.lookAt(290)});await T('sun',()=>{NS.view='deck';NS.openSextant('Sun');for(let i=0;i<24;i++)Sextant.update(.1);Sextant.turn(Sextant.truth().read-Sextant.o.S)});
+await T('star',()=>{NS.closeSextant();NS.begin('cod',{seed:5});NS.hideCard();const v=NS.v,C=NSCore;v.t=80;for(let i=0;i<200&&C.sunAlt(v)>-6;i++)C.step(v,.05);v.events=[];v.wx.cloud=.2;NS.openSextant('Polaris');for(let i=0;i<24;i++)Sextant.update(.1);Sextant.turn(Sextant.truth().read-Sextant.o.S)});
+await T('storm',()=>{NS.closeSextant();const v=NS.v;v.t+=17;NSCore.sense(v);v.w.spd=42;v.wx.cloud=.95;v.wx.rain=.6;v.events=[];Scene.seaState(42,90,1,true)});
+__L('DONE')})()
