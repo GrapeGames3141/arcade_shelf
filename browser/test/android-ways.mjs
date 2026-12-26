@@ -124,6 +124,10 @@ export default async function ways(phone) {
   });
 
   // ---------- without any code ----------
+  await step('a restart ends the lock, as long as the home button does not lead here', async () => {
+    assert.equal(mode(), 'PINNED'); const other = homeApp(); assert.ok(!other.includes(ID), other); await reboot(); await until(out, 'the other home screen', 120000); await settled(); await until(out, 'the other home screen', 60000); assert.equal(mode(), 'NONE'); shot('restarted');
+    quiet(() => sh('am start -n com.android.settings/.Settings')); await until(() => /settings/i.test(front()), 'the settings', 40000); assert.equal(saved().kid.on, true); start(); await open(); await kids(true); await gotIt(); return `it starts with ${other}, and the app locks again when somebody opens it`;
+  });
   await step('a computer frees the device, and no app can', async () => {
     const other = quiet(() => sh('pm list packages -U com.android.providers.calendar')).match(/uid:(\d+)/)?.[1]; if (other) { const said = quiet(() => sh(`su ${other} ${computer} 2>&1`)); await wait(1000); assert.ok(mine() && mode() === 'PINNED' && saved().kid.on, 'another app has ended the lock: ' + said); }
     await parent(); await finger('Lock and ways out'); await finger('Home button leads here'); await press2('Arcade Shelf'); await wait(700); await press2('android:id/button1', '“Set as default”'); await until(() => homeApp().includes(ID), 'the new home screen'); await gotIt();

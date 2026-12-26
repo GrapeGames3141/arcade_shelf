@@ -99,7 +99,7 @@ A family must never lose its own device. So the app locks nothing before a paren
 | Hold one volume button for 3 seconds: a number pad opens | The PIN, the recovery code, or another key that parents have switched on | Everywhere in the app: over a game, a website or a question, also while a page hangs. If the web engine holds up the whole app, after the app has started again by itself |
 | "Parents" on the shelf | The same | While the shelf works |
 | The back key while a page hangs: "There is no answer", "For parents" | The same | For devices without volume buttons |
-| Restart it with the power button | Nothing | If nothing moves at all. No app can prevent it, and after it the ways above work again |
+| Restart it with the power button | Nothing, or the screen lock if there is one | Always, no app can prevent it. The device is free after that, unless "Home button leads here" or the full lock is on. Then it is held again, and the ways above work |
 | Safe mode: power button (on some devices with "volume up"), then hold "Power off" | Nothing, or the screen lock if there is one | Whenever the device is only pinned. In safe mode no installed app runs, so this one can be removed. Afterwards Android may ask for the home screen again or take its own, and airplane mode may still be on |
 | `adb shell am broadcast -n com.thearcadeshelf.app/.Free` | A computer that may use USB debugging on the device | Always. Kid mode, the lock, the full lock and the PIN are gone |
 | A factory reset | | Always. Nothing here ever forbids it |
