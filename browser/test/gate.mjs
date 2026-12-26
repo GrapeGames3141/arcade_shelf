@@ -68,6 +68,8 @@ const tests = {
     // A slow one must not hold up every page. What it says later counts from then on.
     n.dead.clear(); const slow = start(); try {
       await slow.rules(true, [], { ...gate(), ask: n.mine(web.FAMILY) }); await slow.ask('decide', 'warm.example'); t = Date.now(); assert.equal(await slow.ask('decide', 'bad-c.slow.example'), ''); assert.ok(Date.now() - t < 1500, `${Date.now() - t} ms`); await wait(1600); assert.equal(await slow.ask('page', 'bad-c.slow.example'), 'bad');
+      // But a parent who asks about a site gets the answer of all of them.
+      const look = h => slow.ask('look', h, JSON.stringify(n.mine(web.FAMILY)), ...n.mine(web.FAMILY).map(a => service(a))); assert.deepEqual(await Promise.all(['bad-c.slow2.example', 'adult-a.bad-c.slow3.example', 'good.slow4.example'].map(look)), ['bad', 'bad', '']);
       assert.equal(n.lines.size, 2, 'one connection for all questions, for each gate'); n.cut(); t = Date.now(); assert.equal(await slow.ask('decide', 'adult-a.after.example'), 'adult'); assert.equal(await slow.ask('decide', 'bad-c.after.example'), 'bad', 'after the network has changed'); assert.ok(Date.now() - t < 1000, `${Date.now() - t} ms`);
       // One that never answers gets a rest.
       n.dead.add('c'); for (let i = 0; i < 4; i++) await slow.ask('decide', `rest${i}.example`); n.asked.length = 0; await slow.ask('decide', 'rested.example'); assert.ok(!n.asked.some(a => a.startsWith('c ')), 'it is not asked for a while');

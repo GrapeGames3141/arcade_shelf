@@ -147,7 +147,7 @@ const saved = () => JSON.parse(readFileSync(join(data, 'state.json'), 'utf8'));
 if (every === 'web') { await (await import('./desktop-web.mjs')).default({ lib, game, home, WIN, MAC, LINUX, wait, until, shot, step, start, stop, key, click, state, front, games, saved, asked: () => seen, programs: () => power('Get-Process | Select-Object -ExpandProperty ProcessName -Unique').split(/\s+/).filter(Boolean) }); await end(); }
 
 const called = name => assert.ok(!LINUX || quiet(() => sh('xdotool', 'search', '--onlyvisible', '--name', `^${name}$`)).trim(), `no window is called “${name}”`);
-await step('first start shows the games', async () => { await games(); const ms = Date.now() - began; await wait(1500); shot('library'); called(NAME); return `${ms} ms, ${await lib.run('navigator.userAgent')}`; });
+await step('first start shows the games', async () => { await games(); const ms = Date.now() - began; await wait(3000); shot('library'); called(NAME); return `${ms} ms, ${await lib.run('navigator.userAgent')}`; });
 await step('a click gets the game and starts it', async () => {
   await search('floppy'); await wait(600); const t = Date.now(); await click(lib, 'document.querySelector(".card")'); await at('/floppybird/floppybird'); await game.until('__shelfPlay.state().frames>5', 'moving pictures'); const ms = Date.now() - t; await wait(1200); shot('game'); called('Floppy Bird .* ' + NAME);
   assert.ok(!/copied without/.test(await game.run('document.body.innerText'))); return `${ms} ms from the click to moving pictures, download included; ${await game.run('location.origin+", secure "+isSecureContext')}`;
@@ -269,7 +269,7 @@ await step('kid mode: “Ask a parent” opens the page', async () => {
 });
 await step('kid mode: the time is up in the middle of a page', async () => {
   await stop(); const s = saved(), d = new Date(), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); assert.ok(!s.kid.hosts.includes('127.0.0.1') || s.kid.hosts.length > 1); Object.assign(s.kid.time, { week: 15, end: 15 }); s.kid.log = { [day]: { 'site:localhost': 15 * 60 - 20 } }; writeFileSync(join(data, 'state.json'), JSON.stringify(s));
-  const t = Date.now(); start(); await lib.until('!!document.querySelector("[data-c=site] .card")', 'the shelf', 40000); assert.match(await lib.run('document.querySelector("#left").innerText'), /^1 min left/); await click(lib, 'document.querySelector("[data-c=site] .card")'); await on('one'); await lib.until('/Time is up for today/.test(document.body.innerText)', 'the end', 60000); await front(); shot('kid-time');
+  const t = Date.now(); start(); await lib.until('!!document.querySelector("[data-c=site] .card")', 'the shelf', 40000); assert.match(await lib.run('document.querySelector("#left").innerText'), /^1 min left/); await click(lib, 'document.querySelector("[data-c=site] .card")'); await on('one'); await lib.until('/Time is up for today/.test(document.body.innerText)', 'the end', 60000); await front(); await wait(1500); shot('kid-time');       // without a graphics card, the picture comes later than the page
   assert.equal(await lib.run('document.querySelectorAll(".card").length'), 0); await lib.run(`document.querySelector('.stop button').click()`); await lib.run(pin(PIN)); await sheet('More time'); await lib.run(press('15 minutes')); await lib.until('!!document.querySelector("[data-c=site] .card")', 'the shelf again'); return `after ${Math.round((Date.now() - t) / 1000)} s`;
 });
 await step('kid mode: off again with the PIN', async () => {

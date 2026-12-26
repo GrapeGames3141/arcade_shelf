@@ -43,6 +43,7 @@ struct Service {
 pub struct Rules {
     key: String,
     pub kid: bool,
+    all: bool,              // wait for every service
     home: bool,             // only for tests: names lead where the services say, even to this computer, or else to it
     plain: bool,            // only for tests: pages need no https
     reach: u64,             // which pages open. 0 and 1: only those on the list. 2: all that pass. 3: a parent is here
@@ -74,6 +75,7 @@ impl Rules {
         Rules {
             key: format!("{kid}{hosts}{g}"),
             kid,
+            all: false,
             home: g["home"] == true,
             plain: g["plain"] == true,
             reach: if kid { g["reach"].as_u64().unwrap_or(0).min(2) } else { 3 },
@@ -312,10 +314,11 @@ impl Gate {
         self.page(host).unwrap_or_else(|| self.check(host).why)
     }
 
-    /// What the services say about a name, whatever the rules say. For parents, before they allow it.
+    /// What the services say about a name, whatever the rules say. For parents, before they allow it: they can wait for all of them, a page
+    /// cannot.
     pub fn look(self: &Arc<Self>, host: &str, ask: &Value) -> String {
         let h = clean(host);
-        if named(&h) { self.ask(&h, &services(ask), false, &Arc::default()).why } else { "home".into() }
+        if named(&h) { self.ask(&h, &services(ask), false, &Arc::new(Rules { all: true, ..Rules::default() })).why } else { "home".into() }
     }
 
     // ---------- the services ----------
@@ -394,10 +397,9 @@ impl Gate {
             if why == "bad" || came == services.len() {
                 break;
             }
-            if !why.is_empty() {
-                until = until.min(now + WORSE);
-            } else if replies.main().is_some() {
-                until = until.min(now + MORE);
+            let rush = if why.is_empty() { replies.main().map(|_| MORE) } else { Some(WORSE) };
+            if let Some(more) = rush.filter(|_| !r.all) {
+                until = until.min(now + more);
             }
             if now >= until {
                 break;

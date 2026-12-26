@@ -84,7 +84,7 @@ While a page from another site is open, the web engine reaches the internet only
 
 1. Have the parents allowed or closed this site themselves? Their list comes before everything but a warning.
 2. Is it a kind of site that is closed for kids (`KINDS`)? Social media and chats, videos and AI chats, unless parents have opened them. Always: search engines whose safe search a page can switch off, and sites that show other sites under their own name.
-3. What do the services say that know dangerous sites, sites for adults and advertisements (`FAMILY`)? One "no" is enough.
+3. What do the services say that know dangerous sites, sites for adults and advertisements (`FAMILY`)? One "no" is enough. A page waits only a moment for a slow service, and what it says later counts from then on. A parent who asks about a site gets the answer of all of them.
 
 If nothing speaks against it, the gate connects. It reaches the big search engines and YouTube at the addresses that their makers offer to schools (`SAFE`), where nobody can switch the safe search off. In kid mode it refuses names that lead into the network at home, and everything without https, unless that very site is on the parents' list.
 
