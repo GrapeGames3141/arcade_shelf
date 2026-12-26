@@ -147,7 +147,7 @@ No website can open windows or other apps, use the camera, the microphone or the
 
 What a parent opens with the search while kid mode is off has a memory of its own (`apart`), so kids are never signed in to the accounts of their parents. Android needs a web engine with several profiles for that (`apart` in its `state`); the page "Safety check" says so if it is too old. A game from another site that somebody has added has one memory for all.
 
-On Android a page that opens one message window right after another gets no more after the third, because scams use them to hold people. With Google Play, Google Safe Browsing looks at the pages there as well, on Windows Microsoft SmartScreen.
+On Android a page that opens one message window right after another gets no more after the third, because scams use them to hold people. With Google Play, Google Safe Browsing looks at the pages there as well, on Windows Microsoft SmartScreen. Safe Browsing stops a page before it takes the place of the one on the screen, so for kids that one simply stays and says why; only from an error page of the web engine itself does the app go back.
 
 ## Parental controls
 
