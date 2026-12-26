@@ -189,7 +189,7 @@ await step('a picture the game makes lands in Downloads', async () => {
   await game.run('(()=>{const c=document.createElement("canvas");c.width=c.height=64;c.getContext("2d").fillRect(9,9,40,40);const a=document.createElement("a");a.href=c.toDataURL();a.download="shelf test.png";document.body.append(a);a.click()})()');
   const file = join(home, 'Downloads', 'shelf test.png'); await until(() => existsSync(file) && statSync(file).size > 60, 'the file', 8000);
 });
-await step('the home link of a game leads to the library', async () => { await game.run('(location.href="../index.html",1)').catch(() => {}); await front(); await wait(400); assert.equal(await game.run('location.pathname'), '/floppybird/floppybird'); });
+await step('the home link of a game leads to the library', async () => { assert.match(await game.run('document.querySelector("#arcade-home,[data-arcade-home]").textContent'), new RegExp(NAME, 'i'), 'the name of the app'); await game.run('(location.href="../index.html",1)').catch(() => {}); await front(); await wait(400); assert.equal(await game.run('location.pathname'), '/floppybird/floppybird'); });
 await step('get every game, while somebody plays', async () => {
   const here = () => readdirSync(join(data, 'packs')).filter(f => f.endsWith('.zip')), frames = async () => (await state()).frames; await lib.run(`shelf.on({ev:'launch',id:'floppybird'})`); await until(async () => !(await state()).paused, 'the game');
   const t = Date.now(), was = await frames(); await lib.until('(()=>{const b=[...document.querySelectorAll("#device button")].find(b=>/Get all/.test(b.textContent));if(b)b.click();return !!b})()', 'the button');

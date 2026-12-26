@@ -5,8 +5,8 @@ import { pin, PIN, press as knob, sites, type } from './sites.mjs';
 
 export default async function update(phone) {
   const { ID, API, Page, adb, sh, quiet, wait, until, shot, still, start, tap, back, front, step } = phone, NEW = process.env.NEW_APK;
-  const site = await sites(), t = tools(phone), { run, when, sheet, kids, press, finger, mode, mine, home, out, saved, open, parent, gotIt, homeApp, homeStays, leadHere, exit, enter, native, tapOn, tryOut } = t;
-  const about = () => sh(`dumpsys package ${ID}`), version = () => about().match(/versionName=(\S+)/)[1], since = () => about().match(/firstInstallTime=(.*)/)[1].trim(), packs = () => sh(`ls /data/data/${ID}/files/packs`).split(/\s+/).filter(Boolean).sort();
+  const site = await sites(), t = tools(phone), { run, when, sheet, kids, press, finger, mode, mine, home, out, saved, open, parent, gotIt, homeApp, homeStays, leadHere, exit, enter, native, tapOn, tryOut, reboot, settled } = t;
+  const about = () => sh(`dumpsys package ${ID}`), version = () => about().match(/versionName=(\S+)/)[1], since = () => about().match(/firstInstallTime=(.*)/)[1].trim(), packs = () => sh(`ls /data/data/${ID}/no_backup/packs`).split(/\s+/).filter(Boolean).sort();
   const said = () => run('document.querySelector(".brand").textContent.replace(/\\s+/g,"")+" | "+document.title'), leave = async () => { await game.run('(shelfHost.postMessage(\'{"cmd":"leave"}\'),1)').catch(() => {}); game.close(); await when('!document.hidden', 'the shelf'); };
   const card = id => `[...document.querySelectorAll('.card')].find(c=>c.dataset.id===${JSON.stringify(id)})`, look = word => run(`(()=>{const s=document.querySelector('#search');s.value=${JSON.stringify(word)};s.dispatchEvent(new Event('input',{bubbles:true}));return 1})()`);
   const play = async () => { game = await Page.at('https://thearcadeshelf.com/nailit'); await game.until('!!window.__shelfPlay&&document.readyState==="complete"', 'the game', 40000); await wait(1200); };
@@ -47,6 +47,6 @@ export default async function update(phone) {
   });
   await step('an update while the device is locked leaves nobody outside', async () => {
     const was = saved(); phone.gone(); assert.match(adb('install', '-r', NEW), /Success/); await wait(4000); const first = `${front()} ${mode()}`; shot('locked-update'); if (!mine()) { home(); await wait(2500); } shot('locked-update-home');
-    if (!mine()) start(); await open(); await kids(true); if (mode() !== 'PINNED') await gotIt(); await homeStays(); assert.deepEqual(choices(saved().kid), choices(was.kid)); await parent(); shot('locked-update-parents'); return 'first: ' + first;
+    let more = ''; if (!mine() && mode() === 'PINNED') { more = '. Android 11 has pinned its own home screen, and starts nothing until a restart'; await reboot(() => adb('reverse', `tcp:${site.port}`, `tcp:${site.port}`)); await settled(); shot('locked-update-restarted'); } if (!mine()) start(); await open(); await kids(true); if (mode() !== 'PINNED') await gotIt(); await homeStays(); assert.deepEqual(choices(saved().kid), choices(was.kid)); await parent(); shot('locked-update-parents'); return 'first: ' + first + more;
   });
 }

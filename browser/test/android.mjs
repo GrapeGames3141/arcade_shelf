@@ -21,7 +21,7 @@ async function still(name) {
   await lib.until('[...document.images].every(i=>i.complete||!i.offsetParent||i.getBoundingClientRect().top>innerHeight)', 'the pictures in view'); await lib.run('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
   shot(name, await steady()); const passing = async () => await lib.run('!document.querySelector("#toast").hidden') || / Toast\}/.test(quiet(() => sh('dumpsys window windows')));
   for (let more = 2; ; more--) {                                               // a word that passes by may end between the two pictures. A fault stays
-    await until(async () => !await passing(), 'the end of a word that passes by'); const { count, box, plain } = await compare(await steady()); if (count < 200) return;
+    await until(async () => !await passing(), 'the end of a word that passes by', 12000).catch(() => {}); /* Android 12 can keep one in its list long after it has gone */ const { count, box, plain } = await compare(await steady()); if (count < 200) return;
     if (!more) { shot(name + '-plain', plain); throw new Error(`“${name}” does not show what was drawn: ${count} pixels between ${box.slice(0, 2)} and ${box.slice(2)}`); }
   }
 }
@@ -241,7 +241,7 @@ await step('a picture the game makes lands in the gallery', async () => {
   await game.run('(()=>{const c=document.createElement("canvas");c.width=c.height=64;c.getContext("2d").fillRect(9,9,40,40);const a=document.createElement("a");a.href=c.toDataURL();a.download="shelf test.png";a.click()})()');
   await until(() => /shelf test/.test(quiet(() => sh(`ls "/sdcard/Pictures/${NAME}/"`))), 'the file'); shot('saved');
 });
-await step('the home link of a game leads to the library', async () => { await game.run('location.href="../index.html"').catch(() => {}); await lib.until('!document.hidden||document.querySelector(".over")?.textContent==="STILL OPEN"', 'the library'); await wait(400); assert.equal(await game.run('location.pathname'), '/floppybird/floppybird'); });
+await step('the home link of a game leads to the library', async () => { assert.match(await game.run('document.querySelector("#arcade-home,[data-arcade-home]").textContent'), new RegExp(NAME, 'i'), 'the name of the app'); await game.run('location.href="../index.html"').catch(() => {}); await lib.until('!document.hidden||document.querySelector(".over")?.textContent==="STILL OPEN"', 'the library'); await wait(400); assert.equal(await game.run('location.pathname'), '/floppybird/floppybird'); });
 await step("the keyboard's search key shows the results", async () => {
   const [w, h] = sh('wm size').match(/(\d+)x(\d+)\s*$/).slice(1).map(Number); await press('document.querySelector("#search")'); await until(keys, 'the keyboard'); await wait(700); sh('input text dice'); await lib.until('document.querySelector("#grid .card")?.dataset.id==="dicebag"', 'the result'); await wait(500);
   tap([w * .919, h * .9075]); await until(() => !keys(), 'the keyboard to go', 5000); assert.equal(await lib.run('document.activeElement.dataset.id'), 'dicebag'); await still('search-done'); await search(lib, '');

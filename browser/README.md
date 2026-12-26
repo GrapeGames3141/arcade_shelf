@@ -20,7 +20,7 @@ The name stands in `name` in `shelf/app.json`. The Android app, the desktop app,
 
 The gator, which is also the K of the name, is drawn once: `icon/gator.svg`. After a change there, `node browser/icon/make.mjs` makes every icon from it and its two pictures on the shelf (`gator.webp` for the logo, `asleep.webp` for the times when nobody may play), and prints the line for the tab on websites (`GATOR` in `play.js`).
 
-Until version 1.3 the app was called "Arcade Shelf". What a device knows it by has to stay, because otherwise an update would become a second app without the family's games, PIN and settings: the package `com.thearcadeshelf.app` with its key, the `CFBundleIdentifier` on a Mac, the folders called `Arcade Shelf` and `arcade-shelf` where the app keeps its things, the addresses, `ArcadeShelf/1.0` and `X-Shelf-App` in requests, and the program's own name in `Cargo.toml`. The website is still The Arcade Shelf, and so are its games.
+Until version 1.3 the app was called "Arcade Shelf". What a device knows it by has to stay, because otherwise an update would become a second app without the family's games, PIN and settings: the package `com.thearcadeshelf.app` with its key, the `CFBundleIdentifier` on a Mac, the folders called `Arcade Shelf` and `arcade-shelf` where the app keeps its things, the addresses, `ArcadeShelf/1.0` and `X-Shelf-App` in requests, and the program's own name in `Cargo.toml`. The website is still The Arcade Shelf, and the packs hold its pages as they are. Only the link home of a game, which leads to the shelf of the app in here, gets the name of the app when the game starts (`home` in `play.js`).
 
 ## Game packs
 

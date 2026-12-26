@@ -54,7 +54,7 @@ export async function serveGame(context, game, missing = []) {
     return route.fulfill({ status: 200, body: files.get(name)(), contentType: typeOf(name) + (/^(text|application\/json)/.test(typeOf(name)) ? '; charset=' + (game.cs || 'utf-8') : '') });
   });
 }
-export const config = (game, more = {}) => `self.__shelfCfg=${JSON.stringify({ name: game.n, kind: 'android', keys: game.k || [], move: game.mv || 0, pad: !!game.pad, own: true, ...more })};\n`;
+export const config = (game, more = {}) => `self.__shelfCfg=${JSON.stringify({ name: game.n, app: NAME, kind: 'android', keys: game.k || [], move: game.mv || 0, pad: !!game.pad, own: true, ...more })};\n`;
 export const address = game => `${SITE}/${game.p}`;
 
 /** A stand-in app around the library screen. It keeps its state in memory, like the real ones keep it on disk. */

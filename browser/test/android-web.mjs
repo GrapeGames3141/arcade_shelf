@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { tools } from './kid.mjs';
 import { pin, PIN, press as knob } from './sites.mjs';
-import { OTHERS, reads, signedIn, signIn, STAYS, TRAPS, world } from './world.mjs';
+import { answers, OTHERS, reads, signedIn, signIn, STAYS, TRAPS, world } from './world.mjs';
 
 export default async function web(phone) {
   const { Page, adb, sh, quiet, wait, until, shot, still, start, back, state, touch, keys } = phone, w = await world(), t = tools(phone), { run, when, sheet, kids, press, finger, mine, saved, open, again, parent } = t;
@@ -119,7 +119,7 @@ export default async function web(phone) {
   });
   await step('the other search engines, made safe for kids', async () => {
     const all = []; for (const [name, site] of Object.entries(OTHERS)) {
-      await away(); await parent(); await finger('Websites and search'); await sheet('Websites and search'); await run(knob(name)); await until(() => saved().gate.ok.some(h => h.includes(name.toLowerCase())), 'the rules'); if (name === 'Google') await still('level-google'); await real('volcano', site); await until(async () => { const r = await game.run(reads); return r.found || r.robot; }, 'the results', 15000).catch(() => {}); await wait(1500); shot('kids-' + name.toLowerCase());
+      await away(); await parent(); await finger('Websites and search'); await sheet('Websites and search'); await run(knob(name)); await until(() => saved().gate.ok.some(h => h.includes(name.toLowerCase())), 'the rules'); if (name === 'Google') await still('level-google'); const at = await real('volcano', site).then(() => game.run('location.href')).catch(e => e.message); if (!site.test(at)) { shot('silent-' + name.toLowerCase()); if (await answers(name)) throw new Error(`${name} does not open: ${at}`); all.push(`${name} does not answer this computer`); continue; } await until(async () => { const r = await game.run(reads); return r.found || r.robot; }, 'the results', 15000).catch(() => {}); await wait(1500); shot('kids-' + name.toLowerCase());
       const r = await game.run(reads); all.push(`${name}: ${JSON.stringify(r)}`); if (r.robot || !r.found) continue; if (name === 'DuckDuckGo') { assert.doesNotMatch(r.safe, /moderate|off/, all.at(-1)); assert.doesNotMatch(r.ai, /assist/, all.at(-1)); await game.run(`(location.href='https://duck.ai/',1)`); await says('AI chats are closed'); await off(); }
       const chat = { DuckDuckGo: '/?q=volcano&ia=chat', Google: '/search?q=volcano&udm=50', Bing: '/copilotsearch?q=volcano' }[name]; await game.run(`(window.before=1,location.href='${chat}',1)`); const where = await game.until(`!window.before&&document.readyState!=='loading'&&!!window.__shelfPlay&&location.href`, 'the chat', 30000);
       if (name === 'Google' && !where.includes('udm=50')) { all.push('Google has no chat for this browser, and leads to ' + where); continue; }
@@ -129,8 +129,8 @@ export default async function web(phone) {
   });
   await step('without kid mode only what is dangerous is closed', async () => {
     await again(); await parent(); await finger('Kid mode'); await kids(false); await until(() => saved().gate.reach === 3, 'the rules'); await run('document.querySelector("#sheet").close()'); await search('malware.testcategory.com'); enter(); await sheet('This site is dangerous'); await still('parent-dangerous'); await run(knob('OK'));
-    await real('pages in the web', 'https://duckduckgo.com/'); await wait(3000); shot('duck');
-    await real('example.com', 'https://example.com/'); await game.run(TRAPS); await touch(q('robot'), 'the button for robots', game); await wait(2000); const got = await game.run('got'); assert.ok(got.length > 1 && !got.includes('paste') && !got.includes('read'), 'nobody has allowed it to look at the clipboard: ' + got); return got.join(', ');
+    let silent = ''; try { await real('pages in the web', 'https://duckduckgo.com/'); await wait(3000); shot('duck'); } catch (e) { if (await answers('DuckDuckGo')) throw e; silent = 'DuckDuckGo does not answer this computer. '; }
+    await real('example.com', 'https://example.com/'); await game.run(TRAPS); await touch(q('robot'), 'the button for robots', game); await wait(2000); const got = await game.run('got'); assert.ok(got.length > 1 && !got.includes('paste') && !got.includes('read'), 'nobody has allowed it to look at the clipboard: ' + got); return silent + got.join(', ');
   });
   w.close();
 }

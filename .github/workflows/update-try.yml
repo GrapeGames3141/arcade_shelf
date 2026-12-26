@@ -40,13 +40,14 @@ jobs:
           path: out/*.apk
 
   try:
-    name: Update on ${{ matrix.phone.name }}
+    name: ${{ matrix.what }} on ${{ matrix.phone.name }}
     needs: both
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
+        what: [update, silent]
         phone:
           - { api: 34, name: Android 14 }
           - { api: 36, name: Android 16 }
@@ -105,10 +106,10 @@ jobs:
           fi
       - name: Try it
         run: |
-          bash .github/update-try/ready.sh
-          NEW_APK=out/new.apk node browser/test/android.mjs out/old.apk update
+          bash .github/update-try/ready.sh ${{ matrix.what }}
+          if [ ${{ matrix.what }} = update ]; then NEW_APK=out/new.apk node browser/test/android.mjs out/old.apk update; else node browser/test/android.mjs out/new.apk silent; fi
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: update-${{ strategy.job-index }}
+          name: ${{ matrix.what }}-${{ matrix.phone.api }}
           path: shots

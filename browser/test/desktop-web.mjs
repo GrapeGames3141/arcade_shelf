@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pin, PIN, press, title } from './sites.mjs';
-import { OTHERS, reads, signedIn, signIn, STAYS, TRAPS, world } from './world.mjs';
+import { answers, OTHERS, reads, signedIn, signIn, STAYS, TRAPS, world } from './world.mjs';
 
 export default async function web({ lib, game, home, WIN, MAC, programs, asked, wait, until, shot, step: one, start, stop, key, click, state, front, games, saved }) {
   const w = await world(), run = code => lib.run(code), knob = text => run(press(text)), sheet = text => lib.until(title(text), `“${text}”`), q = id => `document.querySelector('#${id}')`, down = join(home, 'Downloads'), files = () => existsSync(down) ? readdirSync(down).length : 0;
@@ -108,7 +108,7 @@ export default async function web({ lib, game, home, WIN, MAC, programs, asked, 
   await step('real websites', async () => { await real('spaceplace.nasa.gov', '/^https:\\/\\/spaceplace\\.nasa\\.gov\\//'); await wait(2000); shot('nasa'); assert.match(await game.run('document.title'), /NASA/i); await to('http://example.com/'); await on('https://example.com/', 'example.com, with https although nobody has typed that'); });
   await step('the other search engines, made safe for kids', async () => {
     const all = []; for (const [name, site] of Object.entries(OTHERS)) {
-      await away(); await parent(); await knob('Websites and search'); await sheet('Websites and search'); await knob(name); await until(() => saved().gate.ok.some(h => h.includes(name.toLowerCase())), 'the rules'); await real('volcano', String(site)); await until(async () => { const r = await game.run(reads); return r.found || r.robot; }, 'the results', 15000).catch(() => {}); await wait(1500); shot('kids-' + name.toLowerCase());        // Bing shows them only after some seconds to a browser it does not know
+      await away(); await parent(); await knob('Websites and search'); await sheet('Websites and search'); await knob(name); await until(() => saved().gate.ok.some(h => h.includes(name.toLowerCase())), 'the rules'); try { await real('volcano', String(site)); } catch (e) { if (await answers(name)) throw e; all.push(`${name} does not answer this computer`); continue; } await until(async () => { const r = await game.run(reads); return r.found || r.robot; }, 'the results', 15000).catch(() => {}); await wait(1500); shot('kids-' + name.toLowerCase());        // Bing shows them only after some seconds to a browser it does not know
       const r = await game.run(reads); all.push(`${name}: ${JSON.stringify(r)}`); if (r.robot || !r.found) continue; if (name === 'DuckDuckGo') { assert.doesNotMatch(r.safe, /moderate|off/, all.at(-1)); assert.doesNotMatch(r.ai, /assist/, all.at(-1)); await to('https://duck.ai/'); await says('AI chats are closed'); await off(); }
       const chat = { DuckDuckGo: '/?q=volcano&ia=chat', Google: '/search?q=volcano&udm=50', Bing: '/copilotsearch?q=volcano' }[name]; await game.run('(window.before=1)'); await to(chat); const where = await game.until(`!window.before&&document.readyState!=='loading'&&!!window.__shelfPlay&&location.href`, 'the chat', 30000);
       if (name === 'Google' && !where.includes('udm=50')) { all.push('Google has no chat for this browser, and leads to ' + where); continue; }
@@ -118,8 +118,8 @@ export default async function web({ lib, game, home, WIN, MAC, programs, asked, 
   });
   await step('without kid mode only what is dangerous is closed', async () => {
     await away(); await parent(); await knob('Kid mode'); await kids(false); await until(() => saved().gate.reach === 3, 'the rules'); await search('malware.testcategory.com'); enter(); await sheet('This site is dangerous'); await look('parent-dangerous'); await knob('OK');
-    await real('pages in the web', '/^https:\\/\\/(\\w+\\.)?duckduckgo\\.com\\//'); await wait(1500); shot('duck');
-    await real('example.com', '/^https:\\/\\/example\\.com\\//'); await game.run(TRAPS); await click(game, q('robot')); await wait(1500); if (MAC) for (let i = 0; i < 3; i++) { if (!i) shot('paste'); key('Escape'); await wait(700); } const got = await game.run('got'); assert.ok(got.length > 1 && !got.includes('paste') && !got.includes('read'), 'nobody has allowed it to look at the clipboard: ' + got); return got.join(', ');
+    let silent = ''; try { await real('pages in the web', '/^https:\\/\\/(\\w+\\.)?duckduckgo\\.com\\//'); await wait(1500); shot('duck'); } catch (e) { if (await answers('DuckDuckGo')) throw e; silent = 'DuckDuckGo does not answer this computer. '; }
+    await real('example.com', '/^https:\\/\\/example\\.com\\//'); await game.run(TRAPS); await click(game, q('robot')); await wait(1500); if (MAC) for (let i = 0; i < 3; i++) { if (!i) shot('paste'); key('Escape'); await wait(700); } const got = await game.run('got'); assert.ok(got.length > 1 && !got.includes('paste') && !got.includes('read'), 'nobody has allowed it to look at the clipboard: ' + got); return silent + got.join(', ');
   });
   w.close();
 }

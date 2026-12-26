@@ -8,12 +8,13 @@
  *   - controllers: games without controller support get keys and a pointer from it
  *   - on a computer: F10, or holding Escape, for the menu, and F11 for the full screen
  *   - on Android: saving pictures, sharing and turning the screen, which its web view cannot do alone
+ *   - in games: the link home has the name of this app, not that of the website
  *   - on websites: a button for the menu, with "Back one page", and the word why a page does not open
  *   - on websites that no parent has allowed: kids type no passwords or addresses there, and such a site gets no files and not
  *     the clipboard
  *
  * The app talks to it through window.__shelfPlay and sets window.__shelfCfg just before this file:
- *   {name, kind:'android'|'desktop', sharp:'auto'|'sharp'|'fast', fps:bool, keys:[...], move:0..3, pad:bool, kids:bool,
+ *   {name, app:what the app is called, kind:'android'|'desktop', sharp:'auto'|'sharp'|'fast', fps:bool, keys:[...], move:0..3, pad:bool, kids:bool,
  *    hz:highest screen speed, rate:chosen screen speed, tip:bool, own:bool, swipe:bool (Android: gestures, no buttons),
  *    only:[hosts whose pages may open, if that is not up to the gate alone], known:[hosts that parents allow],
  *    words:{why: [title, text]} (web.js), site:the first page of a website, look:bool (its name and icon are still wanted),
@@ -22,7 +23,7 @@
 (() => {
   'use strict';
   if (window.__shelfPlay) return;
-  const cfg = Object.assign({ name: '', kind: 'desktop', sharp: 'auto', fps: false, keys: [], move: 1, pad: false, kids: false, hz: 60, rate: 0, tip: false, own: true, only: null, known: null, words: {}, site: '', search: false, chats: [] }, window.__shelfCfg || {});
+  const cfg = Object.assign({ name: '', app: '', kind: 'desktop', sharp: 'auto', fps: false, keys: [], move: 1, pad: false, kids: false, hz: 60, rate: 0, tip: false, own: true, only: null, known: null, words: {}, site: '', search: false, chats: [] }, window.__shelfCfg || {});
   try { delete window.__shelfCfg; } catch (_) { /* not important */ }
 
   // ---------- kids on websites ----------
@@ -485,8 +486,17 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
     menu: toggle, sleep, wake() { resume(); return true; }, tip, blocked, part,
     state: () => ({ open, says: notice ? notice.title : '', paused, cap, shown: shown(), real: real(), speed: speed(), tuned: tuning.log.slice(), sharp: cfg.sharp, frames: steps, asks }),
   });
+  /** Games have a link home, their own or the tab of the website (`tools/build-pages.py`), and it is marked. In here it leads to the shelf of this app. */
+  const home = () => {
+    const say = text => text.replace(/(?:the\s+)?arcade\s+shelf/gi, old => old === old.toUpperCase() ? cfg.app.toUpperCase() : cfg.app);
+    for (const link of document.querySelectorAll('#arcade-home,[data-arcade-home]')) for (const e of [link, ...link.querySelectorAll('*')]) {
+      for (const n of ['title', 'aria-label']) if (e.hasAttribute(n)) e.setAttribute(n, say(e.getAttribute(n)));
+      for (const t of e.childNodes) if (t.nodeType === 3 && say(t.data) !== t.data) t.data = say(t.data);
+    }
+  };
   const begin = () => {
     if (cfg.site) website();
+    if (cfg.own && cfg.app) home();
     if (cfg.fps) meter();
     if (cfg.tip) tip(cfg.kind === 'desktop' ? 'Hold Esc for the menu' : cfg.swipe ? 'For the menu, swipe in from the side, near the top' : 'Back opens the menu', 4500);
     wakePads();

@@ -67,7 +67,7 @@
   }
 
   // ---------- playing ----------
-  const prefs = g => ({ name: g.n, kind: shell.kind, sharp: lib.set.sharp, fps: lib.set.fps, rate: lib.set.rate, hz: shell.hz, keys: g.k || [], move: g.own === false ? 1 : g.mv || 0, pad: !!g.pad, kids: lib.kid.on, own: g.own !== false, tip: lib.tips < 3 && !lib.kid.on, ...(g.site ? { site: g.url, look: !g.pic } : {}), ...(g.own === false ? { words: web.WORDS } : {}), ...(g.own === false && lib.kid.on && shell.guard ? { known: parents.hosts(), chats: lib.kid.open.includes('ai') ? [] : web.CHATS, ...(parents.reach() < 2 ? { only: [...parents.hosts(), ...(parents.reach() ? engine().at : [])] } : {}) } : {}) });
+  const prefs = g => ({ name: g.n, app: document.title, kind: shell.kind, sharp: lib.set.sharp, fps: lib.set.fps, rate: lib.set.rate, hz: shell.hz, keys: g.k || [], move: g.own === false ? 1 : g.mv || 0, pad: !!g.pad, kids: lib.kid.on, own: g.own !== false, tip: lib.tips < 3 && !lib.kid.on, ...(g.site ? { site: g.url, look: !g.pic } : {}), ...(g.own === false ? { words: web.WORDS } : {}), ...(g.own === false && lib.kid.on && shell.guard ? { known: parents.hosts(), chats: lib.kid.open.includes('ai') ? [] : web.CHATS, ...(parents.reach() < 2 ? { only: [...parents.hosts(), ...(parents.reach() ? engine().at : [])] } : {}) } : {}) });
   function play(id, fresh) {
     const g = game(id); if (!g || !allowed(g)) return;
     if (g.v && !have[id]) {
