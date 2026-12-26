@@ -107,7 +107,7 @@ export default async function parents(phone) {
     quiet(() => sh(`am start -n ${ID}/.Main`)); await wait(4000); shot('paused-start'); const now = front(); assert.ok(!mine(), 'in front: ' + now); assert.equal(mode(), 'NONE'); back(); paused(false); start(); await open(); await kids(true); await gotIt(); return `its window is gone ${s} s after the pin, and a start leads to ${now.slice(-70)}`;
   });
   await step('the home button leads here', async () => {
-    const before = homeApp(); await parent(); await finger('Lock and ways out'); await sheet('Lock and ways out'); await still('lock'); await leadHere(() => shot('home-question'));
+    const before = homeApp(); await parent(); await finger('Lock and ways out'); await sheet('Lock and ways out'); await still('lock'); await leadHere(() => shot('home-question'), () => shot('home-list'));
     assert.match(paused(true), /state: false/, 'Android never pauses the home screen'); await still('lock-home'); await finger('‹'); await finger('Leave for a moment'); await until(() => !mine() && /[Ll]auncher/.test(front()), 'the other home screen'); await wait(800); shot('left'); assert.equal(mode(), 'NONE');
     home(); await until(mine, 'the shelf, from the home button'); await gotIt(); return `${before} before, ${homeApp()} now`;
   });
