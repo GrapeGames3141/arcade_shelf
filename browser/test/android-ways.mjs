@@ -1,0 +1,110 @@
+// The ways out of kid mode on a real Android: whoever locks a device must always get it back. A finger that holds a volume button, over
+// a page that hangs and one that is stopped, the codes, the shelf that hangs, the computer, safe mode, and all that under the full lock too.
+// And what the lock takes from the children: the home screen and the volume.
+//   node browser/test/android.mjs app.apk ways
+import assert from 'node:assert/strict';
+import { tools } from './kid.mjs';
+import { painted } from './png.mjs';
+import { pin, PIN, press as knob, sites, type } from './sites.mjs';
+
+export default async function ways(phone) {
+  const { ID, API, Page, adb, sh, quiet, wait, until, shot, still, start, back, state, button, tap, front, calm, step } = phone;
+  const site = await sites(), reach = () => adb('reverse', `tcp:${site.port}`, `tcp:${site.port}`), t = tools(phone), reboot = () => t.reboot(reach);
+  const { LOCK, run, when, sheet, kids, press, finger, mode, mine, home, out, saved, open, locked, unlock, again, parent, press2, gotIt, settled, homeApp, holding, natives, native, tapOn, exit, enter, tryOut } = t;
+  const RIGHT = 'What would you like to do?', UNLOCK = 'Unlock this phone', AREA = 'Open the parents area', computer = 'am broadcast -n com.thearcadeshelf.app/.Free';
+  // As a computer sends it. This test itself is "root" on the device, and may do more than any parent.
+  const plain = c => sh(`su shell sh -c '${c}' 2>&1`);
+  phone.recover = async () => { phone.gone(); quiet(() => sh('settings delete system font_scale; settings put system user_rotation 0')); if (mode() !== 'LOCKED') await again().catch(() => {}); else start(); await unlock(); start(); await open(); await wait(2500); const go = button(t.PINNING + 'ok_button', '--windows'); if (go) tap(go); await wait(1500); };
+  const volume = () => Number(sh('cmd media_session volume --stream 3 --get').match(/volume is (\d+) in range/)[1]), set = n => sh('cmd media_session volume --stream 3 --set ' + n), MOST = Number(sh('cmd media_session volume --stream 3 --get').match(/range \[\d+\.\.(\d+)\]/)[1]);
+  /** The number pad is really on the screen: its keys have this colour, and nothing else has. 11 keys and the buttons below. */
+  const seen = name => { const keys = painted(shot(name), [41, 49, 42]); assert.ok(keys > 90000, `the number pad is not to be seen (${keys})`); return keys; };
+  const website = async () => { await press('document.querySelector("[data-c=site] .card")'); game = await Page.at(site.good); await game.until(`!!document.querySelector('#one')&&!!window.__shelfPlay&&document.readyState==='complete'`, 'the website', 30000); await wait(800); };
+  const hang = async page => { await page.run('(setTimeout(()=>{for(;;);},60),1)'); await wait(1500); };
+  const relock = async () => { await until(() => mode() === 'NONE' && out(), 'the home screen'); assert.equal(saved().kid.on, false); phone.gone(); start(); await open(); await kids(false); await press('document.querySelector("#lock")'); await kids(true); await gotIt(); };
+  const engine = () => quiet(() => sh('ps -A -o PID,NAME')).split('\n').filter(l => /sandboxed_process|webview_renderer/.test(l) && /webview|chrom/i.test(l)).map(l => l.trim().split(/\s+/)[0]);
+  let game;
+
+  await step('a parent sets it up, and has to try the way out before anything is locked', async () => {
+    reach(); sh('settings put secure immersive_mode_confirmations confirmed'); set(Math.round(MOST * .6)); start(); await open();
+    await press('document.querySelector("#lock")'); await sheet('Parental controls'); await run(knob('Choose a PIN')); await run(pin(PIN)); await run(pin(PIN)); await sheet('Your recovery code'); t.code = (await run('document.querySelector("#sheet .code").textContent')).replace(/\D/g, ''); await run(knob('I wrote it down')); await sheet('Parents');
+    await run(knob('Websites')); await run(type(site.good)); await run(knob('Allow')); await when('/All its pages/.test(document.querySelector("#sheet").innerText)', 'the site on the list'); await run(knob('‹')); await finger('Lock this'); await sheet('Try the way out first'); await still('try');
+    await holding(1500); await wait(700); assert.ok(!natives().get('For parents'), 'half the time is not enough'); assert.equal(saved().kid.stay, false);
+    await holding(3600, async () => { await wait(1600); shot('keep-holding'); }); await native('Now enter your PIN, then OK.'); seen('pad-trial'); await enter('1111'); assert.ok(natives().get('That is not right.'), [...natives().keys()].join(' | ')); for (const k of [...PIN, 'OK']) await tapOn(k); await sheet('Parents'); assert.equal(saved().kid.stay, true); await still('tried');
+    await finger('🔒 Lock this'); await kids(true); await gotIt(); await wait(500); await still('locked'); const { keys, vol } = saved().kid; assert.deepEqual([keys, vol], [false, Math.round(100 * Math.round(MOST * .6) / MOST)]);
+    for (const k of ['HOME', 'APP_SWITCH', 'BACK']) { sh('input keyevent ' + k); await wait(1000); assert.ok(mine(), `${k} leads to ${front()}`); } sh('cmd statusbar expand-notifications'); await wait(900); shot('no-notifications'); quiet(() => sh('am start -n com.android.settings/.Settings')); await wait(1200); assert.ok(mine(), 'in front: ' + front());
+  });
+
+  // ---------- the volume ----------
+  await step('the volume buttons do nothing, and every other change is undone', async () => {
+    const was = volume(); for (const k of ['VOLUME_UP', 'VOLUME_DOWN', 'VOLUME_MUTE']) for (let i = 0; i < 3; i++) { sh('input keyevent ' + k); await wait(150); assert.equal(volume(), was, k); } shot('buttons-off');
+    await website(); for (const k of ['VOLUME_UP', 'VOLUME_DOWN']) { sh('input keyevent ' + k); await wait(300); assert.equal(volume(), was, k + ' in a website'); } shot('buttons-off-website');
+    for (const n of [MOST, 0, 1]) { set(n); await until(() => volume() === was, `the volume from ${n} back to ${was}`, 6000); } return `${was} of ${MOST}`;
+  });
+  await step('parents can allow the buttons, up to a limit', async () => {
+    await game.run('shelfHost.postMessage(\'{"cmd":"leave"}\')'); await when('!document.hidden', 'the shelf'); await parent(); await finger('Volume and screen'); await still('volume-off'); await finger('Volume buttons'); const less = `[...document.querySelectorAll('#sheet .set')].find(r=>/Not louder/.test(r.innerText)).querySelector('button')`; for (let i = 0; i < 5; i++) await press(less, 'less'); await wait(600); await still('volume-limit');
+    const top = Math.round(MOST * .5); assert.equal(saved().kid.loud, 50); assert.equal(volume(), top, 'a parent hears the loudest'); await run('document.querySelector("#sheet").close()'); await wait(400);
+    for (let i = 0; i < MOST + 2; i++) sh('input keyevent VOLUME_UP'); await wait(300); shot('limit'); assert.equal(volume(), top, 'up to the limit'); sh('input keyevent VOLUME_DOWN'); await wait(300); assert.equal(volume(), top - 1); set(MOST); await until(() => volume() === top, 'the limit again', 6000);
+    await holding(700, undefined, 115); await wait(300); assert.equal(volume(), top); await parent(); await finger('Volume and screen'); await finger('Volume buttons'); await until(() => saved().kid.keys === false, 'the buttons are off again'); await run('document.querySelector("#sheet").close()'); return `at most ${top} of ${MOST}`;
+  });
+  await step('the screen gets as dark as parents want', async () => {
+    const light = () => quiet(() => sh('dumpsys window windows')).match(/sbrt=([\d.]+)/)?.[1]; assert.equal(light(), undefined); await parent(); await finger('Volume and screen'); for (let i = 0; i < 7; i++) await run(`[...document.querySelectorAll('#sheet .set')].find(r=>/Brightness/.test(r.innerText)).querySelector('button').click()`); await until(() => /^0\.4/.test(light() || ''), '40 %'); await run('document.querySelector("#sheet").close()'); await wait(300); assert.match(light(), /^0\.4/);
+    await parent(); await finger('Volume and screen'); for (let i = 0; i < 7; i++) await run(`[...document.querySelectorAll('#sheet .set')].find(r=>/Brightness/.test(r.innerText)).querySelectorAll('button')[1].click()`); await until(() => !light(), 'as the device has it'); await run('document.querySelector("#sheet").close()');
+  });
+
+  // ---------- the number pad of the app itself ----------
+  await step('the way out opens over a website, and closes again', async () => {
+    await website(); await exit(); seen('pad'); assert.equal((await state(game)).paused, true, 'the page stands still'); await tapOn('Back'); await until(() => !natives().get('For parents'), 'the end of the pad'); assert.ok(mine() && mode() === 'PINNED'); await exit(undefined, 115); back(); await until(() => !natives().get('For parents'), 'the back key closes it'); assert.equal(await game.run('location.hostname'), 'localhost');
+  });
+  await step('wrong PINs shut the pad for a while, but not the recovery code', async () => {
+    await exit(); for (let i = 0; i < 5; i++) await enter('1357'); const words = () => [...natives().keys()].join(' | '); assert.match(words(), /Wait 1 minute, or use the recovery code/); await enter(PIN); assert.match(words(), /Wait 1 minute/, 'now even the right PIN has to wait'); seen('pad-shut'); await enter(t.code); await native(RIGHT); shot('pad-open'); await tapOn(AREA); await when('!document.hidden', 'the shelf'); await sheet('Parents'); assert.equal(mode(), 'PINNED'); await run('document.querySelector("#sheet").close()');
+  });
+  await step('on a screen that lies on its side, and with a huge font, every key can be reached', async () => {
+    const all = async name => { const k = natives(), [w, h] = [720, 1600]; seen(name); for (const key of [...'1234567890', 'OK', 'Back']) { const n = k.get(key); assert.ok(n && n.box[3] - n.box[1] > 40, `${key} is not there`); assert.ok(n.box[0] >= 0 && n.box[1] >= 0 && n.box[2] <= Math.max(w, h) && n.box[3] <= Math.max(w, h), `${key} is outside`); } };
+    sh('settings put system accelerometer_rotation 0; settings put system user_rotation 1'); await wait(2500); await exit(); await all('pad-side'); await enter(PIN); await native(RIGHT); shot('pad-side-open'); await tapOn('Back'); sh('settings put system user_rotation 0'); await wait(1500);
+    sh('settings put system font_scale 2.0'); await wait(3000); await open(); await wait(1000); if (button(t.PINNING + 'ok_button', '--windows')) await gotIt(); await exit(); shot('pad-huge'); for (const k of [...PIN, 'OK']) await tapOn(k); await native(RIGHT); shot('pad-huge-open'); await tapOn('Back'); sh('settings put system font_scale 1.0'); await wait(3000); await open(); if (button(t.PINNING + 'ok_button', '--windows')) await gotIt();
+  });
+  await step('out of a page that hangs, back to the home screen, and locked again with one tap', async () => {
+    await website(); await hang(game); await exit(); seen('pad-hanging'); await enter(PIN); await native(RIGHT); shot('unlock'); await tapOn(UNLOCK); await until(() => mode() === 'NONE' && out(), 'the home screen'); shot('unlocked'); home(); await wait(1000); assert.ok(out()); await relock(); await still('locked-again');
+  });
+  await step('out of a web engine that is stopped completely', async () => {
+    await website(); const all = engine(); assert.ok(all.length, 'no web engine found'); sh('kill -STOP ' + all.join(' ')); await wait(1000); const at = Date.now();
+    try { await exit(async () => { await wait(1500); shot('stopped-holding'); }); seen('pad-stopped'); await enter(PIN); await native(RIGHT); await tapOn(UNLOCK); await until(() => mode() === 'NONE' && out(), 'the home screen'); } finally { quiet(() => sh('kill -CONT ' + all.join(' '))); }
+    await relock(); return `${all.length} processes stopped, out after ${Math.round((Date.now() - at) / 1000)} s with the lock again`;
+  });
+  await step('a shelf that hangs says so, and leads to the pad and to a new shelf', async () => {
+    await hang(phone.lib); back(); await native('There is no answer.'); shot('no-answer'); await press2('android:id/button3', '“For parents”'); await native('For parents'); seen('pad-hanging-shelf'); await enter(PIN); await native(RIGHT); await tapOn(AREA); await native('There is no answer.'); await press2('android:id/button2', '“Open the shelf again”'); phone.gone(); await open(); await kids(true); assert.equal(mode(), 'PINNED'); await still('new-shelf');
+  });
+
+  // ---------- without any code ----------
+  await step('a computer frees the device, and no app can', async () => {
+    const other = quiet(() => sh('pm list packages -U com.android.providers.calendar')).match(/uid:(\d+)/)?.[1]; if (other) { const said = quiet(() => sh(`su ${other} ${computer} 2>&1`)); await wait(1000); assert.ok(mine() && mode() === 'PINNED' && saved().kid.on, 'another app has ended the lock: ' + said); }
+    await parent(); await finger('Lock and ways out'); await finger('Home button leads here'); await press2('Arcade Shelf'); await wait(700); await press2('android:id/button1', '“Set as default”'); await until(() => homeApp().includes(ID), 'the new home screen'); await gotIt();
+    const said = plain(computer); assert.match(said, /Free\. Kid mode is off/, said); await until(() => mode() === 'NONE' && out(), 'the home screen'); await until(() => !homeApp().includes(ID), 'the old home screen'); shot('free'); const { on, pin: code, rescue, stay } = saved().kid; assert.deepEqual([on, code, rescue, stay], [false, null, null, false]); home(); await wait(1000); assert.ok(out()); return said.split('\n').pop().slice(0, 100);
+  });
+  const prepare = async firm => {
+    phone.gone(); start(); await open(); await press('document.querySelector("#lock")'); await sheet('Parental controls'); await run(knob('Choose a PIN')); await run(pin(PIN)); await run(pin(PIN)); await run(knob('I wrote it down')); await sheet('Parents'); await finger('Lock this'); await finger('🔒 Lock this'); await kids(true); if (!firm) await gotIt();
+  };
+  await step('safe mode leads to the other home screen, and the lock is back afterwards', async () => {
+    await prepare(); await parent(); await finger('Lock and ways out'); await finger('Home button leads here'); await press2('Arcade Shelf'); await wait(700); await press2('android:id/button1', '“Set as default”'); await until(() => homeApp().includes(ID), 'the new home screen'); await gotIt(); await run('document.querySelector("#sheet").close()'); await wait(1500);
+    sh('setprop persist.sys.safemode 1'); await reboot(); assert.equal(sh('getprop ro.sys.safemode'), '1', 'this is not safe mode'); await until(out, 'the other home screen', 120000); await settled(); await until(out, 'the other home screen', 60000); shot('safe-mode'); assert.equal(mode(), 'NONE'); assert.equal(quiet(() => sh('pidof ' + ID)), '', 'the app runs'); quiet(() => sh('am start -n com.android.settings/.Settings')); await wait(3000); assert.ok(/settings/i.test(front()), front()); shot('safe-mode-settings');
+    await reboot(); await until(() => out() || mine(), 'a home screen', 120000); await settled(); const now = homeApp(); if (!mine()) start(); await open(); await kids(true); await gotIt(); return `afterwards the home button leads to ${now}`;
+  });
+
+  // ---------- the full lock ----------
+  await step('under the full lock the pad opens too, and the codes work', async () => {
+    const said = sh(`dpm set-device-owner ${ID}/.Guard 2>&1`); assert.match(said, /Success/, said); home(); await until(() => mode() === 'LOCKED', 'the full lock', 40000); await again(); await until(() => mode() === 'LOCKED', 'the full lock after a start'); const was = volume(); sh('input keyevent VOLUME_UP'); await wait(300); assert.equal(volume(), was);
+    await hang(phone.lib); await exit(); seen('pad-full-lock'); await enter(PIN); await native(RIGHT); await tapOn(UNLOCK); await until(() => mode() === 'NONE' && out(), 'the home screen'); shot('full-lock-free'); phone.gone(); start(); await open(); await press('document.querySelector("#lock")'); await kids(true); await until(() => mode() === 'LOCKED', 'the full lock again');
+  });
+  await step('a computer that the device does not know yet can ask to be let in', async () => {
+    plain('am start -n com.android.settings/.Settings'); await wait(1500); assert.ok(!/settings\.Settings/.test(front()), 'the settings opened'); if (!mine()) back();
+    plain(`am start -n com.android.systemui/.usb.UsbDebuggingActivity --es key test --es fingerprints AA:BB:CC`); await until(() => /UsbDebugging/.test(front()), 'the question of Android', 20000); await wait(1200); shot('computer-asks'); back(); await until(mine, 'the app again'); assert.equal(mode(), 'LOCKED');
+  });
+  await step('the full lock allows no safe mode', async () => {
+    sh('setprop persist.sys.safemode 1'); await reboot(); assert.notEqual(sh('getprop ro.sys.safemode'), '1', 'safe mode'); await until(() => mine() && mode() === 'LOCKED', 'the full lock', 120000); await settled(); await open(); await kids(true); assert.equal(mode(), 'LOCKED'); await exit(); await tapOn('Back');
+  });
+  await step('a computer ends the full lock too', async () => {
+    const said = plain(computer); assert.match(said, /Free\. Kid mode is off/, said); await until(() => mode() === 'NONE' && out(), 'the home screen'); await until(() => !quiet(() => sh('dumpsys device_policy | grep -A3 "Device Owner"')).includes(ID), 'the end of the full lock'); shot('all-free'); quiet(() => sh('am start -n com.android.settings/.Settings')); await wait(2000); assert.ok(/settings/i.test(front()), front());
+    phone.gone(); start(); await open(); await kids(false); await still('fresh'); assert.ok(saved().kid.allow.length > 3, 'the games that parents have allowed are still on the list');
+  });
+  site.close();
+}

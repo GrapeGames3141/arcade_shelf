@@ -362,12 +362,13 @@ final class Store {
 
     // ---------- settings ----------
 
-    JSONObject state() {
-        byte[] b = bytes(new File(files, "state.json"));
+    /** The settings of the shelf, those of parents included. Not a part of the rest here, because the ways out need them on their own (Guard.release). */
+    static JSONObject state(Context c) {
+        byte[] b = bytes(new File(c.getFilesDir(), "state.json"));
         try { return b == null ? null : new JSONObject(text(b)); } catch (JSONException e) { return null; }
     }
 
-    void state(JSONObject lib) { write(new File(files, "state.json"), lib.toString().getBytes(StandardCharsets.UTF_8)); }
+    static void state(Context c, JSONObject lib) { write(new File(c.getFilesDir(), "state.json"), lib.toString().getBytes(StandardCharsets.UTF_8)); }
 
     /** Pictures nobody has looked at for three months. */
     void tidy() {
@@ -419,7 +420,9 @@ final class Store {
         try { return MessageDigest.getInstance("SHA-256"); } catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
 
-    private static String hash(String s) { return hex(sha().digest(s.getBytes(StandardCharsets.UTF_8))).substring(0, 40); }
+    static String sha(String s) { return hex(sha().digest(s.getBytes(StandardCharsets.UTF_8))); }
+
+    private static String hash(String s) { return sha(s).substring(0, 40); }
 
     private static String hex(byte[] b) {
         StringBuilder s = new StringBuilder(b.length * 2);

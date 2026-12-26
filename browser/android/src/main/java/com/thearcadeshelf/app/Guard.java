@@ -20,13 +20,21 @@ import android.os.SystemClock;
 import android.os.UserManager;
 import android.provider.Settings;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
 /**
  * Holds the device in this app, in three steps that parents choose (browser/README.md, "Parental controls"):
  * Android's own screen pinning (Main.stay), this app as the home screen (Home), and the full lock of a device that was
  * handed to this app with a computer. Android calls that a "device owner", and this class is the receiver it asks for.
+ * It also knows a parent and lets go of the device without any page (Exit, Free).
  */
 public final class Guard extends DeviceAdminReceiver {
-    private static final String KID = "kid", LAUNCHER = "launcher", STARTS = "starts", LAST = "last", BOOT = "boot", TASK = "task";
+    private static final String KID = "kid", LAUNCHER = "launcher", STARTS = "starts", LAST = "last", BOOT = "boot", TASK = "task", TRIES = "tries", WAIT = "wait", TRIED = "tried", POWER = "power";
+    /** Under the full lock, the part of Android that asks "Allow USB debugging?" must be able to do so: a parent who has lost the codes may need a computer that the device does not know yet. */
+    private static final String SYSTEM = "com.android.systemui";
+    private static final int[] PAUSES = { 0, 0, 0, 0, 0, 1, 2, 5, 10, 15 };                                       // minutes after so many wrong PINs in a row, as in parents.js
     private static final String[] RULES = { UserManager.DISALLOW_SAFE_BOOT, UserManager.DISALLOW_ADD_USER };     // never "no factory reset": that is the last way out
 
     private static SharedPreferences notes(Context c) { return c.getSharedPreferences("guard", Context.MODE_PRIVATE); }
@@ -99,8 +107,8 @@ public final class Guard extends DeviceAdminReceiver {
         if (!owner(c)) return;
         DevicePolicyManager d = c.getSystemService(DevicePolicyManager.class);
         ComponentName me = me(c);
-        d.setLockTaskPackages(me, on ? new String[] { c.getPackageName() } : new String[0]);
-        if (Build.VERSION.SDK_INT >= 28) d.setLockTaskFeatures(me, DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO | DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS);
+        d.setLockTaskPackages(me, on ? new String[] { c.getPackageName(), SYSTEM } : new String[0]);
+        features(c);
         for (String rule : RULES) if (on) d.addUserRestriction(me, rule); else d.clearUserRestriction(me, rule);
         d.clearPackagePersistentPreferredActivities(me, c.getPackageName());
         if (!on) { if (!isHome(c)) offerHome(c, false); return; }
@@ -118,7 +126,18 @@ public final class Guard extends DeviceAdminReceiver {
     static void guest(Context c, Intent i) {
         if (!owner(c)) return;
         String it = i == null ? null : i.getComponent() != null ? i.getComponent().getPackageName() : i.getPackage();
-        c.getSystemService(DevicePolicyManager.class).setLockTaskPackages(me(c), it == null ? new String[] { c.getPackageName() } : new String[] { c.getPackageName(), it });
+        c.getSystemService(DevicePolicyManager.class).setLockTaskPackages(me(c), it == null ? new String[] { c.getPackageName(), SYSTEM } : new String[] { c.getPackageName(), SYSTEM, it });
+    }
+
+    /** Under the full lock, parents can also take the menu of the power button away. */
+    static void power(Context c, boolean menu) {
+        if (notes(c).getBoolean(POWER, true) == menu) return;
+        notes(c).edit().putBoolean(POWER, menu).apply();
+        features(c);
+    }
+
+    private static void features(Context c) {
+        if (Build.VERSION.SDK_INT >= 28 && owner(c)) c.getSystemService(DevicePolicyManager.class).setLockTaskFeatures(me(c), DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO | (notes(c).getBoolean(POWER, true) ? DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS : 0));
     }
 
     /** Give the device back. Only a computer can hand it over again. */
@@ -128,6 +147,51 @@ public final class Guard extends DeviceAdminReceiver {
         offerHome(c, false);
         c.getSystemService(DevicePolicyManager.class).clearDeviceOwnerApp(c.getPackageName());
     }
+
+    // ---------- the ways out ----------
+
+    /**
+     * The PIN or the recovery code, as the shelf keeps them. -1: right. 0: wrong. Else the minutes to wait, which hold for the PIN only:
+     * a child who tries PINs must not be able to keep a parent out. For the same reason this counts apart from the shelf.
+     */
+    static int check(Context c, JSONObject kid, String code) {
+        SharedPreferences p = notes(c);
+        long now = System.currentTimeMillis(), wait = Math.min(p.getLong(WAIT, 0) - now, 900_000);
+        boolean none = kid == null || kid.isNull("pin"), right = none || fits(kid, "rescue", code) || wait <= 0 && fits(kid, "pin", code);
+        if (right) { p.edit().remove(TRIES).remove(WAIT).apply(); return -1; }
+        if (wait > 0) return (int) ((wait + 59_999) / 60_000);
+        int n = p.getInt(TRIES, 0) + 1, pause = PAUSES[Math.min(PAUSES.length - 1, n)];
+        p.edit().putInt(TRIES, n).putLong(WAIT, now + pause * 60_000L).apply();
+        return pause;
+    }
+
+    private static boolean fits(JSONObject kid, String what, String code) {
+        JSONObject lock = kid.optJSONObject(what);
+        return lock != null && Store.sha(lock.optString("salt") + ":" + code).equals(lock.optString("hash"));
+    }
+
+    /**
+     * Kid mode ends and nothing holds the device any more, whatever the pages are doing. "all": also forget the PIN and give
+     * back the full lock, for a parent who has lost both codes.
+     */
+    static void release(Context c, boolean all) {
+        JSONObject lib = Store.state(c), k = lib == null ? null : lib.optJSONObject("kid");
+        if (k != null) try {
+            k.put("on", false).put("shut", false);
+            if (all) k.put("pin", JSONObject.NULL).put("rescue", JSONObject.NULL).put("tries", 0).put("wait", 0).put("ways", new JSONArray()).put("stay", false);
+            Store.state(c, lib);
+        } catch (JSONException e) { throw new IllegalStateException(e); }
+        kid(c, false);
+        hold(c, false);
+        if (!all) return;
+        notes(c).edit().remove(TRIES).remove(WAIT).apply();
+        free(c);
+        offerHome(c, false);
+    }
+
+    /** Has a parent tried on this device how to get out? 1: yes. 2: it has no volume buttons for that. Not kept with the settings, because those can move to another device. */
+    static int tried(Context c) { return notes(c).getInt(TRIED, 0); }
+    static void tried(Context c, int how) { notes(c).edit().putInt(TRIED, how).apply(); }
 
     // ---------- other ways to know a parent ----------
 

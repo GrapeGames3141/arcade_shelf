@@ -1,11 +1,11 @@
 // The real app on a real Android (an emulator in the workflow, or a phone with USB debugging): real taps, the back key, real packs
-// from the site, no internet, crashes.    node browser/test/android.mjs app.apk [every part/of | often starts/returns | parents | upto 'name of a step']
+// from the site, no internet, crashes.    node browser/test/android.mjs app.apk [every part/of | often starts/returns | parents | ways | upto 'name of a step']
 // Pictures of every step land in the folder "shots".
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { pin, PIN, press as knob } from './sites.mjs';
-const [apk, every, share] = process.argv.slice(2), ID = 'com.thearcadeshelf.app', PORT = 9333, long = every === 'every' || every === 'often', PATIENCE = long ? 60000 : 15000;
+const [apk, every, share] = process.argv.slice(2), ID = 'com.thearcadeshelf.app', PORT = 9333, long = every === 'every' || every === 'often', kid = every === 'parents' || every === 'ways', PATIENCE = long ? 60000 : 15000;
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1e8 }).trim(), sh = c => adb('shell', c), quiet = f => { try { return f(); } catch (_) { return ''; } };
 const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, what, ms = 20000) => { const end = Date.now() + ms; let look = Date.now() + 3000; for (let last; ;) { try { last = await f(); if (last) return last; } catch (e) { last = e.message; } if (Date.now() > end) throw new Error(`waited for ${what} (${String(last).slice(0, 200)})`); if (Date.now() > look) { calm(); look = Date.now() + 3000; } await wait(200); } };
 mkdirSync('shots', { recursive: true });
@@ -67,7 +67,7 @@ function alive(name) {
   }
   pid = now;
 }
-async function step(name, f) { const t = Date.now(); try { const say = await f(); row = 0; results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('android.mjs'))?.trim() || ''}`); quiet(() => writeFileSync(`shots/log-BAD-${name.replace(/\W+/g, '-')}.txt`, sh('logcat -b all -d -t 9000'))); if (recover) { await recover().catch(e => console.log('     and then: ' + e.message)); } else if (/page is gone/.test(e.message) && !long) { evidence(name); lib = await Page.at(APP).catch(() => lib); } if (bad > 4 && !long && every !== 'parents' || ++row > 5) { console.log('That is enough.'); process.exit(1); } } alive(name); if (every === 'upto' && name === share) { console.log(`${bad} bad`); process.exit(bad ? 1 : 0); } }
+async function step(name, f) { const t = Date.now(); try { const say = await f(); row = 0; results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('android.mjs'))?.trim() || ''}`); quiet(() => writeFileSync(`shots/log-BAD-${name.replace(/\W+/g, '-')}.txt`, sh('logcat -b all -d -t 9000'))); if (recover) { await recover().catch(e => console.log('     and then: ' + e.message)); } else if (/page is gone/.test(e.message) && !long) { evidence(name); lib = await Page.at(APP).catch(() => lib); } if (bad > 4 && !long && !kid || ++row > 5) { console.log('That is enough.'); process.exit(1); } } alive(name); if (every === 'upto' && name === share) { console.log(`${bad} bad`); process.exit(bad ? 1 : 0); } }
 
 console.log(`Android ${sh('getprop ro.build.version.release')} (API ${sh('getprop ro.build.version.sdk')}), web engine ${quiet(() => sh('dumpsys webviewupdate')).match(/Current WebView package[^)]*\)?/)?.[0] || '?'}, patience ${sh('getprop ro.hw_timeout_multiplier') || 1}`);
 quiet(() => adb('uninstall', ID)); adb('install', apk); quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); quiet(() => sh('logcat -b all -c'));
@@ -110,9 +110,9 @@ const done = () => {
   const crash = quiet(() => sh('logcat -d')).match(/FATAL EXCEPTION[\s\S]{0,1500}/g) || []; for (const c of crash) if (c.includes(ID)) { bad++; console.log('BAD  the app itself crashed:\n' + c); }
   console.log(bad ? `${bad} bad` : `all ${results.length} fine`); process.exit(bad ? 1 : 0);
 };
-if (every === 'parents') {
-  const { default: parents } = await import('./android-parents.mjs');
-  await parents({ ID, APP, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get nagged() { return nagged; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
+if (kid) {
+  const { default: round } = await import(`./android-${every}.mjs`);
+  await round({ ID, APP, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get nagged() { return nagged; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
 }
 start();
 if (API < 33) {          // the web engine of an old emulator image never gets updates

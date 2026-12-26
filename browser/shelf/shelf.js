@@ -52,7 +52,7 @@
   function stopAll() { for (const [id, j] of [...jobs]) if (!busy.has(id) && !j.first) jobs.delete(id); batch = null; deviceBar(); draw(); }
   function finish(j) {
     jobs.delete(j.id); busy.delete(j.id);
-    if (batch) { batch.done++; batch.got += j.of; if (!jobs.size) { const b = batch; batch = null; toast(b.failed ? `${count(b.failed, 'game')} could not be saved. Try again later.` : 'Done. These games now work without internet.'); } }
+    if (batch) { batch.done++; batch.got += j.of; if (!jobs.size) { const b = batch; batch = null; if (!lib.kid.on) toast(b.failed ? `${count(b.failed, 'game')} could not be saved. Try again later.` : 'Done. These games now work without internet.'); } }
     pump();
   }
   // A few games load a font or a library from another site. Keep those too, so they work without internet.
@@ -113,7 +113,7 @@
     if (!ready) return;
     const kid = lib.kid.on, all = games().filter(allowed).sort(newest), at = document.activeElement?.closest('#grid') ? document.activeElement.dataset.id : '', box = $('#grid'), stop = parents.stop();
     document.body.classList.toggle('kids', kid);
-    $('#settings').hidden = $('#search-box').hidden = kid; $('#parents').hidden = !kid; left();
+    $('#settings').hidden = $('#search-box').hidden = $('#lock').hidden = kid; $('#lock span').textContent = parents.lockWord(); $('#parents').hidden = !kid; left();
     const plain = (c, title, some) => { const s = make('section', 'shelf', make('div', 'head', make('h2', '', title)), make('div', 'grid', ...some.map(g => card(g)))); s.dataset.c = c; return s; };
     if (stop) {                                                 // the time is up, or a parent has locked the shelf
       $('#none').hidden = $('#device').hidden = $('#chips').hidden = true; $('#hero').hidden = false; swap($('#notes')); swap($('#hero'), stop);
@@ -287,9 +287,10 @@
 
   // ---------- small things ----------
   let toastTimer = 0;
-  function toast(text) { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3800); }
+  function toast(text, ms = 3800) { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms); }
   $('#settings').addEventListener('click', settings);
   $('#parents').addEventListener('click', () => parents.open());
+  $('#lock').addEventListener('click', parents.lockNow);
   $('#search').addEventListener('input', e => { words = e.target.value.trim().toLowerCase(); if (words) filter = 'all'; draw(); });
   enter($('#search'), () => { const hit = words && $('#grid .card'); if (hit) hit.focus({ preventScroll: true }); else $('#search').blur(); });     // the keyboard goes and the games are in view
   $('#clear').addEventListener('click', () => pickKind('all'));
@@ -380,7 +381,7 @@
     pref(m) { if (m.key in lib.set) { lib.set[m.key] = m.value; save(); } },
     ended() { live = null; draw(); },
     backkey: back,
-    tick: parents.tick, hold: parents.held, unlocked: parents.unlocked, blocked: parents.blocked, ask: parents.ask, about: parents.about,
+    tick: parents.tick, hold: parents.held, tried: parents.tried, released: parents.released, area: parents.area, unlocked: parents.unlocked, blocked: parents.blocked, ask: parents.ask, about: parents.about,
     shared(m) { const u = String(m.text || '').match(/https?:\/\/\S+/); if (u && !lib.kid.on) addWeb(u[0]); },
     toast(m) { toast(m.text); },
   };
