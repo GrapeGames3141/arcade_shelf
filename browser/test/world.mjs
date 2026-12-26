@@ -8,6 +8,11 @@ const KNOWN = { 'evil.example': { bad: 'a' }, 'sly.example': { bad: 'c' }, 'grow
 /** The links on the page of the search engine that lead nowhere for kids, and what the notice says. A parent is only kept from the first four. */
 export const STAYS = { evil: 'This site is dangerous', sly: 'This site is dangerous', turn: 'This site is dangerous', form: 'This site is dangerous', grown: 'Not for children', ads: 'That was an advertisement', tiktok: 'Social media is closed', youtube: 'Videos are closed', croxyproxy: 'This page hides where it leads' };
 
+/** The other search engines for kids, and where they may lead. What their pages say decides, if they do not take the computer of the test for a robot. */
+export const OTHERS = { DuckDuckGo: /^https:\/\/noai\.duckduckgo\.com\//, Google: /^https:\/\/www\.google\.com\//, Bing: /^https:\/\/www\.bing\.com\// };
+/** For such a page: is this a search, how safe is it, and what on it comes from an AI? */
+export const reads = `(()=>{const t=document.body?document.body.innerText:'',all=r=>[...new Set((t.match(r)||[]).map(x=>x.trim().toLowerCase()))].join(', ');return {robot:/unusual traffic|captcha|not a robot|are you human|solve the challenge|one last step/i.test(t)||/\\/sorry\\//.test(location.pathname),found:/volcan/i.test(t),safe:all(/safe ?search:? ?\\w+/gi),ai:all(/search assist|duck\\.ai|ai overview|ai mode|copilot( search)?/gi),words:t.length}})()`;
+
 export async function world() {
   const n = await names(name => KNOWN[name], ['127.0.0.1']), asked = [];                       // everything that was asked for, like "owls.example/page"
   const server = createServer((q, a) => {

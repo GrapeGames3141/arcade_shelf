@@ -21,7 +21,7 @@
 (() => {
   'use strict';
   if (window.__shelfPlay) return;
-  const cfg = Object.assign({ name: '', kind: 'desktop', sharp: 'auto', fps: false, keys: [], move: 1, pad: false, kids: false, hz: 60, rate: 0, tip: false, own: true, only: null, known: null, words: {}, site: '', search: false }, window.__shelfCfg || {});
+  const cfg = Object.assign({ name: '', kind: 'desktop', sharp: 'auto', fps: false, keys: [], move: 1, pad: false, kids: false, hz: 60, rate: 0, tip: false, own: true, only: null, known: null, words: {}, site: '', search: false, chats: [] }, window.__shelfCfg || {});
   try { delete window.__shelfCfg; } catch (_) { /* not important */ }
 
   // ---------- kids on websites ----------
@@ -224,7 +224,7 @@
 .fps{position:absolute;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));padding:3px 9px;border-radius:9px;background:#000b;font:600 12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:#d8f56b}
 .tip{position:absolute;left:50%;bottom:7%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 28px);padding:10px 18px;border-radius:22px;text-align:center;background:#121713e6;box-shadow:0 6px 24px #0009;font-weight:600;font-size:14px;transition:opacity .4s}
 .dot{position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;border:3px solid #d8f56b;box-shadow:0 0 0 2px #000a;background:radial-gradient(#0000 7.5px,#000a 8.5px)}
-.back{position:absolute;inset:0;display:grid;place-items:center;background:#0a0d0bcc;pointer-events:auto;touch-action:none;padding:14px;overflow:auto}
+.back{position:absolute;inset:0;display:grid;place-items:center;background:#0a0d0bcc;pointer-events:auto;touch-action:none;padding:14px;overflow:auto}.back.full{background:#0a0d0b}
 .card{width:min(400px,100%);padding:20px;border-radius:22px;background:linear-gradient(#ffffff1c,#ffffff1c) top/100% 1px no-repeat,linear-gradient(#232b25,#171d18);box-shadow:0 24px 60px #000c}
 @media (max-height:470px){.card{width:min(660px,100%);padding:14px;columns:2;column-gap:12px}.card>*{break-inside:avoid}.card h2{font-size:18px!important}.card button{min-height:42px;margin-bottom:7px}}
 .card .bad{color:#ff9d85}.card h2{margin:0 0 2px;font:800 21px/1.2 inherit;font-size:21px;font-weight:800;letter-spacing:-.02em}.card p{margin:0 0 14px;font-size:13px;color:#a8b1a4}
@@ -277,14 +277,14 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
       b.append(item.text); if (item.value) { const v = document.createElement('b'); v.textContent = item.value; b.append(v); }
       card.append(b);
     });
-    el.back.replaceChildren(card);
+    el.back.replaceChildren(card); el.back.classList.toggle('full', !!(notice && notice.full));
   }
   function openMenu() {
     if (open) return; layer(); open = true; pick = 0; pause(); letGo();
     try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) { /* fine */ }
     draw(); el.back.hidden = false; el.tip.hidden = true; front();
   }
-  function close() { if (!open) return; open = false; notice = null; el.back.hidden = true; resume(); }
+  function close() { if (!open) return; const { then } = notice || {}; open = false; notice = null; el.back.hidden = true; resume(); if (then) then(); }
   const OK = { text: 'OK', main: true, go: () => close() };
   function say(title, text, ...items) { notice = { title, text, items: [OK, ...items] }; pick = 0; if (open) draw(); else openMenu(); return true; }
   const toParent = (text, more) => ({ text, go() { sleep(); notice = null; tell({ cmd: 'ask', ...more }); } });
@@ -294,6 +294,12 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
     const [title, text] = cfg.words[why || 'list'] || ['Not on your list', 'This page is on %s. A parent has to allow it first.'];
     say(title, text.replace('%s', () => host), ...(why === 'ad' ? [] : [why === 'net' ? { text: 'Try again', go() { close(); location.href = url; } } : toParent(cfg.kids ? 'Ask a parent' : 'Open it anyway')]));
     if (why === 'bad') { notice.bad = true; draw(); } return true;
+  }
+  /** A chat with a computer, at the address of a search engine (CHATS in web.js). It stays behind a wall, and "OK" leads back to the search. */
+  const chats = (cfg.kids && !cfg.own && cfg.chats || []).map(c => new RegExp(c)); let left = -1e9;
+  function chat() {
+    if (open || !document.documentElement || now() - left < 4000 || !chats.some(c => c.test(location.href))) return;
+    say(...cfg.words.chat); Object.assign(notice, { full: true, then() { left = now(); if (history.length > 1) history.back(); else leave(); } }); draw();
   }
   const hold = () => say('Keep that to yourself', `Passwords, phone numbers and addresses are secret. ${short(location.hostname)} gets them only if a parent allows it.`, toParent('Ask a parent', { here: true }));
   const act = i => { const item = items[i]; if (!item) return; pick = i; item.go(); if (open) draw(); };
@@ -459,6 +465,8 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
   /** WebKit: the gate has not let a part through, so nothing of ours is in it. An empty page that says why takes its place. */
   function part(url, why) { if (!FOR_GOOD.test(why)) for (const f of document.querySelectorAll('iframe')) if (f.src === url) f.contentWindow.location.replace('about:blank#' + PART + url); }
   guard(hold);
+  // Such a page can also begin without being loaded, so it is looked at again and again.
+  if (chats.length) { chat(); setI(chat, 400); if (!document.documentElement) new MutationObserver((_, me) => { me.disconnect(); chat(); }).observe(document, { childList: true }); }
   window.__shelfPlay = Object.freeze({
     menu: toggle, sleep, wake() { resume(); return true; }, tip, blocked, part,
     state: () => ({ open, says: notice ? notice.title : '', paused, cap, shown: shown(), real: real(), speed: speed(), tuned: tuning.log.slice(), sharp: cfg.sharp, frames: steps, asks }),

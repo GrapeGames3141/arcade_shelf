@@ -101,7 +101,7 @@ const tests = {
     n.asked.length = 0; let t = Date.now(); const all = await Promise.all(Array.from({ length: 160 }, (_, i) => tunnel(port, `many${i % 20}.example:443`))); assert.ok(all.every(a => /secret/.test(a))); assert.ok(Date.now() - t < 6000, `${Date.now() - t} ms`); assert.equal(n.asked.length, 60);
     // Other rules: what is still open under the old ones ends.
     const ends = new Promise(ok => { const s = connect(port, '127.0.0.1', () => s.write('CONNECT good.example:443 HTTP/1.1\r\n\r\n')); s.once('data', d => { assert.match(String(d), / 200 /); s.on('close', () => ok(true)); s.resume(); g.rules(true, ['mine.example'], { ...g0, no: { ...g0.no, never: ['good.example'] } }); }); s.on('error', () => {}); });
-    assert.ok(await Promise.race([ends, wait(5000).then(() => false)])); assert.equal(code(await tunnel(port, 'good.example:443')), 403); await g.rules(true, ['mine.example'], { ...g0, plain: true, home: true }); assert.match(await plain('http://good.example/a'), /you asked for GET \/a/); assert.equal(await plain('http://gone.example/a'), ''); assert.equal(code(await tunnel(port, 'home.example:443')), 200, 'only for tests');
+    assert.ok(await Promise.race([ends, wait(5000).then(() => false)])); assert.equal(code(await tunnel(port, 'good.example:443')), 403); await g.rules(true, ['mine.example'], { ...g0, plain: true, home: true }); assert.match(await plain('http://good.example/a'), /you asked for GET \/a/); assert.equal(await plain('http://gone.example:1/a'), '', 'nobody is there'); assert.equal(code(await tunnel(port, 'home.example:443')), 200, 'only for tests');
   },
 };
 
@@ -117,6 +117,8 @@ const real = {
     // Kiddle needs two files from www.google.com, and gets them from where the safe search is.
     if (process.env.HTTPS_PROXY) { console.log('     safe search is not tested here: this network has a proxy of its own'); return; }
     for (const path of ['generate_204', 'cse/static/style/look/v6/default.css']) assert.match(await get('https://www.google.com/' + path), /\n20[04]$/, path); assert.match(g.dials.join('\n'), /forcesafesearch\.google\.com 216\.239\.38\.\d+ 443/); await get('https://www.youtube.com/'); assert.match(g.dials.at(-1), /^restrict\.youtube\.com/);
+    // "kp=1" is the strict setting of DuckDuckGo. At the address for schools its page has it by itself, with and without AI. It may take a test for a robot.
+    for (const host of ['duckduckgo.com', 'noai.duckduckgo.com']) { const page = await get(`https://${host}/?q=volcano`); assert.match(g.dials.at(-1), /^safe\.duckduckgo\.com/); if (/\n200$/.test(page)) assert.match(page, /kp=1/, host); console.log(`     ${host}: ${page.slice(-3)}, ${page.length} letters`); }
   },
 };
 

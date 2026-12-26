@@ -104,6 +104,17 @@ struct App {
     first: Option<String>,
 }
 
+/// Until version 1.2, pages from other sites lived beside the games of the shelf. Now they have an engine of their own, with the gate in
+/// front of it, and what they have saved moves along once.
+#[cfg(windows)]
+fn move_saves(dir: &std::path::Path) {
+    let (old, new) = (dir.join("web").join("EBWebView"), dir.join("web-other").join("EBWebView"));
+    if old.join("WV2Profile_web").exists() && !new.exists() && std::fs::create_dir_all(&new).is_ok() {
+        let _ = std::fs::copy(old.join("Local State"), new.join("Local State"));
+        let _ = std::fs::rename(old.join("WV2Profile_web"), new.join("WV2Profile_web"));
+    }
+}
+
 fn main() {
     if std::env::var_os("SHELF_TEST").is_some_and(|what| what == "gate") {
         return gate::test();
@@ -116,6 +127,8 @@ fn main() {
         come_to_front();
         return;
     }
+    #[cfg(windows)]
+    move_saves(&dir);
     let events = EventLoopBuilder::<Say>::with_user_event().build();
     #[cfg(target_os = "linux")]
     if too_old() {

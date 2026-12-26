@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { tools } from './kid.mjs';
 import { pin, PIN, press as knob } from './sites.mjs';
-import { STAYS, world } from './world.mjs';
+import { OTHERS, reads, STAYS, world } from './world.mjs';
 
 export default async function web(phone) {
   const { Page, adb, sh, quiet, wait, until, shot, still, start, back, state, touch, keys } = phone, w = await world(), t = tools(phone), { run, when, sheet, kids, press, finger, mine, saved, open, again, parent } = t;
@@ -104,6 +104,14 @@ export default async function web(phone) {
     await real('spaceplace.nasa.gov', 'https://spaceplace.nasa.gov/'); await wait(3000); shot('nasa'); assert.match(await game.run('document.title'), /NASA/i); await game.run(`(location.href='http://example.com/',1)`); await on('https://example.com/', 'example.com, with https although nobody has typed that');
     // An address that is built into every web engine for tests like this one. Without Google's services on the device it may do nothing.
     const before = await game.run('location.href'); await game.send('Page.navigate', { url: 'chrome://safe-browsing/match?type=malware' }).catch(() => {}); await wait(4000); shot('safe-browsing'); const now = await state(game).catch(() => null), visible = await run('!document.hidden'); return `${before} → ${now ? now.says || 'nothing' : 'no page'}, ${visible ? 'the shelf: ' + (await run('document.querySelector("#sheet").innerText.slice(0,80)')) : 'the page'}`;
+  });
+  await step('the other search engines, made safe for kids', async () => {
+    const all = []; for (const [name, site] of Object.entries(OTHERS)) {
+      await away(); await parent(); await finger('Websites and search'); await sheet('Websites and search'); await run(knob(name)); await until(() => saved().gate.ok.some(h => h.includes(name.toLowerCase())), 'the rules'); if (name === 'Google') await still('level-google'); await real('volcano', site); await wait(4000); shot('kids-' + name.toLowerCase());
+      const r = await game.run(reads); all.push(`${name}: ${JSON.stringify(r)}`); if (r.robot || !r.found) continue; if (name === 'DuckDuckGo') { assert.match(r.safe, /strict/, all.at(-1)); assert.equal(r.ai, '', all.at(-1)); }
+      const chat = { DuckDuckGo: '/?q=volcano&ia=chat', Google: '/search?q=volcano&udm=50', Bing: '/copilotsearch?q=volcano' }[name]; await game.run(`(location.href='${chat}',1)`); await says('AI chats are closed'); await wait(600); shot('no-chat-' + name.toLowerCase()); enter(); await until(async () => !(await state(game).catch(() => ({ says: 1 }))).says, 'the results again', 20000);
+    }
+    return all.join(' · ');
   });
   await step('without kid mode only what is dangerous is closed', async () => {
     await again(); await parent(); await finger('Kid mode'); await kids(false); await until(() => saved().gate.reach === 3, 'the rules'); await run('document.querySelector("#sheet").close()'); await search('malware.testcategory.com'); enter(); await sheet('This site is dangerous'); await still('parent-dangerous'); await run(knob('OK'));

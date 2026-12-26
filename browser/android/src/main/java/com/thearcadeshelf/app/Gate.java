@@ -43,7 +43,7 @@ import javax.net.ssl.SSLSocketFactory;
  * The gate: while a page from another site is open, every connection of the web engine leads through here. It is a small proxy on
  * the device itself. It sees which site a connection is for, never what is sent there, and lets it through or not.
  *
- * What is allowed comes from the shelf (gate in parents.js), and so do the services that know dangerous and adult sites, and the
+ * What is allowed comes from the shelf (gate in browser/shelf/web.js), and so do the services that know dangerous and adult sites, and the
  * addresses at which search engines cannot be anything but safe. Nothing of Android is in here, so that the tests can run it on a
  * computer (browser/test/gate.mjs). browser/desktop/src/gate.rs is the same for computers.
  */

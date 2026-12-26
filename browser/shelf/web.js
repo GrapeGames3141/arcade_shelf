@@ -36,18 +36,23 @@ window.shelfWeb = (() => {
       vpnbook.com whoer.net filterbypass.me hidemyass.com zend2.com proxfree.com megaproxy.com anonymouse.org 12ft.io browserling.com hyperbeam.com titaniumnetwork.org textise.net r.jina.ai`),
   };
 
+  // Chats with a computer at the address of a search engine. The gate cannot tell them from the search, so the play layer closes them (play.js).
+  const CHATS = ['^https://www\\.google\\.[a-z.]+/(ai|aimode)\\b', '^https://www\\.google\\.[a-z.]+/search\\?(.*&)?udm=50\\b', '^https://www\\.bing\\.com/(chat|copilotsearch)\\b', '^https://([a-z]+\\.)?duckduckgo\\.com/(chat|aichat|duckchat|\\?(.*&)?ia=(ai)?chat)\\b'];
+
   // The same sites at an address where nobody can switch the safe search off. Their makers offer these for schools.
-  const SAFE = [['www.google.*', 'forcesafesearch.google.com'], ['www.bing.com', 'strict.bing.com'], ['duckduckgo.com', 'safe.duckduckgo.com'], ['www.duckduckgo.com', 'safe.duckduckgo.com'],
+  const SAFE = [['www.google.*', 'forcesafesearch.google.com'], ['www.bing.com', 'strict.bing.com'], ...['duckduckgo.com', 'www.duckduckgo.com', 'noai.duckduckgo.com'].map(h => [h, 'safe.duckduckgo.com']),
     ...['www.youtube.com', 'm.youtube.com', 'youtubei.googleapis.com', 'youtube.googleapis.com', 'www.youtube-nocookie.com'].map(h => [h, 'restrict.youtube.com']),
     ['search.brave.com', 'safesearch.brave.com'], ['www.ecosia.org', 'strict-safe-search.ecosia.org'], ['pixabay.com', 'safesearch.pixabay.com']];
 
   // ---------- search engines ----------
-  // "q" is its page for some words, "kids" the same with the strict setting. "at": where its own pages are.
+  // "q" is its page for some words, "kids" the same with the strict setting, and with as little written by AI as it offers: "noai" is made for
+  // that, udm=14 shows only what was found on the web. "at": where its own pages are. "k": what a parent should know about it.
+  const LOCKED = 'Its safe search is locked at the strictest setting', WRITTEN = '. But it can also show answers written by AI, and those are sometimes wrong. So far it has no lock for that.';
   const ENGINES = {
     kiddle: { n: 'Kiddle', t: 'Made for children, with big pictures', at: ['kiddle.co'], q: 'https://www.kiddle.co/s.php?q=%s' },
-    duck: { n: 'DuckDuckGo', t: 'Keeps no record of who searches', at: ['duckduckgo.com'], q: 'https://duckduckgo.com/?q=%s', kids: 'https://duckduckgo.com/?q=%s&kp=1' },
-    google: { n: 'Google', t: 'The best known', at: ['www.google.com', 'consent.google.com'], q: 'https://www.google.com/search?q=%s', kids: 'https://www.google.com/search?q=%s&safe=active' },
-    bing: { n: 'Bing', t: 'From Microsoft', at: ['www.bing.com'], q: 'https://www.bing.com/search?q=%s', kids: 'https://www.bing.com/search?q=%s&adlt=strict' },
+    duck: { n: 'DuckDuckGo', t: 'Keeps no record of who searches', at: ['duckduckgo.com'], q: 'https://duckduckgo.com/?q=%s', kids: 'https://noai.duckduckgo.com/?q=%s&kp=1', k: LOCKED + ', and answers written by AI are switched off.' },
+    google: { n: 'Google', t: 'The best known', at: ['www.google.com', 'consent.google.com'], q: 'https://www.google.com/search?q=%s', kids: 'https://www.google.com/search?q=%s&safe=active&udm=14', k: LOCKED + WRITTEN },
+    bing: { n: 'Bing', t: 'From Microsoft', at: ['www.bing.com'], q: 'https://www.bing.com/search?q=%s', kids: 'https://www.bing.com/search?q=%s&adlt=strict', k: LOCKED + WRITTEN },
   };
   const engine = (name, or) => ENGINES[name] || ENGINES[or];
   /** The first page of a search. */
@@ -89,6 +94,7 @@ window.shelfWeb = (() => {
     social: ['Social media is closed', 'On %s strangers can write to you. A parent has to allow it first.'],
     video: ['Videos are closed', '%s has videos of every kind. A parent has to allow it first.'],
     ai: ['AI chats are closed', 'On %s a computer talks to you. A parent has to allow it first.'],
+    chat: ['AI chats are closed', 'Here a computer would talk to you. Go back to what the search has found.'],
     search: ['Another search engine', '%s cannot be made safe for children. Use the search on your shelf.'],
     way: ['This page hides where it leads', '%s shows the pages of other sites, so nobody can check them.'],
     home: ['This cannot be checked', '%s is not the name of a website. A parent has to allow it first.'],
@@ -98,5 +104,5 @@ window.shelfWeb = (() => {
   /** The same in two words, for lists. */
   const SHORT = { bad: 'Dangerous', adult: 'Not for children', social: 'Social media', video: 'Videos', ai: 'AI chat', search: 'Another search engine', way: 'Hides where it leads', home: 'Cannot be checked', never: 'Closed by you' };
 
-  return { ENGINES, KINDS, WORDS, SHORT, FAMILY, engine, search, searched, typed, hostOf, inside, gate, family, words };
+  return { ENGINES, KINDS, CHATS, WORDS, SHORT, FAMILY, engine, search, searched, typed, hostOf, inside, gate, family, words };
 })();

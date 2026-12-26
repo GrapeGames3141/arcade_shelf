@@ -1,12 +1,12 @@
 # The Arcade Shelf browser
 
-A small gaming browser for Android, Windows, Mac and Linux. It shows the shelf as a library, keeps games on the device as one small file each, and runs them in full screen with a pause menu, controller support and automatic picture sharpness. Parents can limit it to the games, websites and times they allow, and an Android tablet can be held in it. The games themselves need no changes.
+A small gaming browser for Android, Windows, Mac and Linux. It shows the shelf as a library, keeps games on the device as one small file each, and runs them in full screen with a pause menu, controller support and automatic picture sharpness. It also searches the web, and whatever a website loads goes through a safety check first. Parents can limit it to the games, websites and times they allow, and an Android tablet can be held in it. The games themselves need no changes.
 
 It brings no web engine of its own. Every system already has one (Android System WebView, WebView2 on Windows, WebKit on Mac and Linux), so the apps are tiny: about 0.15 MB on Android and 1 to 3 MB on a computer. iPhones and iPads allow no such app outside their store; there, the installable website is the way.
 
 | Part | What it is |
 | --- | --- |
-| `shelf/` | The library screen (`shelf.html`, `.css`, `.js`), the parents area (`parents.js`) and the play layer (`play.js`), the same on every system |
+| `shelf/` | The library screen (`shelf.html`, `.css`, `.js`), the parents area (`parents.js`), what the app knows about the web outside of the shelf (`web.js`) and the play layer (`play.js`), the same on every system |
 | `android/` | The Android app, plain Java |
 | `desktop/` | The Windows, Mac and Linux app, one small Rust program |
 | `test/` | Tests of the shared parts in Chromium, and of the real apps |
@@ -53,26 +53,96 @@ It is part of the play layer and really stops the game: pictures, timers and sou
 
 A website that parents allow is a page, not a game: there the back key goes back a page first, two fingers make it bigger, and a small tab at the side opens the menu.
 
+## Search and websites
+
+The search box on the shelf finds games, and one line under it searches the web. The app has no search engine of its own, it opens one that exists (`ENGINES` in `shelf/web.js`): Kiddle for kids, DuckDuckGo for everybody else, and both can have Google or Bing instead. An address typed into the box opens at once.
+
+In kid mode, parents choose how much of the web is open (`lib.kid.reach`):
+
+| `reach` | What kids can open |
+| --- | --- |
+| 0 | Only the websites on the parents' list, and no search. So it begins |
+| 1 | The search as well. Every new website needs a parent with the PIN |
+| 2 | The search, and every website that passes the check |
+
+Without kid mode, only dangerous websites are stopped, and a parent can open one anyway or switch the check off.
+
+### The gate
+
+While a page from another site is open, the web engine reaches the internet only through a small proxy inside the app (`Gate.java`, `gate.rs`). So nothing on a page gets around it: no picture, script, frame or socket. It sees the name of a site, not the page and not what is sent there, because https stays closed to it. For each new name it asks, in this order:
+
+1. Have the parents allowed or closed this site themselves? Their list comes before everything but a warning.
+2. Is it a kind of site that is closed for kids (`KINDS`)? Social media and chats, videos and AI chats, unless parents have opened them. Always: search engines whose safe search a page can switch off, and sites that show other sites under their own name.
+3. What do the services say that know dangerous sites, sites for adults and advertisements (`FAMILY`)? One "no" is enough.
+
+If nothing speaks against it, the gate connects. It reaches the big search engines and YouTube at the addresses that their makers offer to schools (`SAFE`), where nobody can switch the safe search off. In kid mode it refuses names that lead into the network at home, and everything without https, unless that very site is on the parents' list.
+
+If no service answers, new websites stay closed for kids, and those on the parents' list still open. For a parent, a page then opens as if there were no check. "Try again" and every page that begins ask once more.
+
+The library writes all of this into the settings (`gate` in `web.js`), so a better list needs no new app:
+
+| `lib.gate` | Meaning |
+| --- | --- |
+| `reach` | As above. 3: a parent is here |
+| `ask` | The services. `u`: the address, `main`: its answer is enough, `h2`: it speaks only HTTP/2, `s`: how it says no |
+| `no` | For each reason, the sites that are closed because of it |
+| `to` | Names, and the address where they lead instead |
+| `ok`, `trust` | The sites of the search engine, and what a parent has opened in spite of a warning |
+| `home`, `plain` | Only for tests: every name leads to this computer, and pages need no https |
+
+The reasons (`why`) and their words are in `WORDS`:
+
+| `why` | |
+| --- | --- |
+| `bad` | Dangerous. Closed for everybody, also if it is on the parents' list. A parent has to say "Open it anyway" |
+| `adult`, `ad` | A site for adults, an advertisement or a tracker |
+| `social`, `video`, `ai`, `search`, `way` | The kinds of step 2 |
+| `list`, `never` | Not on the parents' list (`reach` 0 and 1), closed by a parent |
+| `home` | Not the name of a website, or it leads into the network at home |
+| `net` | No service has answered |
+
+### Who is asked
+
+Cloudflare for Families, AdGuard DNS (family protection) and Quad9, by DNS over https. Without kid mode only Cloudflare's service for dangerous sites and Quad9. They are free and need no account. They get the name of the site, such as `nasa.gov`, and like every server the internet address of the one who asks. Not the page, not the words of a search, and nothing about the child. The parents area says so too.
+
+No service knows everything. In December 2026, with 1,033 names:
+
+| | Cloudflare alone | with AdGuard | all three |
+| --- | --- | --- | --- |
+| Scam pages of that day (OpenPhish, 249) | 66 % | 70 % | 83 % |
+| Older lists of dangerous sites (149) | 95 % | 100 % | 100 % |
+| Sites for adults (169) | 85 % | 95 % | 95 % |
+| Advertisements and trackers (105) | 7 % | 60 % | 60 % |
+| Good sites that were closed by mistake (148) | 0 | 2 | 2 |
+
+Say it that way to parents: it keeps most of it away, not all. AdGuard's terms forbid automated mass lookups, so no test may ask it about long lists.
+
+### On each system
+
+| System | The way to the gate | Whole pages | Parts of a page (frames) |
+| --- | --- | --- | --- |
+| Android | `ProxyController`, as long as a website is open | `shouldOverrideUrlLoading` (links, scripts, redirects), `shouldInterceptRequest` (sent forms), `onPageStarted` (whatever is left) | not fetched, an empty page takes their place |
+| Windows | An engine of its own (folder `web-other`), started with `--proxy-server` | `NavigationStarting`, `WebResourceRequested` | the same |
+| Mac | A data store of its own with `proxyConfigurations`, from macOS 14 on | the navigation handler | the gate refuses the connection, and the page around it puts an empty one there |
+| Linux | The network settings of WebKitGTK | the answer of the site, because only there WebKit tells a whole page from a part | the same |
+
+In the empty page the play layer says that a parent has to allow this part first, and the library tells the parents. If it is dangerous, for adults or an advertisement, it stays empty. A page that must not open leaves the one before it as it is, and so does one that does not load.
+
+A web engine that cannot be led through a proxy (macOS 13 and older, or a WebView from before 2019) says `gate` 0 in its `state`. There the shelf offers only the parents' list, without a search, as before version 1.3.
+
+### What else a website cannot do
+
+No website can open windows or other apps, or use the camera, the microphone or the location. Files can be saved only on a computer, and not in kid mode. There the play layer also takes away what could go around the gate (WebRTC), and keeps fields for passwords, phone numbers, addresses and cards empty on every site that is not on the parents' list. On Android a page gets no more message windows after the third, because scams use them to hold people. With Google Play, Google Safe Browsing looks at the pages there as well, on Windows Microsoft SmartScreen.
+
 ## Parental controls
 
-One PIN opens the parents area (`shelf/parents.js`). A recovery code of 12 digits, shown once, replaces a forgotten PIN. After five wrong PINs every further try has to wait, up to 15 minutes. Parents choose the games and websites, a daily limit for school days and weekends, bedtime, and what works even when the time is up. They can pause everything at once, give more time, and see the time of the last seven days. On Android they can also lock the device into the app, switch its volume buttons off, and choose how loud and how bright it may be. All of it stays on the device, in `lib.kid`; the PIN and the code only as salted SHA-256.
+One PIN opens the parents area (`shelf/parents.js`). A recovery code of 12 digits, shown once, replaces a forgotten PIN. After five wrong PINs every further try has to wait, up to 15 minutes. Parents choose the games and websites, a daily limit for school days and weekends, bedtime, and what works even when the time is up. They can pause everything at once, give more time, and see the last seven days: how long, what was searched for, which websites were open and what was stopped. On Android they can also lock the device into the app, switch its volume buttons off, and choose how loud and how bright it may be. All of it stays on the device, in `lib.kid`; the PIN and the code only as salted SHA-256.
 
-The library decides and counts, the apps only enforce. They read `on` and `hosts` out of every `save`, the Android app also what it needs for the lock, the volume and the ways out. While an app is in front it sends a `tick` every 15 seconds. The library adds them up and answers with `front` when the time is over. On a computer only games and websites count, not a shelf that stands open.
+The library decides and counts, the apps only enforce. They read `on` and `hosts` and the rules of the gate out of every `save`, the Android app also what it needs for the lock, the volume and the ways out. While an app is in front it sends a `tick` every 15 seconds. The library adds them up and answers with `front` when the time is over. On a computer only games and websites count, not a shelf that stands open.
 
 ### Only allowed websites
 
-In kid mode a page may fill the screen only if its host, or a domain above it, is in `lib.kid.hosts`. Each app checks at the last point where it can still say no:
-
-| System | Whole pages | Parts of a page (frames) |
-| --- | --- | --- |
-| Android | `shouldOverrideUrlLoading` (links, scripts, redirects), `shouldInterceptRequest` (sent forms), `onPageStarted` (whatever is left) | not fetched, an empty page takes their place |
-| Windows | the navigation handler | not fetched (`check_parts`), an empty page takes their place |
-| Mac | the navigation handler | the play layer puts an empty page in their place before their own scripts run |
-| Linux | the answer of the site, because only there WebKit tells a whole page from a part | the same |
-
-In the empty page the play layer says that a parent has to allow this part first, and the library tells the parents.
-
-The page before stays, and a card offers "Ask a parent": after the PIN the page opens, for today or for good. Pictures, videos and scripts that an allowed page brings along from elsewhere are not touched, because hardly any site works without them. So parents should allow only sites they trust.
+With `reach` 0 or 1, a page may fill the screen only if its host, or a domain above it, is in `lib.kid.hosts` (or it is the search engine). A link to any other site leaves the page as it is, and a card offers "Ask a parent": after the PIN the parent sees what the services say about that site, and opens it for today or for good. Pictures, videos and scripts that an allowed page brings along from elsewhere need no permission of their own, because hardly any site works without them. But they go through the gate like everything else.
 
 A game or page that was opened before kid mode was switched on starts again afterwards, because it still has the menu and the rights of before.
 
@@ -145,7 +215,9 @@ Library to app:
 | `get {id, v, z}`, `drop {id}` | Fetch or remove a pack |
 | `keep {url}` | Fetch and keep a file from another site |
 | `play {id, v, p, cs, name, fresh, cfg}` | Start a game of the shelf, or go on with it unless `fresh` |
-| `open {id, url, name, fresh, to, cfg}` | The same for a game or website from another site. `to`: go to this address, even if another page of it is open. `cfg` has `only` in kid mode (the allowed hosts) and `site` for a website (its first page) |
+| `open {id, url, name, fresh, to, cfg}` | The same for a game or website from another site, `web` for the search. `to`: go to this address, even if another page of it is open. `cfg` has `only` in kid mode if only these hosts may open, `known` (the parents' list), `words` for pages that stay closed, and `site` for a website (its first page) |
+| `check {url, ask}` | What do these services say about a site? For a parent, before allowing it (`gate`) |
+| `safety` | How safe is this device? For the page "Safety check" (`gate`) |
 | `link {url}` | Open an address in the normal browser |
 | `full` | Full screen on or off (desktop) |
 | `front`, `tip {text}` | Bring the library in front of the game, show a short text over the game |
@@ -153,13 +225,13 @@ Library to app:
 | `stay {on}`, `home {on}`, `free` | Hold the device in the app, lead the home button here, remove the full lock (Android) |
 | `try {on, none}` | A parent tries the way out before the first lock. `none`: the device has no volume buttons (Android, `guard` 2) |
 | `level {loud, light}` | A parent chooses the volume or the brightness: let them hear and see it. `loud` -1: leave the volume. Without `light`: it is over (Android, `guard` 2) |
-| `unlock {how}`, `page {name}` | Let Android ask for a parent (`device`, `parents`). Go to the home screen or a page of the settings (`leave`, `security`, `parents`) (Android) |
+| `unlock {how}`, `page {name}` | Let Android ask for a parent (`device`, `parents`). Go to the home screen or a page of the settings (`leave`, `security`, `parents`, `network`) (Android) |
 
 App to library:
 
 | `ev` | Meaning |
 | --- | --- |
-| `state {kind, ver, code, needs, engine, hz, app, pins, guard, have, lib, live}` | Everything the screen needs at the start. `guard`: 1 if this app can hold websites and times, 2 if it also has a number pad of its own and can hold the volume. The parents area offers only what the app can do |
+| `state {kind, ver, code, needs, engine, hz, app, pins, guard, gate, have, lib, live}` | Everything the screen needs at the start. `guard`: 1 if this app can hold websites and times, 2 if it also has a number pad of its own and can hold the volume. `gate`: 1 if pages from other sites go through the gate, 0 if the web engine cannot do that, missing in an older app. The shelf offers only what the app can do |
 | `part {id, n}`, `got {id, v}`, `miss {id, v, why}` | A download: bytes so far, done, or failed (`net`, `gone`, `space`, `bad`) |
 | `dropped {id}`, `kept {url, text}` | Answers to `drop` and `keep` |
 | `back {id, live, why}` | A game was left. `live`: it sleeps and can go on. `why`: `crash` or `web` if it failed |
@@ -167,13 +239,15 @@ App to library:
 | `launch {id}` | Start this game (home screen icon, command line) |
 | `backkey`, `shared {text}`, `ended`, `toast {text}` | The back key, a text shared from another app, the sleeping game was closed, a notice |
 | `tick {ms, id, now, end}` | Kid mode: so long this game was in front (`id` empty: the library), the right time, and whether the app goes away now |
-| `blocked {id, url, part, gone}`, `ask {id, url}` | A page was not allowed. `part`: only a frame in it. `gone`: there is no page to go back to. "Ask a parent" was pressed |
+| `blocked {id, url, why, part, gone}`, `ask {id, url, why}` | A page did not open, and why. `part`: only a frame in it. `gone`: there is no page to go back to. "Ask a parent" was pressed |
+| `went {id, url, title}`, `stopped {n}` | This page is open now. The gate has stopped so much since the last time, `{"ad": 12, "bad": 1}` (kid mode) |
+| `checked {url, why}`, `safety {patch, dns, sdk, secure}` | Answers to `check` and `safety`. `why` is empty if nothing bad is known. Only Android has something to say about the device: its last security update, a name server that somebody has set, whether it has a screen lock |
 | `about {id, title, pic}` | The name and icon of an allowed website |
 | `hold {held, home, owner, secure, ways, sdk, tried, vol}`, `unlocked {how, ok}` | How firmly Android holds the device and who else can prove a parent, and that answer. `tried`: 1 if a parent has used the number pad here, 2 if there are no volume buttons. `vol`: the volume in percent, -1 if no app can change it |
 | `tried`, `area` | A parent has used the way out in the trial. The app itself has asked for the PIN, so open the parents area |
 | `released {all}` | A parent has ended kid mode on the number pad. `all`: from a computer, so the PIN is gone too |
 
-Game (play layer) to app: `ready`, `leave`, `pref {key, value}`, `turn {way}`, `full` (F11) and `full {on}` (the game's own button), `ask`, `frame {url}` (a part was left out), `about {title, pic}`, and only from games of the shelf `share {title, text}` and `file {name, type, data}`. Pages from other sites can send these too, so an app must never do anything for them that could harm. App to play layer: `__shelfPlay.menu(back)`, `sleep()`, `wake()`, `tip(text)`, `blocked(url)`.
+Game (play layer) to app: `ready`, `leave`, `pref {key, value}`, `turn {way}`, `full` (F11) and `full {on}` (the game's own button), `ask` (about the page that did not open, `here`: about this one), `frame {url}` (a part was left out), `about {title, pic}`, and only from games of the shelf `share {title, text}` and `file {name, type, data}`. Pages from other sites can send these too, so an app must never do anything for them that could harm. App to play layer: `__shelfPlay.menu(back)`, `sleep()`, `wake()`, `tip(text)`, `blocked(url, why)`, `part(url, why)` (Mac and Linux: this part will not come).
 
 ## Build and run
 
@@ -201,12 +275,15 @@ Phones only accept an update that is signed with the same key as the installed a
 | `python3 tools/build-pages.py && python3 tools/build-packs.py` | Makes the pages and packs that the next two need |
 | `node browser/test/library.mjs` | The library with a stand-in app |
 | `node browser/test/games.mjs 1/4` | Every game under the play layer: starts, pauses, goes on (part 1 of 4) |
+| `node browser/test/gate.mjs` | The gate of the Android app, with pretend services and websites (needs Java, no phone). With `path/to/arcade-shelf` that of the desktop app. With `real` it asks the real services: do they still answer the way `web.js` expects? |
 | `node browser/test/android.mjs app.apk` | The real app on a phone or an emulator |
+| `node browser/test/android.mjs app.apk web` | The search, the three levels and everything that must stay closed, on an emulator |
 | `node browser/test/android.mjs app.apk parents` | Kid mode the way a family uses it, on an emulator: it restarts it, hands it over to the app and switches parts of Android off |
 | `node browser/test/android.mjs app.apk ways` | The lock, the volume and every way out, also of a page that hangs, an app that stands still, and under the full lock. On an emulator, too |
 | `node browser/test/desktop.mjs path/to/arcade-shelf` | The real program, with real keys and clicks |
+| `node browser/test/desktop.mjs path/to/arcade-shelf web` | The search round of the phones, on a computer |
 
-`test/sites.mjs` is the website of these tests, with every known way to leave an allowed page. `android.mjs` and `desktop.mjs` take `every 1/3` as well, which starts every single game in the real app. `android.mjs app.apk often 25/40` starts the app and a game from nothing 25 times, presses the back key 50 times and goes back to the shelf 40 times, for faults that only come now and then. On GitHub both run with "Run workflow" or when a commit message contains `[every game]`; `[again]` runs only the second, longer. `[parents]` runs only the two rounds of kid mode, on Android 10 to 17. (The simulated phones before Android 13 have a web engine that is too old for the games. For these rounds they get a newer one from Android's own open source project.) When something fails, the pictures and the phone's own log are among the files of the run.
+`test/sites.mjs` is the website of these tests, with every known way to leave an allowed page. `test/world.mjs` is a small web for the search rounds: a search engine, good sites, and some that the pretend services of `test/names.mjs` know as dangerous, for adults or as advertisements. It writes down every request, so a test can see what has slipped through the gate. `android.mjs` and `desktop.mjs` take `every 1/3` as well, which starts every single game in the real app. `android.mjs app.apk often 25/40` starts the app and a game from nothing 25 times, presses the back key 50 times and goes back to the shelf 40 times, for faults that only come now and then. On GitHub both run with "Run workflow" or when a commit message contains `[every game]`; `[again]` runs only the second, longer. `[parents]` runs only the three rounds of kid mode, on Android 10 to 17, and `[web]` only the search round, on phones and computers. (The simulated phones before Android 13 have a web engine that is too old for the games. For these rounds they get a newer one from Android's own open source project.) When something fails, the pictures and the phone's own log are among the files of the run.
 
 The simulated phones there have no graphics card, so a heavy 3D game can take many seconds for one picture. If it takes too long, Android cancels the back key or shows that the app "isn't responding". The workflow therefore gives them four times the patience (`ro.hw_timeout_multiplier`, Android's own setting for slow devices). Without it, the test says why something was lost and tries again. A back key that gets lost for any other reason is a fault.
 
@@ -214,6 +291,8 @@ Every pack counts as one request to the site's Pages Function (`tools/game-guard
 
 ## Limits
 
+- No check knows every dangerous site or every site for adults, and none looks at the words or pictures of a page. Level 0 is the only one that shows nothing new to a child.
+- The gate protects what is open in this app, not other apps or browsers on the device. For those, parents can set a private DNS in Android; the page "Safety check" says how.
 - Saved games live in the app. They do not move over from a normal browser, or between devices.
 - Online games on Mac and Linux need the address `shelf://thearcadeshelf.com` in `services/arcade-relay`, published with the workflow "Deploy Arcade Relay".
 - WebKit on a Mac draws at most 60 pictures a second. Windows and Android follow the screen.

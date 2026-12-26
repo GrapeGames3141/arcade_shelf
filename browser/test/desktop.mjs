@@ -4,7 +4,7 @@
 // a new empty folder, pictures of every step in the folder "shots".
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -99,10 +99,10 @@ const still = async page => { let last = ''; return until(async () => { const no
 async function click(page, code) {
   const spot = 'const r=(' + code + ').getBoundingClientRect(),v=[r.x+r.width/2,r.y+r.height/3];';
   if (MAC) { const [x, y, tall] = await page.run(`(()=>{${spot}return [...v,innerHeight]})()`), [left, top, , height] = (await still(page)).split(' ').map(Number); hand('click', left + x, top + height - tall + y); return; }
-  // On Linux, WebKit does not know where its window is, but the window manager does.
-  const [, wx, wy] = LINUX && quiet(() => sh('xdotool', 'getactivewindow', 'getwindowgeometry', '--shell')).match(/X=(-?\d+)\s+Y=(-?\d+)/) || [], put = wx === undefined ? 'const left=screenX+(outerWidth-innerWidth)/2,top=screenY+outerHeight-innerHeight;' : `const left=${wx},top=${wy};`;
+  // On Linux, WebKit does not know where its window is. With a window manager, the mouse goes to a place in the window that is active.
+  const own = LINUX && quiet(() => sh('xdotool', 'getactivewindow')).trim(), put = own ? 'const left=0,top=0;' : 'const left=screenX+(outerWidth-innerWidth)/2,top=screenY+outerHeight-innerHeight;';
   const [x, y] = await page.run(`(()=>{${spot}${put}return v.map((v,i)=>Math.round((v+(i?top:left))*(window.__shelfPlay?__shelfPlay.state().real:devicePixelRatio)))})()`);     // a game may see a lower ratio
-  if (LINUX) sh('xdotool', 'mousemove', String(x), String(y), 'click', '1');
+  if (LINUX) sh('xdotool', 'mousemove', ...(own ? ['--window', own] : []), String(x), String(y), 'click', '1');
   else power(`${USER32}[void]$u::SetCursorPos(${x},${y});Start-Sleep -Milliseconds 60;$u::mouse_event(2,0,0,0,$z);Start-Sleep -Milliseconds 40;$u::mouse_event(4,0,0,0,$z)`);
 }
 // Red, green and blue on the screen of a Mac, near the upper edge of something in a page.
@@ -233,6 +233,11 @@ await step('saves survive a restart', async () => {
 await step('a game from another site', async () => {
   await lib.run(`document.querySelector('#settings').click()`); await lib.run(`[...document.querySelectorAll('.set')].find(b=>/Add a game/.test(b.textContent)).click()`); await lib.run(`(()=>{document.querySelector('#sheet input').value='https://example.com/';[...document.querySelectorAll('#sheet button')].find(b=>/Add and play/.test(b.textContent)).click()})()`);
   await game.until(`location.hostname==='example.com'&&!!window.__shelfPlay`, 'the page', 30000); await wait(500); key('F10'); await until(async () => (await state()).open, 'the menu'); await wait(300); shot('web-game'); await game.run(`(__shelfPlay.menu(),ipc.postMessage('{"cmd":"leave"}'))`); await front();
+});
+if (WIN) await step('what a game from another site has saved moves out of the place where version 1.2 kept it', async () => {
+  const place = f => join(data, f, 'EBWebView', 'WV2Profile_web'), id = saved().web[0].id, open = async () => { await lib.run(`shelf.on({ev:'launch',id:'${id}'})`); await game.until(`location.hostname==='example.com'&&!!window.__shelfPlay`, 'the page', 30000); };
+  await open(); await game.run('(localStorage.setItem("kept","7"),1)'); await wait(1500); await stop(); assert.ok(existsSync(place('web-other')), 'the place of the profile'); assert.ok(!existsSync(place('web')));
+  await until(() => { renameSync(place('web-other'), place('web')); return true; }, 'the end of the web engine', 15000); rmSync(join(data, 'web-other'), { recursive: true, force: true }); start(); await games(); await open(); assert.equal(await game.run('localStorage.getItem("kept")'), '7'); await game.run(`ipc.postMessage('{"cmd":"leave"}')`); await front();
 });
 // ---------- kid mode ----------
 const site = await sites(), on = (page, what = page) => game.until(`!!document.querySelector('#${page}')&&!!window.__shelfPlay&&document.readyState==='complete'`, 'the page ' + what, 30000);
