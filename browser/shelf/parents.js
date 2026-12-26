@@ -310,7 +310,7 @@ window.shelfParents = kit => {
       line('Ways out', 'Whatever your kids do, you can always get out', '›', waysPage),
       hold && !h.owner ? make('div', 'more-lines', make('h3', '', 'Make it firm'),
         strong() ? line('The way out', h.tried === 1 ? `Tried on ${it}: hold a volume button, then the PIN` : 'Hold a volume button for 3 seconds, then the PIN', h.tried === 1 ? '✓' : 'Try it', () => tryOut(lockPage, lockPage)) : null,
-        flip('Home button leads here', 'Also after a restart. Android asks which home app to use: choose Arcade Shelf', !!h.home, (on, i) => { i.checked = !!h.home; send({ cmd: 'home', on }); }),
+        flip('Home button leads here', 'Then the lock also holds after a restart. Android asks which home app to use: choose Arcade Shelf', !!h.home, (on, i) => { i.checked = !!h.home; send({ cmd: 'home', on }); }),
         h.secure ? line('Screen lock', `It is set. Your kids do not need it: while ${it} is locked in this app, it wakes up without it`, '✓', () => send({ cmd: 'page', name: 'security' }))
           : make('div', 'now', make('p', '', make('b', '', 'No screen lock yet. '), `Anyone can end the pinning with a gesture. Set a screen lock on ${it} that only you know: then the gesture ends at the lock screen.`), make('div', 'row', button('soft', 'Set a screen lock', () => send({ cmd: 'page', name: 'security' }))))) : null,
       hold ? make('div', 'more-lines', make('h3', '', 'More'), h.owner ? null : line('With Google Family Link', 'What to set there', '›', familyPage), line('Full lock', h.owner ? `This app holds all of ${it}` : 'Without any gesture out. Needs a computer once', '›', fullPage)) : null);
@@ -324,10 +324,11 @@ window.shelfParents = kit => {
       kid.rescue ? item('The recovery code', 'works instead of the PIN, even after too many wrong tries.') : item('No recovery code yet.', 'Make one under “PIN”, for the day when nobody remembers the PIN.'),
       others.length ? item(others.includes('device') ? 'The screen lock' : 'Android’s parental controls', `of ${it} can open it too, as you have allowed under “PIN”.`) : null),
     make('h3', '', 'If all codes are lost'), make('ul', 'steps',
-      h.owner ? null : item('Safe mode:', 'hold the power button (on some tablets together with “volume up”), then hold “Power off” on the screen until Android asks. In safe mode no installed app runs, so you can remove this one in the settings. Then restart again, and look whether airplane mode is still on.'),
+      h.owner ? null : h.home ? item('Safe mode:', 'hold the power button (on some tablets together with “volume up”), then hold “Power off” on the screen until Android asks. In safe mode no installed app runs, so you can remove this one in the settings. Then restart again, and look whether airplane mode is still on.')
+        : item(`Restart ${it}`, `with its power button. The lock is gone after that, because “Home button leads here” is off.${h.secure ? ' Only the screen lock is still there.' : ''} Then you can remove this app in the settings.`),
       strong() ? item('A computer:', `with USB debugging switched on in the developer options of ${it}, this command ends the lock and kid mode and forgets the PIN.`, code('adb shell am broadcast -n com.thearcadeshelf.app/.Free')) : null,
       item('A factory reset', `is never blocked by this app. It erases ${it}.`)),
-    h.owner ? null : text('Google Family Link may not allow safe mode and USB debugging. But it has two spare keys of its own: see “With Google Family Link”.'),
+    h.owner ? null : text(`Google Family Link may not allow ${h.home ? 'safe mode and ' : ''}USB debugging. But it has two spare keys of its own: see “With Google Family Link”.`),
     make('h3', '', 'If nothing moves at all'), text(strong() ? 'Wait half a minute. Then the app starts again by itself, still locked, and your ways out work again. If not, restart ' : 'Restart ', `${it} with its power button: no app can prevent that. If the app ever fails to start four times in a row, it lets go of ${it}.`));
   }
   function familyPage() {
