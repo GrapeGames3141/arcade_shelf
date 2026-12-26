@@ -28,14 +28,14 @@ export function tools(phone) {
   const PINNING = 'com.android.systemui:id/screen_pinning_', gotIt = async () => { for (let i = 0, open = true; open; i++) { await press2(PINNING + 'ok_button', 'the question of Android'); if (await until(() => mode() === 'PINNED', 'the pin', 8000).catch(() => false)) return; open = i < 2 && button(PINNING + 'ok_button', '--windows'); } await until(() => mode() === 'PINNED', 'the pin'); };
   // "back": what has to work again after the restart, before anything else.
   const reboot = async (back = () => {}) => {
-    phone.gone(); quiet(() => adb('reboot')); await wait(10000); adb('wait-for-device'); await until(() => sh('getprop sys.boot_completed') === '1', 'Android after the restart', 240000);
+    phone.gone(); buttons = ''; quiet(() => adb('reboot')); await wait(10000); adb('wait-for-device'); await until(() => sh('getprop sys.boot_completed') === '1', 'Android after the restart', 240000);
     await root(); back(); console.log(`     after the restart: patience ${sh('getprop ro.hw_timeout_multiplier') || 1}`); sh('input keyevent WAKEUP'); quiet(() => sh('wm dismiss-keyguard'));
   };
   const settled = () => wait(9000);                 // a few seconds after a restart, Android starts every screen again, because its colours have come
   const homeApp = () => quiet(() => sh('cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME')).split('\n').pop();
 
   // ---------- the volume buttons, and the number pad of the app itself ----------
-  // "input" presses a key only for a moment. So this is a finger on the real button: 114 is "volume down" in Linux, 115 is "up".
+  // "input" presses a key only for a moment. So this is a finger on the real button: 114 is "volume down" in Linux, 115 is "up". After a restart its device can have another number.
   let buttons = '';
   const holding = async (ms, meanwhile = () => {}, key = 114) => {
     buttons ||= quiet(() => sh('timeout 5 getevent -p')).split(/add device \d+: /).find(d => /^\s+KEY \(0001\):[\s\S]*?\b0072\b/m.test(d))?.split('\n')[0].trim(); assert.ok(buttons, 'this device has no volume buttons'); const turn = on => sh(`sendevent ${buttons} 1 ${key} ${on}; sendevent ${buttons} 0 0 0`), t = Date.now();

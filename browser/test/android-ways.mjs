@@ -15,7 +15,7 @@ export default async function ways(phone) {
   const RIGHT = 'What would you like to do?', UNLOCK = 'Unlock this phone', AREA = 'Open the parents area', computer = 'am broadcast -n com.thearcadeshelf.app/.Free';
   // As a computer sends it. This test itself is "root" on the device, and may do more than any parent.
   const plain = c => sh(`su shell sh -c '${c}' 2>&1`);
-  phone.recover = async () => { phone.gone(); if (sh('getprop ro.sys.safemode') === '1') { await reboot(); await settled(); } quiet(() => sh('settings delete system font_scale; settings put system user_rotation 0; wm size reset; wm density reset')); if (mode() !== 'LOCKED') await again().catch(() => {}); else start(); await unlock(); start(); await open(); await wait(2500); const go = button(t.PINNING + 'ok_button', '--windows'); if (go) tap(go); await wait(1500); };
+  phone.recover = async () => { phone.gone(); if (sh('getprop ro.sys.safemode') === '1') { await reboot(); await settled(); } quiet(() => sh('settings delete system font_scale; settings put system user_rotation 0; wm size reset; wm density reset')); if (mode() !== 'LOCKED') await again().catch(() => {}); else start(); await unlock(); start(); await open(); const k = saved().kid; if (k && k.pin && !k.on) await press('document.querySelector("#lock")'); await wait(2500); const go = button(t.PINNING + 'ok_button', '--windows'); if (go) tap(go); await wait(1500); };
   // Before Android 11 the command has another name, and that of Android 11 can set the volume but does not say it.
   const media = (API < 30 ? 'media' : 'cmd media_session') + ' volume --stream 3 ', sound = () => {
     const said = quiet(() => sh(media + '--get')).match(/volume is (\d+) in range \[\d+\.\.(\d+)\]/); if (said) return [Number(said[1]), Number(said[2])];
@@ -114,7 +114,8 @@ export default async function ways(phone) {
 
   await step('on a device whose storage is full, the way out works, and stays open', async () => {
     const files = `/data/data/${ID}/files`, uid = sh('stat -c %u ' + files), as = c => quiet(() => sh(`su ${uid} sh -c 'cd ${files}; ${c}' 2>&1`)), room = () => /yes/.test(as('head -c 9000 /dev/zero > probe && echo yes; rm -f probe')), size = sh('df -h /data | tail -1').split(/\s+/)[1];
-    const fill = () => { as('n=$(ls | grep -c full); for s in 1073741824 134217728 16777216 1048576 131072 16384 4096; do while fallocate -l $s full$n 2>/dev/null; do n=$((n+1)); done; rm -f full$n; done'); assert.ok(!room(), 'there is still room'); };
+    // While it is being filled, other apps on the phone may delete something. Then once more.
+    const fill = () => { for (let i = 0; i < 9; i++) { as('n=$(ls | grep -c full); for s in 1073741824 134217728 16777216 1048576 131072 16384 4096; do while fallocate -l $s full$n 2>/dev/null; do n=$((n+1)); done; rm -f full$n; done'); if (!room()) return; } assert.fail('there is still room'); };
     try {
       fill(); await exit(); await enter(PIN); await native(RIGHT); const { x, y } = await native(UNLOCK); fill(); tap([x, y]); await until(() => mode() === 'NONE' && out(), 'the home screen'); assert.equal(saved().kid.on, false, 'it is not saved');
       const starts = () => sh(`xxd -p -c 32 ${files}/starts`), was = starts(); fill(); stop(); start(); await open(); await kids(false); assert.notEqual(starts(), was, 'the start is not noted'); shot('full-storage');
