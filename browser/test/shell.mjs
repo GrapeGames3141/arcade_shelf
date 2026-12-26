@@ -4,6 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { NAME } from './sites.mjs';
 const require = createRequire(import.meta.url);
 export const { chromium } = require('playwright');
 
@@ -58,7 +59,7 @@ export const address = game => `${SITE}/${game.p}`;
 
 /** A stand-in app around the library screen. It keeps its state in memory, like the real ones keep it on disk. */
 export class FakeApp {
-  constructor(context, options = {}) { Object.assign(this, { context, have: {}, lib: null, last: null, log: [], live: null, game: null, net: true, slow: 0, kind: 'android', engine: 'Chromium test', hz: 120, guard: 2, gate: 1, apart: 1, about: () => '', device: { patch: '2026-11-05', dns: '', sdk: 34 }, hold: null, unlocks: true, list: shelf, errors: [], stopped: {} }, options); }
+  constructor(context, options = {}) { Object.assign(this, { context, have: {}, lib: null, last: null, log: [], live: null, game: null, net: true, slow: 0, kind: 'android', name: NAME, engine: 'Chromium test', hz: 120, guard: 2, gate: 1, apart: 1, about: () => '', device: { patch: '2026-11-05', dns: '', sdk: 34 }, hold: null, unlocks: true, list: shelf, errors: [], stopped: {} }, options); }
   async start() {
     await this.context.route(APP + '/**', route => this.serve(route));
     this.page = await this.context.newPage(); this.watch(this.page, 'library');
@@ -92,7 +93,7 @@ export class FakeApp {
   async hear(m, from) {
     this.log.push(m); const wait = ms => new Promise(r => setTimeout(r, ms));
     const hold = more => { if (this.hold) { Object.assign(this.hold, more); return this.say({ ev: 'hold', ...this.hold }); } };
-    if (m.cmd === 'hello') { await this.say({ ev: 'state', kind: this.kind, ver: '1.0', code: 1, needs: 1, engine: this.engine, hz: this.hz, app: '', have: { ...this.have }, lib: this.lib, live: this.live, guard: this.guard, gate: this.gate, apart: this.apart }); return hold({}); }
+    if (m.cmd === 'hello') { await this.say({ ev: 'state', kind: this.kind, name: this.name, ver: '1.0', code: 1, needs: 1, engine: this.engine, hz: this.hz, app: '', have: { ...this.have }, lib: this.lib, live: this.live, guard: this.guard, gate: this.gate, apart: this.apart }); return hold({}); }
     if (m.cmd === 'stay') return hold({ held: m.on });
     if (m.cmd === 'home') return hold({ home: m.on });
     if (m.cmd === 'free') return hold({ owner: false });

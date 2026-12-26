@@ -1,6 +1,6 @@
-# The Arcade Shelf browser
+# Kidigator, the gaming browser of The Arcade Shelf
 
-A small gaming browser for Android, Windows, Mac and Linux. It shows the shelf as a library, keeps games on the device as one small file each, and runs them in full screen with a pause menu, controller support and automatic picture sharpness. It also searches the web, and whatever a website loads goes through a safety check first. Parents can limit it to the games, websites and times they allow, and an Android tablet can be held in it. The games themselves need no changes.
+A small gaming browser for Android, Windows, Mac and Linux, made for kids and their parents. It shows the shelf as a library, keeps games on the device as one small file each, and runs them in full screen with a pause menu, controller support and automatic picture sharpness. It also searches the web, and whatever a website loads goes through a safety check first. Parents can limit it to the games, websites and times they allow, and an Android tablet can be held in it. The games themselves need no changes.
 
 It brings no web engine of its own. Every system already has one (Android System WebView, WebView2 on Windows, WebKit on Mac and Linux), so the apps are tiny: about 0.15 MB on Android and 1 to 3 MB on a computer. iPhones and iPads allow no such app outside their store; there, the installable website is the way.
 
@@ -9,9 +9,18 @@ It brings no web engine of its own. Every system already has one (Android System
 | `shelf/` | The library screen (`shelf.html`, `.css`, `.js`), the parents area (`parents.js`), what the app knows about the web outside of the shelf (`web.js`) and the play layer (`play.js`), the same on every system |
 | `android/` | The Android app, plain Java |
 | `desktop/` | The Windows, Mac and Linux app, one small Rust program |
+| `icon/` | The icons of all systems, and the script that makes them (`make.mjs`) |
 | `test/` | Tests of the shared parts in Chromium, and of the real apps |
 | `../tools/build-packs.py` | Makes the game packs when the website is published |
 | `../.github/workflows/browser.yml` | Builds all apps and tries them on real systems |
+
+## Name and icon
+
+The name stands in `name` in `shelf/app.json`. The Android app, the desktop app, the names of the finished files, the tests and the folder for saved pictures take it from there. Only the logo has it a second time, as two words of the same line in `shelf.html`, and `library.mjs` compares the two.
+
+The gator, which is also the K of the name, is drawn once: `<symbol id="gator">` in `shelf.html`. After a change there, `node browser/icon/make.mjs` makes every icon from it and prints the line for the tab on websites (`GATOR` in `play.js`).
+
+Until version 1.3 the app was called "Arcade Shelf". What a device knows it by has to stay, because otherwise an update would become a second app without the family's games, PIN and settings: the package `com.thearcadeshelf.app` with its key, the `CFBundleIdentifier` on a Mac, the folders called `Arcade Shelf` and `arcade-shelf` where the app keeps its things, the addresses, `ArcadeShelf/1.0` and `X-Shelf-App` in requests, and the program's own name in `Cargo.toml`. The website is still The Arcade Shelf, and so are its games.
 
 ## Game packs
 
@@ -19,7 +28,7 @@ Every game is one zip file, `https://thearcadeshelf.com/packs/<id>-<version>.zip
 
 A game that moves to another folder keeps its ID (`LEGACY_PACK_IDS` in `tools/build-packs.py`), so kid mode, home screen icons and the list of last games still find it. As long as the old pack is on the device, the library starts it at its old address.
 
-The library screen and the play layer travel the same way, as the pack `_app`. So most improvements reach installed apps without a new version of the app. `shelf/app.json` holds three numbers for this:
+The library screen and the play layer travel the same way, as the pack `_app`. So most improvements reach installed apps without a new version of the app. Next to the name, `shelf/app.json` holds what is needed for this:
 
 - `needs`: what the screens need from an app. An app takes them only if its own number (`NEEDS` in `Store.java` and `store.rs`) is not lower. Raise both when the screens cannot work without a new message or address.
 - `edition`: an app never takes screens with a lower edition than the ones it came with. Raise it whenever `shelf/` and the apps change together, otherwise the tests on a branch run with the older screens of the website.
@@ -237,7 +246,7 @@ App to library:
 
 | `ev` | Meaning |
 | --- | --- |
-| `state {kind, ver, code, needs, engine, hz, app, pins, guard, gate, apart, have, lib, live}` | Everything the screen needs at the start. `guard`: 1 if this app can hold websites and times, 2 if it also has a number pad of its own and can hold the volume. `gate`: 1 if pages from other sites go through the gate, 0 if the web engine cannot do that, missing in an older app. `apart`: 1 if the visits of parents can have a memory of their own. The shelf offers only what the app can do |
+| `state {kind, name, ver, code, needs, engine, hz, app, pins, guard, gate, apart, have, lib, live}` | Everything the screen needs at the start. `name`: what the system calls the app, missing in one that is still called "Arcade Shelf". `guard`: 1 if this app can hold websites and times, 2 if it also has a number pad of its own and can hold the volume. `gate`: 1 if pages from other sites go through the gate, 0 if the web engine cannot do that, missing in an older app. `apart`: 1 if the visits of parents can have a memory of their own. The shelf offers only what the app can do |
 | `part {id, n}`, `got {id, v}`, `miss {id, v, why}` | A download: bytes so far, done, or failed (`net`, `gone`, `space`, `bad`) |
 | `dropped {id}`, `kept {url, text}` | Answers to `drop` and `keep` |
 | `back {id, live, why}` | A game was left. `live`: it sleeps and can go on. `why`: `crash` or `web` if it failed |
@@ -258,14 +267,14 @@ Game (play layer) to app: `ready`, `leave`, `pref {key, value}`, `turn {way}`, `
 ## Build and run
 
 - Android: `gradle assembleRelease` in `android/` with a JDK 17 or newer and the Android SDK (platform 36).
-- Windows, Linux: `cargo run --release` in `desktop/`. Linux needs `libwebkit2gtk-4.1-dev` and `libssl-dev`. `arcade-shelf <game id>` starts a game at once.
-- Mac: `bash desktop/pack-mac.sh <folder>` makes `Arcade Shelf.app` and a zip.
+- Windows, Linux: `cargo run --release` in `desktop/`. Linux needs `libwebkit2gtk-4.1-dev` and `libssl-dev`. The program is called `arcade-shelf` until GitHub gives it the name of the app; with `<game id>` behind it, it starts that game at once.
+- Mac: `bash desktop/pack-mac.sh <folder>` makes `Kidigator.app` and a zip.
 
 GitHub builds everything on each push that touches `browser/`; the finished apps are the artifacts of the run "Build the gaming browser".
 
 ### The Android key
 
-Phones only accept an update that is signed with the same key as the installed app. The permanent key is not in this repository. It belongs into the repository secret `SHELF_KEY`, as text (`base64 -w0 arcade-shelf.p12`). Keep a private copy: without it, installed apps can never be updated, and anyone who has it can make updates that phones accept. Without the secret, GitHub builds `arcade-shelf-test.apk` with a throwaway key.
+Phones only accept an update that is signed with the same key as the installed app. The permanent key is not in this repository. It belongs into the repository secret `SHELF_KEY`, as text (`base64 -w0 arcade-shelf.p12`). Keep a private copy: without it, installed apps can never be updated, and anyone who has it can make updates that phones accept. Without the secret, GitHub builds `Kidigator-test.apk` with a throwaway key.
 
 ### A new version of the app
 

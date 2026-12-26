@@ -37,14 +37,14 @@ jobs:
           if [ -n "$SHELF_KEY" ]; then
             echo "$SHELF_KEY" | base64 -d > "$RUNNER_TEMP/key.p12"
             export SHELF_KEY_FILE="$RUNNER_TEMP/key.p12"
-            name=arcade-shelf
+            tail=
           else
-            name=arcade-shelf-test
+            tail=-test
           fi
           cd browser/android
           gradle assembleRelease lintRelease --console=plain
           mkdir -p "$GITHUB_WORKSPACE/out"
-          cp build/outputs/apk/release/*.apk "$GITHUB_WORKSPACE/out/$name.apk"
+          cp build/outputs/apk/release/*.apk "$GITHUB_WORKSPACE/out/$(jq -r .name ../shelf/app.json)$tail.apk"
           ls -l "$GITHUB_WORKSPACE/out"
           rm -f "$RUNNER_TEMP/key.p12"
       - uses: actions/upload-artifact@v4
@@ -187,18 +187,19 @@ jobs:
         run: |
           rustup update stable --no-self-update > /dev/null 2>&1 || true
           mkdir -p out
+          name=$(sed -n 's/.*"name":"\([^"]*\)".*/\1/p' browser/shelf/app.json)
           cd browser/desktop
           case "$RUNNER_OS" in
             Windows)
               RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked
-              cp target/release/arcade-shelf.exe "../../out/Arcade Shelf.exe" ;;
+              cp target/release/arcade-shelf.exe "../../out/$name.exe" ;;
             macOS)
               bash pack-mac.sh ../../out ;;
             Linux)
               cargo test --locked
               cargo build --release --locked
-              cp target/release/arcade-shelf ../../out/
-              tar -C ../../out -czf ../../out/arcade-shelf-linux.tar.gz arcade-shelf ;;
+              cp target/release/arcade-shelf "../../out/$name"
+              tar -C ../../out -czf "../../out/$name-linux.tar.gz" "$name" ;;
           esac
           ls -l ../../out
       - uses: actions/upload-artifact@v4
@@ -210,17 +211,19 @@ jobs:
             out/*.tar.gz
       - name: Try it
         run: |
+          name=$(sed -n 's/.*"name":"\([^"]*\)".*/\1/p' browser/shelf/app.json)
           case "$RUNNER_OS" in
-            Windows) app="out/Arcade Shelf.exe" ;;
-            macOS) app="out/Arcade Shelf.app/Contents/MacOS/arcade-shelf" ;;
-            Linux) app=out/arcade-shelf ;;
+            Windows) app="out/$name.exe" ;;
+            macOS) app="out/$name.app/Contents/MacOS/$name" ;;
+            Linux) app="out/$name" ;;
           esac
+          export app
           try() { node browser/test/desktop.mjs "$app" "$@"; }
           # A virtual screen with a window manager. Without the last setting, every question to the services of a desktop that
           # is not there would wait half a minute.
           if [ "$RUNNER_OS" = Linux ]; then
             export NO_AT_BRIDGE=1 DBUS_SESSION_BUS_ADDRESS=/dev/null
-            try() { xvfb-run -a -s "-screen 0 1280x820x24" bash -c 'openbox & sleep 1; node browser/test/desktop.mjs out/arcade-shelf "$@"' try "$@"; }
+            try() { xvfb-run -a -s "-screen 0 1280x820x24" bash -c 'openbox & sleep 1; node browser/test/desktop.mjs "$app" "$@"' try "$@"; }
           fi
           bad=0
           node browser/test/gate.mjs "$app" || bad=1

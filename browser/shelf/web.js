@@ -1,4 +1,4 @@
-/* The Arcade Shelf browser: the web outside of the shelf. The same on every platform.
+/* The gaming browser: the web outside of the shelf. The same on every platform.
  *
  * Here is what the gate in the app has to know ("The gate" in browser/README.md): who is asked about a site, which kinds of sites
  * are closed for kids, and where the safe search of a search engine cannot be switched off. All of it travels to the app with the

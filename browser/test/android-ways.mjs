@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { tools } from './kid.mjs';
 import { painted } from './png.mjs';
-import { pin, PIN, press as knob, sites, type } from './sites.mjs';
+import { NAME, pin, PIN, press as knob, sites, type } from './sites.mjs';
 
 export default async function ways(phone) {
   const { ID, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, step, stands, keys, touch, veiled } = phone;
@@ -148,7 +148,7 @@ export default async function ways(phone) {
     await prepare(false, async () => { await finger('Lock and ways out'); await leadHere(); await finger('‹'); }); await homeStays(); await wait(1500);
     sh('setprop persist.sys.safemode 1'); await reboot(); assert.equal(sh('getprop ro.sys.safemode'), '1', 'this is not safe mode'); await until(out, 'the other home screen', 120000); await settled(); await until(out, 'the other home screen', 60000); shot('safe-mode'); assert.equal(mode(), 'NONE'); assert.equal(quiet(() => sh('pidof ' + ID)), '', 'the app runs'); quiet(() => sh('am start -n com.android.settings/.Settings')); await until(() => /settings/i.test(front()), 'the settings', 40000); await wait(1000); shot('safe-mode-settings');
     // Now it is back, or Android has gone back to its own home screen, or it asks (13 and 14).
-    const asks = () => /Resolver/.test(front()); await reboot(); await until(() => out() || mine() || asks(), 'a home screen', 120000); await settled(); const now = asks() ? 'a question of Android' : homeApp(); if (asks()) { shot('safe-mode-over'); await press2('Arcade Shelf'); await until(mine, 'the app'); } else if (!mine()) start(); await open(); await kids(true); await gotIt(); return `afterwards the home button leads to ${now}`;
+    const asks = () => /Resolver/.test(front()); await reboot(); await until(() => out() || mine() || asks(), 'a home screen', 120000); await settled(); const now = asks() ? 'a question of Android' : homeApp(); if (asks()) { shot('safe-mode-over'); await press2(NAME); await until(mine, 'the app'); } else if (!mine()) start(); await open(); await kids(true); await gotIt(); return `afterwards the home button leads to ${now}`;
   });
 
   // ---------- the full lock ----------

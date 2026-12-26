@@ -1,9 +1,12 @@
 // A small website for the tests of kid mode. It answers on two names, so for a web engine it is two sites: "localhost", which the
 // parents allow, and "127.0.0.1", which they do not. Its first page has every way to leave it: a link, a redirect, forms, a new
 // window, a script, a page that moves on by itself, a part (a frame) and a page that is broken.
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 
 export const PIN = '2468';
+/** What the app is called, on every system. */
+export const NAME = JSON.parse(readFileSync(new URL('../shelf/app.json', import.meta.url))).name;
 const PIC = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mNk+M9AEmAiTfmohlENQ0kDANNLAR/SgvEXAAAAAElFTkSuQmCC', 'base64');
 
 export async function sites() {

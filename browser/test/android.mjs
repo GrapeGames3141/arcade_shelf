@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { find } from './png.mjs';
-import { pin, PIN, press as knob } from './sites.mjs';
+import { NAME, pin, PIN, press as knob } from './sites.mjs';
 const [apk, every, share] = process.argv.slice(2), ID = 'com.thearcadeshelf.app', PORT = 9333, long = every === 'every' || every === 'often', kid = /^(parents|ways|web)$/.test(every || ''), PATIENCE = long ? 60000 : 15000;
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1e8 }).trim(), sh = c => adb('shell', c), quiet = f => { try { return f(); } catch (_) { return ''; } };
 const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, what, ms = 20000) => { const end = Date.now() + ms; let look = Date.now() + 3000; for (let last; ;) { try { last = await f(); if (last) return last; } catch (e) { last = e.message; } if (Date.now() > end) throw new Error(`waited for ${what} (${String(last).slice(0, 200)})`); if (Date.now() > look) { calm(); look = Date.now() + 3000; } await wait(200); } };
@@ -222,7 +222,7 @@ await step('turning the phone: the same game goes on, menu and shelf fit', async
 });
 await step('a picture the game makes lands in the gallery', async () => {
   await game.run('(()=>{const c=document.createElement("canvas");c.width=c.height=64;c.getContext("2d").fillRect(9,9,40,40);const a=document.createElement("a");a.href=c.toDataURL();a.download="shelf test.png";a.click()})()');
-  await until(() => /shelf test/.test(quiet(() => sh('ls "/sdcard/Pictures/Arcade Shelf/"'))), 'the file'); shot('saved');
+  await until(() => /shelf test/.test(quiet(() => sh(`ls "/sdcard/Pictures/${NAME}/"`))), 'the file'); shot('saved');
 });
 await step('the home link of a game leads to the library', async () => { await game.run('location.href="../index.html"').catch(() => {}); await lib.until('!document.hidden||document.querySelector(".over")?.textContent==="STILL OPEN"', 'the library'); await wait(400); assert.equal(await game.run('location.pathname'), '/floppybird/floppybird'); });
 await step("the keyboard's search key shows the results", async () => {
@@ -267,7 +267,7 @@ await step('an address shared from another browser becomes a game', async () => 
   game = await Page.at('https://example.com/'); await game.until('!!window.__shelfPlay', 'the play layer');
   await until(() => !keys(), 'the keyboard to go', 5000); await wait(400);     // or it would take the back key
   const t = clock(); back(); try { await until(async () => (await state(game)).open, 'the menu', 9000); } catch (e) { lost('a game from another site', t); throw e; } await wait(300); shot('web-game');
-  await game.run('shelfHost.postMessage(JSON.stringify({cmd:"file",name:"evil.png",type:"image/png",data:"AAAA"}))'); await wait(800); assert.ok(!/evil/.test(quiet(() => sh('ls "/sdcard/Pictures/Arcade Shelf/"'))), 'other sites cannot store files'); await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))');
+  await game.run('shelfHost.postMessage(JSON.stringify({cmd:"file",name:"evil.png",type:"image/png",data:"AAAA"}))'); await wait(800); assert.ok(!/evil/.test(quiet(() => sh(`ls "/sdcard/Pictures/${NAME}/"`))), 'other sites cannot store files'); await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))');
 });
 await step('kid mode', async () => {
   await lib.until('!document.hidden'); await lib.run('document.querySelector("#settings").click()'); for (const code of [knob('Parental controls'), knob('Choose a PIN'), pin(PIN), pin(PIN), knob('I wrote it down'), knob('Turn on kid mode')]) await lib.run(code);

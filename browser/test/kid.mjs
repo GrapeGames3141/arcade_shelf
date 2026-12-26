@@ -1,7 +1,7 @@
 // What both rounds of kid mode on a real Android share (android-parents.mjs, android-ways.mjs): the shelf under a finger, the lock
 // and the questions of Android, a volume button that is really held down, the number pad of the app itself, and a restart.
 import assert from 'node:assert/strict';
-import { pin, PIN, press as knob, title } from './sites.mjs';
+import { NAME, pin, PIN, press as knob, title } from './sites.mjs';
 
 export function tools(phone) {
   const { ID, API, APP, Page, adb, root, sh, quiet, wait, until, start, stop, button, tap, front, calm, touch } = phone;
@@ -42,16 +42,16 @@ export function tools(phone) {
    * Then it opens the new home screen at once, also without kid mode, and that has to lead back to the same page.
    */
   const leadHere = async (seen, listed) => {
-    const held = mode() === 'PINNED', flip = `[...document.querySelectorAll('#sheet label')].find(l=>l.innerText.trim().startsWith('Home button leads here')).querySelector('input').checked`, question = () => button('android:id/button1', '--windows') && button('Arcade Shelf', '--windows');
+    const held = mode() === 'PINNED', flip = `[...document.querySelectorAll('#sheet label')].find(l=>l.innerText.trim().startsWith('Home button leads here')).querySelector('input').checked`, question = () => button('android:id/button1', '--windows') && button(NAME, '--windows');
     const back2 = async () => { await wait(2000); await until(mine, 'the app again', 5000); if (held && mode() !== 'PINNED') await gotIt(); };
     await finger('Home button leads here');
     if (await until(() => homeApp().includes(ID) ? 'known' : question() && 'asks', 'the question for a home screen', 40000) === 'asks') {
       if (seen) seen();
       if (listed) {                                 // first "Cancel": all is as before. After that, the switch leads to the list in the settings, because Android can be told not to ask again
         await press2('android:id/button2', '“Cancel”'); await back2(); await sheet('Lock and ways out'); await when('!' + flip, 'the switch, still off'); assert.ok(!homeApp().includes(ID), homeApp());
-        await finger('Home button leads here'); await until(() => !mine() && !question() && button('Arcade Shelf'), 'the list of home screens', 40000); listed(); await press2('Arcade Shelf');
+        await finger('Home button leads here'); await until(() => !mine() && !question() && button(NAME), 'the list of home screens', 40000); listed(); await press2(NAME);
         if (await until(() => homeApp().includes(ID) ? 'done' : button('android:id/button1', '--windows') && 'asks', 'the new home screen', 40000) === 'asks') await press2('android:id/button1', '“Change”');          // Android 17 asks once more
-      } else { await press2('Arcade Shelf'); await wait(700); await press2('android:id/button1', '“Set as default”'); }
+      } else { await press2(NAME); await wait(700); await press2('android:id/button1', '“Set as default”'); }
       await until(() => homeApp().includes(ID), 'the new home screen');
     }
     await back2();

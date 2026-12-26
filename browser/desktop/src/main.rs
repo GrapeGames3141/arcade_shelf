@@ -29,7 +29,8 @@ use tao::{
 use wry::{NewWindowResponse, PermissionKind, PermissionResponse, RequestAsyncResponder, WebContext, WebView, WebViewBuilder, http::Request};
 
 /// Raise it with every published version, like versionCode in browser/android/build.gradle.
-const CODE: u32 = 3;
+const CODE: u32 = 4;
+const NAME: &str = env!("APP_NAME");
 const LAYER: &str = "window.__shelfPlay&&__shelfPlay.";
 /// How often the library hears how long the children have played.
 const TICK: Duration = Duration::from_secs(15);
@@ -144,7 +145,7 @@ fn main() {
         room.width < w + 40.0 || room.height < h + 90.0
     });
     let window = WindowBuilder::new()
-        .with_title("Arcade Shelf")
+        .with_title(NAME)
         .with_inner_size(LogicalSize::new(w, h))
         .with_min_inner_size(LogicalSize::new(380.0, 420.0))
         .with_maximized(place["max"] == true || small_screen)
@@ -358,7 +359,7 @@ impl App {
         let engine = format!("{} {}", if cfg!(windows) { "WebView2" } else { "WebKit" }, wry::webview_version().unwrap_or_default());
         let store = &self.store;
         let e = json!({
-            "ev": "state", "kind": "desktop", "ver": env!("CARGO_PKG_VERSION"), "code": CODE, "needs": store::NEEDS, "engine": engine, "hz": 60,
+            "ev": "state", "kind": "desktop", "name": NAME, "ver": env!("CARGO_PKG_VERSION"), "code": CODE, "needs": store::NEEDS, "engine": engine, "hz": 60,
             "app": store.screens(), "have": *store.have.lock().unwrap(), "lib": store.state("state.json"), "live": self.game.as_ref().map(|g| &g.id),
             "guard": 1, "gate": u8::from(page::possible()), "apart": u8::from(page::possible()),
         });
@@ -674,7 +675,7 @@ impl App {
         if let Some(l) = &self.library {
             let _ = l.web.set_visible(true);
         }
-        self.window.set_title("Arcade Shelf");
+        self.window.set_title(NAME);
         self.fit();
         self.focus();
         self.tell(&json!({ "ev": "back", "id": id, "live": live, "why": why }));
@@ -744,7 +745,7 @@ impl App {
     }
 }
 
-/// Where a page of the shelf may go: inside its own game. "Arcade Shelf" leads back to this library, other sites to the normal browser.
+/// Where a page of the shelf may go: inside its own game. The link to the Arcade Shelf leads back to this library, other sites to the normal browser.
 fn own_page(pack: &Pack, number: u32, say: &EventLoopProxy<Say>, url: &str) -> bool {
     if url.starts_with("about:") || url.starts_with("blob:") || url.starts_with("data:") {
         return true;
@@ -762,7 +763,7 @@ fn own_page(pack: &Pack, number: u32, say: &EventLoopProxy<Say>, url: &str) -> b
 }
 
 fn title(name: &str) -> String {
-    format!("{name} · Arcade Shelf")
+    format!("{name} · {NAME}")
 }
 
 fn web_address(url: &str) -> bool {
@@ -855,7 +856,7 @@ fn watch(_: &WebView, _: u32, _: EventLoopProxy<Say>) {}
 fn dress(window: &Window) {
     use gtk::prelude::GtkWindowExt;
     use tao::platform::unix::WindowExtUnix;
-    let icon = gtk::gdk_pixbuf::Pixbuf::from_read(std::io::Cursor::new(include_bytes!("../../../icon-192.png")));
+    let icon = gtk::gdk_pixbuf::Pixbuf::from_read(std::io::Cursor::new(include_bytes!("../../icon/linux.png")));
     window.gtk_window().set_icon(icon.ok().as_ref());
 }
 
@@ -897,7 +898,7 @@ fn allow_mouse_lock(web: &WebView) {
 fn mac_menu() -> muda::Menu {
     use muda::{Menu, PredefinedMenuItem as Item, Submenu};
     let menu = Menu::new();
-    let app = Submenu::with_items("Arcade Shelf", true, &[&Item::hide(None), &Item::quit(None)]).unwrap();
+    let app = Submenu::with_items(NAME, true, &[&Item::hide(None), &Item::quit(None)]).unwrap();
     let edit = Submenu::with_items("Edit", true, &[&Item::cut(None), &Item::copy(None), &Item::paste(None), &Item::select_all(None)]).unwrap();
     let view = Submenu::with_items("Window", true, &[&Item::minimize(None), &Item::fullscreen(None)]).unwrap();
     let _ = menu.append_items(&[&app, &edit, &view]);
@@ -905,6 +906,7 @@ fn mac_menu() -> muda::Menu {
     menu
 }
 
+/// The folder keeps the first name of the app (Arcade Shelf). In it are the settings, the games and what they have saved.
 fn data_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("SHELF_DATA") {
         return dir.into();
@@ -963,7 +965,8 @@ fn come_to_front() {
     unsafe extern "system" fn look(w: windows::Win32::Foundation::HWND, _: windows::Win32::Foundation::LPARAM) -> BOOL {
         let mut text = [0u16; 256];
         let n = unsafe { GetWindowTextW(w, &mut text) } as usize;
-        if String::from_utf16_lossy(&text[..n]).ends_with("Arcade Shelf") && unsafe { IsWindowVisible(w) }.as_bool() {
+        let title = String::from_utf16_lossy(&text[..n]);
+        if [NAME, "Arcade Shelf"].iter().any(|name| title.ends_with(name)) && unsafe { IsWindowVisible(w) }.as_bool() {
             unsafe {
                 let _ = ShowWindow(w, SW_RESTORE);
                 let _ = SetForegroundWindow(w);
@@ -996,16 +999,16 @@ fn no_engine(why: &str) {
         use gtk::prelude::{DialogExt, GtkWindowExt};
         let text = "The games need WebKitGTK 2.52 or newer. Ubuntu 24.04, Debian 13, Linux Mint 22 and newer systems have it.";
         let note = gtk::MessageDialog::new(None::<&gtk::Window>, gtk::DialogFlags::MODAL, gtk::MessageType::Info, gtk::ButtonsType::Close, text);
-        note.set_title("Arcade Shelf");
+        note.set_title(NAME);
         note.run();
     }
     #[cfg(windows)]
     unsafe {
-        use windows::{Win32::UI::WindowsAndMessaging::*, core::w};
+        use windows::{Win32::UI::WindowsAndMessaging::*, core::HSTRING};
         let answer = MessageBoxW(
             None,
-            w!("Arcade Shelf needs Microsoft Edge WebView2, a free part of Windows that is missing on this computer.\n\nOpen the download page?"),
-            w!("Arcade Shelf"),
+            &HSTRING::from(format!("{NAME} needs Microsoft Edge WebView2, a free part of Windows that is missing on this computer.\n\nOpen the download page?")),
+            &HSTRING::from(NAME),
             MB_YESNO | MB_ICONINFORMATION,
         );
         if answer == IDYES {

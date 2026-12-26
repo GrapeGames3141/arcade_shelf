@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { boxes } from './png.mjs';
-import { pin, PIN, press, sites, title, type } from './sites.mjs';
+import { NAME, pin, PIN, press, sites, title, type } from './sites.mjs';
 const [program, every, share] = process.argv.slice(2), WIN = process.platform === 'win32', MAC = process.platform === 'darwin', LINUX = !WIN && !MAC;
 const home = mkdtempSync(join(tmpdir(), 'shelf-')), data = join(home, 'data'), quiet = f => { try { return f(); } catch (_) { return ''; } }, wait = ms => new Promise(r => setTimeout(r, ms));
 const sh = (cmd, ...a) => execFileSync(cmd, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(), power = code => sh('powershell', '-NoProfile', '-Command', code);
@@ -146,9 +146,10 @@ if (every === 'every') {
 const saved = () => JSON.parse(readFileSync(join(data, 'state.json'), 'utf8'));
 if (every === 'web') { await (await import('./desktop-web.mjs')).default({ lib, game, home, WIN, MAC, LINUX, wait, until, shot, step, start, stop, key, click, state, front, games, saved, asked: () => seen, programs: () => power('Get-Process | Select-Object -ExpandProperty ProcessName -Unique').split(/\s+/).filter(Boolean) }); await end(); }
 
-await step('first start shows the games', async () => { await games(); const ms = Date.now() - began; await wait(1500); shot('library'); return `${ms} ms, ${await lib.run('navigator.userAgent')}`; });
+const called = name => assert.ok(!LINUX || quiet(() => sh('xdotool', 'search', '--onlyvisible', '--name', `^${name}$`)).trim(), `no window is called “${name}”`);
+await step('first start shows the games', async () => { await games(); const ms = Date.now() - began; await wait(1500); shot('library'); called(NAME); return `${ms} ms, ${await lib.run('navigator.userAgent')}`; });
 await step('a click gets the game and starts it', async () => {
-  await search('floppy'); await wait(600); const t = Date.now(); await click(lib, 'document.querySelector(".card")'); await at('/floppybird/floppybird'); await game.until('__shelfPlay.state().frames>5', 'moving pictures'); const ms = Date.now() - t; await wait(1200); shot('game');
+  await search('floppy'); await wait(600); const t = Date.now(); await click(lib, 'document.querySelector(".card")'); await at('/floppybird/floppybird'); await game.until('__shelfPlay.state().frames>5', 'moving pictures'); const ms = Date.now() - t; await wait(1200); shot('game'); called('Floppy Bird .* ' + NAME);
   assert.ok(!/copied without/.test(await game.run('document.body.innerText'))); return `${ms} ms from the click to moving pictures, download included; ${await game.run('location.origin+", secure "+isSecureContext')}`;
 });
 await step('F10 opens the menu and the game stands still', async () => {

@@ -1,9 +1,10 @@
-# The Arcade Shelf browser: rules for changes
+# Kidigator, the gaming browser: rules for changes
 
 Read [README.md](README.md) first: it has the parts, the messages, the numbers in `shelf/app.json` and how to build and test.
 
 - Decisions belong in `shelf/shelf.js` and `shelf/parents.js`, once for all systems. The apps in `android/` and `desktop/` stay thin and do only what a page cannot. A new message needs an entry in the tables of the README and an answer in both apps, or a flag in `state` that hides the button where it does not work.
 - Never change a game to suit the browser. The play layer (`shelf/play.js`) adds what is missing, and it must also be harmless for pages from other sites. It may only wrap what games use, never break it: run `browser/test/games.mjs` after every change to it.
+- The name and the drawing of the app stand in one place each, and every icon is made from the drawing (README "Name and icon"). Never rename what that section says has to stay: installed apps would lose their games, their PIN and their settings, or could not be updated.
 - Bring no web engine, no framework and no font or library from another server. The size of the apps is a feature.
 - Pages from other sites can send every message a game can. Never give them anything that reads or changes the device. The same goes for what the web engine offers: only the games of the shelf get the clipboard, and what a page has to ask for is refused.
 - A page from another site reaches the internet only through the gate (`Gate.java`, `gate.rs`, README "The gate"). Both must decide the same, step by step: change them together, and run `browser/test/gate.mjs` for both. If the gate cannot be set up, no such page may open. New rules, services and lists belong into `shelf/web.js`, because they reach installed apps without a new version.

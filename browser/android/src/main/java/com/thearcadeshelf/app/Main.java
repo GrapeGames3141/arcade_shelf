@@ -463,7 +463,7 @@ public final class Main extends Activity {
         over = trying = tasting = false;              // this page starts with what is on the disk, where kid mode is off by now, and nobody is trying anything on it yet
         sound.taste(-1);
         dim(kid ? light : 0);
-        tell("state", "kind", "android", "ver", version, "code", code, "needs", Store.NEEDS, "engine", engine, "hz", Math.round(hz), "app", store.screens, "pins", pins,
+        tell("state", "kind", "android", "name", getString(R.string.app_name), "ver", version, "code", code, "needs", Store.NEEDS, "engine", engine, "hz", Math.round(hz), "app", store.screens, "pins", pins,
                 "have", new JSONObject(store.have), "lib", Store.state(this), "live", game == null ? null : game.id, "guard", 2, "gate", WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) ? 1 : 0, "apart", WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) ? 1 : 0);
         ready = true;
         calm();
@@ -1215,7 +1215,7 @@ public final class Main extends Activity {
             }
             if (String.valueOf(u.getHost()).equals(Store.HOST)) {
                 if (Store.find(g.pack, u) != null) return false;
-                leave(true, "");                      // "Arcade Shelf" in a game leads to this library, not to the site
+                leave(true, "");                      // the link to the Arcade Shelf in a game leads to this library, not to the site
             } else link(u);
             return true;
         }
@@ -1443,7 +1443,7 @@ public final class Main extends Activity {
             return;
         }
         boolean picture = type.startsWith("image/");
-        String place = (picture ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS) + "/Arcade Shelf";
+        String place = (picture ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS) + "/" + getString(R.string.app_name);
         ContentValues c = new ContentValues();
         c.put(MediaStore.MediaColumns.DISPLAY_NAME, safe);
         c.put(MediaStore.MediaColumns.MIME_TYPE, type);

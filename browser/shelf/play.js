@@ -1,4 +1,4 @@
-/* The Arcade Shelf browser: the play layer.
+/* The gaming browser: the play layer.
  *
  * The app puts this in front of every game, before the game's own code runs, on every platform. The games know nothing
  * about it and need no changes. It adds what a normal browser tab does not have:
@@ -242,7 +242,7 @@
 .card .bad{color:#ff9d85}.card h2{margin:0 0 2px;font:800 21px/1.2 inherit;font-size:21px;font-weight:800;letter-spacing:-.02em}.card p{margin:0 0 14px;font-size:13px;color:#a8b1a4}
 button{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:50px;margin:0 0 9px;padding:8px 16px;border-radius:14px;background:#ffffff12;font-weight:650;cursor:pointer}
 button b{font-weight:650;color:#d8f56b;text-align:right}button.on,button:hover{background:#ffffff24}button.on{box-shadow:0 0 0 2px #d8f56b}
-.tab{position:absolute;left:0;top:58%;width:34px;min-height:58px;height:58px;margin:0;padding:0;justify-content:center;border-radius:0 16px 16px 0;background:#d8f56be6;color:#172019;font-size:20px;font-weight:900;box-shadow:0 2px 12px #0009;pointer-events:auto}.tab:hover{background:#d8f56b}
+.tab{position:absolute;left:0;top:58%;width:34px;min-height:58px;height:58px;margin:0;padding:0;justify-content:center;border-radius:0 16px 16px 0;background:#d8f56be6;color:#172019;font-size:20px;font-weight:900;box-shadow:0 2px 12px #0009;pointer-events:auto}.tab:hover{background:#d8f56b}.tab svg{width:28px;height:28px}
 button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.on{box-shadow:0 0 0 2px #121713,0 0 0 5px #d8f56b}`;
   let root = null, el = {}, open = false, pick = 0, items = [], notice = null;
   function layer() {
@@ -323,8 +323,10 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
   }
 
   // A website has no pause menu that children would look for, so there it gets a button of its own. It also tells its name and icon once, for the card on the shelf.
+  const GATOR = 'M18 18A11 11 0 0 1 39.4 14.5A13.5 13.5 0 0 1 64 13.4L77.9 7.1A7 7 0 0 1 89.2 15.2A10.5 10.5 0 0 1 85.4 25.8L55.7 48.5Q52.6 51 55.6 53.6L83.9 78.2A9 9 0 0 1 73.6 92.8L40 73.8V82A11 11 0 0 1 18 82ZM42.6 19.5a9.4 9.4 0 1 0 18.8 0a9.4 9.4 0 1 0 -18.8 0ZM49 20a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0ZM81.5 10.8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0ZM21 15L10.5 21.2Q8 23 10.5 25L21 30ZM21 32.5L10.5 38.7Q8 40.5 10.5 42.5L21 47.5ZM21 50L10.5 56.2Q8 58 10.5 60L21 65ZM21 67.5L10.5 73.7Q8 75.5 10.5 77.5L21 82.5ZM62.5 44.5L69.5 49.5L69.5 39ZM71.5 37.5L79.5 42.5L79 32ZM80.5 30.5L89 35L86.5 25ZM65 61L73 58.5L71.5 66.5ZM74.5 69.5L83 66.5L82 76Z';     // from ../icon/make.mjs
   function website() {
-    layer(); const b = document.createElement('button'); b.type = 'button'; b.className = 'tab'; b.textContent = 'S'; b.setAttribute('aria-label', 'Menu of Arcade Shelf'); b.addEventListener('click', e => { e.stopPropagation(); openMenu(); }); el.back.before(b);
+    layer(); const b = document.createElement('button'), [face, line] = ['svg', 'path'].map(n => document.createElementNS('http://www.w3.org/2000/svg', n)); b.type = 'button'; b.className = 'tab'; b.setAttribute('aria-label', 'Menu of this browser');
+    face.setAttribute('viewBox', '0 0 100 100'); line.setAttribute('d', GATOR); line.setAttribute('fill', '#172019'); line.setAttribute('fill-rule', 'evenodd'); face.append(line); b.append(face); b.addEventListener('click', e => { e.stopPropagation(); openMenu(); }); el.back.before(b);
     if (cfg.look) window.addEventListener('load', () => setT(look, 600), { once: true });
   }
   async function look() {
