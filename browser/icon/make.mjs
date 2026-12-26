@@ -32,7 +32,7 @@ const paint = async (svg, size, file = false) => Buffer.from(await page.evaluate
   if (file) return c.toDataURL('image/webp', .85).split(',')[1];
   const dots = x.getImageData(0, 0, size, size).data; let text = ''; for (let n = 0; n < dots.length; n += 9999) text += String.fromCharCode(...dots.subarray(n, n + 9999)); return btoa(text);
 }, [svg, size, file]), 'base64');
-// The shelf: awake in its logo, asleep when nobody may play. As drawings, Android's web engine did not get along with their big curves: it left old parts of the page standing around them.
+// The shelf: awake in its logo, asleep when nobody may play. Not as drawings: around curves like these, Android's web engine can show a strip of the page twice.
 for (const [name, size, other] of [['gator', 102, 'asleep'], ['asleep', 450, 'awake']]) writeFileSync(at(`../shelf/${name}.webp`), await paint(drawing.replace('<svg ', `<svg width="${size}" height="${size}" `).replace(`class="${other}"`, 'display="none"'), size, true));
 /** A gradient out of plain stripes, too fine to see. Chromium's own ones have noise in them, and such a PNG is ten times as big. */
 const stripes = ([x, y, x2, y2, a, b]) => {

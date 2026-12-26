@@ -14,18 +14,23 @@ let shots = 0; const grab = () => quiet(() => execFileSync('adb', ['exec-out', '
 const steady = async () => { let now = grab(); for (let i = 0, before; i < 6 && now !== before; i++) { await wait(400); before = now; now = grab(); } return now; };
 /**
  * The library, once the phone really shows what the page has drawn. Without a graphics card that can take seconds.
- * Painted anew, the page has to look the same: a web engine can leave old parts standing (the header twice, words cut off), and no script
- * notices. Above the page the phone has a bar of its own. A word that passes by, of the app or of Android, may end before that, and the time that is left may change.
+ * Then the same page is painted anew without its drawings, and around them everything has to look the same. A web engine can leave old parts
+ * standing, and the curves of a drawing once made Android's show a strip of the page twice: the header again, words cut off. No script notices that.
  */
 async function still(name) {
   await lib.until('[...document.images].every(i=>i.complete||!i.offsetParent||i.getBoundingClientRect().top>innerHeight)', 'the pictures in view'); await lib.run('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
   let now = await steady(); shot(name, now); const passing = async () => await lib.run('!document.querySelector("#toast").hidden') || / Toast\}/.test(quiet(() => sh('dumpsys window windows'))), words = () => lib.run('document.body.innerText');
-  if (await passing()) { await until(async () => !await passing(), 'the end of a word that passes by'); now = await steady(); }
-  const said = await words(), anew = await fresh(), { count, box } = await changed(now, anew); if (count < 200 || said !== await words() || await passing()) return;
-  shot(name + '-anew', anew); throw new Error(`“${name}” shows old parts: ${count} pixels between ${box.slice(0, 2)} and ${box.slice(2)}`);
+  if (await passing()) { await until(async () => !await passing(), 'the end of a word that passes by'); now = await steady(); }         // it could end before the second picture
+  const said = await words(), { count, box, plain } = await compare(now); if (count < 200 || said !== await words() || await passing()) return;                    // the time that is left may change
+  shot(name + '-plain', plain); throw new Error(`“${name}” does not show what was drawn: ${count} pixels between ${box.slice(0, 2)} and ${box.slice(2)}`);
 }
-const paint = colour => lib.run(`new Promise(done=>{for(const e of [document.body,document.querySelector('dialog[open]')])if(e)e.style.backgroundColor='${colour}';let n=4;const next=()=>n--?requestAnimationFrame(next):done();next()})`);
-const fresh = async () => { await paint('#345'); await paint(''); return steady(); }, changed = async (one, two) => { const [a, b] = [one, two].map(p => Buffer.from(p, 'latin1')); return differ(a, b, Math.max(0, pixels(a).height - Math.round(await lib.run('innerHeight*devicePixelRatio')))); };
+const paint = (colour, see) => lib.run(`new Promise(done=>{for(const e of [document.body,document.querySelector('dialog[open]')])if(e)e.style.backgroundColor='${colour}';for(const e of document.querySelectorAll('svg'))e.style.visibility='${see}';let n=4;const next=()=>n--?requestAnimationFrame(next):done();next()})`);
+async function compare(now) {
+  await paint('#345', 'hidden'); await paint('', 'hidden'); const plain = await steady(), [a, b] = [now, plain].map(p => pixels(Buffer.from(p, 'latin1')));
+  const [size, high, drawings] = await lib.run('[devicePixelRatio,innerHeight,[...document.querySelectorAll("svg")].map(e=>e.getBoundingClientRect()).filter(r=>r.width).map(r=>[r.left,r.top,r.right,r.bottom])]'); await paint('', '');
+  const top = Math.max(0, a.height - Math.round(high * size));                 // above the page the phone has a bar of its own
+  return { plain, ...differ(a, b, top, drawings.map(d => d.map((v, i) => v * size + (i % 2 ? top : 0) + (i < 2 ? -3 : 3)))) };
+}
 
 // ---------- the pages inside the app, through Chrome's own developer connection ----------
 class Page {
@@ -139,7 +144,7 @@ const done = () => {
 };
 if (kid) {
   const { default: round } = await import(`./android-${every}.mjs`);
-  await round({ ID, APP, API, apk, Page, adb, root, sh, quiet, wait, until, shot, still, steady, fresh, changed, share, start, stop, back, state, button, tap, front, calm, step, stands, keys, veiled, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get nagged() { return nagged; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
+  await round({ ID, APP, API, apk, Page, adb, root, sh, quiet, wait, until, shot, still, steady, compare, share, start, stop, back, state, button, tap, front, calm, step, stands, keys, veiled, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get nagged() { return nagged; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
 }
 start();
 if (API < 33) {          // the web engine of an old emulator image never gets updates
