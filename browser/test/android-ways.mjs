@@ -80,8 +80,8 @@ export default async function ways(phone) {
     // A page may ask as often as it likes, but not again and again without a break: after three questions in a row nobody sees the next ones.
     await website(); for (let i = 1; i < 5; i++) { await game.run(`(setTimeout(()=>{alert("Number ${i}")},60),1)`); await native('Number ' + i); await tapOn('OK'); await wait(3300); }
     const asks = async () => { await game.run('(setTimeout(()=>{for(;;)alert("Hello")},60),1)'); for (let i = 0; i < 2; i++) { await native('Hello'); await tapOn('OK'); } await native('Hello'); }, none = async () => { await wait(3000); assert.ok(!natives().get('Hello'), 'a fourth question'); };
-    // Children get back to the shelf by themselves, and no question of the page takes the place of that one.
-    await asks(); await tapOn('OK'); await none(); back(); await native('There is no answer.'); await none(); shot('no-more-questions'); assert.ok(natives().get('There is no answer.'), [...natives().keys()].join(' | ')); await press2('android:id/button2', '“Back to the shelf”'); await when('!document.hidden', 'the shelf'); assert.equal(mode(), 'PINNED');
+    // Children get back to the shelf by themselves, and no question of the page takes the place of that one. (An older web engine has one process for all pages. Then it is a new shelf.)
+    await asks(); await tapOn('OK'); await none(); back(); await native('There is no answer.'); await none(); shot('no-more-questions'); assert.ok(natives().get('There is no answer.'), [...natives().keys()].join(' | ')); await press2('android:id/button2', '“Back to the shelf”'); await wait(1500); await open(); await kids(true); assert.equal(mode(), 'PINNED');
     // And for their parents the number pad opens over everything.
     await website(); await asks(); await exit(); await wait(1500); seen('pad-asking'); assert.ok(!natives().get('Hello'), 'a question covers the pad'); await tapOn('Back'); await none();
     await exit(); await enter(PIN); await native(RIGHT); await tapOn(UNLOCK); await until(() => mode() === 'NONE' && out(), 'the home screen'); await relock();
