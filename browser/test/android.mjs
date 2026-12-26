@@ -1,12 +1,12 @@
 // The real app on a real Android (an emulator in the workflow, or a phone with USB debugging): real taps, the back key, real packs
-// from the site, no internet, crashes.    node browser/test/android.mjs app.apk [every part/of | often starts/returns | parents | ways | upto 'name of a step']
+// from the site, no internet, crashes.    node browser/test/android.mjs app.apk [every part/of | often starts/returns | parents | ways | web | upto 'name of a step']
 // Pictures of every step land in the folder "shots".
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { find } from './png.mjs';
 import { pin, PIN, press as knob } from './sites.mjs';
-const [apk, every, share] = process.argv.slice(2), ID = 'com.thearcadeshelf.app', PORT = 9333, long = every === 'every' || every === 'often', kid = every === 'parents' || every === 'ways', PATIENCE = long ? 60000 : 15000;
+const [apk, every, share] = process.argv.slice(2), ID = 'com.thearcadeshelf.app', PORT = 9333, long = every === 'every' || every === 'often', kid = /^(parents|ways|web)$/.test(every || ''), PATIENCE = long ? 60000 : 15000;
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1e8 }).trim(), sh = c => adb('shell', c), quiet = f => { try { return f(); } catch (_) { return ''; } };
 const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, what, ms = 20000) => { const end = Date.now() + ms; let look = Date.now() + 3000; for (let last; ;) { try { last = await f(); if (last) return last; } catch (e) { last = e.message; } if (Date.now() > end) throw new Error(`waited for ${what} (${String(last).slice(0, 200)})`); if (Date.now() > look) { calm(); look = Date.now() + 3000; } await wait(200); } };
 mkdirSync('shots', { recursive: true });

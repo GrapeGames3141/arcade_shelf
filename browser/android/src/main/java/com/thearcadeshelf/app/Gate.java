@@ -507,13 +507,14 @@ class Gate {
             String h = clean(colon < 0 ? place : place.substring(0, colon));
             Rules r = rules;
             Answer a = check(h);
-            if (!a.why.isEmpty()) { count(h, a.why); say(from, "403 Forbidden", ""); return; }
+            // "No" is an answer of the gate only in front of a tunnel. Without one, the web engine would take it for a page of that site. So it gets nothing, which is an error like any other.
+            if (!a.why.isEmpty()) { count(h, a.why); if (tunnel) say(from, "403 Forbidden", ""); return; }
             // Without https, everybody on the way could change the page. So it has to be https, unless parents have allowed that very site.
             if (plain && r.kid && !r.plain && !in(r.hosts, h)) { say(from, "307 Temporary Redirect", "Location: https://" + (colon < 0 || port == 80 ? h : place) + rest + "\r\n"); return; }
             try { to = dial(r, a, h, port); } catch (IOException e) {
                 synchronized (known) { known.remove(h); }
                 if (e instanceof Inside) { keep(r, h, new Answer("home", h, null, 600)); count(h, "home"); }
-                say(from, e instanceof Inside ? "403 Forbidden" : "502 Bad Gateway", "");
+                if (tunnel) say(from, e instanceof Inside ? "403 Forbidden" : "502 Bad Gateway", "");
                 return;
             }
             if (r != rules) return;                  // they have changed while it was being dialled

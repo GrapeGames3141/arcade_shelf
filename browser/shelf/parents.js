@@ -6,7 +6,7 @@
  */
 window.shelfParents = kit => {
   'use strict';
-  const { lib, make, button, line, count, send, save, show, sheet, toast, place, sha } = kit, kid = lib.kid;
+  const { lib, make, button, line, count, send, save, show, sheet, toast, place, sha, web } = kit, kid = lib.kid;
   const DAY = [0, -1, 15, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300, 360], daily = min => min < 0 ? 'not at all' : min ? span(min) : 'no limit';      // minutes, 0: no limit, -1: nothing
 
   // ---------- the clock ----------
@@ -41,7 +41,9 @@ window.shelfParents = kit => {
   const free = id => kid.free.includes(id), may = g => { const w = why(); return listed(g) && (!w || w !== 'shut' && free(g.id)); };
 
   // ---------- websites ----------
-  const hostOf = url => { try { return new URL(url).hostname.replace(/^www\./, '').replace(/\.$/, ''); } catch (_) { return ''; } };
+  const { hostOf } = web;
+  /** Can this app look at every connection of a page? Without that there is only the list. */
+  const gate = () => !!kit.shell().gate, reach = () => gate() ? kid.reach : 0;
   const always = () => [...kid.sites.map(s => s.h), ...lib.web.filter(w => kid.allow.includes(w.id)).map(w => hostOf(w.url))].filter(Boolean);
   const inside = host => always().some(h => host === h || host.endsWith('.' + h));
   /** Every host whose pages may open in kid mode, with those that a parent has allowed only for today. The app checks them. */
@@ -51,20 +53,22 @@ window.shelfParents = kit => {
   function addSite(url, name, part) {
     const h = hostOf(url); if (!h) return; const s = kid.sites.find(x => x.h === h);
     if (!s) kid.sites.push({ h, n: name || h, url, ...(part ? { part: true } : {}) }); else if (!part) delete s.part;
-    kid.asked = kid.asked.filter(a => !inside(hostOf(a.url))); save();
+    kid.asked = kid.asked.filter(a => !inside(hostOf(a.url))); kid.never = kid.never.filter(n => n !== h && !n.endsWith('.' + h) && !h.endsWith('.' + n)); save();
   }
 
   // ---------- counting ----------
-  let kept = 0, said = 0, shown = '', parent = false;
+  let kept = 0, said = 0, shown = '', parent = false, at = {};
+  /** A site that is always allowed has led to another one. Then its time counts like any other. */
+  const strayed = id => { const s = at.id === id && kid.sites.find(x => 'site:' + x.h === id); return !!s && at.h !== s.h && !at.h.endsWith('.' + s.h); };
   /** The app reports the time every few seconds while it is in front: {ms, id: the game in front, now, end}. */
   function tick(m) {
     if (m.now && Math.abs(m.now - now()) > 2000) ahead = m.now - Date.now();
     if (!kid.on) return;
-    const t = now(), day = key(t), mine = free(m.id), counts = m.id || kit.shell().kind === 'android';        // on a computer the window of the shelf may stand open all day
-    if (m.ms > 0 && counts && !parent && (mine ? !kid.shut : !why(t))) { const d = kid.log[day] ||= {}, id = m.id || 'shelf'; d[id] = Math.round(((d[id] || 0) + Math.min(m.ms, 60000) / 1000) * 10) / 10; }
+    const t = now(), day = key(t), off = strayed(m.id), mine = free(m.id) && !off, counts = m.id || kit.shell().kind === 'android';        // on a computer the window of the shelf may stand open all day
+    if (m.ms > 0 && counts && !parent && (mine ? !kid.shut : !why(t))) { const d = kid.log[day] ||= {}, id = off ? 'web' : m.id || 'shelf'; d[id] = Math.round(((d[id] || 0) + Math.min(m.ms, 60000) / 1000) * 10) / 10; }
     if (kid.today.hosts.length && kid.today.day !== day) { kid.today = { day, hosts: [] }; save(); }                  // the app must know that it is over
     const w = why(t), s = left(t);
-    if (w && m.id && (w === 'shut' || !mine)) send({ cmd: 'front' });           // the time is up while a game runs
+    if (w && m.id && (w === 'shut' || !mine)) { if (off) kit.anew(m.id); send({ cmd: 'front' }); }           // the time is up while a game runs
     else if (m.id && !mine) for (const min of [1, 5]) if (s <= min * 60) { if (said !== min && said !== 1) { said = min; send({ cmd: 'tip', text: count(Math.ceil(s / 60), 'minute') + ' left' }); } break; }
     if (s > 330) said = 0;
     if (m.end || w !== shown || t - kept > 60000) { kept = t; for (const d of Object.keys(kid.log).sort().slice(0, -15)) delete kid.log[d]; save(); }
@@ -165,6 +169,8 @@ window.shelfParents = kit => {
   const next = (list, value, d) => list[Math.max(0, Math.min(list.length - 1, (list.indexOf(value) < 0 ? 0 : list.indexOf(value)) + d))];
   const tablet = () => place().replace('this ', '');
   let redraw = null;
+  /** The same page once more, after a change on it: it stays where it was scrolled to. */
+  const onPage = title => sheet.open && !!sheet.querySelector('h2')?.textContent.endsWith(title), stay = (title, draw) => { const y = onPage(title) ? sheet.scrollTop : 0; draw(); if (y) sheet.scrollTop = y; };
 
   // ---------- the parents area ----------
   function open(then = hub) { redraw = null; if (kid.pin) askPin(then); else setup(); }
@@ -185,13 +191,14 @@ window.shelfParents = kit => {
       kid.on && guard ? make('div', 'now', make('p', '', today()), make('div', 'row', why() || limits ? button('go', why() === 'shut' ? 'Go on' : 'More time', () => why() === 'shut' && !under() ? give0() : moreTime()) : null, why() === 'shut' ? null : button('soft', 'Pause now', () => { kid.shut = true; save(); sheet.close(); kit.draw(); }),
         hold && kid.stay ? button('soft', 'Leave for a moment', leave) : null)) : null,
       line('Games', `${count(kid.allow.length, 'game')} allowed`, '›', gamesPage),
-      guard ? line('Websites', kid.sites.length ? `Only ${kid.sites.slice(0, 2).map(s => s.n).join(', ')}${kid.sites.length > 2 ? ` and ${kid.sites.length - 2} more` : ''}` : 'None allowed', '›', () => sitesPage()) : null,
+      guard ? line(gate() ? 'Websites and search' : 'Websites', reach() ? `Search with ${web.engine(kid.engine, 'kiddle').n}. ${reach() > 1 ? 'Every website that passes the check' : 'You allow each new website'}` : kid.sites.length ? `Only ${kid.sites.slice(0, 2).map(s => s.n).join(', ')}${kid.sites.length > 2 ? ` and ${kid.sites.length - 2} more` : ''}` : 'None allowed', '›', () => sitesPage()) : null,
       guard ? line('Time', limits ? limits[0].toUpperCase() + limits.slice(1) : 'No limits', '›', timePage) : null,
       strong() ? line('Volume and screen', soundText(), '›', soundPage) : null,
       guard ? line('Activity', minutes ? `${span(minutes)} in the last 7 days` : 'Nothing yet', '›', () => activityPage()) : null,
       android() ? line('Lock and ways out', firmText(), '›', lockPage) : null,
+      gate() ? line('Safety check', 'What protects your kids here, and what you can still do', '›', safetyPage) : null,
       line('PIN', kid.rescue ? 'PIN, recovery code and other ways to unlock' : 'There is no recovery code yet', '›', pinPage),
-      !guard ? text(make('br'), 'Websites, time limits and activity need the newest version of this app.') : android() && !strong() ? text(make('br'), 'Volume, and a way out that also works when a game hangs, need the newest version of this app.') : null,
+      !guard ? text(make('br'), 'Websites, time limits and activity need the newest version of this app.') : android() && !strong() ? text(make('br'), 'Volume, and a way out that also works when a game hangs, need the newest version of this app.') : gate() ? null : text(make('br'), kit.shell().gate === 0 ? `A safe search for your kids needs a newer web engine. Update “Android System WebView” in the Play Store, or the system of this ${tablet()}.` : 'A safe search for your kids needs the newest version of this app.'),
       kid.on ? null : make('div', 'row last', button('go', kid.stay && android() ? `🔒 Lock this ${tablet()} now` : 'Turn on kid mode', () => turnOn())));
   }
   // Is there still a limit under a lock that a parent has set?
@@ -244,41 +251,126 @@ window.shelfParents = kit => {
   // Well-known sites, only as a start. They belong to others.
   const IDEAS = [['PBS KIDS', 'https://pbskids.org/'], ['Nat Geo Kids', 'https://kids.nationalgeographic.com/'], ['NASA Space Place', 'https://spaceplace.nasa.gov/'], ['Starfall', 'https://www.starfall.com/h/'], ['Scratch', 'https://scratch.mit.edu/'], ['Khan Academy', 'https://www.khanacademy.org/'], ['Storyline Online', 'https://storylineonline.net/'], ['Simple Wikipedia', 'https://simple.wikipedia.org/wiki/Main_Page']];
   const letterOf = s => kit.face({ n: s.n, url: s.url, c: 'site', pic: s.pic });
+  const LEVELS = [['Only the websites you allow', 'The strictest choice. There is no search'], ['Search, but ask you for every new website', 'They see what a search finds. To open a website that is not on your list, they need you and the PIN'], ['Search, and open what passes the safety check', 'Dangerous websites and those for adults stay closed. No check finds everything, so stay close by']];
+  const small = a => [a.part ? 'A part of a page' : '', a.why && a.why !== 'list' ? web.SHORT[a.why] : '', (key(a.t) === key(now()) ? 'Today' : new Date(a.t).toLocaleDateString([], { weekday: 'long' })) + ', ' + clock(a.t)].filter(Boolean).join('. ');
+  const siteRow = (s, title, more, act) => make('div', 'site', letterOf(s), make('span', '', title, make('small', '', more)), act), cross = (label, go) => { const b = button('round', '✕', go); b.setAttribute('aria-label', label); return b; };
   function sitesPage(say = '') {
-    redraw = null; const field = make('input'), bad = make('p', 'bad', say); field.placeholder = 'Address, like pbskids.org'; field.inputMode = 'url'; field.autocapitalize = 'off'; field.spellcheck = false; field.setAttribute('aria-label', 'Address');
-    const add = button('go', 'Allow', () => { const u = kit.address(field.value); if (!u) { bad.textContent = 'That does not look like a web address.'; return; } if (inside(hostOf(u.href))) { bad.textContent = 'That site is already allowed.'; return; } addSite(u.href); sitesPage(); }); kit.enter(field, () => add.click());
-    const row = (s, title, small, act) => make('div', 'site', letterOf(s), make('span', '', title, make('small', '', small)), act), x = s => { const b = button('round', '✕', () => { kid.sites = kid.sites.filter(o => o !== s); kid.free = kid.free.filter(id => id !== 'site:' + s.h); save(); sitesPage(); }); b.setAttribute('aria-label', 'Remove ' + s.n); return b; };
-    const ideas = IDEAS.filter(([, url]) => !inside(hostOf(url))), blocked = kid.asked.filter(a => !inside(hostOf(a.url)));
-    page('Websites', hub, text('Your kids can open these sites and nothing else. Links to any other site are blocked.'), make('div', 'field', field, add), bad,
-      ...(kid.sites.length ? [make('h3', '', 'Allowed'), ...kid.sites.map(s => row(s, s.n, s.part ? 'Only as a part of other pages' : s.n === s.h ? 'All its pages' : s.h, x(s)))] : []),
-      ...(blocked.length ? [make('h3', '', 'Blocked lately'), ...blocked.slice(0, 8).map(a => { const h = hostOf(a.url); return row({ n: h, url: a.url }, h, `${a.part ? 'A part of a page. ' : ''}${key(a.t) === key(now()) ? 'Today' : new Date(a.t).toLocaleDateString([], { weekday: 'long' })}, ${clock(a.t)}`, button('soft', 'Allow', () => { addSite(a.url, '', a.part); sitesPage(); })); })] : []),
-      ...(ideas.length ? [make('h3', '', 'Well-known sites'), make('div', 'many', ...ideas.map(([n, url]) => button('soft', '+ ' + n, () => { addSite(url, n); sitesPage(); }))), text(make('br'), 'They belong to others. Look at a site yourself before you allow it.')] : []));
+    redraw = null; const name = gate() ? 'Websites and search' : 'Websites', field = make('input'), bad = make('p', 'bad', say); field.placeholder = 'Address, like pbskids.org'; field.inputMode = 'url'; field.autocapitalize = 'off'; field.spellcheck = false; field.setAttribute('aria-label', 'Address');
+    const add = button('go', 'Allow', () => { const u = kit.address(field.value); if (!u) { bad.textContent = 'That does not look like a web address.'; return; } if (inside(hostOf(u.href))) { bad.textContent = 'That site is already allowed.'; return; } addSite(u.href); sitesPage(); look(u.href); }); kit.enter(field, () => add.click());
+    const drop = s => cross('Remove ' + s.n, () => { kid.sites = kid.sites.filter(o => o !== s); kid.free = kid.free.filter(id => id !== 'site:' + s.h); kid.trust = kid.trust.filter(h => h !== s.h); save(); sitesPage(); });
+    const ideas = IDEAS.filter(([, url]) => !inside(hostOf(url))), blocked = kid.asked.filter(a => !inside(hostOf(a.url)) && !kid.never.includes(hostOf(a.url))), level = reach(), kinds = (what, title, more) => flip(title, more, kid.open.includes(what), on => { mark(kid.open, what, on); save(); });
+    const choice = ([title, more], n) => { const i = make('input'); i.type = 'radio'; i.name = 'reach'; i.checked = level === n; i.addEventListener('change', () => { kid.reach = n; save(); sitesPage(); kit.draw(); }); return make('label', 'set', make('span', '', title, make('small', '', more)), i); };
+    stay(name, () => page(name, hub,
+      ...(gate() ? [make('h3', '', 'What may your kids open?'), ...LEVELS.map(choice)] : [text('Your kids can open these sites and nothing else. Links to any other site are blocked.')]),
+      ...(level ? [make('h3', '', 'Search with'), make('div', 'many', ...Object.entries(web.ENGINES).map(([id, e]) => { const b = button('soft', e.n, () => { kid.engine = id; save(); sitesPage(); }); b.setAttribute('aria-pressed', web.engine(kid.engine, 'kiddle') === e); return b; })), text(web.engine(kid.engine, 'kiddle').t, kid.engine === 'kiddle' ? '.' : '. Its safe search is locked at the strictest setting.')] : []),
+      ...(level > 1 ? [make('h3', '', 'Open these too'), kinds('social', 'Social media and chats', 'Strangers can write to your kids there'), kinds('video', 'Video websites', 'YouTube then runs in its strict mode'), kinds('ai', 'AI chats', 'Most of them are not made for children')] : []),
+      ...(gate() ? [make('h3', '', 'On every page'), flip('Block advertisements', 'And trackers. A lot of danger comes with them', !kid.open.includes('ad'), on => { mark(kid.open, 'ad', !on); save(); })] : []),
+      make('h3', '', level ? 'Always allowed' : 'Allowed'), make('div', 'field', field, add), bad,
+      ...kid.sites.map(s => siteRow(s, s.n, s.bad ? kid.trust.includes(s.h) ? 'Known as dangerous. You have opened it anyway' : 'Known as dangerous, so it stays closed' : s.part ? 'Only as a part of other pages' : s.n === s.h ? 'All its pages' : s.h, drop(s))),
+      ...(kid.never.length ? [make('h3', '', 'Closed by you'), ...kid.never.map(h => siteRow({ n: h, url: 'https://' + h }, h, 'With all its pages', cross('Open again: ' + h, () => { kid.never = kid.never.filter(n => n !== h); save(); sitesPage(); })))] : []),
+      ...(blocked.length ? [make('h3', '', 'Blocked lately'), ...blocked.slice(0, 8).map(a => { const h = hostOf(a.url); return siteRow({ n: h, url: a.url }, h, small(a), button('soft', a.why === 'bad' ? 'Why?' : 'Allow', () => { if (a.why && a.why !== 'list' && !a.part) return allowPage(a, 'kids', () => sitesPage(), () => sitesPage()); addSite(a.url, '', a.part); sitesPage(); look(a.url); })); })] : []),
+      ...(ideas.length ? [make('h3', '', 'Well-known sites'), make('div', 'many', ...ideas.map(([n, url]) => button('soft', '+ ' + n, () => { addSite(url, n); sitesPage(); }))), text(make('br'), 'They belong to others. Look at a site yourself before you allow it.')] : []),
+      gate() ? text(make('br'), 'For the check, the name of each website goes to Cloudflare, AdGuard and Quad9: “nasa.gov”, but not which page, which search, or who asks.') : null));
   }
-  /** A page was blocked. "part": only a frame inside a page. "gone": there was no page to go back to, so say it here. */
+
+  // ---------- what the services know about a site ----------
+  const inquiries = new Map();
+  /** Ask them now. "then" gets the reason why it would be closed, '' for nothing bad, 'net' for no answer. */
+  function inquire(url, then) { inquiries.set(url, then); send({ cmd: 'check', url, ask: web.family() }); }
+  function checked(m) { const then = inquiries.get(m.url); inquiries.delete(m.url); if (then) then(m.why); }
+  /** A parent has just typed an address and allowed it. If that was a dangerous one, better say so now. */
+  function look(url) {
+    if (gate()) inquire(url, why => {
+      const s = kid.sites.find(x => x.h === hostOf(url)); if (!s || !/^(bad|adult)$/.test(why)) return; if (why === 'bad') { s.bad = true; save(); }
+      if (onPage('Websites and search')) sitesPage(why === 'bad' ? `The safety check knows ${s.h} as dangerous, so it stays closed.` : `The safety check says that ${s.h} is not for children. It is open now, because you have allowed it.`);
+    });
+  }
+  const FOUND = { bad: ['Dangerous.', 'It is known for stealing passwords or for harming devices.'], adult: ['Not for children.', 'The safety check knows it as a site for adults.'], ad: ['Advertising.', 'The safety check knows it as a place for advertisements.'], net: ['No answer.', 'The safety check does not answer right now.'] };
+  /** "Allow this site?", with what is known about it. "for": 'kids', or 'me' for a parent who wants to open a dangerous site without kid mode. */
+  function allowPage(m, who, then, back = null) {
+    const h = hostOf(m.url), kids = who === 'kids', note = make('p'), row = make('div', 'row'); redraw = null;
+    const allow = (today, bad) => {
+      if (bad) mark(kids ? kid.trust : lib.trust, h, true);
+      if (kids && today) { const day = key(now()); kid.today = { day, hosts: [...(kid.today.day === day ? kid.today.hosts : []), h] }; } else if (kids) { addSite(m.url); const s = kid.sites.find(x => x.h === h); if (s && bad) s.bad = true; else if (s) delete s.bad; }
+      save(); then();
+    };
+    const say = why => {
+      const no = button('soft', kids ? 'No' : 'No, stay away', () => back ? back() : sheet.close()), found = FOUND[why];
+      if (gate()) note.replaceChildren(make('b', /bad|adult/.test(why) ? 'warn' : '', found ? found[0] : '✓'), ' ' + (found ? found[1] : 'The safety check knows nothing bad about it.'));
+      row.replaceChildren(...(why === 'bad' ? [no, button('soft', 'Open it anyway', () => allow(false, true))] : [button('go', 'Allow', () => allow()), button('soft', 'Only today', () => allow(true)), no]));
+    };
+    page(kids ? 'Allow this site?' : 'Open it anyway?', back, make('div', 'code', h), note, text(kids ? 'With all its pages.' : 'After that, this app does not warn you about it any more.'), row); say(m.why === 'bad' ? 'bad' : '');
+    if (gate() && m.why !== 'bad') { note.textContent = 'Asking the safety check…'; inquire(m.url, why => { if (note.isConnected) say(why); }); }
+  }
+  /** A page was stopped. "part": only a frame inside a page. "gone": there was no page to go back to, so say it here. */
   function blocked(m) {
-    const h = hostOf(m.url); if (!h) return; kid.asked = [{ url: m.url.slice(0, 500), t: now(), ...(m.part ? { part: true } : {}) }, ...kid.asked.filter(a => hostOf(a.url) !== h)].slice(0, 12); save();
-    if (m.gone) { redraw = null; page('Not on your list', null, text('This page is on ', make('b', '', h), '. A parent has to allow it first.'), make('div', 'row', button('go', 'OK', () => sheet.close()), button('soft', 'Ask a parent', () => ask(m)))); }
+    const h = hostOf(m.url), why = m.why || 'list'; if (!h) return;
+    if (kid.on && !/^(ad|net)$/.test(why)) { kid.asked = [{ url: m.url.slice(0, 500), t: now(), ...(why === 'list' ? {} : { why }), ...(m.part ? { part: true } : {}) }, ...kid.asked.filter(a => hostOf(a.url) !== h)].slice(0, 12); save(); }
+    if (m.gone && !m.part) { redraw = null; const [title, more] = web.words(why, h); page(title, null, text(more), make('div', 'row', button('go', 'OK', () => sheet.close()), why === 'ad' ? null : button('soft', why === 'net' ? 'Try again' : kid.on ? 'Ask a parent' : 'Open it anyway', () => why === 'net' ? again(m) : ask(m)))); }
   }
-  /** "Ask a parent" on a page that is not on the list. */
-  function ask(m) {
-    const h = hostOf(m.url), go = () => { sheet.close(); kit.draw(); kit.visit(kit.games().some(g => g.id === m.id) ? m.id : 'site:' + h, m.url); }; if (!h) return; redraw = null;
-    askPin(() => page('Allow this site?', null, make('div', 'code', h), text('With all its pages.'), make('div', 'row', button('go', 'Allow', () => { addSite(m.url); go(); }), button('soft', 'Only today', () => { const day = key(now()); kid.today = { day, hosts: [...(kid.today.day === day ? kid.today.hosts : []), h] }; save(); go(); }), button('soft', 'No', () => sheet.close()))), 'To open ' + h);
+  function again(m) {
+    const all = kit.games().map(g => g.id); sheet.close(); kit.draw();
+    kit.visit(m.id === 'web' ? 'web' : [m.id, 'site:' + hostOf(m.url)].find(id => all.includes(id)) || 'web', m.url);
   }
+  /** "Ask a parent" on a page that did not open. Without kid mode the parent is the one who asks. */
+  function ask(m) { const h = hostOf(m.url); if (!h) return; redraw = null; if (kid.on) askPin(() => allowPage(m, 'kids', () => again(m)), 'To open ' + h); else if (m.why === 'bad') allowPage(m, 'me', () => again(m)); }
   /** What a site says about itself: its name and its icon, for the card. */
   function about(m) {
     const s = kid.sites.find(x => 'site:' + x.h === m.id); if (!s) return; const was = s.n + s.pic, name = String(m.title || '').split(/\s[|–—·:-]\s/)[0].trim().slice(0, 40);
     if (s.n === s.h && name) s.n = name; if (/^data:image\/(png|webp|jpeg);base64,[\w+/=]{60,16000}$/.test(m.pic || '')) s.pic = m.pic; if (s.n + s.pic !== was) { save(); kit.draw(); }
   }
 
+  /** The kids have opened a page: what they searched for, or which site it was. Only on this device, for the page about their activity. */
+  function went(m) {
+    const q = web.searched(m.url).slice(0, 80), h = hostOf(m.url), t = now(), last = kid.seen[0]; if (!h) return; at = { id: m.id, h }; if (!kid.on) return;
+    if (last && last.h === h && (last.q || '') === q) last.t = t; else kid.seen.unshift({ t, h, ...(q ? { q } : {}) });
+    kid.seen = kid.seen.filter(s => t - s.t < 7 * 864e5).slice(0, 150); save();
+  }
+  /** Another page begins. Until the app says which one it is, it is the one that was asked for. */
+  const begins = () => { at = {}; };
+  /** What the gate has stopped since the last time: {ad: 12, bad: 1}. It is saved with the next minute. */
+  function stopped(m) {
+    const day = key(now()), d = kid.stops[day] ||= {}; for (const [why, n] of Object.entries(m.n || {})) d[why] = (d[why] || 0) + n;
+    for (const old of Object.keys(kid.stops).sort().slice(0, -8)) delete kid.stops[old];
+  }
+  const STOPS = { bad: ['dangerous website', 'dangerous websites'], adult: ['site for adults', 'sites for adults'], ad: ['advertisement or tracker', 'advertisements and trackers'], social: ['part of social media', 'parts of social media'], video: ['video website', 'video websites'], ai: ['AI chat', 'AI chats'] };
+
   /** The last seven days. One bar for each, a tap shows the day. */
   function activityPage(day = key(now())) {
     redraw = null; const days = week(), sums = days.map(total), top = Math.max(1800, ...sums), name = d => d === key(now()) ? 'Today' : new Date(d + 'T12:00').toLocaleDateString([], { weekday: 'long' });
     const time = s => s < 60 ? 'under 1 min' : span(Math.round(s / 60)), chart = make('div', 'chart'), hours = top > 5400 ? Math.ceil(top / 3600) * 60 : Math.ceil(top / 1800) * 30;
     chart.append(make('i', 'rule', make('small', '', span(hours))), ...days.map((d, i) => { const b = button('', '', () => activityPage(d)), bar = make('i', 'bar-day'); bar.style.height = sums[i] ? Math.max(3, 100 * sums[i] / (hours * 60)) + '%' : '0'; b.append(make('span', '', bar), make('small', '', new Date(d + 'T12:00').toLocaleDateString([], { weekday: 'short' }))); b.setAttribute('aria-label', `${name(d)}: ${sums[i] ? time(sums[i]) : 'nothing'}`); b.title = `${name(d)}: ${sums[i] ? time(sums[i]) : 'nothing'}`; b.setAttribute('aria-pressed', d === day); return b; }));
-    const all = kit.games(), what = Object.entries(kid.log[day] || {}).sort((a, b) => b[1] - a[1]), sum = sums.reduce((s, n) => s + n, 0);
-    page('Activity', hub, make('div', 'figure', total(day) ? time(total(day)) : 'Nothing', make('small', '', name(day))), chart,
-      ...what.map(([id, s]) => { const site = kid.sites.find(x => 'site:' + x.h === id), g = all.find(x => x.id === id) || site && { n: site.n, url: site.url, c: 'site', pic: site.pic }; return make('div', 'site', g ? kit.face(g) : kit.face({ n: id === 'shelf' ? 'Shelf' : '?', url: id, c: 'web' }), make('span', '', id === 'shelf' ? 'Choosing on the shelf' : g ? g.n : 'Something you removed', free(id) ? make('small', '', 'Always allowed, does not count') : null), make('b', '', time(s))); }),
-      text(make('br'), sum ? `${time(sum)} in the last 7 days. ` : '', `Counted only in kid mode. It stays on this ${tablet()} and is sent nowhere.`));
+    const all = kit.games(), what = Object.entries(kid.log[day] || {}).sort((a, b) => b[1] - a[1]), sum = sums.reduce((s, n) => s + n, 0), seen = kid.seen.filter(s => key(s.t) === day), stops = Object.entries(kid.stops[day] || {}).filter(([why]) => STOPS[why]), engine = web.engine(kid.engine, 'kiddle').at;
+    const close = h => { const s = kid.sites.find(x => h === x.h || h.endsWith('.' + x.h)); if (s) return null; if (kid.never.includes(h)) return make('b', '', 'Closed'); const b = button('soft', 'Close', () => { mark(kid.never, h, true); save(); activityPage(day); toast(`${h} is closed now.`); }); b.setAttribute('aria-label', 'Close ' + h); return b; };
+    stay('Activity', () => page('Activity', hub, make('div', 'figure', total(day) ? time(total(day)) : 'Nothing', make('small', '', name(day))), chart,
+      ...what.map(([id, s]) => { const site = kid.sites.find(x => 'site:' + x.h === id), g = all.find(x => x.id === id) || site && { n: site.n, url: site.url, c: 'site', pic: site.pic }; return make('div', 'site', g ? kit.face(g) : kit.face({ n: id === 'shelf' ? 'Shelf' : id === 'web' ? 'Web' : '?', url: id, c: 'web' }), make('span', '', id === 'shelf' ? 'Choosing on the shelf' : id === 'web' ? 'Searching and reading' : g ? g.n : 'Something you removed', free(id) ? make('small', '', 'Always allowed, does not count') : null), make('b', '', time(s))); }),
+      ...(seen.length ? [make('h3', '', 'Searches and websites'), ...seen.slice(0, 60).map(s => make('div', 'site went', make('small', '', clock(s.t)), make('span', '', s.q ? `🔍 ${s.q}` : s.h), s.q || web.inside(s.h, engine) || web.inside('www.' + s.h, engine) ? null : close(s.h)))] : []),
+      ...(stops.length ? [make('h3', '', 'Stopped by the safety check'), make('ul', '', ...stops.sort((a, b) => b[1] - a[1]).map(([why, n]) => make('li', '', make('b', '', n.toLocaleString()), ' ' + STOPS[why][n === 1 ? 0 : 1])))] : []),
+      text(make('br'), sum ? `${time(sum)} in the last 7 days. ` : '', `Counted only in kid mode. It stays on this ${tablet()} and is sent nowhere.`)));
+  }
+
+  // ---------- the safety check ----------
+  const DNS = 'family.adguard-dns.com', monthsAgo = t => Math.floor((now() - t) / (30.4 * 864e5));
+  /** About how many months behind the newest one, or null: there is a new Chromium every four weeks at least, and 143 came on 2 December 2025. */
+  const oldEngine = () => { const v = +(/Chromium (\d+)/.exec(kit.shell().engine) || [])[1]; return v ? Math.max(0, Math.floor((143 + (now() - Date.UTC(2025, 11, 2)) / (28 * 864e5) - v) * 28 / 30.4)) : null; };
+  const results = {}; let device = {};            // what the services and the app have answered
+  function safety(m) { device = m; if (onPage('Safety check')) safetyPage(); }
+  function safetyPage() {
+    redraw = safetyPage; const it = 'this ' + tablet(), months = oldEngine(), { patch, dns = '', sdk = 0 } = device, day = patch ? new Date(patch + 'T12:00') : null, month = day && day.toLocaleDateString([], { month: 'long', year: 'numeric' });
+    const row = (state, title, more, act) => make('div', 'site check', make('b', state === false ? 'warn' : '', state === undefined ? '…' : state ? '✓' : '!'), make('span', '', title, more ? make('small', '', more) : null), act || null);
+    const tests = [['bad', 'https://malware.testcategory.com/', 'Dangerous websites', 'They steal passwords or harm devices. Closed for everybody'], ['adult', 'https://nudity.testcategory.com/', 'Websites for adults', 'Closed in kid mode'], ['ad', 'https://pagead2.googlesyndication.com/', 'Advertisements and trackers', kid.open.includes('ad') ? 'You have opened them' : 'Closed in kid mode']];
+    if (!onPage('Safety check')) { send({ cmd: 'safety' }); for (const [, url] of tests) { delete results[url]; inquire(url, why => { results[url] = why; if (onPage('Safety check')) safetyPage(); }); } }
+    stay('Safety check', () => page('Safety check', hub, make('h3', '', 'On websites in this app'),
+      ...tests.map(([want, url, title, more]) => { const got = results[url]; return row(got === undefined ? undefined : got === want, title, got === undefined ? 'Trying it now…' : got === want ? more : got === 'net' ? 'There is no answer. Until there is one, new websites stay closed for your kids' : 'The test was not stopped. Something in your network may answer in place of the safety check'); }),
+      row(true, 'Search', reach() ? 'Safe search is locked at the strictest setting' : 'Off for your kids: they open only the websites you allow'),
+      row(true, 'What no website can do', 'Save files, open other apps, use the camera, the microphone or the location. And your kids can type no password on a website that you have not allowed'),
+      make('h3', '', 'On ' + it),
+      months === null ? null : months > 6 ? row(false, 'The web engine is old', `About ${count(months, 'month')} behind. Update “Android System WebView” in the Play Store: every update closes holes`) : row(true, 'The web engine is new enough', kit.shell().engine),
+      !day ? null : monthsAgo(+day) > 12 ? row(false, `No security updates since ${month}`, `Look for a system update in the settings. If there is none any more, keep the strictest choice for websites, and use ${it} for no passwords that matter`) : row(true, 'Android gets security updates', 'The last one is from ' + month),
+      !android() || !hold ? null : hold.secure ? row(true, 'There is a screen lock') : row(false, 'There is no screen lock', `Anybody who finds ${it} can use it`, button('soft', 'Set one', () => send({ cmd: 'page', name: 'security' }))),
+      ...(android() && sdk >= 28 ? [make('h3', '', 'In all other apps'), /family|kids|child|parent/i.test(dns) ? row(true, 'There is a family filter for all apps', `“${dns}” is set as Private DNS`) : row(false, 'There is no family filter for other apps', `This app can protect only itself. But Android can use the same kind of filter everywhere${dns ? `. Now “${dns}” is set there` : ''}`),
+        make('ol', 'steps', make('li', '', 'Open the settings of Android, then “Network & internet”. Some brands call it “Connections”.'), make('li', '', 'Tap “Private DNS” and choose “Private DNS provider hostname”.'), make('li', '', 'Type this, then save it:', make('div', 'code small', DNS))), make('div', 'row', button('soft', 'Open the settings', () => send({ cmd: 'page', name: 'network' }))),
+        text(make('br'), 'It is free, belongs to the company AdGuard, and closes advertisements, dangerous websites and those for adults. “Automatic” in the same place undoes it.')] : [])));
   }
 
   // ---------- the lock, the volume, and the ways out ----------
@@ -389,9 +481,9 @@ window.shelfParents = kit => {
   /** The settings as they were saved, by any version of the app. */
   function load(saved) {
     const old = saved || {}; Object.assign(kid, { pin: null, rescue: null, tries: 0, wait: 0, shut: false }, old); kid.time = { week: 0, end: 0, bed: false, from: 1200, to: 420, late: 0, ...(old.time || {}) }; kid.more = { day: '', min: 0, until: 0, ...(old.more || {}) }; kid.today = { day: '', hosts: [], ...(old.today || {}) };
-    for (const k of ['allow', 'sites', 'free', 'ways', 'asked']) if (!Array.isArray(kid[k])) kid[k] = []; if (!kid.log || typeof kid.log !== 'object') kid.log = {};
-    for (const [k, v] of Object.entries({ stay: false, keys: null, loud: 100, vol: null, light: 0, power: true })) kid[k] ??= v;        // keys, null: nobody has chosen, so only the lock switches the volume buttons off
+    for (const k of ['allow', 'sites', 'free', 'ways', 'asked', 'open', 'never', 'trust', 'seen']) if (!Array.isArray(kid[k])) kid[k] = []; for (const k of ['log', 'stops']) if (!kid[k] || typeof kid[k] !== 'object') kid[k] = {};
+    for (const [k, v] of Object.entries({ stay: false, keys: null, loud: 100, vol: null, light: 0, power: true, reach: 0, engine: 'kiddle' })) kid[k] ??= v;        // keys, null: nobody has chosen, so only the lock switches the volume buttons off. reach: which row of LEVELS
   }
   load({});
-  return { load, why, may, listed, hosts, sites, tick, pill, stop, open, lockNow, lockWord, held, tried, released, area, unlocked, blocked, ask, about, back: () => { if (up) up(); else sheet.close(); } };
+  return { load, why, may, listed, hosts, reach, sites, tick, pill, stop, open, lockNow, lockWord, held, tried, released, area, unlocked, blocked, ask, about, checked, went, begins, stopped, safety, back: () => { if (up) up(); else sheet.close(); } };
 };

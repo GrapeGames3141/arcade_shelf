@@ -46,7 +46,7 @@ window.shelfWeb = (() => {
   const ENGINES = {
     kiddle: { n: 'Kiddle', t: 'Made for children, with big pictures', at: ['kiddle.co'], q: 'https://www.kiddle.co/s.php?q=%s' },
     duck: { n: 'DuckDuckGo', t: 'Keeps no record of who searches', at: ['duckduckgo.com'], q: 'https://duckduckgo.com/?q=%s', kids: 'https://duckduckgo.com/?q=%s&kp=1' },
-    google: { n: 'Google', t: 'The best known', at: ['www.google.com'], q: 'https://www.google.com/search?q=%s', kids: 'https://www.google.com/search?q=%s&safe=active' },
+    google: { n: 'Google', t: 'The best known', at: ['www.google.com', 'consent.google.com'], q: 'https://www.google.com/search?q=%s', kids: 'https://www.google.com/search?q=%s&safe=active' },
     bing: { n: 'Bing', t: 'From Microsoft', at: ['www.bing.com'], q: 'https://www.bing.com/search?q=%s', kids: 'https://www.bing.com/search?q=%s&adlt=strict' },
   };
   const engine = (name, or) => ENGINES[name] || ENGINES[or];
@@ -60,13 +60,24 @@ window.shelfWeb = (() => {
     try { const u = new URL(url), e = Object.values(ENGINES).find(x => inside(u.hostname.replace(/^m\./, 'www.'), x.at)); return e && u.pathname === new URL(e.q).pathname && u.searchParams.get('q') || ''; } catch (_) { return ''; }
   }
 
-  // ---------- for the gate ----------
-  /** What parents have decided, in the words of the app (browser/README.md). */
-  function gate(kid, trust) {
-    if (!kid.on) return { reach: 3, ask: [SECURE, QUAD9], to: [], no: {}, ok: [], trust, ...window.shelfTest };
-    const no = { never: kid.never, way: KINDS.way, search: KINDS.search }; for (const k of ['social', 'video', 'ai']) if (!kid.open.includes(k)) no[k] = KINDS[k];
-    return { reach: kid.reach, ask: [CLOUDFLARE, kid.open.includes('ad') ? NO_ADS : ADGUARD, QUAD9], to: SAFE, no, ok: kid.reach ? engine(kid.engine, 'kiddle').at : [], trust: kid.trust, ...window.shelfTest };      // shelfTest: only a test sets it
+  /** An address, as somebody types it into a search, or null. "volcano.jpg" and "node.js" are words. */
+  function typed(text) {
+    const t = text.trim(); if (/\s/.test(t)) return null;
+    if (!/^https?:\/\//i.test(t) && (!/^[^\/?#@]+\.[a-z]{2,24}(:\d+)?([\/?#]|$)/i.test(t) || /^[^\/]+\.(js|ts|css|html?|txt|pdf|docx?|xlsx?|zip|exe|apk|mp[34]|wav|jpe?g|png|gif|svg|webp)$/i.test(t))) return null;
+    try { const u = new URL(/^https?:/i.test(t) ? t : 'https://' + t); return u.hostname ? u : null; } catch (_) { return null; }
   }
+
+  // ---------- for the gate ----------
+  const FAMILY = [CLOUDFLARE, ADGUARD, QUAD9];
+  /** What parents have decided, in the words of the app (browser/README.md). "lib" is all that the shelf keeps. */
+  function gate({ kid, set, trust }) {
+    const test = window.shelfTest || {}, mine = ask => test.ask ? test.ask(ask) : ask, more = { home: !!test.home, plain: !!test.plain };         // only a test sets it: pretend services, and pages without https
+    if (!kid.on) return { reach: 3, ask: set.guard === false ? [] : mine([SECURE, QUAD9]), to: [], no: {}, ok: [], trust, ...more };
+    const no = { never: kid.never, way: KINDS.way, search: KINDS.search }; for (const k of ['social', 'video', 'ai']) if (!kid.open.includes(k)) no[k] = KINDS[k];
+    return { reach: kid.reach, ask: mine(kid.open.includes('ad') ? [CLOUDFLARE, NO_ADS, QUAD9] : FAMILY), to: SAFE, no, ok: kid.reach ? engine(kid.engine, 'kiddle').at : [], trust: kid.trust, ...more };
+  }
+  /** The services as they are asked about one site, for a parent who wants to know. */
+  const family = () => (window.shelfTest && window.shelfTest.ask || (x => x))(FAMILY);
 
   // ---------- words for a page that stays closed ----------
   const WORDS = {
@@ -84,6 +95,8 @@ window.shelfWeb = (() => {
     net: ['Not checked yet', 'The safety check does not answer, so %s stays closed. Try again in a moment.'],
   };
   const words = (why, host) => { const [title, text] = WORDS[why] || WORDS.list; return [title, text.replace('%s', () => host)]; };
+  /** The same in two words, for lists. */
+  const SHORT = { bad: 'Dangerous', adult: 'Not for children', social: 'Social media', video: 'Videos', ai: 'AI chat', search: 'Another search engine', way: 'Hides where it leads', home: 'Cannot be checked', never: 'Closed by you' };
 
-  return { ENGINES, KINDS, WORDS, FAMILY: [CLOUDFLARE, ADGUARD, QUAD9], engine, search, searched, hostOf, inside, gate, words };
+  return { ENGINES, KINDS, WORDS, SHORT, FAMILY, engine, search, searched, typed, hostOf, inside, gate, family, words };
 })();

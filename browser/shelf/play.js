@@ -8,22 +8,42 @@
  *   - controllers: games without controller support get keys and a pointer from it
  *   - on a computer: F10, or holding Escape, for the menu, and F11 for the full screen
  *   - on Android: saving pictures, sharing and turning the screen, which its web view cannot do alone
- *   - on websites that parents allow: a button for the menu, with "Back one page", and the word that a page is not allowed
+ *   - on websites: a button for the menu, with "Back one page", and the word why a page does not open
+ *   - on websites that no parent has allowed: kids type no passwords, phone numbers or addresses there
  *
  * The app talks to it through window.__shelfPlay and sets window.__shelfCfg just before this file:
  *   {name, kind:'android'|'desktop', sharp:'auto'|'sharp'|'fast', fps:bool, keys:[...], move:0..3, pad:bool, kids:bool,
  *    hz:highest screen speed, rate:chosen screen speed, tip:bool, own:bool, swipe:bool (Android: gestures, no buttons),
- *    only:[hosts that parents allow], site:the first page of a website, look:bool (its name and icon are still wanted)}
+ *    only:[hosts whose pages may open, if that is not up to the gate alone], known:[hosts that parents allow],
+ *    words:{why: [title, text]} (web.js), site:the first page of a website, look:bool (its name and icon are still wanted),
+ *    search:bool (it began with a search, or with an address that somebody typed)}
  */
 (() => {
   'use strict';
   if (window.__shelfPlay) return;
-  const cfg = Object.assign({ name: '', kind: 'desktop', sharp: 'auto', fps: false, keys: [], move: 1, pad: false, kids: false, hz: 60, rate: 0, tip: false, own: true, only: null, site: '' }, window.__shelfCfg || {});
+  const cfg = Object.assign({ name: '', kind: 'desktop', sharp: 'auto', fps: false, keys: [], move: 1, pad: false, kids: false, hz: 60, rate: 0, tip: false, own: true, only: null, known: null, words: {}, site: '', search: false }, window.__shelfCfg || {});
   try { delete window.__shelfCfg; } catch (_) { /* not important */ }
 
+  // ---------- kids on websites ----------
+  // A video call or a chat of this kind would go around the gate.
+  if (cfg.kids && !cfg.own) for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel']) try { delete window[name]; } catch (_) { /* then it stays */ }
+  const listed = (some, host) => some.some(h => host === h || host.endsWith('.' + h)), short = host => host.replace(/^www\./, '');
+  /** Is this a field for a password, or for something that tells who and where they are? */
+  const secret = f => !!f && !!f.matches && f.matches('input,textarea') && (/^(password|email|tel)$/.test(f.type) || /\b(cc-|email|tel|password|street|address|postal|bday)/.test(f.getAttribute('autocomplete') || '')
+    || /pass(word|wd|code|phrase)|e-?mail|phone|card.?(num|no\b)|\bcv[vc]\b|street|postal|zip.?code/i.test([f.name, f.id, f.placeholder, f.getAttribute('aria-label')].join(' ')));
+  /** Such fields take nothing on a page that no parent has allowed. "say" tells it, if somebody has touched one. */
+  function guard(say) {
+    if (!cfg.kids || cfg.own || !cfg.known) return; const tops = location.ancestorOrigins, top = window.top === window.self ? location.hostname : tops && tops.length ? new URL(tops[tops.length - 1]).hostname : '';
+    if (listed(cfg.known, top || location.hostname)) return;
+    for (const type of ['focus', 'beforeinput', 'input', 'paste', 'drop']) window.addEventListener(type, e => {
+      const f = e.composedPath()[0]; if (!secret(f)) return; e.stopImmediatePropagation(); if (type !== 'focus') { e.preventDefault(); f.value = ''; }
+      f.blur(); if (type === 'focus' && (!navigator.userActivation || navigator.userActivation.isActive)) say();
+    }, true);
+  }
+
   // ---------- parts of a page (frames) ----------
-  // If parents allow only some sites, a part from any other site stays empty. Videos in a part stop with the page around it.
-  const HUSH = '__shelf-hush', GO_ON = '__shelf-go-on', PART = '__shelf-part=';
+  // A part that must not open stays empty and says why. Videos in a part stop with the page around it.
+  const HUSH = '__shelf-hush', GO_ON = '__shelf-go-on', PART = '__shelf-part=', SECRET = '__shelf-secret';
   const inside = what => { for (let i = 0; i < window.length; i++) window[i].postMessage(what, '*'); };
   if (window.top !== window.self) {
     const stopped = [], instead = location.href.startsWith('about:blank#' + PART), page = instead ? location.hash.slice(PART.length + 1) : location.href;
@@ -32,20 +52,27 @@
       e.stopImmediatePropagation(); inside(e.data);
       if (e.data === GO_ON) for (const m of stopped.splice(0)) m.play().catch(() => {}); else for (const m of document.querySelectorAll('video,audio')) if (!m.paused) { stopped.push(m); m.pause(); }
     }, true);
-    if (!cfg.only || !/^https?:\/\/./.test(page)) return;
-    const from = new URL(page), at = from.hostname.replace(/^www\./, '');
-    if (cfg.only.some(h => at === h || at.endsWith('.' + h))) { if (instead) location.replace(page); return; }       // allowed in the meantime, and somebody went back
-    // An empty page takes its place and says why. Chromium does not draw a page that was stopped before it began, and WebKit does not tell the page around it, which then waits for ever.
-    if (!instead) { window.stop(); location.replace('about:blank#' + PART + page); return; }
-    // Small parts are mostly advertisements and counters: they say nothing. WebKit gives a part its size only a moment later.
-    let told = false; const fit = () => {
-      document.body.textContent = innerWidth < 200 || innerHeight < 90 ? '' : `This part comes from ${at}. A parent has to allow it first.`;
-      if (!told && innerWidth >= 240 && innerHeight >= 150) { told = true; window.top.postMessage(PART + from.origin, '*'); }
-    }, show = () => {
+    guard(() => window.top.postMessage(SECRET, '*'));
+    if (!/^https?:\/\/./.test(page)) return;
+    const from = new URL(page), at = short(from.hostname);
+    // The app may have put an empty page here, which carries the reason. Some web engines are here before the page has a root for it.
+    const said = () => document.documentElement && document.documentElement.getAttribute('data-shelf') || '';
+    const instantly = go => { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go, { once: true }); else go(); };
+    const show = () => {
+      if (/^(bad|adult|ad|net)$/.test(said())) return;                         // nothing that a parent could allow
+      // Small parts are mostly advertisements and counters: they say nothing. WebKit gives a part its size only a moment later.
+      let told = false; const fit = () => {
+        document.body.textContent = innerWidth < 200 || innerHeight < 90 ? '' : `This part comes from ${at}. A parent has to allow it first.`;
+        if (!told && innerWidth >= 240 && innerHeight >= 150) { told = true; window.top.postMessage(PART + from.origin, '*'); }
+      };
       document.body.style.cssText = 'margin:0;display:grid;place-items:center;height:100vh;box-sizing:border-box;padding:12px;background:#1e251f;color:#cdd5ca;font:600 15px/1.4 system-ui,sans-serif;text-align:center';
       fit(); window.addEventListener('resize', fit); for (const ms of [50, 400, 2000]) setTimeout(fit, ms);
     };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show, { once: true }); else show();
+    // Where the app cannot do that, the list of the parents is looked up here, and an empty page takes the place of the part. Chromium does not
+    // draw a page that was stopped before it began, and WebKit does not tell the page around it, which then waits for ever.
+    if (cfg.only && !listed(cfg.only, from.hostname)) { if (instead || said()) instantly(show); else { window.stop(); location.replace('about:blank#' + PART + page); } }
+    else if (instead) location.replace(page);                                  // allowed in the meantime, and somebody went back
+    else instantly(() => { if (said()) show(); });
     return;
   }
 
@@ -193,7 +220,7 @@
 .back{position:absolute;inset:0;display:grid;place-items:center;background:#0a0d0bcc;pointer-events:auto;touch-action:none;padding:14px;overflow:auto}
 .card{width:min(400px,100%);padding:20px;border-radius:22px;background:linear-gradient(#ffffff1c,#ffffff1c) top/100% 1px no-repeat,linear-gradient(#232b25,#171d18);box-shadow:0 24px 60px #000c}
 @media (max-height:470px){.card{width:min(660px,100%);padding:14px;columns:2;column-gap:12px}.card>*{break-inside:avoid}.card h2{font-size:18px!important}.card button{min-height:42px;margin-bottom:7px}}
-.card h2{margin:0 0 2px;font:800 21px/1.2 inherit;font-size:21px;font-weight:800;letter-spacing:-.02em}.card p{margin:0 0 14px;font-size:13px;color:#a8b1a4}
+.card .bad{color:#ff9d85}.card h2{margin:0 0 2px;font:800 21px/1.2 inherit;font-size:21px;font-weight:800;letter-spacing:-.02em}.card p{margin:0 0 14px;font-size:13px;color:#a8b1a4}
 button{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:50px;margin:0 0 9px;padding:8px 16px;border-radius:14px;background:#ffffff12;font-weight:650;cursor:pointer}
 button b{font-weight:650;color:#d8f56b;text-align:right}button.on,button:hover{background:#ffffff24}button.on{box-shadow:0 0 0 2px #d8f56b}
 .tab{position:absolute;left:0;top:58%;width:34px;min-height:58px;height:58px;margin:0;padding:0;justify-content:center;border-radius:0 16px 16px 0;background:#d8f56be6;color:#172019;font-size:20px;font-weight:900;box-shadow:0 2px 12px #0009;pointer-events:auto}.tab:hover{background:#d8f56b}
@@ -217,7 +244,7 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
     if (notice) return notice.items;
     const full = { text: 'Full screen', value: /Macintosh/.test(navigator.userAgent) ? '⌃⌘F' : 'F11', go: () => fullKey() };         // a Mac keeps F11 for itself
     if (cfg.site) return [{ text: 'Continue', main: true, go: close }, ...(history.length > 1 ? [{ text: 'Back one page', go() { close(); history.back(); } }] : []), { text: 'Load this page again', go: () => location.reload() },
-      { text: 'First page', go() { close(); location.href = cfg.site; } }, ...(cfg.kind === 'desktop' ? [full] : []), { text: 'Back to my shelf', go: leave }];
+      ...(cfg.search && location.href === cfg.site ? [] : [{ text: cfg.search && /[?&]q=/.test(cfg.site) ? 'Back to the search' : 'First page', go() { close(); location.href = cfg.site; } }]), ...(cfg.kind === 'desktop' ? [full] : []), { text: 'Back to my shelf', go: leave }];
     const list = [
       { text: 'Continue', main: true, go: close },
       { text: 'Start again', go: () => location.reload() },
@@ -235,8 +262,8 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
   function draw() {
     items = entries(); pick = Math.min(pick, items.length - 1);
     const s = speed(), card = document.createElement('div'); card.className = 'card';
-    const h = document.createElement('h2'); h.textContent = notice ? notice.title : cfg.name || document.title || location.hostname;
-    const p = document.createElement('p'); p.textContent = notice ? notice.text : cfg.site ? location.hostname : (cfg.own ? '' : location.hostname + ' · ') + (s ? `Paused at ${Math.round(s.fps)} pictures a second` : 'Paused') + (padHelp() ? ' · ' + padHelp() : '');
+    const h = document.createElement('h2'); h.textContent = notice ? notice.title : cfg.name || document.title.slice(0, 80) || location.hostname;
+    if (notice && notice.bad) h.className = 'bad'; const p = document.createElement('p'); p.textContent = notice ? notice.text : cfg.site ? location.hostname : (cfg.own ? '' : location.hostname + ' · ') + (s ? `Paused at ${Math.round(s.fps)} pictures a second` : 'Paused') + (padHelp() ? ' · ' + padHelp() : '');
     card.append(h, p);
     items.forEach((item, i) => {
       const b = document.createElement('button'); b.type = 'button'; b.dataset.i = i; if (item.main) b.classList.add('main'); if (i === pick) b.classList.add('on');
@@ -251,12 +278,17 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
     draw(); el.back.hidden = false; el.tip.hidden = true; front();
   }
   function close() { if (!open) return; open = false; notice = null; el.back.hidden = true; resume(); }
-  /** The app has stopped a page that parents have not allowed. */
-  function blocked(url) {
-    let host = url; try { host = new URL(url).hostname.replace(/^www\./, ''); } catch (_) { /* then the whole address */ }
-    notice = { title: 'Not on your list', text: `This page is on ${host}. A parent has to allow it first.`, items: [{ text: 'OK', main: true, go: close }, { text: 'Ask a parent', go() { sleep(); notice = null; tell({ cmd: 'ask' }); } }] };
-    pick = 0; if (open) draw(); else openMenu(); return true;
+  const OK = { text: 'OK', main: true, go: () => close() };
+  function say(title, text, ...items) { notice = { title, text, items: [OK, ...items] }; pick = 0; if (open) draw(); else openMenu(); return true; }
+  const toParent = (text, more) => ({ text, go() { sleep(); notice = null; tell({ cmd: 'ask', ...more }); } });
+  /** The app has stopped a page. "why" is a word of web.js. Without kid mode a parent sits here, and only dangerous pages are stopped. */
+  function blocked(url, why) {
+    let host = url; try { host = short(new URL(url).hostname); } catch (_) { /* then the whole address */ }
+    const [title, text] = cfg.words[why || 'list'] || ['Not on your list', 'This page is on %s. A parent has to allow it first.'];
+    say(title, text.replace('%s', () => host), ...(why === 'ad' ? [] : [why === 'net' ? { text: 'Try again', go() { close(); location.href = url; } } : toParent(cfg.kids ? 'Ask a parent' : 'Open it anyway')]));
+    if (why === 'bad') { notice.bad = true; draw(); } return true;
   }
+  const hold = () => say('Keep that to yourself', `Passwords, phone numbers and addresses are secret. ${short(location.hostname)} gets them only if a parent allows it.`, toParent('Ask a parent', { here: true }));
   const act = i => { const item = items[i]; if (!item) return; pick = i; item.go(); if (open) draw(); };
   function tip(text, ms = 3200) { layer(); el.tip.textContent = text; el.tip.style.opacity = 1; el.tip.hidden = false; front(); setT(() => { el.tip.style.opacity = 0; setT(() => { el.tip.hidden = true; }, 450); }, ms); }
   let meterTimer = 0;
@@ -291,7 +323,7 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
     }, { capture: true, passive: true });
   // No menu of the web engine over a game: its "Reload" would end it. Text fields keep theirs, for copy and paste.
   // In kid mode not even those: on a Mac that menu leads to a search in another browser.
-  window.addEventListener('contextmenu', e => { if (cfg.kids || !(e.target.closest && e.target.closest('input,textarea,[contenteditable]'))) e.preventDefault(); }, true);
+  window.addEventListener('contextmenu', e => { if (cfg.kids || !cfg.search && !(e.target.closest && e.target.closest('input,textarea,[contenteditable]'))) e.preventDefault(); }, true);
   let escTimer = 0;
   for (const type of ['keydown', 'keyup', 'keypress'])
     window.addEventListener(type, e => {
@@ -412,10 +444,12 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
   }
 
   // A part can be there before the page around it is.
-  if (cfg.only) window.addEventListener('message', e => {
+  if (cfg.kids && !cfg.own) window.addEventListener('message', e => {
+    if (e.data === SECRET) { e.stopImmediatePropagation(); if (!open) hold(); return; }
     if (typeof e.data !== 'string' || !e.data.startsWith(PART)) return;
     e.stopImmediatePropagation(); const from = e.data.slice(PART.length); if (/^https?:\/\/[^/]+$/.test(from)) tell({ cmd: 'frame', url: from + '/' });
   }, true);
+  guard(hold);
   window.__shelfPlay = Object.freeze({
     menu: toggle, sleep, wake() { resume(); return true; }, tip, blocked,
     state: () => ({ open, says: notice ? notice.title : '', paused, cap, shown: shown(), real: real(), speed: speed(), tuned: tuning.log.slice(), sharp: cfg.sharp, frames: steps, asks }),

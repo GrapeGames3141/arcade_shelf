@@ -11,12 +11,13 @@
   const button = (cls, text, go) => { const b = make('button', cls, text); b.type = 'button'; if (go) b.addEventListener('click', go); return b; };
   const size = n => n < 1e6 ? Math.max(1, Math.round(n / 1e3)) + ' KB' : (n / 1e6).toFixed(n < 1e7 ? 1 : 0) + ' MB';
   const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const web = window.shelfWeb;
   const send = message => { const text = JSON.stringify(message); if (window.shelfHost) window.shelfHost.postMessage(text); else if (window.ipc) window.ipc.postMessage(text); };
 
   // ---------- what we know ----------
   let shell = { kind: 'android', ver: '', code: 0, engine: '', hz: 60 }, have = {}, list = { games: [], names: {} }, live = null, stale = '', ready = false, offline = false;
-  const lib = { set: { sharp: 'auto', fps: false, rate: 0, auto: true }, recent: [], web: [], kid: { on: false, allow: [], pin: null, stay: false }, tips: 0, seen: 0, hidden: '', old: {} };
-  const save = () => { lib.kid.hosts = parents.hosts(); send({ cmd: 'save', lib }); };
+  const lib = { set: { sharp: 'auto', fps: false, rate: 0, auto: true, engine: 'duck', guard: true }, recent: [], web: [], kid: { on: false, allow: [], pin: null, stay: false }, trust: [], tips: 0, seen: 0, hidden: '', old: {} };
+  const save = () => { lib.kid.hosts = parents.hosts(); lib.gate = web.gate(lib); send({ cmd: 'save', lib }); };
   const games = () => [...list.games, ...lib.web.map(w => ({ id: w.id, n: w.n, t: new URL(w.url).hostname, c: 'web', s: w.url, url: w.url, own: false })), ...parents.sites()];
   const game = id => games().find(g => g.id === id);
   const allowed = g => parents.may(g);
@@ -66,7 +67,7 @@
   }
 
   // ---------- playing ----------
-  const prefs = g => ({ name: g.n, kind: shell.kind, sharp: lib.set.sharp, fps: lib.set.fps, rate: lib.set.rate, hz: shell.hz, keys: g.k || [], move: g.own === false ? 1 : g.mv || 0, pad: !!g.pad, kids: lib.kid.on, own: g.own !== false, tip: lib.tips < 3 && !lib.kid.on, ...(g.site ? { site: g.url, look: !g.pic } : {}), ...(g.own === false && lib.kid.on && shell.guard ? { only: parents.hosts() } : {}) });
+  const prefs = g => ({ name: g.n, kind: shell.kind, sharp: lib.set.sharp, fps: lib.set.fps, rate: lib.set.rate, hz: shell.hz, keys: g.k || [], move: g.own === false ? 1 : g.mv || 0, pad: !!g.pad, kids: lib.kid.on, own: g.own !== false, tip: lib.tips < 3 && !lib.kid.on, ...(g.site ? { site: g.url, look: !g.pic } : {}), ...(g.own === false ? { words: web.WORDS } : {}), ...(g.own === false && lib.kid.on && shell.guard ? { known: parents.hosts(), ...(parents.reach() < 2 ? { only: [...parents.hosts(), ...(parents.reach() ? engine().at : [])] } : {}) } : {}) });
   function play(id, fresh) {
     const g = game(id); if (!g || !allowed(g)) return;
     if (g.v && !have[id]) {
@@ -76,13 +77,34 @@
     start(g, fresh);
   }
   function start(g, fresh, to) {
-    fresh ||= stale === g.id; stale = '';
+    fresh ||= stale === g.id; stale = ''; if (fresh || to || live !== g.id) parents.begins();
     lib.recent = [g.id, ...lib.recent.filter(x => x !== g.id)].slice(0, 12); if (lib.tips < 3) lib.tips++; save();
     if (sheet.open) sheet.close();
     $('#search').blur();                    // else the keyboard is back as soon as the library is
     if (g.url) send({ cmd: 'open', id: g.id, url: to || g.url, name: g.n, fresh: !!fresh, ...(to ? { to: true } : {}), cfg: prefs(g) });
     else { const o = lib.old[g.id], at = o && o.v === have[g.id] ? o : g; send({ cmd: 'play', id: g.id, v: have[g.id], p: at.p, cs: at.cs || '', name: g.n, fresh: !!fresh, cfg: prefs(g) }); }
     live = g.id;
+  }
+
+  // ---------- the web outside of the shelf ----------
+  // A search, or an address that somebody has typed. One page at a time, and its name is "web".
+  let home = '', page = null;               // where it began, and what the app has told about the page that is open now
+  const engine = () => lib.kid.on ? web.engine(lib.kid.engine, 'kiddle') : web.engine(lib.set.engine, 'duck');
+  /** Kids can search only if a parent has chosen that, and if this app can check every page. */
+  const searching = () => !lib.kid.on || parents.reach() > 0 && !parents.why();
+  /** Without an address: back to the page that is still open. */
+  function surf(url) {
+    if (!searching()) return; if (!navigator.onLine) return toast(`Websites need internet. The games on ${place()} work without it.`);
+    const fresh = stale === 'web'; stale = ''; if (fresh || url || live !== 'web') parents.begins(); home = url || home || 'https://' + engine().at[0] + '/';
+    if (sheet.open) sheet.close(); $('#search').blur();
+    send({ cmd: 'open', id: 'web', url: home, name: 'Web', fresh, ...(url ? { to: true } : {}), cfg: { ...prefs({ n: '', own: false, site: true, url: home, pic: true }), search: true } }); live = 'web';
+  }
+  const seek = text => { const u = web.typed(text); surf(u ? u.href : web.search(engine(), text, lib.kid.on)); };
+  /** What the words in the search field can mean outside of the shelf. */
+  function outside() {
+    const box = $('#web'), text = $('#search').value.trim(), u = web.typed(text); box.hidden = !words || !searching(); if (box.hidden) return swap(box);
+    const row = (sign, title, more, go) => { const b = button('hit', make('i', '', sign), go); b.append(make('span', '', title, make('small', '', more))); return b; };
+    swap(box, u ? row('↗', 'Open ' + web.hostOf(u.href), 'The website itself', () => surf(u.href)) : null, row($('#search-box svg').cloneNode(true), `Search the web for “${text}”`, 'With ' + engine().n, () => surf(web.search(engine(), text, lib.kid.on))));
   }
 
   // ---------- drawing ----------
@@ -112,14 +134,14 @@
   function draw() {
     if (!ready) return;
     const kid = lib.kid.on, all = games().filter(allowed).sort(newest), at = document.activeElement?.closest('#grid') ? document.activeElement.dataset.id : '', box = $('#grid'), stop = parents.stop();
-    document.body.classList.toggle('kids', kid);
-    $('#settings').hidden = $('#search-box').hidden = $('#lock').hidden = kid; $('#lock span').textContent = parents.lockWord(); $('#parents').hidden = !kid; left();
+    document.body.classList.toggle('kids', kid); document.body.classList.toggle('seek', kid && searching());
+    $('#settings').hidden = $('#lock').hidden = kid; $('#search-box').hidden = kid && !searching(); $('#search').placeholder = searching() ? 'Search games & web' : 'Search games'; $('#lock span').textContent = parents.lockWord(); $('#parents').hidden = !kid; left(); outside();
     const plain = (c, title, some) => { const s = make('section', 'shelf', make('div', 'head', make('h2', '', title)), make('div', 'grid', ...some.map(g => card(g)))); s.dataset.c = c; return s; };
     if (stop) {                                                 // the time is up, or a parent has locked the shelf
       $('#none').hidden = $('#device').hidden = $('#chips').hidden = true; $('#hero').hidden = false; swap($('#notes')); swap($('#hero'), stop);
       box.className = 'shelves'; swap(box, all.length ? plain('kids', 'Always allowed', all) : null); return;
     }
-    notes(); hero(all); deviceBar(); chips(all); $('#none').firstChild.data = kid ? 'Nothing is allowed yet. A parent can choose games and websites under “Parents”.' : 'No game fits that. '; $('#clear').hidden = kid;
+    notes(); hero(all); deviceBar(); chips(all); $('#none').firstChild.data = kid && !words ? 'Nothing is allowed yet. A parent can choose games and websites under “Parents”.' : 'No game fits that. '; $('#clear').hidden = kid && !words;
     if (!all.length && !list.games.length && !offline) {        // the very first start: the list of games is on its way
       $('#none').hidden = true; box.className = 'grid'; swap($('#hero'), make('div', 'wait')); swap(box, ...Array.from({ length: 12 }, () => make('div', 'wait'))); return;
     }
@@ -199,6 +221,7 @@
       if (newer && newer.code > shell.code && lib.hidden !== 'v' + newer.code) out.push(note('New version.', 'There is a newer version of this app.', 'Get it', () => send({ cmd: 'link', url: newer.url }), 'v' + newer.code));
       if (!list.games.length && offline) out.push(note('No connection.', 'Connect to the internet once to see the games.', 'Try again', () => refresh(true)));
     }
+    if (live === 'web') out.push(note('Still open:', page && (page.title.slice(0, 60) || web.hostOf(page.url)) || 'a page from the web', 'Continue', () => surf()));
     swap($('#notes'), ...out);
   }
 
@@ -244,8 +267,10 @@
       shell.hz > 65 ? line('Screen speed', s.rate === 60 ? 'Saves battery' : 'The smoothest your screen can do', s.rate === 60 ? '60' : `Up to ${Math.round(shell.hz)}`, again(() => { s.rate = s.rate === 60 ? 0 : 60; })) : null,
       line('Speed counter', 'Shows pictures per second while you play', s.fps ? 'On' : 'Off', again(() => { s.fps = !s.fps; })),
       line('Keep games up to date', 'Only games that changed are downloaded', s.auto ? 'On' : 'Off', again(() => { s.auto = !s.auto; if (s.auto) update(); })),
+      line('Search the web with', web.engine(s.engine, 'duck').t, web.engine(s.engine, 'duck').n, again(() => { const all = Object.keys(web.ENGINES); s.engine = all[(all.indexOf(s.engine) + 1) % all.length]; })),
+      shell.gate ? line('Block dangerous websites', 'Asks Cloudflare and Quad9 about each one, only by its name', s.guard ? 'On' : 'Off', again(() => { s.guard = !s.guard; })) : null,
       line('Add a game from the web', 'Any address, with the same full screen and menu', '+', addWeb),
-      line('Parental controls', shell.guard ? 'Allowed games and websites, time limits, a PIN' : 'Only the games you allow, behind a PIN', '🔒', () => parents.open()),
+      line('Parental controls', shell.gate ? 'Allowed games and websites, a safe search, time limits, a PIN' : shell.guard ? 'Allowed games and websites, time limits, a PIN' : 'Only the games you allow, behind a PIN', '🔒', () => parents.open()),
       here.length ? line('Remove all saved games', `${count(here.length, 'game')}, ${size(used)}. Your progress stays`, '', () => { here.forEach(g => send({ cmd: 'drop', id: g.id })); sheet.close(); toast('Removed. Games come back when you play them.'); }) : null,
       line('Website', 'thearcadeshelf.com', '↗', () => send({ cmd: 'link', url: 'https://thearcadeshelf.com/' })),
       make('p', '', make('br'), `App ${shell.ver || '?'} · screens ${shell.app || 'built in'} · ${shell.engine || 'engine unknown'}`)));
@@ -278,11 +303,13 @@
     return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
   }
   const parents = window.shelfParents({
-    lib, make, button, line, count, send, save, show, sheet, toast, place, sha, enter, address, games, face, kindName, newest, draw, left, wantAll,
+    lib, make, button, line, count, send, save, show, sheet, toast, place, sha, enter, address, games, face, kindName, newest, draw, left, wantAll, web,
     shell: () => shell, names: () => list.names,
     // Kid mode was switched. A game that is still open has the menu and the rights of before, so it has to start again.
     fresh() { stale = live || stale; live = null; filter = 'all'; words = ''; $('#search').value = ''; draw(); scrollTo(0, 0); },
-    visit(id, url) { const g = game(id); if (g && allowed(g)) start(g, false, url); },
+    visit(id, url) { const g = game(id); if (id === 'web') surf(url); else if (g && allowed(g)) start(g, false, url); },
+    /** The next time it starts from the beginning. */
+    anew(id) { stale = id; },
   });
 
   // ---------- small things ----------
@@ -292,7 +319,8 @@
   $('#parents').addEventListener('click', () => parents.open());
   $('#lock').addEventListener('click', parents.lockNow);
   $('#search').addEventListener('input', e => { words = e.target.value.trim().toLowerCase(); if (words) filter = 'all'; draw(); });
-  enter($('#search'), () => { const hit = words && $('#grid .card'); if (hit) hit.focus({ preventScroll: true }); else $('#search').blur(); });     // the keyboard goes and the games are in view
+  // Games come first: the keyboard goes and they are in view. If none fits, or if it is an address, it is for the web.
+  enter($('#search'), () => { const text = $('#search').value.trim(), hit = words && $('#grid .card'); if (words && searching() && (!hit || web.typed(text))) seek(text); else if (hit) hit.focus({ preventScroll: true }); else $('#search').blur(); });
   $('#clear').addEventListener('click', () => pickKind('all'));
   let wasWide = 0; addEventListener('resize', () => { if (innerWidth !== wasWide) { wasWide = innerWidth; draw(); } });
   addEventListener('online', () => refresh()); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - checked > 3 * 3600e3) refresh(); });
@@ -377,11 +405,13 @@
     },
     dropped(m) { delete have[m.id]; drawSoon(); },
     kept(m) { const f = kept.get(m.url); if (f) f(m.text || ''); },
-    back(m) { live = m.live ? m.id : null; draw(); if (m.why === 'crash') toast('The game stopped by itself. That can happen when memory runs out.'); if (m.why === 'web') toast('That page could not be opened.'); },
-    pref(m) { if (m.key in lib.set) { lib.set[m.key] = m.value; save(); } },
+    back(m) { live = m.live ? m.id : null; if (m.id === 'web' && words) { words = ''; $('#search').value = ''; } draw(); if (m.why === 'crash') toast('The game stopped by itself. That can happen when memory runs out.'); if (m.why === 'web') toast('That page could not be opened.'); },
+    pref(m) { if (['sharp', 'fps', 'rate'].includes(m.key)) { lib.set[m.key] = m.value; save(); } },        // any page can send this, so nothing else may follow from it
     ended() { live = null; draw(); },
     backkey: back,
-    tick: parents.tick, hold: parents.held, tried: parents.tried, released: parents.released, area: parents.area, unlocked: parents.unlocked, blocked: parents.blocked, ask: parents.ask, about: parents.about,
+    /** A page from another site is there. */
+    went(m) { if (m.id === 'web') page = { url: m.url, title: String(m.title || '') }; parents.went(m); },
+    tick: parents.tick, hold: parents.held, tried: parents.tried, released: parents.released, area: parents.area, unlocked: parents.unlocked, blocked: parents.blocked, ask: parents.ask, about: parents.about, checked: parents.checked, stopped: parents.stopped, safety: parents.safety,
     shared(m) { const u = String(m.text || '').match(/https?:\/\/\S+/); if (u && !lib.kid.on) addWeb(u[0]); },
     toast(m) { toast(m.text); },
   };

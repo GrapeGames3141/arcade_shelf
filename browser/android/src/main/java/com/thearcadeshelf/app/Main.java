@@ -1028,8 +1028,8 @@ public final class Main extends Activity {
         show();
     }
 
-    /** The part of the settings of a page that parents may change while it is open. */
-    private static String only(JSONObject cfg) { return cfg.optString("only") + cfg.optString("known"); }
+    /** The part of its settings that may be another one while a page is open: what parents have changed, or the next search. */
+    private static String only(JSONObject cfg) { return cfg.optString("only") + cfg.optString("known") + cfg.optString("site"); }
 
     private static Set<String> from(Game g) { return Collections.singleton(g.own ? "https://" + Store.HOST : "*"); }
 
