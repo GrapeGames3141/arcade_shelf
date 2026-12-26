@@ -5,6 +5,7 @@
 //! do. The messages between them are listed in browser/README.md.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod gate;
 mod store;
 
 use serde_json::{Value, json};
@@ -98,6 +99,9 @@ struct App {
 }
 
 fn main() {
+    if std::env::var_os("SHELF_TEST").is_some_and(|what| what == "gate") {
+        return gate::test();
+    }
     let dir = data_dir();
     let _ = std::fs::create_dir_all(&dir);
     // Two copies at once would write over each other's settings.

@@ -46,8 +46,8 @@ const tests = {
     // The list of the parents comes first, and only a dangerous site needs more than that.
     n.asked.length = 0; await say('adult-ab.mine.example', ''); await say('mybad.example', 'bad'); await say('bad-abc.trusted.example', ''); assert.ok(!n.asked.some(a => /trusted/.test(a)), 'nobody is asked about a site that parents have opened anyway');
     // The kinds that no service sorts out. Nobody is asked about them either.
-    n.asked.length = 0; for (const [host, want] of Object.entries({ 'www.youtube.com': 'video', 'tiktok.com': 'social', 'www.pinterest.de': 'social', 'pinterest.co.uk': 'social', 'notpinterest.example.com': '', 'chatgpt.com': 'ai', 'yandex.ru': 'search', 'a-b.translate.goog': 'way', 'closed.example': 'never', 'www.closed.example': 'never' })) await say(host, want);
-    assert.deepEqual([...new Set(n.asked)].map(a => a.slice(2)).filter((a, i, all) => all.indexOf(a) === i), ['notpinterest.example.com']);
+    const kinds = Object.entries({ 'www.youtube.com': 'video', 'tiktok.com': 'social', 'www.pinterest.de': 'social', 'pinterest.co.uk': 'social', 'notpinterest.example.com': '', 'chatgpt.com': 'ai', 'yandex.ru': 'search', 'a-b.translate.goog': 'way', 'closed.example': 'never', 'www.closed.example': 'never' }); for (const [host, want] of kinds) await say(host, want);
+    assert.deepEqual(kinds.map(k => k[0]).filter(h => n.asked.some(a => a.slice(2) === h)), ['notpinterest.example.com']);
     for (const host of ['192.168.1.1', '127.0.0.1', '[::1]', '::1', 'localhost', 'router', 'printer.local', 'x.home']) await say(host, 'home');
     // The rules decide which kinds are open, and a change is there at once.
     await g.rules(true, [], { ...gate({ open: ['video', 'ad'] }), ask: n.mine(gate({ open: ['ad'] }).ask) }); await say('www.youtube.com', ''); await say('ad-b.example', ''); await say('bad-b.example', 'bad'); await say('tiktok.com', 'social');

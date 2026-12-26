@@ -67,7 +67,7 @@ class Gate {
     /** What parents have decided, in the words of parents.js. */
     static final class Rules {
         String key = "";
-        boolean kid, home, plain;                    // home, plain: only for tests. Names lead where the services say, even to this device, and pages need no https
+        boolean kid, home, plain;                    // home, plain: only for tests. Names lead where the services say, even to this device, or else to it, and pages need no https
         int reach = 3;                               // which pages open. 0 and 1: only those on the list. 2: all that pass. 3: a parent is here
         final Set<String> hosts = new HashSet<>(), ok = new HashSet<>(), trust = new HashSet<>();       // the list, the search engine, and what a parent has opened in spite of a warning
         final Map<String, List<String>> no = new LinkedHashMap<>();
@@ -567,7 +567,7 @@ class Gate {
         InetSocketAddress by = proxy(a.name);
         for (int i = a.at == null ? 1 : 0; i < 2; i++) {
             if (i == 1 && by != null) return through(by, a.name, port);
-            for (InetAddress there : i == 0 ? a.at : InetAddress.getAllByName(a.name)) {
+            for (InetAddress there : i == 0 ? a.at : r.home ? new InetAddress[]{InetAddress.getLoopbackAddress()} : InetAddress.getAllByName(a.name)) {
                 if (!anywhere && inside(there)) throw new Inside();
                 if (by == null) try { return dial(new InetSocketAddress(there, port), a.name); } catch (IOException ignored) { /* the next one */ }
             }
