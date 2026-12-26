@@ -19,10 +19,11 @@ const steady = async () => { let now = grab(); for (let i = 0, before; i < 6 && 
  */
 async function still(name) {
   await lib.until('[...document.images].every(i=>i.complete||!i.offsetParent||i.getBoundingClientRect().top>innerHeight)', 'the pictures in view'); await lib.run('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
-  let now = await steady(); shot(name, now); const passing = async () => await lib.run('!document.querySelector("#toast").hidden') || / Toast\}/.test(quiet(() => sh('dumpsys window windows'))), words = () => lib.run('document.body.innerText');
-  if (await passing()) { await until(async () => !await passing(), 'the end of a word that passes by'); now = await steady(); }         // it could end before the second picture
-  const said = await words(), { count, box, plain } = await compare(now); if (count < 200 || said !== await words() || await passing()) return;                    // the time that is left may change
-  shot(name + '-plain', plain); throw new Error(`“${name}” does not show what was drawn: ${count} pixels between ${box.slice(0, 2)} and ${box.slice(2)}`);
+  shot(name, await steady()); const passing = async () => await lib.run('!document.querySelector("#toast").hidden') || / Toast\}/.test(quiet(() => sh('dumpsys window windows')));
+  for (let more = 2; ; more--) {                                               // a word that passes by may end between the two pictures. A fault stays
+    await until(async () => !await passing(), 'the end of a word that passes by'); const { count, box, plain } = await compare(await steady()); if (count < 200) return;
+    if (!more) { shot(name + '-plain', plain); throw new Error(`“${name}” does not show what was drawn: ${count} pixels between ${box.slice(0, 2)} and ${box.slice(2)}`); }
+  }
 }
 const paint = (colour, see) => lib.run(`new Promise(done=>{for(const e of [document.body,document.querySelector('dialog[open]')])if(e)e.style.backgroundColor='${colour}';for(const e of document.querySelectorAll('svg'))e.style.visibility='${see}';let n=4;const next=()=>n--?requestAnimationFrame(next):done();next()})`);
 async function compare(now) {
