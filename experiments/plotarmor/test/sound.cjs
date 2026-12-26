@@ -1,7 +1,8 @@
 // Measures every sound off line and works out the GAIN table that evens them out: node test/sound.cjs [write]
 const L = require('./lib.cjs'), fs = require('fs'), path = require('path'), F = path.join(__dirname, '../parts/50-audio.js');
 // how loud the loudest twentieth of a second should be
-const WANT = { lift: .035, cancel: .03, no: .04, tick: .025, noun: .1, adj: .065, very: .075, phrase: .075, back: .05, hen: .045, splat: .045, knight: .04, clang: .05, tink: .03, goose: .085, thump: .1, witch: .045, cup: .045, cat: .055, sulk: .05, fling: .04, drop: .04, crash: .19, tale: .05, dragon: .12, burn: .03, gulp: .07, boo: .05, pop: .065, popbig: .13, letter: .035, thanks: .035, munch: .11, wave: .085, rest: .055, strike: .11, editor: .15, turn: .07, rise: .05, word: .02, win: .09, lose: .085 };
+const WANT = { lift: .035, cancel: .03, no: .04, tick: .025, noun: .1, adj: .065, very: .075, phrase: .075, back: .05, hen: .045, splat: .045, knight: .04, clang: .05, tink: .03, goose: .085, thump: .1, witch: .045, cup: .045, cat: .055, sulk: .05, fling: .04, drop: .04, crash: .19, tale: .05, dragon: .12, burn: .03, gulp: .07, boo: .05, pop: .065, popbig: .13, letter: .035, thanks: .035, munch: .11, wave: .085, rest: .055, strike: .11, editor: .15, turn: .07, rise: .05, word: .02, win: .09, lose: .085,
+  cannon: .12, cannonball: .08, squawk: .05, whale: .06, cry: .055, baa: .045, moo: .055, chime: .035, whoosh: .075, blast: .16, stomp: .075, woof: .05, mark: .045, spook: .07, fwoosh: .045, page: .04, shh: .07, boing: .045, wake: .03, again: .085, dive: .05, home: .05, swap: .05, review: .06, drama: .1, ticktock: .07 };
 (async () => {
   const p = await L.open('phone');
   const run = (gain) => p.evaluate(async (G) => {

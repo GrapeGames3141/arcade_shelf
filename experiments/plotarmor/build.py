@@ -2,7 +2,7 @@
 import base64, pathlib, re, sys
 here = pathlib.Path(__file__).resolve().parent
 read = lambda n: (here / 'parts' / n).read_text(encoding='utf-8')
-JS = ('10-core.js', '15-pages.js', '20-paper.js', '25-cast.js', '27-bits.js', '28-places.js', '30-gl.js', '40-view.js', '50-audio.js', '60-ui.js')
+JS = ('10-core.js', '15-pages.js', '20-paper.js', '25-cast.js', '26-cast-two.js', '27-bits.js', '27-bits-two.js', '28-places.js', '29-places-two.js', '30-gl.js', '40-view.js', '50-audio.js', '60-ui.js')
 for n in JS:  # a // comment in the middle of a one-line statement silently switches off the rest
     for i, line in enumerate(read(n).split('\n'), 1):
         s = re.sub(r"'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"|`(?:\\.|[^`\\])*`", '""', line)

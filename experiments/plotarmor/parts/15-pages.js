@@ -1,6 +1,8 @@
-// The six tales. text: [noun] (adjective) {very}. Adjectives must read well when missing, nouns when crowded.
+// The twelve tales. text: [noun] (adjective) {very}. Adjectives must read well when missing, nouns when crowded.
 // paths and slots: x -4..4, v 0 (spine) to 9 (far edge). slots: [x, v, raised]. waves: [type, how many, gap, wait, letters carried, path]
 const PAPages = (() => {
+  const ring = (x, v, list) => list.map(([a, r, q]) => [x + Math.cos(a * Math.PI / 180) * r, v + Math.sin(a * Math.PI / 180) * q]); // points round an oval: [degrees, half width, half depth]
+  const coil = (x, v, w, h, gap, n) => { const o = [], N = 9; for (let i = 0; i <= n * N; i++) { const t = i / N * 2 * Math.PI; o.push([x + gap * i / N + Math.sin(t) * w, v - Math.cos(t) * h]); } return o; }; // joined-up handwriting: a row of loops
   const P = [
     { id: 'breakfast', title: 'The Hen Who Followed Breakfast', start: 6, hp: 1.3, v: 1,
       text: 'Once upon a time, a [hen] lived beside an (enormous) castle. Every morning a [knight] carried a (hot) breakfast up the hill, and every morning a second [hen] followed him, just in case.',
@@ -32,6 +34,38 @@ const PAPages = (() => {
       paths: [[[0, 9.6], [0, 8.4], [-0.35, 7.55], [-1.6, 7.95], [-3.0, 7.3], [-3.3, 6.0], [-2.5, 4.7], [-1.2, 3.75], [0, 2.95], [1.4, 2.75], [2.7, 2.3], [2.4, 1.3], [1.0, 1.0], [0, .95]], [[0, 9.6], [0, 8.4], [0.35, 7.55], [1.6, 7.95], [3.0, 7.3], [3.3, 6.0], [2.5, 4.7], [1.2, 3.75], [0, 2.95], [-1.4, 2.75], [-2.7, 2.3], [-2.4, 1.3], [-1.0, 1.0], [0, .95]]],
       slots: [[0, 6.35, 1], [-1.75, 6.55], [1.75, 6.55], [-1.0, 5.2], [1.0, 5.2], [-3.1, 3.7, 1], [3.1, 3.7, 1], [-1.0, 1.85], [1.0, 1.85]],
       waves: [[['worm', 12, .85, 0, 6, 'alt']], [['hard', 4, 2, 0, 4, 'alt'], ['speedy', 7, .8, 2, 3, 'alt']], [['dust', 5, 1.6, 0, 4, 'alt'], ['moth', 4, 1.5, 3, 3, 'alt']], [['heavy', 4, 2.8, 0, 4, 'alt'], ['club', 3, 3, 1, 2, 'alt']], [['long', 1, 1, 0, 4], ['worm', 8, 1, 2, 2, 'alt'], ['hard', 3, 2, 6, 1, 'alt']], [['editor', 1, 1, 3, 4], ['worm', 10, 2, 0, 4, 'alt'], ['moth', 4, 3, 10, 2, 'alt']]] },
+
+    // ---- Part Two
+    { id: 'pirate', part: 2, title: 'The Pirate Who Got Seasick', start: 12, hp: 1.45, v: 1,
+      text: 'The [pirate] got seasick in a (tiny) bath. The (loud) [parrot] repeated everything, and everything was “bleurgh”. Then a {very} (lonely) [whale] swallowed the ship, for the company. “Bleurgh,” said the [whale]. “Bleurgh,” said the [parrot]. The [pirate] felt much better.',
+      paths: [[[-4.6, 7.55], [-2.7, 7.5], [-1.15, 6.95], [0, 6.2], [1.5, 5.7], [2.9, 4.87], [1.5, 4.05], [0, 3.5], [-1.5, 2.9], [-2.85, 2.15], [-2.1, 1.3], [-.95, 1.0], [0, .95]], [[4.6, 7.55], [2.7, 7.5], [1.15, 6.95], [0, 6.2], [-1.5, 5.7], [-2.9, 4.87], [-1.5, 4.05], [0, 3.5], [1.5, 2.9], [2.85, 2.15], [2.1, 1.3], [.95, 1.0], [0, .95]]],
+      slots: [[0, 4.87, 1], [-1.25, 4.87], [1.25, 4.87], [0, 7.35], [0, 2.3], [-2.95, 3.5], [2.95, 3.5], [3.05, 6.2], [-3.05, 6.2]],
+      waves: [[['worm', 10, 1, 0, 5, 'alt']], [['sequel', 6, 1.6, 0, 4, 'alt'], ['worm', 5, 1.1, 4, 2, 'alt']], [['speedy', 9, .75, 0, 3, 'alt'], ['heavy', 2, 5, 2, 4, 'alt']], [['sequel', 8, 1.1, 0, 5, 'alt'], ['hard', 4, 2, 3, 3, 'alt']], [['heavy', 3, 3.6, 0, 4, 'alt'], ['sequel', 7, 1.2, 3, 2, 'alt'], ['speedy', 9, .7, 11, 2, 'alt']]] },
+    { id: 'baby', part: 2, title: 'The Baby Who Would Not Sleep', start: 11, hp: 1.4, v: 1.12, holes: [0],
+      text: 'The [baby] would not sleep. The [king] sang. The (loud) [piano] did not help. They counted (seven) (sleepy) [sheep]. The [sheep] fell asleep. The moon fell asleep. The {very} (angry) [baby] asked what comes after seven.',
+      paths: [{ sq: .6, pts: [[-1.5, 5.6], [1.6, 5.6], [1.6, 2.7], [-3.1, 2.7], [-3.1, 7.4], [3.1, 7.4], [3.1, 1.0], [0, .95]] }],
+      slots: [[0, 4.15, 1], [-1.6, 4.15], [-.9, 6.5], [1.1, 6.5], [2.35, 5.0], [2.35, 3.2], [-1.6, 1.75], [1.3, 1.85]],
+      waves: [[['worm', 10, 1, 0, 5]], [['print', 16, .4, 0, 4], ['worm', 5, 1.3, 4, 2]], [['heavy', 2, 4, 0, 3], ['speedy', 8, .75, 3, 3]], [['print', 22, .32, 0, 4], ['hard', 4, 2, 3, 3]], [['dust', 5, 1.8, 0, 3], ['club', 2, 4, 1, 1], ['print', 20, .32, 8, 3]]] },
+    { id: 'cow', part: 2, title: 'The Cow Who Forgot to Land', start: 12, hp: 1.7, v: 1.05,
+      text: 'The [cow] jumped over the (golden) [moon] and forgot to come down. The (polite) [moon] did not mention it. A {very} (tiny) [rocket] went up to fetch the (bouncy) [cow]. The [cow] came home. The [rocket] liked it there, and stayed.',
+      paths: [[[-4.6, 6.0], [-3.4, 6.5], ...ring(0, 5.05, [[130, 3.1, 2.95], [90, 3.1, 2.98], [45, 3.1, 2.95], [0, 3.1, 2.9], [-45, 3.1, 2.9], [-90, 3.0, 2.85], [-135, 2.85, 2.65], [-180, 2.35, 2.2], [-228, 1.6, 1.6], [-270, 1.15, 1.2], [-315, 1.12, 1.12], [-360, 1.12, 1.12], [-405, 1.1, 1.15]]), [.42, 3.5], [.3, 2.6], [.12, 1.65], [0, .95]]],
+      slots: [[0, 5.05, 1], [0, 7.14], [2.1, 5.05], [1.52, 6.6], [1.72, 3.75], [-1.05, 3.8], [-3.4, 4.3], [-1.35, 1.35], [1.45, 1.3]],
+      waves: [[['worm', 11, .95, 0, 5]], [['hole', 5, 2, 0, 4], ['worm', 5, 1.1, 3, 2]], [['speedy', 10, .65, 0, 4], ['moth', 5, 1.5, 2, 2]], [['hole', 7, 1.4, 0, 4], ['heavy', 2, 4, 2, 3]], [['sequel', 7, 1.2, 0, 3], ['hole', 4, 2, 2, 2], ['hard', 4, 1.8, 8, 2]], [['heavy', 3, 3.2, 0, 3], ['hole', 6, 1.4, 2, 2], ['speedy', 10, .6, 9, 2]]] },
+    { id: 'dog', part: 2, title: 'The Dog Who Ate the Homework', start: 14, hp: 1.75, v: 1.12,
+      text: 'The [dog] ate the homework. “Prove it,” said the (sharp) [teacher]. The [dog] ate the proof, the chalk, and the class pet, a (suspicious) [turnip]. The {very} (furious) [teacher] gave the (hungry) [dog] an A. The [dog] ate the A.',
+      paths: [[[-4.7, 5.62], ...coil(-3.62, 6.6, 1.4, 1.03, 2.42, 3), [3.55, 4.7], [2.5, 3.75], [.6, 3.4], [-1.5, 3.1], [-2.5, 2.2], [-1.6, 1.25], [0, .95]]],
+      slots: [[-2.41, 6.78], [.01, 6.78], [2.43, 6.78], [-2.7, 4.5], [-1.0, 4.5], [.75, 4.6], [-.7, 2.15], [1.0, 2.25], [2.75, 2.5, 1]],
+      waves: [[['worm', 12, .85, 0, 5]], [['bee', 8, .7, 0, 8], ['worm', 3, 1.4, 5, 0]], [['hard', 6, 1.5, 0, 4], ['speedy', 8, .7, 3, 2]], [['bee', 9, .65, 0, 9], ['sequel', 7, 1.2, 2, 2]], [['heavy', 4, 2.8, 0, 4], ['club', 2, 4, 1, 1], ['print', 20, .34, 6, 2]], [['thesaurus', 1, 1, 3, 4], ['worm', 10, 1.5, 0, 2], ['bee', 8, .7, 10, 8], ['hard', 4, 2, 14, 0]]] },
+    { id: 'ghost', part: 2, title: 'The Ghost Who Feared the Dark', start: 15, hp: 1.2, v: 1,
+      text: 'The [ghost] feared the dark. The (tiny) [candle] feared the wind. The {very} (dramatic) [piano] feared mice. The (suspicious) [cat] feared nothing, so they all moved in. The (haunted) [ghost] moved the furniture, the [candle] lit the curtains, and the [cat] moved out.',
+      paths: [[[-4.6, 7.3], [-2.7, 7.5], [-.6, 7.45], [1.5, 7.45], [2.9, 6.8], [3.1, 5.5], [2.8, 4.2], [1.8, 3.6], [.75, 3.85], [.25, 4.75, 1], [-1.0, 5.6, 1], [-2.1, 5.55], [-2.95, 4.9], [-3.05, 3.7], [-2.4, 2.75], [-.8, 2.48], [1.1, 2.55], [2.5, 2.1], [1.9, 1.15], [0, .95]]],
+      slots: [[-1.4, 6.55], [1.7, 6.4, 1], [2.0, 4.9], [-1.85, 3.9], [-.5, 3.55], [3.0, 3.1], [0, 1.72], [-1.75, 1.6], [-3.2, 6.35]],
+      waves: [[['worm', 12, .85, 0, 6]], [['writer', 7, 1.3, 0, 5]], [['moth', 6, 1.1, 0, 3], ['heavy', 2, 4, 2, 4]], [['writer', 8, 1, 0, 4], ['hard', 4, 1.8, 3, 3]], [['dust', 5, 1.7, 0, 4], ['hole', 5, 1.8, 2, 2]], [['deadline', 1, 1, 4, 4], ['writer', 9, 1.3, 0, 3], ['speedy', 8, .8, 12, 2]]] },
+    { id: 'worm', part: 2, title: 'The Worm Who Read Instead', win: 'The worm read them out loud to all the others, and nobody ate a thing.', start: 18, hp: 1, v: 1, holes: [1],
+      text: 'Once, a (brave) [worm] read a book instead of eating it. “Shh,” said the [librarian]. The [worm] had not said anything. The (polite) [dragon] returned a [knight], (seven) years late. “Shh,” said the {very} (furious) [librarian]. The [worm] only wanted to know how it ended.',
+      paths: [{ sq: .55, pts: [[-4.6, 7.35], [3.1, 7.35], [3.1, 5.75], [-3.1, 5.75], [-3.1, 2.5], [-1.2, 2.5], [-1.2, 1.0], [0, .95]] }, { sq: .55, pts: [[-1.45, 4.15], [3.1, 4.15], [3.1, 2.5], [1.2, 2.5], [1.2, 1.0], [0, .95]] }],
+      slots: [[-2.1, 6.55], [0, 6.55, 1], [1.9, 6.55], [.1, 4.95], [1.9, 4.95], [-2.0, 3.4], [0, 3.2, 1], [2.1, 3.32], [0, 1.95], [-2.2, 1.5]],
+      waves: [[['worm', 12, .85, 0, 6, 0], ['worm', 3, 2, 6, 1, 1]], [['spoiler', 5, 1.4, 0, 4, 0], ['worm', 7, 1, 1, 2, 0]], [['bee', 8, .7, 0, 8, 0], ['hard', 4, 2, 2, 2, 0]], [['print', 16, .36, 0, 4, 1], ['heavy', 3, 3.4, 0, 4, 0]], [['writer', 7, 1.1, 0, 3, 0], ['sequel', 7, 1.1, 2, 3, 0], ['club', 2, 4, 3, 1, 0]], [['critic', 1, 1, 3, 4, 0], ['spoiler', 6, 2.2, 0, 3, 0], ['hole', 5, 2.2, 6, 2, 0], ['speedy', 8, 1.2, 14, 2, 1]]] },
   ];
   return P;
 })();
