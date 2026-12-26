@@ -16,8 +16,11 @@ export default async function ways(phone) {
   // As a computer sends it. This test itself is "root" on the device, and may do more than any parent.
   const plain = c => sh(`su shell sh -c '${c}' 2>&1`);
   phone.recover = async () => { phone.gone(); if (sh('getprop ro.sys.safemode') === '1') { await reboot(); await settled(); } quiet(() => sh('settings delete system font_scale; settings put system user_rotation 0; wm size reset; wm density reset')); if (mode() !== 'LOCKED') await again().catch(() => {}); else start(); await unlock(); start(); await open(); await wait(2500); const go = button(t.PINNING + 'ok_button', '--windows'); if (go) tap(go); await wait(1500); };
-  const media = (/volume is/.test(quiet(() => sh('cmd media_session volume --stream 3 --get'))) ? 'cmd media_session' : 'media') + ' volume --stream 3 ';        // the second one: before Android 12
-  const volume = () => Number(sh(media + '--get').match(/volume is (\d+) in range/)[1]), set = n => sh(media + '--set ' + n), MOST = Number(sh(media + '--get').match(/range \[\d+\.\.(\d+)\]/)[1]);
+  // Before Android 11 the command has another name, and that of Android 11 can set the volume but does not say it.
+  const media = (Number(sh('getprop ro.build.version.sdk')) < 30 ? 'media' : 'cmd media_session') + ' volume --stream 3 ', sound = () => {
+    const said = quiet(() => sh(media + '--get')).match(/volume is (\d+) in range \[\d+\.\.(\d+)\]/); if (said) return [Number(said[1]), Number(said[2])];
+    const all = sh('dumpsys audio').split('- STREAM_MUSIC:')[1]; return [Number((all.match(/streamVolume:(\d+)/) || all.match(/\(speaker\): (\d+)/))[1]), Number(all.match(/Max: (\d+)/)[1])];
+  }, volume = () => sound()[0], set = n => sh(media + '--set ' + n), MOST = sound()[1];
   /** The number pad is really on the screen: its keys have this colour, and nothing else has. 11 keys and the buttons below. */
   const seen = name => { const keys = painted(shot(name), [41, 49, 42]); assert.ok(keys > 90000, `the number pad is not to be seen (${keys})`); return keys; };
   const website = async () => { await press('document.querySelector("[data-c=site] .card")'); game = await Page.at(site.good); await game.until(`!!document.querySelector('#one')&&!!window.__shelfPlay&&document.readyState==='complete'`, 'the website', 30000); await wait(800); };
