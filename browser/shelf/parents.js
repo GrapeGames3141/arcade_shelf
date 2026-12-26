@@ -94,7 +94,7 @@ window.shelfParents = kit => {
   sheet.addEventListener('close', () => { over(); redraw = null; parent = false; });
   function page(title, back, ...parts) {
     over(); up = back; const b = back && button('back', '‹', back); if (b) b.setAttribute('aria-label', 'Back');
-    show(make('div', 'in', make('h2', '', b, title), ...parts));
+    show(make('div', 'in', make('h2', 'top', b, title), ...parts));
   }
   /** Keys of its own: the keyboard of a tablet can be switched off too. "check" gets the digits after every key and answers with an error, true, or nothing yet. */
   function pad(title, text, back, length, check, ...more) {
@@ -144,7 +144,8 @@ window.shelfParents = kit => {
   const android = () => kit.shell().kind === 'android', strong = () => android() && kit.shell().guard > 1;        // strong: this app has a way out of its own, and can hold the volume
   const ways = () => (hold && hold.ways || []).filter(w => kid.ways.includes(w));
   function held(m) {
-    const same = JSON.stringify(m) === JSON.stringify(hold); hold = m; if (same || !redraw || !sheet.open) return;
+    const same = JSON.stringify(m) === JSON.stringify(hold); hold = m; if (kid.on && buttonsOff()) save();              // locked by an older version, which left the volume alone
+    if (same || !redraw || !sheet.open) return;
     const said = sheet.querySelector('.bad')?.textContent; redraw(); const b = sheet.querySelector('.bad'); if (b && said) b.textContent = said;       // an answer of a moment ago stays
   }
   /** The way out works on this device: a parent has just used it. */
@@ -284,7 +285,7 @@ window.shelfParents = kit => {
   const code = text => make('div', 'code small', text), item = (title, ...more) => make('li', '', make('b', '', title), ' ', ...more);
   const volume = () => hold && hold.vol >= 0 ? hold.vol : null;
   /** The lock takes the volume buttons too, until a parent decides about them. The volume stays as it is at that moment. */
-  function buttonsOff() { if (kid.stay && strong() && kid.keys === null) Object.assign(kid, { keys: false, vol: volume() }); }
+  function buttonsOff() { const now = kid.stay && strong() && kid.keys === null; if (now) Object.assign(kid, { keys: false, vol: volume() }); return now; }
   const lockFlip = here => flip(`Lock this ${tablet()}`, `While kid mode is on: no home screen, no other apps${strong() && kid.keys !== true ? ', no volume buttons' : ''}`, kid.stay, (on, i) => {
     const set = () => { kid.stay = on; if (kid.on) buttonsOff(); save(); if (kid.on) send({ cmd: 'stay', on }); here(); };
     if (on && strong() && !(hold && hold.tried)) { i.checked = false; tryOut(set, here); } else set();
@@ -344,7 +345,7 @@ window.shelfParents = kit => {
       text(strong() ? 'Leave USB debugging switched on: then a computer can still end the lock if you ever lose both codes.' : `Keep the PIN and the recovery code: without them, only a factory reset frees the ${tablet()}.`));
   }
 
-  const percent = n => n + ' %', round = (n, d) => Math.max(0, Math.min(100, Math.round((n + d * 10) / 10) * 10));
+  const percent = n => n + '%', round = (n, d) => Math.max(0, Math.min(100, Math.round((n + d * 10) / 10) * 10));
   const soundText = () => [hold && hold.vol < 0 ? '' : kid.keys === false ? 'Volume buttons off' : kid.stay && kid.keys === null ? 'Volume buttons off while it is locked' : kid.loud < 100 ? 'Not louder than ' + percent(kid.loud) : 'Kids can change the volume', kid.light ? 'brightness ' + percent(kid.light) : ''].filter(Boolean).join(', ') || 'Brightness';
   /** A parent hears and sees at once what it will be like. The page is left, and all is as before. */
   function taste(more) { tasting = true; send({ cmd: 'level', loud: -1, light: kid.light, ...more }); }

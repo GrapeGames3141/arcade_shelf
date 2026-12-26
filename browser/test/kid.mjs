@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { pin, PIN, press as knob, title } from './sites.mjs';
 
 export function tools(phone) {
-  const { ID, APP, Page, adb, sh, quiet, wait, until, start, stop, button, tap, front, calm, touch } = phone;
+  const { ID, APP, Page, adb, root, sh, quiet, wait, until, start, stop, button, tap, front, calm, touch } = phone;
   const run = code => phone.lib.run(code), when = (code, what, ms) => phone.lib.until(code, what, ms), sheet = text => when(title(text), `“${text}”`), kids = on => when(`document.body.classList.contains("kids")===${on}`, 'kid mode ' + (on ? 'on' : 'off'));
   // On a slow emulator a tap can hit nothing while a window of Android goes away, or a notice that the app "isn't responding". So the page counts what arrives.
   const press = async (what, name = what) => { for (let i = 1; ; i++) {
@@ -29,7 +29,7 @@ export function tools(phone) {
   // "back": what has to work again after the restart, before anything else.
   const reboot = async (back = () => {}) => {
     phone.gone(); quiet(() => adb('reboot')); await wait(10000); adb('wait-for-device'); await until(() => sh('getprop sys.boot_completed') === '1', 'Android after the restart', 240000);
-    quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); back(); console.log(`     after the restart: patience ${sh('getprop ro.hw_timeout_multiplier') || 1}`); sh('input keyevent WAKEUP'); quiet(() => sh('wm dismiss-keyguard'));
+    await root(); back(); console.log(`     after the restart: patience ${sh('getprop ro.hw_timeout_multiplier') || 1}`); sh('input keyevent WAKEUP'); quiet(() => sh('wm dismiss-keyguard'));
   };
   const settled = () => wait(9000);                 // a few seconds after a restart, Android starts every screen again, because its colours have come
   const homeApp = () => quiet(() => sh('cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME')).split('\n').pop();

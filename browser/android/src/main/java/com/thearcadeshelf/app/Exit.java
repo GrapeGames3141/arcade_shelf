@@ -43,7 +43,7 @@ import java.util.Collections;
     Exit(Context c, int whyText, Door door) {
         super(c);
         this.door = door;
-        setBackgroundColor(0xF5121713);
+        setBackgroundColor(c.getColor(R.color.back));
         setClickable(true);                           // nothing behind it gets a finger
         setFocusableInTouchMode(true);
         setFillViewport(true);
@@ -66,7 +66,7 @@ import java.util.Collections;
                 b.setTextSize(k == '✓' ? 18 : 24);
                 r.addView(b, room(84, 54, 5, 5));
             }
-            keys.addView(r);
+            keys.addView(r, new LinearLayout.LayoutParams(WRAP, WRAP));
         }
         also(R.string.back_to_kids, door::close);
         paint();
@@ -152,7 +152,8 @@ import java.util.Collections;
     private void more(CharSequence text, boolean main, Runnable go) {
         Button b = button(text, main, go);
         b.setTextSize(16);
-        keys.addView(b, room(272, 48, 0, 4));
+        b.setMinHeight(dp(48));                       // higher with a huge font
+        keys.addView(b, room(272, 0, 0, 4));
     }
 
     private Button button(CharSequence text, boolean main, Runnable go) {
@@ -161,7 +162,7 @@ import java.util.Collections;
         b.setAllCaps(false);
         b.setMinWidth(0);
         b.setMinHeight(0);
-        b.setPadding(dp(8), 0, dp(8), 0);
+        b.setPadding(dp(8), dp(4), dp(8), dp(4));
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setTextColor(main ? DARK : INK);
         GradientDrawable shape = new GradientDrawable();

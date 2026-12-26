@@ -70,7 +70,9 @@ function alive(name) {
 async function step(name, f) { const t = Date.now(); try { const say = await f(); row = 0; results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('android.mjs'))?.trim() || ''}`); quiet(() => writeFileSync(`shots/log-BAD-${name.replace(/\W+/g, '-')}.txt`, sh('logcat -b all -d -t 9000'))); if (recover) { await recover().catch(e => console.log('     and then: ' + e.message)); } else if (/page is gone/.test(e.message) && !long) { evidence(name); lib = await Page.at(APP).catch(() => lib); } if (bad > 4 && !long && !kid || ++row > 5) { console.log('That is enough.'); process.exit(1); } } alive(name); if (every === 'upto' && name === share) { console.log(`${bad} bad`); process.exit(bad ? 1 : 0); } }
 
 console.log(`Android ${sh('getprop ro.build.version.release')} (API ${sh('getprop ro.build.version.sdk')}), web engine ${quiet(() => sh('dumpsys webviewupdate')).match(/Current WebView package[^)]*\)?/)?.[0] || '?'}, patience ${sh('getprop ro.hw_timeout_multiplier') || 1}`);
-quiet(() => adb('uninstall', ID)); adb('install', apk); quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); quiet(() => sh('logcat -b all -c'));
+// An emulator lets the test do everything. Right after a start it may only close the connection, so ask again.
+const root = async () => { for (let i = 0; i < 6; i++) { quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); if (quiet(() => sh('id -u')) === '0') return; } };
+quiet(() => adb('uninstall', ID)); adb('install', apk); await root(); quiet(() => sh('logcat -b all -c'));
 // An emulator is set up for the test. Somebody's own phone stays as it is.
 if (/1/.test(sh('getprop ro.boot.qemu; getprop ro.kernel.qemu'))) for (const c of [
   'settings put global window_animation_scale 0', 'cmd overlay enable com.android.internal.systemui.navbar.gestural',
@@ -85,26 +87,31 @@ if (/1/.test(sh('getprop ro.boot.qemu; getprop ro.kernel.qemu'))) for (const c o
   ...(every === 'every' ? ['wm size 360x800', 'wm density 140', `am set-debug-app --persistent ${ID}`, 'settings put global system_server_watchdog_timeout_ms 1800000'] : []),
 ]) quiet(() => sh(c));
 // A new phone sets itself up after its first start. An emulator then has no time left for anything else, so wait for it.
+/** Where the app stands while it does not answer: waiting for the web engine or the graphics, or in our own code. */
+const stands = async () => {
+  const last = () => quiet(() => sh('ls -t /data/anr | head -1')), before = last(); quiet(() => sh(`kill -3 ${sh('pidof ' + ID).split(' ')[0]}`)); const file = await until(() => last() !== before && last(), 'where it stands', 30000).catch(() => ''); if (!file) return ['', 'it does not even say where'];
+  await wait(1000); const all = quiet(() => sh(`cat /data/anr/${file}`)), main = all.slice(all.indexOf('"main" prio=')).split('\n\n')[0].split('\n').filter(l => /^\s+(at|- waiting) /.test(l)).slice(0, 7).map(l => l.trim().replace(/^at /, '').replace(/\(.*/, '')); return [all, main.join(' < ')];
+};
 const work = async () => { const at = () => sh('cat /proc/stat').split('\n')[0].trim().split(/\s+/).slice(1, 9).map(Number), a = at(); await wait(2000); const d = at().map((v, i) => v - a[i]); return 1 - (d[3] + d[4]) / d.reduce((x, y) => x + y); };
 { const t = Date.now(); let busy = 1; for (let quietly = 0; quietly < 3 && Date.now() - t < 90000;) { busy = await work().catch(() => 1); quietly = busy < .4 ? quietly + 1 : 0; } console.log(`     Android has set itself up after ${Math.round((Date.now() - t) / 1000)} s, ${Math.round(busy * 100)} % busy`); }
 const disk = what => Number(quiet(() => sh(`du -sk /data/data/${ID}/${what}`)).split(/\s/)[0]) || 0;
 const API = Number(sh('getprop ro.build.version.sdk')); let lib, game;
 const keys = () => /mInputShown=true/.test(quiet(() => sh('dumpsys input_method | grep mInputShown')));
 // Where the page is on the screen: a finger on a glass over it finds out. ("uiautomator dump" knows it too, but gives up while a picture moves.)
-const place = wide => until(async () => {
+const place = (wide, page) => until(async () => {
   const [a, b] = sh('wm size').match(/(\d+)x(\d+)\s*$/).slice(1).map(n => n >> 1), [x, y] = wide ? [b, a] : [a, b];
-  await lib.run(`(()=>{document.querySelector('#glass')?.remove();window.hit=null;const g=document.createElement('div');g.id='glass';g.style='position:fixed;inset:0;z-index:99999';g.addEventListener('pointerdown',e=>{hit=[e.clientX,e.clientY].map(v=>v*devicePixelRatio)});(document.querySelector('dialog[open]')||document.body).append(g)})()`);
-  await wait(300); tap([x, y]); await wait(700); const hit = await lib.run('(document.querySelector("#glass")?.remove(),window.hit)'); return hit && [x - hit[0], y - hit[1]];
+  await page.run(`(()=>{document.querySelector('#glass')?.remove();window.hit=null;const g=document.createElement('div');g.id='glass';g.style='position:fixed;inset:0;z-index:99999';g.addEventListener('pointerdown',e=>{hit=[e.clientX,e.clientY].map(v=>v*devicePixelRatio)});(document.querySelector('dialog[open]')||document.body).append(g)})()`);
+  await wait(300); tap([x, y]); await wait(700); const hit = await page.run('(document.querySelector("#glass")?.remove(),window.hit)'); return hit && [x - hit[0], y - hit[1]];
 }, 'the place of the page', 40000);
-// A finger on something in the library: where it is on the page, plus where the page is on the screen. It has to be in view and stand still,
+// A finger on something in the library, or in the page of a game: where it is on the page, plus where the page is on the screen. It has to be in view and stand still,
 // because a sheet moves up when the keyboard opens. Returns the time of the tap.
 let corner = {};                                  // measured again after the app ended: an emulator can have another bar at the top after a restart
-const press = async (what, name = what) => {
+const press = async (what, name = what, page = lib) => {
   let last = ''; const look = () => until(async () => {
-    const now = await lib.run(`(()=>{const e=${what};if(!e||!e.getClientRects().length)return '';e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return JSON.stringify([r.x+r.width/2,r.y+r.height/2,devicePixelRatio,innerWidth>innerHeight])})()`), same = now && now === last; last = now; return same;
+    const now = await page.run(`(()=>{const e=${what};if(!e||!e.getClientRects().length)return '';e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return JSON.stringify([r.x+r.width/2,r.y+r.height/2,devicePixelRatio,innerWidth>innerHeight])})()`), same = now && now === last; last = now; return same;
   }, name);
-  await look(); const wide = JSON.parse(last)[3]; if (!corner[wide]) { corner[wide] = await place(wide); await look(); }
-  const [x, y, r] = JSON.parse(last), [left, top] = corner[wide], t = Date.now(); tap([left + x * r, top + y * r]); return t;
+  await look(); const wide = JSON.parse(last)[3], at = (page === lib ? 'shelf ' : 'game ') + wide; if (!corner[at]) { corner[at] = await place(wide, page); await look(); }
+  const [x, y, r] = JSON.parse(last), [left, top] = corner[at], t = Date.now(); tap([left + x * r, top + y * r]); return t;
 };
 const done = () => {
   const crash = quiet(() => sh('logcat -d')).match(/FATAL EXCEPTION[\s\S]{0,1500}/g) || []; for (const c of crash) if (c.includes(ID)) { bad++; console.log('BAD  the app itself crashed:\n' + c); }
@@ -112,7 +119,7 @@ const done = () => {
 };
 if (kid) {
   const { default: round } = await import(`./android-${every}.mjs`);
-  await round({ ID, APP, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get nagged() { return nagged; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
+  await round({ ID, APP, API, Page, adb, root, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step, stands, keys, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get nagged() { return nagged; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
 }
 start();
 if (API < 33) {          // the web engine of an old emulator image never gets updates
@@ -123,12 +130,8 @@ if (API < 33) {          // the web engine of an old emulator image never gets u
 if (every === 'every') {
   // Every game: get it, start it, see it move, pause it, go back.
   const open = async () => { if (lib) { stop(); start(); } lib = await Page.at(APP); await lib.until('document.querySelectorAll(".card").length>10', 'the games', 60000); }; await open();
-  // Where the app stands while it does not answer: waiting for the graphics (fine on this phone), or in our own code (a fault).
-  const doing = async id => {
-    const last = () => quiet(() => sh('ls -t /data/anr | head -1')), before = last(); quiet(() => sh(`kill -3 ${pid}`)); const file = await until(() => last() !== before && last(), 'where it stands', 30000).catch(() => ''); if (!file) return console.log(`     ${id}: the app does not even say where it stands`);
-    await wait(1000); const all = quiet(() => sh(`cat /data/anr/${file}`)); quiet(() => writeFileSync(`shots/stands-${id}.txt`, all)); const main = all.slice(all.indexOf('"main" prio=')).split('\n\n')[0].split('\n').filter(l => /^\s+(at|- waiting) /.test(l)).slice(0, 7).map(l => l.trim().replace(/^at /, '').replace(/\(.*/, ''));
-    console.log(`     ${id} stands at: ${main.join(' < ')}`);
-  };
+  // Waiting for the graphics is fine on this phone, standing in our own code is a fault.
+  const doing = async id => { const [all, main] = await stands(); quiet(() => writeFileSync(`shots/stands-${id}.txt`, all)); console.log(`     ${id} stands at: ${main}`); };
   const [part, of] = (share || '1/1').split('/').map(Number), all = JSON.parse(await lib.run(`fetch('last/shelf.json').then(r=>r.text())`)).games.filter(g => g.p).filter((_, i) => i % of === part - 1), moving = new Set();
   const look = async g => {
     await search(lib, g.n.toLowerCase()); await lib.until(`(()=>{${pick}const c=card(${JSON.stringify(g.id)});if(!c)return false;c.click();return true})()`, 'its card');

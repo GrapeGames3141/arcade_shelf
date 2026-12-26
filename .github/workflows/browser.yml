@@ -61,14 +61,14 @@ jobs:
       fail-fast: false
       matrix:
         # Every single game only on request: "Run workflow", or "[every game]" in the commit message. "[again]" starts only the long
-        # rounds, "[parents]" only those of kid mode, also on two older kinds of Android.
+        # rounds, "[parents]" only those of kid mode, also on an older Android. (Older than 13 does not work here: the web engine of those phones is too old and gets no updates.)
         phone: >-
           ${{ fromJSON((inputs.every_game || contains(github.event.head_commit.message, '[every game]'))
           && '[{"api":36,"name":"Android 16"},{"api":34,"name":"Android 14"},{"api":30,"name":"Android 11, old web engine"},{"api":34,"name":"Android 14, parental controls","mode":"parents"},{"api":36,"name":"Android 16, parental controls","mode":"parents"},{"api":"37.0","name":"Android 17, parental controls","mode":"parents"},{"api":34,"name":"Android 14, ways out","mode":"ways"},{"api":36,"name":"Android 16, ways out","mode":"ways"},{"api":"37.0","name":"Android 17, ways out","mode":"ways"},{"api":36,"name":"every game 1/3","mode":"every 1/3"},{"api":36,"name":"every game 2/3","mode":"every 2/3"},{"api":36,"name":"every game 3/3","mode":"every 3/3"},{"api":34,"name":"Android 14 again and again","mode":"often 25/40"},{"api":36,"name":"Android 16 again and again","mode":"often 25/40"}]'
           || contains(github.event.head_commit.message, '[again]')
           && '[{"api":34,"name":"Android 14 again and again","mode":"often 25/40"},{"api":36,"name":"Android 16 again and again","mode":"often 25/40"},{"api":34,"name":"Android 14, back to the shelf","mode":"often 2/250"},{"api":36,"name":"Android 16, back to the shelf","mode":"often 2/250"}]'
           || contains(github.event.head_commit.message, '[parents]')
-          && '[{"api":34,"name":"Android 14, parental controls","mode":"parents"},{"api":36,"name":"Android 16, parental controls","mode":"parents"},{"api":"37.0","name":"Android 17, parental controls","mode":"parents"},{"api":34,"name":"Android 14, ways out","mode":"ways"},{"api":36,"name":"Android 16, ways out","mode":"ways"},{"api":"37.0","name":"Android 17, ways out","mode":"ways"},{"api":31,"name":"Android 12, ways out","mode":"ways"},{"api":33,"name":"Android 13, ways out","mode":"ways"}]'
+          && '[{"api":34,"name":"Android 14, parental controls","mode":"parents"},{"api":36,"name":"Android 16, parental controls","mode":"parents"},{"api":"37.0","name":"Android 17, parental controls","mode":"parents"},{"api":34,"name":"Android 14, ways out","mode":"ways"},{"api":36,"name":"Android 16, ways out","mode":"ways"},{"api":"37.0","name":"Android 17, ways out","mode":"ways"},{"api":33,"name":"Android 13, ways out","mode":"ways"}]'
           || '[{"api":36,"name":"Android 16"},{"api":34,"name":"Android 14"},{"api":30,"name":"Android 11, old web engine"},{"api":34,"name":"Android 14, parental controls","mode":"parents"},{"api":36,"name":"Android 16, parental controls","mode":"parents"},{"api":"37.0","name":"Android 17, parental controls","mode":"parents"},{"api":34,"name":"Android 14, ways out","mode":"ways"},{"api":36,"name":"Android 16, ways out","mode":"ways"},{"api":"37.0","name":"Android 17, ways out","mode":"ways"}]') }}
     steps:
       - uses: actions/checkout@v4
@@ -101,7 +101,7 @@ jobs:
           ready
           # Without a graphics card one picture can take seven seconds. After five, Android says that the app "isn't responding", and
           # does not stop saying it when the app goes on. This is Android's own setting for devices that need more time. The file keeps it after a restart.
-          "$adb" root; sleep 3
+          for i in 1 2 3 4 5 6; do "$adb" root || true; sleep 3; [ "$(timeout 60 "$adb" wait-for-device shell id -u)" != 0 ] || break; done     # right after a start the phone may only close the connection
           "$adb" wait-for-device shell 'echo ro.hw_timeout_multiplier=4 > /data/local.prop; chmod 644 /data/local.prop; setprop ro.hw_timeout_multiplier 4; stop; setprop sys.boot_completed 0; start'
           ready
       - name: Try it

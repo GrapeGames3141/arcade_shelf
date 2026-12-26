@@ -12,7 +12,7 @@ import { pin, PIN, press as knob, sites, title, type } from './sites.mjs';
 export default async function parents(phone) {
   const { ID, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step } = phone;
   const site = await sites(), reach = () => adb('reverse', `tcp:${site.port}`, `tcp:${site.port}`);
-  const t = tools(phone), { LOCK, PINNING, run, when, sheet, kids, press, finger, fingers, mode, mine, home, out, file, saved, open, locked, typed, unlock, again, parent, press2, gotIt, settled, homeApp, tryOut } = t, reboot = () => t.reboot(reach);
+  const t = tools(phone), { LOCK, PINNING, run, when, sheet, kids, press, finger, fingers, mode, mine, home, out, file, saved, open, locked, typed, unlock, again, parent, press2, gotIt, settled, homeApp, tryOut, exit, native, tapOn } = t, reboot = () => t.reboot(reach);
   phone.recover = async () => { phone.gone(); await again().catch(() => {}); await unlock(); start(); await open(); await wait(2500); const go = button(PINNING + 'ok_button', '--windows'); if (go) tap(go); await wait(1500); };
   let game;
 
@@ -131,6 +131,10 @@ export default async function parents(phone) {
   await step('the screen lock of the device is a second key', async () => {
     await run('document.querySelector("#sheet").close()').catch(() => {}); sh('locksettings set-pin ' + LOCK); t.secured = true; await again(); await gotIt(); await parent(); await finger('PIN'); await sheet('PIN'); await still('pin-page'); await finger('The phone’s screen lock'); await answer(LOCK); await until(() => saved().kid.ways.includes('device'), 'the proof'); await wait(800); assert.equal(mode(), 'PINNED');
     await again(); await gotIt(); await run('document.querySelector("#parents").click()'); await finger('Use the phone’s screen lock'); await field(); await cancel(); await when('/did not work/.test(document.querySelector("#sheet .bad").textContent)', 'the refusal'); await still('second-key'); await finger('Use the phone’s screen lock'); await answer(LOCK); await sheet('Parents');
+  });
+  await step('the second key also opens the way out of the app itself', async () => {
+    await run('document.querySelector("#sheet").close()'); await exit(); await tapOn('Use the screen lock'); await field(); await cancel(); await native('That did not work. Use the PIN.'); assert.equal(mode(), 'PINNED'); shot('pad-second-key');
+    await tapOn('Use the screen lock'); await answer(LOCK); await native('What would you like to do?'); await tapOn('Open the parents area'); await sheet('Parents'); assert.equal(mode(), 'PINNED');
   });
   // The children must not need a parent each time the screen goes dark.
   const nap = async how => { if (phone.nagged) { await again(); if (how === 'PINNED') await gotIt(); else await until(() => mode() === how, how); } sh('input keyevent SLEEP'); await until(() => /mWakefulness=(Asleep|Dozing)/.test(quiet(() => sh('dumpsys power | grep mWakefulness='))), 'the dark screen'); await wait(9000); sh('input keyevent WAKEUP'); await wait(3000); shot('awake-' + how); assert.ok(!locked(), 'a lock screen'); assert.ok(mine(), 'in front: ' + front()); assert.equal(mode(), how); };

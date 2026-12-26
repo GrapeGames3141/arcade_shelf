@@ -29,6 +29,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
 import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
@@ -137,6 +138,9 @@ public final class Main extends Activity {
     private boolean ours;                             // and whether this app has kept that press to itself
     private final Runnable way = this::way, longer = () -> hint(getString(R.string.keep_holding), 2600), unhint = () -> hint(null, 0), shut = this::shut;
     private static WeakReference<Main> latest = new WeakReference<>(null);
+    private static volatile boolean watched;          // this app is in front, in kid mode
+    private static volatile long answered;
+    static { watch(); }
     private View trouble;                             // the notice that the library does not open
     private int rate;
     private String lost;                              // a game that crashed, until the library knows
@@ -164,6 +168,7 @@ public final class Main extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(null);
+        watched = Guard.kid(this);
         boolean fresh = Guard.began(this);
         if (Guard.broken(this)) let();
         latest = new WeakReference<>(this);
@@ -183,6 +188,9 @@ public final class Main extends Activity {
         store = new Store(this, agent);
         writer.execute(store::tidy);
         JSONObject lib = Store.state(this), k = lib == null ? null : lib.optJSONObject("kid");
+        if (k != null && k.optBoolean("on") && k.optBoolean("stay") && !Guard.kid(this) && Guard.tried(this) == 0) try {
+            Store.state(this, lib.put("kid", k.put("stay", false)));     // the settings of another device: here, nobody has tried the way out yet
+        } catch (JSONException e) { throw new IllegalStateException(e); }
         remember(lib);
         stay = kid && k != null && k.optBoolean("stay");                // from the first moment on, before the library is there
 
@@ -232,6 +240,7 @@ public final class Main extends Activity {
     @Override protected void onResume() {
         super.onResume();
         active = true;
+        watched = Guard.kid(this);
         if (store == null || root == null) return;
         sound.listen(true);
         if (playing()) { game.view.onResume(); game.view.requestFocus(); bars(false); }
@@ -246,7 +255,7 @@ public final class Main extends Activity {
     @Override protected void onPause() {
         super.onPause();
         tick(true);
-        active = false;
+        active = watched = false;
         ui.removeCallbacks(pulse);
         released();
         if (!proving) shut();
@@ -257,7 +266,12 @@ public final class Main extends Activity {
     }
 
     /** The game stands still behind its menu. */
-    private void rest() { if (playing()) game.view.evaluateJavascript("window.__shelfPlay&&(__shelfPlay.state().open||__shelfPlay.menu())", null); }
+    private void rest() {
+        if (!playing()) return;
+        Game g = game;
+        long at = g.asked = SystemClock.uptimeMillis();
+        g.view.evaluateJavascript("window.__shelfPlay&&(__shelfPlay.state().open||__shelfPlay.menu())", r -> { if (g.asked == at) g.asked = 0; });
+    }
 
     @Override public void onWindowFocusChanged(boolean on) {
         super.onWindowFocusChanged(on);
@@ -425,6 +439,7 @@ public final class Main extends Activity {
         boolean was = kid;
         rules = k;
         kid = k != null && k.optBoolean("on");
+        if (active) watched = kid;
         Guard.kid(this, kid);
         Guard.power(this, k == null || k.optBoolean("power", true));
         boolean keys = k == null || k.optBoolean("keys", true);
@@ -490,6 +505,29 @@ public final class Main extends Activity {
     // ---------- the ways out ----------
 
     static Main running() { return latest.get(); }
+
+    /**
+     * A web engine that hangs completely holds up this app as well, and then no button leads out. So in kid mode the app ends itself
+     * after half a minute without a sign of life. Android starts it again in the same place, still held, and there the buttons work.
+     * It counts by seconds and does not look at a clock: while the device sleeps, or Android has put the app to sleep, nothing counts.
+     */
+    private static void watch() {
+        Handler ui = new Handler(Looper.getMainLooper());
+        Thread t = new Thread(() -> {
+            long asked = 0;
+            for (int silent = 0; ; ) {
+                SystemClock.sleep(1000);
+                if (answered == asked) {
+                    long now = ++asked;
+                    ui.post(() -> answered = now);
+                    silent = 0;
+                } else if (!watched) silent = 0;
+                else if (++silent > 30) Process.killProcess(Process.myPid());
+            }
+        }, "watch");
+        t.setDaemon(true);
+        t.start();
+    }
 
     /**
      * In kid mode the volume buttons belong to the parents. A short press changes the volume only as far as they allow it, and
@@ -571,7 +609,18 @@ public final class Main extends Activity {
         if (trying) { trying = false; Guard.tried(this, 1); shut(); tell("tried"); held(); return; }
         Guard.tried(this, 1);
         e.ask(getString(R.string.what_now), stay ? getString(R.string.unlock_it, getString(R.string.device)) : getString(R.string.kid_off), (Runnable) () -> release(false),
-                getString(R.string.parents_area), (Runnable) () -> { shut(); if (playing()) leave(true, ""); knock(event("area"), () -> { later("area"); anew(); }); }, getString(R.string.back_to_kids), shut);
+                getString(R.string.parents_area), (Runnable) () -> {
+                    shut();
+                    aside();
+                    WebView w = library;
+                    knock(event("area"), () -> { if (w == library) anew(); later("area"); });
+                }, getString(R.string.back_to_kids), shut);
+    }
+
+    /** A parent leaves the game. One that has not answered since the number pad opened hangs, and would hang the next time too. */
+    private void aside() {
+        if (!playing()) return;
+        if (game.asked > 0 && SystemClock.uptimeMillis() - game.asked > 1500) end(); else leave(true, "");
     }
 
     private void shut() {
@@ -602,8 +651,9 @@ public final class Main extends Activity {
         if (store == null) return;
         remember(Store.state(this));
         shut();
-        if (playing()) leave(true, "");
-        knock(event("released", "all", all), this::anew);
+        aside();
+        WebView w = library;
+        knock(event("released", "all", all), () -> { if (w == library) anew(); });
         if (leave) out();
     }
 
@@ -624,28 +674,32 @@ public final class Main extends Activity {
         getWindow().setAttributes(p);
     }
 
-    /** Tell the shelf something and wait for its answer. No answer: it hangs. */
+    /** Tell the shelf something and wait for its answer. No answer: it hangs, or it has ended together with a game and is a new one by now. */
     private void knock(JSONObject e, Runnable silent) {
-        WebView w = library;
-        if (w == null) return;
+        if (library == null) return;
         boolean[] there = { false };
-        w.evaluateJavascript("window.shelf&&shelf.on(" + e + ")", r -> there[0] = true);
-        ui.postDelayed(() -> { if (!there[0] && w == library && trouble == null) silent.run(); }, 4000);
+        library.evaluateJavascript("window.shelf&&shelf.on(" + e + ")", r -> there[0] = true);
+        ui.postDelayed(() -> { if (!there[0] && library != null && trouble == null) silent.run(); }, 4000);
     }
 
     /** The shelf hangs, most likely because a game does: often both live in one process of the web engine. That process ends, and the shelf starts again (gone). */
     private void anew() {
         WebView w = library;
         ready = false;
-        end(w);
-        ui.postDelayed(() -> { if (w == library) { close(); remove(w); openLibrary(); } }, 3000);
+        stop(process(w));
+        ui.postDelayed(() -> { if (w == library && w != null) { close(); remove(w); openLibrary(); } }, 3000);
     }
 
-    /** End the process of the web engine that shows this page. */
-    private static void end(WebView v) {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_VIEW_RENDERER) || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)) return;
-        WebViewRenderProcess p = WebViewCompat.getWebViewRenderProcess(v);
-        if (p != null) p.terminate();
+    /** The process of the web engine that shows this page, or null. */
+    private static WebViewRenderProcess process(WebView v) { return WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_VIEW_RENDERER) ? WebViewCompat.getWebViewRenderProcess(v) : null; }
+
+    private static void stop(WebViewRenderProcess p) { if (p != null && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)) p.terminate(); }
+
+    /** Back to the shelf. The game is over, even if it hangs. */
+    private void end() {
+        WebViewRenderProcess p = process(game.view);
+        leave(false, "");
+        stop(p);
     }
 
     /** Ask Android itself whether a parent is here. */
@@ -1016,7 +1070,11 @@ public final class Main extends Activity {
     private void back() {
         if (exit != null) { shut(); return; }
         if (fullView != null) { endFull(); return; }
-        if (!playing()) { if (ready) knock(event("backkey"), () -> { if (active && !playing()) stuck(null); }); else moveTaskToBack(true); return; }
+        if (!playing()) {
+            WebView w = library;
+            if (ready) knock(event("backkey"), () -> { if (w == library && active && !playing()) stuck(null); }); else moveTaskToBack(true);
+            return;
+        }
         Game g = game;
         // While a busy game has not answered the last press, one more must not close the menu again that the last one is about to open.
         String press = (g.asked == 0 ? "" : "__shelfPlay.state().open||") + "__shelfPlay.menu(" + (g.site && g.view.canGoBack()) + ")";
@@ -1039,11 +1097,7 @@ public final class Main extends Activity {
     private void stuck(Game g) {
         if (asking != null && asking.isShowing() || exit != null) return;
         AlertDialog.Builder b = question().setMessage(R.string.no_answer).setPositiveButton(R.string.wait, null).setNegativeButton(g == null ? R.string.open_again : R.string.to_the_shelf, (d, w) -> {
-            if (g == null) { anew(); return; }
-            if (g != game) return;
-            WebViewRenderProcess p = WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_VIEW_RENDERER) ? WebViewCompat.getWebViewRenderProcess(g.view) : null;
-            leave(false, "");
-            if (p != null && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)) p.terminate();
+            if (g == null) anew(); else if (g == game) end();
         });
         if (kid) b.setNeutralButton(R.string.for_parents, (d, w) -> way());
         asking = b.show();
