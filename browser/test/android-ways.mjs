@@ -9,7 +9,7 @@ import { painted } from './png.mjs';
 import { pin, PIN, press as knob, sites, type } from './sites.mjs';
 
 export default async function ways(phone) {
-  const { ID, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, step, stands, keys, touch, veiled } = phone;
+  const { ID, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, step, stands, keys, touch, veiled } = phone;
   const site = await sites(), reach = () => adb('reverse', `tcp:${site.port}`, `tcp:${site.port}`), t = tools(phone), reboot = () => t.reboot(reach);
   const { LOCK, run, when, sheet, kids, press, finger, mode, mine, home, out, saved, open, locked, unlock, again, parent, press2, gotIt, settled, homeApp, holding, natives, native, tapOn, exit, enter, tryOut } = t;
   const RIGHT = 'What would you like to do?', UNLOCK = 'Unlock this phone', AREA = 'Open the parents area', computer = 'am broadcast -n com.thearcadeshelf.app/.Free';
@@ -17,7 +17,7 @@ export default async function ways(phone) {
   const plain = c => sh(`su shell sh -c '${c}' 2>&1`);
   phone.recover = async () => { phone.gone(); if (sh('getprop ro.sys.safemode') === '1') { await reboot(); await settled(); } quiet(() => sh('settings delete system font_scale; settings put system user_rotation 0; wm size reset; wm density reset')); if (mode() !== 'LOCKED') await again().catch(() => {}); else start(); await unlock(); start(); await open(); await wait(2500); const go = button(t.PINNING + 'ok_button', '--windows'); if (go) tap(go); await wait(1500); };
   // Before Android 11 the command has another name, and that of Android 11 can set the volume but does not say it.
-  const media = (Number(sh('getprop ro.build.version.sdk')) < 30 ? 'media' : 'cmd media_session') + ' volume --stream 3 ', sound = () => {
+  const media = (API < 30 ? 'media' : 'cmd media_session') + ' volume --stream 3 ', sound = () => {
     const said = quiet(() => sh(media + '--get')).match(/volume is (\d+) in range \[\d+\.\.(\d+)\]/); if (said) return [Number(said[1]), Number(said[2])];
     const all = sh('dumpsys audio').split('- STREAM_MUSIC:')[1]; return [Number((all.match(/streamVolume:(\d+)/) || all.match(/\(speaker\): (\d+)/))[1]), Number(all.match(/Max: (\d+)/)[1])];
   }, volume = () => sound()[0], set = n => sh(media + '--set ' + n), MOST = sound()[1];
@@ -28,7 +28,10 @@ export default async function ways(phone) {
   const hang = async page => { await page.run('(setTimeout(()=>{for(;;);},60),1)'); await wait(1500); };
   const relock = async () => { await until(() => mode() === 'NONE' && out(), 'the home screen'); assert.equal(saved().kid.on, false); phone.gone(); start(); await open(); await kids(false); await press('document.querySelector("#lock")'); await kids(true); await gotIt(); };
   const engine = () => quiet(() => sh('ps -A -o PID,NAME')).split('\n').filter(l => /sandboxed_process|webview_renderer/.test(l) && /webview|chrom/i.test(l)).map(l => l.trim().split(/\s+/)[0]);
+  /** The list of a drop-down field is open. On a big screen it is only a small window beside the field, and Android 10 says nothing about the words in there. */
+  const listed = () => natives().get('Blue') || API < 30 && /PopupWindow/.test(quiet(() => sh('dumpsys window windows')));
   let game;
+  if (API < 30) sh('settings put global heads_up_notifications_enabled 0');              // with another home screen, Android 10 changes its bar and says so, on top of the first button
 
   await step('a parent sets it up, and has to try the way out before anything is locked', async () => {
     reach(); sh('settings put secure immersive_mode_confirmations confirmed'); set(Math.round(MOST * .6)); start(); await open();
@@ -64,13 +67,14 @@ export default async function ways(phone) {
     await awake(); await touch('document.querySelector("#field")', 'the field', game); await until(keys, 'the keyboard'); await wait(1500); shot('typing'); await exit(); seen('pad-typing'); assert.ok(!keys(), 'the keyboard is still there'); await tapOn('Back'); await until(() => !natives().get('For parents'), 'the end of the pad'); assert.equal(await game.run('document.querySelector("#field").value'), 'some words');
     // The list of a drop-down field is a window of the web engine, which gets every key while it is open. A question of the page has a window of its own too.
     const closed = async () => { await tapOn('Back'); await until(() => !natives().get('For parents'), 'the end of the pad'); };
-    await awake(); await touch('document.querySelector("#list")', 'the list', game); await native('Blue'); await wait(800); shot('list'); await exit(); seen('pad-list'); await closed(); assert.ok(!natives().get('Blue'), 'the list is still open');
+    await awake(); await touch('document.querySelector("#list")', 'the list', game); await until(listed, 'the open list'); await wait(800); shot('list'); await exit(); seen('pad-list'); await closed(); assert.ok(!listed(), 'the list is still open');
     await awake(); await game.run('(setTimeout(()=>{window.said=String(prompt("What is your name?"))},60),1)'); await native('What is your name?'); await exit(); seen('pad-question'); await closed(); assert.equal(await game.run('window.said'), 'null'); assert.equal(mode(), 'PINNED');
   });
   await step('a device that is busy hears of the button late, and the way out opens all the same', async () => {
     const app = sh('pidof ' + ID).split(' ')[0], busy = on => sh(`kill -${on ? 'STOP' : 'CONT'} ${app}`), closed = async () => { await native('PIN or recovery code, then OK.'); await tapOn('Back'); await until(() => !natives().get('For parents'), 'the end of the pad'); assert.equal(mode(), 'PINNED'); };
     try { await holding(3600, async () => { busy(true); await wait(2500); busy(false); }); await closed(); busy(true); await holding(3600); busy(false); await closed(); } finally { quiet(() => busy(false)); }
     busy(true); try { await holding(1500); } finally { busy(false); } await wait(2500); assert.ok(!natives().get('For parents'), 'a short press opens the pad'); assert.ok(mine());
+    await game.run('shelfHost.postMessage(\'{"cmd":"leave"}\')'); await when('!document.hidden', 'the shelf');
   });
   await step('out of a website that asks something without end', async () => {
     await website(); await game.run('(setTimeout(()=>{for(;;)alert("Hello")},60),1)'); for (let i = 0; i < 2; i++) { await native('Hello'); await tapOn('OK'); } await native('Hello'); await exit(); await wait(1500); seen('pad-asking'); assert.ok(!natives().get('Hello'), 'a question covers the pad');
@@ -88,7 +92,7 @@ export default async function ways(phone) {
     sh('wm size 1200x1920; wm density 240'); await wait(4000); phone.gone(); await open(); if (button(t.PINNING + 'ok_button', '--windows')) await gotIt(); await still('tablet-shelf'); await parent(); await sheet('Parents'); assert.match(await run('document.querySelector("#sheet").innerText'), /Lock this tablet/); await still('tablet-parents'); await run('document.querySelector("#sheet").close()');
     try { for (const [side, name] of [[0, 'tablet-pad'], [1, 'tablet-pad-side']]) { sh('settings put system user_rotation ' + side); await wait(3000); await exit(); seen(name); await enter(PIN); await native('Unlock this tablet'); shot(name + '-open'); await tapOn('Back'); }
       const close = () => run('document.querySelector("#sheet").close()'); await until(() => !natives().get('For parents'), 'the end of the pad'); await parent(); await still('tablet-side-parents'); await finger('Volume and screen'); await still('tablet-side-sound'); await close(); await parent(); await finger('Lock and ways out'); await still('tablet-side-lock'); await finger('The way out'); await sheet('Try the way out first'); await still('tablet-side-try'); await close(); await still('tablet-side-shelf');
-      await website(); await touch('document.querySelector("#list")', 'the list', game); await native('Blue'); await wait(800); shot('tablet-list'); await exit(); seen('tablet-pad-list'); await tapOn('Back'); await until(() => !natives().get('For parents'), 'the end of the pad'); assert.ok(!natives().get('Blue'), 'the list is still open'); await game.run('shelfHost.postMessage(\'{"cmd":"leave"}\')'); await when('!document.hidden', 'the shelf');
+      await website(); await touch('document.querySelector("#list")', 'the list', game); await until(listed, 'the open list'); await wait(800); shot('tablet-list'); await exit(); seen('tablet-pad-list'); await tapOn('Back'); await until(() => !natives().get('For parents'), 'the end of the pad'); assert.ok(!listed(), 'the list is still open'); await game.run('shelfHost.postMessage(\'{"cmd":"leave"}\')'); await when('!document.hidden', 'the shelf');
     } finally { sh('settings put system user_rotation 0; wm size reset; wm density reset'); }
     await wait(4000); phone.gone(); await open(); if (button(t.PINNING + 'ok_button', '--windows')) await gotIt(); assert.equal(mode(), 'PINNED');
   });

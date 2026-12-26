@@ -6,9 +6,9 @@ import { pin, PIN, press as knob, title } from './sites.mjs';
 export function tools(phone) {
   const { ID, APP, Page, adb, root, sh, quiet, wait, until, start, stop, button, tap, front, calm, touch } = phone;
   const run = code => phone.lib.run(code), when = (code, what, ms) => phone.lib.until(code, what, ms), sheet = text => when(title(text), `“${text}”`), kids = on => when(`document.body.classList.contains("kids")===${on}`, 'kid mode ' + (on ? 'on' : 'off'));
-  // On a slow emulator a tap can hit nothing while a window of Android goes away, or a notice that the app "isn't responding". So the page counts what arrives.
+  // On a slow emulator a tap can hit nothing while a window of Android goes away, or a notice that the app "isn't responding". So the page counts what arrives, except on the glass that only finds out where the page is.
   const press = async (what, name = what) => { for (let i = 1; ; i++) {
-    calm(); const before = await run('window.taps??(addEventListener("click",()=>{taps++},true),window.taps=0)'); await touch(what, name);
+    calm(); const before = await run('window.taps??(addEventListener("click",e=>{if(e.target.id!=="glass")taps++},true),window.taps=0)'); await touch(what, name);
     if (await until(async () => await run('taps') !== before, 'the tap', 2500).catch(() => false) || i > 2) return; console.log(`     the tap on ${name} did not arrive. In front: ${front()}`);
   } };
   const finger = text => press(`[...document.querySelectorAll('#sheet button,#sheet label')].find(b=>b.innerText.trim().startsWith(${JSON.stringify(text)}))`, `“${text}”`), fingers = async digits => { for (const d of digits) await press(`[...document.querySelectorAll('#sheet .pad button')].find(b=>b.textContent===${JSON.stringify(d)})`, 'the key ' + d); };

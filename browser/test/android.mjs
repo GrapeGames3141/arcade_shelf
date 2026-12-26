@@ -38,11 +38,12 @@ const start = (...more) => { sh(['am start -W -n', `${ID}/.Main`, ...(more.lengt
 const state = g => g.run('JSON.stringify(__shelfPlay.state())').then(JSON.parse), pick = 'const card=n=>[...document.querySelectorAll(".card")].find(c=>c.dataset.id===n);';
 // The middle of a button in a notice, by its text or its name in Android (android:id/button1). While a picture moves, "uiautomator dump" gives up and leaves the old file; a notice itself never moves.
 const button = (what, where = '') => { if (API < 30 && what.endsWith('screen_pinning_ok_button')) return pinning(); const n = quiet(() => sh(`uiautomator dump ${where} /sdcard/ui.xml | grep -q dumped && cat /sdcard/ui.xml`)).match(new RegExp(`(?:text|resource-id)="${what}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]`)); return n && [(+n[1] + +n[3]) >> 1, (+n[2] + +n[4]) >> 1]; }, tap = ([x, y]) => sh(`input tap ${Math.round(x)} ${Math.round(y)}`);
-// Android 10 says nothing about a window that is not the one in front, and its question about the pinning is none. So there it is found by its colour: "Got it" is 84 dp from the right side of the box.
+// Android 10 says nothing about a window that is not the one in front, and its question about the pinning is none. So there it is found by its colour: "Got it" is 84 dp from the right side of the box, and 28 dp from its bottom,
+// or 103 dp if the bar with the three buttons is a part of it. (That Android leaves the gestures to its own home screen: with any other one, the buttons are back.)
 // (A change of the screen size leaves a white veil over everything on that phone, so every colour can also be a lighter one.)
 const veiled = c => c.map(v => Math.round(v * .7 + 76.5)), pinning = () => {
   if (!/ScreenPinningConfirmation/.test(quiet(() => sh('dumpsys window windows')))) return null; const file = 'shots/.question.png'; writeFileSync(file, grab(), 'latin1');
-  for (const colour of [[0, 133, 119], veiled([0, 133, 119])]) { const { count, box } = find(file, colour, 6), dp = Number(sh('wm density').match(/(\d+)\s*$/)[1]) / 160; if (count > 40000) return [Math.round(box[2] - 84 * dp), Math.round(box[3] - 28 * dp)]; } return null;
+  for (const colour of [[0, 133, 119], veiled([0, 133, 119])]) { const { count, box } = find(file, colour, 6), dp = Number(sh('wm density').match(/(\d+)\s*$/)[1]) / 160; if (count > 40000) return [Math.round(box[2] - 84 * dp), Math.round(box[3] - (sh('settings get secure navigation_mode') === '2' ? 28 : 103) * dp)]; } return null;
 };
 const search = (lib, word) => lib.run(`(()=>{const s=document.querySelector('#search');s.value=${JSON.stringify(word)};s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
 // Is a question of the app in front of the game? It is a second window of the same name. The list of windows comes at once, "uiautomator dump" can take ten seconds.
