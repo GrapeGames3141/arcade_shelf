@@ -16,7 +16,7 @@ export default async function update(phone) {
   let game, code, before, had, born, launcher;
 
   await step('version 1.3: a game with something saved, a PIN, a website, the search, the lock', async () => {
-    adb('reverse', `tcp:${site.port}`, `tcp:${site.port}`); sh('settings put secure immersive_mode_confirmations confirmed'); launcher = homeApp(); await drawer('old-name'); home(); start(); await open(); assert.equal(version(), '1.3'); assert.match(await said(), /^ARCADESHELF \|/i); born = since(); shot('old-shelf');
+    adb('reverse', `tcp:${site.port}`, `tcp:${site.port}`); sh('settings put secure immersive_mode_confirmations confirmed'); launcher = homeApp(); await drawer('old-name'); home(); start(); await open(); assert.equal(version(), '1.3'); assert.match(await said(), /ARCADESHELF \| Arcade Shelf$/i); born = since(); shot('old-shelf');
     await look('nail it'); await when('!!' + card('nailit'), 'the card'); await press(card('nailit')); await play(); await game.run(`(localStorage.setItem('from-1.3','42'),1)`); await leave(); await look('');
     await press('document.querySelector("#lock")'); await sheet('Parental controls'); await run(knob('Choose a PIN')); await run(pin(PIN)); await run(pin(PIN)); await sheet('Your recovery code'); code = (await run('document.querySelector("#sheet .code").textContent')).replace(/\D/g, ''); await run(knob('I wrote it down')); await sheet('Parents');
     await run(knob('Games')); await sheet('Games'); await run(knob('None')); await run(`(document.querySelector('#sheet input[data-g=nailit]').click(),1)`); await run(knob('‹')); await sheet('Parents');
