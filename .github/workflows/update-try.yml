@@ -1,0 +1,54 @@
+# One try, on this branch only: does Kidigator find what the last program under the old name has left on a computer? It goes away again.
+name: Old program, new name
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['.github/update-try/**', '.github/workflows/update-try.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: update-try-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: From the old name to the new one, ${{ matrix.pc.name }}
+    runs-on: ${{ matrix.pc.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        pc:
+          - { name: Windows, os: windows-latest }
+          - { name: Mac, os: macos-15-intel }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      # Version 1.3 from the round of e6d45bb, and the newest build of this branch.
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.pc.name }}
+          path: old
+          run-id: 51976506196
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.pc.name }}
+          path: new
+          run-id: 52020943718
+          github-token: ${{ github.token }}
+      - run: |
+          for d in old new; do (cd $d && for z in *.zip; do [ ! -f "$z" ] || unzip -q "$z"; done; find . -maxdepth 4 -type f | head -12); done
+          if [ "$RUNNER_OS" = Windows ]; then a=$(ls old/*.exe); b=$(ls new/*.exe); else a=$(ls -d old/*.app/Contents/MacOS/*); b=$(ls -d new/*.app/Contents/MacOS/*); fi
+          node .github/update-try/desktop-update.mjs "$a" "$b"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-${{ matrix.pc.name }}
+          path: shots
