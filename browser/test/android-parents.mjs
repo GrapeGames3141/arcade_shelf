@@ -134,7 +134,9 @@ export default async function parents(phone) {
   });
   await step('the second key also opens the way out of the app itself', async () => {
     await run('document.querySelector("#sheet").close()'); await exit(); await tapOn('Use the screen lock'); await field(); await cancel(); await native('That did not work. Use the PIN.'); assert.equal(mode(), 'PINNED'); shot('pad-second-key');
-    await tapOn('Use the screen lock'); await answer(LOCK); await native('What would you like to do?'); await tapOn('Open the parents area'); await sheet('Parents'); assert.equal(mode(), 'PINNED');
+    // Both codes are lost. A parent gives the device a new screen lock from afar, as Family Link can do it, and that one opens the way out, although the device is pinned.
+    const NEW = '5678'; sh(`locksettings set-pin --old ${LOCK} ${NEW}`); try { await tapOn('Use the screen lock'); await answer(NEW); await native('What would you like to do?'); } finally { quiet(() => sh(`locksettings set-pin --old ${NEW} ${LOCK}`)); }
+    await tapOn('Open the parents area'); await sheet('Parents'); assert.equal(mode(), 'PINNED');
   });
   // The children must not need a parent each time the screen goes dark.
   const nap = async how => { if (phone.nagged) { await again(); if (how === 'PINNED') await gotIt(); else await until(() => mode() === how, how); } sh('input keyevent SLEEP'); await until(() => /mWakefulness=(Asleep|Dozing)/.test(quiet(() => sh('dumpsys power | grep mWakefulness='))), 'the dark screen'); await wait(9000); sh('input keyevent WAKEUP'); await wait(3000); shot('awake-' + how); assert.ok(!locked(), 'a lock screen'); assert.ok(mine(), 'in front: ' + front()); assert.equal(mode(), how); };

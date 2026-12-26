@@ -2,7 +2,7 @@
 
 A small gaming browser for Android, Windows, Mac and Linux. It shows the shelf as a library, keeps games on the device as one small file each, and runs them in full screen with a pause menu, controller support and automatic picture sharpness. Parents can limit it to the games, websites and times they allow, and an Android tablet can be held in it. The games themselves need no changes.
 
-It brings no web engine of its own. Every system already has one (Android System WebView, WebView2 on Windows, WebKit on Mac and Linux), so the apps are tiny: about 0.1 MB on Android and 1 to 3 MB on a computer. iPhones and iPads allow no such app outside their store; there, the installable website is the way.
+It brings no web engine of its own. Every system already has one (Android System WebView, WebView2 on Windows, WebKit on Mac and Linux), so the apps are tiny: about 0.15 MB on Android and 1 to 3 MB on a computer. iPhones and iPads allow no such app outside their store; there, the installable website is the way.
 
 | Part | What it is |
 | --- | --- |
@@ -99,9 +99,12 @@ A family must never lose its own device. So the app locks nothing before a paren
 | Hold one volume button for 3 seconds: a number pad opens | The PIN, the recovery code, or another key that parents have switched on | Everywhere in the app: over a game, a website or a question, also while a page hangs. If the web engine holds up the whole app, after the app has started again by itself |
 | "Parents" on the shelf | The same | While the shelf works |
 | The back key while a page hangs: "There is no answer", "For parents" | The same | For devices without volume buttons |
+| Restart it with the power button | Nothing | If nothing moves at all. No app can prevent it, and after it the ways above work again |
 | Safe mode: power button (on some devices with "volume up"), then hold "Power off" | Nothing, or the screen lock if there is one | Whenever the device is only pinned. In safe mode no installed app runs, so this one can be removed |
 | `adb shell am broadcast -n com.thearcadeshelf.app/.Free` | A computer that may use USB debugging on the device | Always. Kid mode, the lock, the full lock and the PIN are gone |
 | A factory reset | | Always. Nothing here ever forbids it |
+
+Two reports in forums say that Google Family Link allows neither safe mode nor USB debugging on the device of a child. There, the screen lock as another key is the spare one: in a video in Google's own community, parents give the device a new screen lock from the Family Link app on their phone. None of this could be tried here, because the test phones have no Family Link.
 
 The number pad (`Exit.java`) is made of Android's own parts and asks no page for anything. It checks the codes itself (`Guard.check`) and counts wrong ones apart from the shelf. The recovery code always works at once, so a child who tries PINs cannot keep a parent out. To unlock, the app first writes to its own settings that kid mode is over, then lets go of the device, and only then tells the shelf (`released`). If the storage of the device is full, it writes over the old settings, which needs no new room (`Store.state`). It counts its starts in the same way (`Guard.starts`). A shelf that does not answer is started again, and a game that did not answer is over.
 

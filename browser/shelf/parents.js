@@ -326,14 +326,16 @@ window.shelfParents = kit => {
     make('h3', '', 'If all codes are lost'), make('ul', 'steps',
       h.owner ? null : item('Safe mode:', 'hold the power button (on some tablets together with “volume up”), then hold “Power off” on the screen until Android asks. In safe mode no installed app runs, so you can remove this one in the settings.'),
       strong() ? item('A computer:', `with USB debugging switched on in the developer options of ${it}, this command ends the lock and kid mode and forgets the PIN.`, code('adb shell am broadcast -n com.thearcadeshelf.app/.Free')) : null,
-      item('A factory reset', `is never blocked. It erases ${it}.`)),
-    make('h3', '', 'If nothing moves at all'), text(strong() ? 'Wait half a minute. Then the app starts again by itself, still locked, and your ways out work again. ' : '', `If the app ever fails to start four times in a row, it lets go of ${it}.`));
+      item('A factory reset', `is never blocked by this app. It erases ${it}.`)),
+    h.owner ? null : text('Google Family Link may not allow safe mode and USB debugging. Under “With Google Family Link” there is a better way.'),
+    make('h3', '', 'If nothing moves at all'), text(strong() ? 'Wait half a minute. Then the app starts again by itself, still locked, and your ways out work again. If not, restart ' : 'Restart ', `${it} with its power button: no app can prevent that. If the app ever fails to start four times in a row, it lets go of ${it}.`));
   }
   function familyPage() {
     redraw = null; const it = 'this ' + tablet();
     page('With Google Family Link', lockPage, text(`Open Family Link on your own phone and block the other apps on ${it}. Then there is nowhere else to go, and you can lock, unlock and limit Arcade Shelf from afar, like any app.`),
       text('If you lock in here too, set the time limits in this app. Android never pauses its home screen, and it shows no lock screen while an app is pinned, so a limit or a lock from Family Link may not arrive.'),
-      text('If Family Link allows only approved websites, add “thearcadeshelf” there, without “.com”, and the websites of your kids. It watches over the pages in this app too.'));
+      text('If Family Link allows only approved websites, add “thearcadeshelf” there, without “.com”, and the websites of your kids. It watches over the pages in this app too.'),
+      text(make('b', '', 'A spare key on your own phone: '), `Family Link can give ${it} a new screen lock from afar (your child → Controls → Signed-in devices → ${it} → Lock screen settings). So let the screen lock open this area too, under “PIN”. Then you get in even if you lose both codes. Try it once.`));
   }
   function fullPage() {
     redraw = fullPage; const h = hold || {}, it = 'this ' + tablet();
