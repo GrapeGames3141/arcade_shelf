@@ -324,10 +324,10 @@ window.shelfParents = kit => {
       kid.rescue ? item('The recovery code', 'works instead of the PIN, even after too many wrong tries.') : item('No recovery code yet.', 'Make one under “PIN”, for the day when nobody remembers the PIN.'),
       others.length ? item(others.includes('device') ? 'The screen lock' : 'Android’s parental controls', `of ${it} can open it too, as you have allowed under “PIN”.`) : null),
     make('h3', '', 'If all codes are lost'), make('ul', 'steps',
-      h.owner ? null : item('Safe mode:', 'hold the power button, then hold “Power off” on the screen until Android asks. In safe mode no installed app runs, so you can remove this one in the settings.'),
+      h.owner ? null : item('Safe mode:', 'hold the power button (on some tablets together with “volume up”), then hold “Power off” on the screen until Android asks. In safe mode no installed app runs, so you can remove this one in the settings.'),
       strong() ? item('A computer:', `with USB debugging switched on in the developer options of ${it}, this command ends the lock and kid mode and forgets the PIN.`, code('adb shell am broadcast -n com.thearcadeshelf.app/.Free')) : null,
       item('A factory reset', `is never blocked. It erases ${it}.`)),
-    text('And if this app ever fails to start four times in a row, it lets go by itself.'));
+    make('h3', '', 'If nothing moves at all'), text(strong() ? 'Wait half a minute. Then the app starts again by itself, still locked, and your ways out work again. ' : '', `If the app ever fails to start four times in a row, it lets go of ${it}.`));
   }
   function familyPage() {
     redraw = null; const it = 'this ' + tablet();

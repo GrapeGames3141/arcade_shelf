@@ -61,15 +61,16 @@ jobs:
       fail-fast: false
       matrix:
         # Every single game only on request: "Run workflow", or "[every game]" in the commit message. "[again]" starts only the long
-        # rounds, "[parents]" only those of kid mode, also on an older Android. (Older than 13 does not work here: the web engine of those phones is too old and gets no updates.)
+        # rounds, "[parents]" only those of kid mode. "engine": the web engine of a simulated phone before Android 13 is too old for the
+        # games and gets no updates, unlike that of a real one. So it gets a newer one from Android's own open source project.
         phone: >-
           ${{ fromJSON((inputs.every_game || contains(github.event.head_commit.message, '[every game]'))
-          && '[{"api":36,"name":"Android 16"},{"api":34,"name":"Android 14"},{"api":30,"name":"Android 11, old web engine"},{"api":34,"name":"Android 14, parental controls","mode":"parents"},{"api":36,"name":"Android 16, parental controls","mode":"parents"},{"api":"37.0","name":"Android 17, parental controls","mode":"parents"},{"api":34,"name":"Android 14, ways out","mode":"ways"},{"api":36,"name":"Android 16, ways out","mode":"ways"},{"api":"37.0","name":"Android 17, ways out","mode":"ways"},{"api":36,"name":"every game 1/3","mode":"every 1/3"},{"api":36,"name":"every game 2/3","mode":"every 2/3"},{"api":36,"name":"every game 3/3","mode":"every 3/3"},{"api":34,"name":"Android 14 again and again","mode":"often 25/40"},{"api":36,"name":"Android 16 again and again","mode":"often 25/40"}]'
+          && '[{"api":36,"name":"Android 16"},{"api":34,"name":"Android 14"},{"api":30,"name":"Android 11, old web engine"},{"api":34,"name":"Android 14, parental controls","mode":"parents"},{"api":36,"name":"Android 16, parental controls","mode":"parents"},{"api":"37.0","name":"Android 17, parental controls","mode":"parents"},{"api":30,"name":"Android 11, parental controls","mode":"parents","engine":"145.0.7632.218"},{"api":34,"name":"Android 14, ways out","mode":"ways"},{"api":36,"name":"Android 16, ways out","mode":"ways"},{"api":"37.0","name":"Android 17, ways out","mode":"ways"},{"api":29,"name":"Android 10, ways out","mode":"ways","engine":"145.0.7632.218"},{"api":30,"name":"Android 11, ways out","mode":"ways","engine":"145.0.7632.218"},{"api":32,"name":"Android 12, ways out","mode":"ways","engine":"145.0.7632.218"},{"api":36,"name":"every game 1/3","mode":"every 1/3"},{"api":36,"name":"every game 2/3","mode":"every 2/3"},{"api":36,"name":"every game 3/3","mode":"every 3/3"},{"api":34,"name":"Android 14 again and again","mode":"often 25/40"},{"api":36,"name":"Android 16 again and again","mode":"often 25/40"}]'
           || contains(github.event.head_commit.message, '[again]')
           && '[{"api":34,"name":"Android 14 again and again","mode":"often 25/40"},{"api":36,"name":"Android 16 again and again","mode":"often 25/40"},{"api":34,"name":"Android 14, back to the shelf","mode":"often 2/250"},{"api":36,"name":"Android 16, back to the shelf","mode":"often 2/250"}]'
           || contains(github.event.head_commit.message, '[parents]')
-          && '[{"api":34,"name":"Android 14, parental controls","mode":"parents"},{"api":36,"name":"Android 16, parental controls","mode":"parents"},{"api":"37.0","name":"Android 17, parental controls","mode":"parents"},{"api":34,"name":"Android 14, ways out","mode":"ways"},{"api":36,"name":"Android 16, ways out","mode":"ways"},{"api":"37.0","name":"Android 17, ways out","mode":"ways"},{"api":33,"name":"Android 13, ways out","mode":"ways"}]'
-          || '[{"api":36,"name":"Android 16"},{"api":34,"name":"Android 14"},{"api":30,"name":"Android 11, old web engine"},{"api":34,"name":"Android 14, parental controls","mode":"parents"},{"api":36,"name":"Android 16, parental controls","mode":"parents"},{"api":"37.0","name":"Android 17, parental controls","mode":"parents"},{"api":34,"name":"Android 14, ways out","mode":"ways"},{"api":36,"name":"Android 16, ways out","mode":"ways"},{"api":"37.0","name":"Android 17, ways out","mode":"ways"}]') }}
+          && '[{"api":34,"name":"Android 14, parental controls","mode":"parents"},{"api":36,"name":"Android 16, parental controls","mode":"parents"},{"api":"37.0","name":"Android 17, parental controls","mode":"parents"},{"api":30,"name":"Android 11, parental controls","mode":"parents","engine":"145.0.7632.218"},{"api":34,"name":"Android 14, ways out","mode":"ways"},{"api":36,"name":"Android 16, ways out","mode":"ways"},{"api":"37.0","name":"Android 17, ways out","mode":"ways"},{"api":29,"name":"Android 10, ways out","mode":"ways","engine":"145.0.7632.218"},{"api":30,"name":"Android 11, ways out","mode":"ways","engine":"145.0.7632.218"},{"api":32,"name":"Android 12, ways out","mode":"ways","engine":"145.0.7632.218"},{"api":33,"name":"Android 13, ways out","mode":"ways"}]'
+          || '[{"api":36,"name":"Android 16"},{"api":34,"name":"Android 14"},{"api":30,"name":"Android 11, old web engine"},{"api":34,"name":"Android 14, parental controls","mode":"parents"},{"api":36,"name":"Android 16, parental controls","mode":"parents"},{"api":"37.0","name":"Android 17, parental controls","mode":"parents"},{"api":30,"name":"Android 11, parental controls","mode":"parents","engine":"145.0.7632.218"},{"api":34,"name":"Android 14, ways out","mode":"ways"},{"api":36,"name":"Android 16, ways out","mode":"ways"},{"api":"37.0","name":"Android 17, ways out","mode":"ways"},{"api":29,"name":"Android 10, ways out","mode":"ways","engine":"145.0.7632.218"},{"api":30,"name":"Android 11, ways out","mode":"ways","engine":"145.0.7632.218"},{"api":32,"name":"Android 12, ways out","mode":"ways","engine":"145.0.7632.218"}]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -84,24 +85,39 @@ jobs:
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"   # else the two tools look in different folders
           mkdir -p "$ANDROID_AVD_HOME"
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-          image="system-images;android-${{ matrix.phone.api }};google_apis;x86_64"
+          engine="${{ matrix.phone.engine }}"
+          if [ -n "$engine" ]; then kind=default; else kind=google_apis; fi
+          image="system-images;android-${{ matrix.phone.api }};$kind;x86_64"
           yes | "$tools/sdkmanager" --licenses > /dev/null || true
           "$tools/sdkmanager" emulator platform-tools "$image" > /dev/null
           echo no | "$tools/avdmanager" create avd -n phone -k "$image" -d pixel_6 --force
+          export engine
           # The size of an ordinary phone, with fewer dots, because the runner has no graphics card.
           printf 'hw.lcd.width=720\nhw.lcd.height=1600\nhw.lcd.density=280\nskin.name=720x1600\nskin.path=720x1600\n' > more.ini
           grep -vE '^(hw\.lcd|skin)\.' "$ANDROID_AVD_HOME/phone.avd/config.ini" >> more.ini
           mv more.ini "$ANDROID_AVD_HOME/phone.avd/config.ini"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          nohup bash -c '"$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -camera-back none -gpu swangle_indirect -memory 4096 -cores 4; echo "The phone ended with $?"' > emulator.log 2>&1 &
+          nohup bash -c '"$ANDROID_HOME/emulator/emulator" -avd phone ${engine:+-writable-system} -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -camera-back none -gpu swangle_indirect -memory 4096 -cores 4; echo "The phone ended with $?"' > emulator.log 2>&1 &
           sleep 5
           kill -0 $! || { cat emulator.log; exit 1; }
           adb="$ANDROID_HOME/platform-tools/adb"
           ready() { timeout 300 "$adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done; input keyevent 82' || { tail -50 emulator.log; exit 1; }; }
           ready
+          super() { for i in 1 2 3 4 5 6; do "$adb" root || true; sleep 3; [ "$(timeout 60 "$adb" wait-for-device shell id -u)" != 0 ] || break; done; }     # right after a start the phone may only close the connection
+          super
+          if [ -n "$engine" ]; then
+            restart() { "$adb" reboot; sleep 12; ready; super; }
+            from="https://android.googlesource.com/platform/external/chromium-webview/+/refs/heads/android17-release/$engine/x86_64/webview.apk?format=TEXT"
+            curl -sS -f --retry 3 "$from" | base64 -d > engine.apk & load=$!
+            "$adb" shell avbctl disable-verification || true; "$adb" disable-verity || true; restart
+            "$adb" remount > /dev/null 2>&1 || true
+            "$adb" shell 'rm -rf /product/app/webview /system/product/app/webview /system/app/webview /data/system/package_cache/*'; restart
+            wait $load
+            "$adb" install engine.apk
+            rm engine.apk
+          fi
           # Without a graphics card one picture can take seven seconds. After five, Android says that the app "isn't responding", and
           # does not stop saying it when the app goes on. This is Android's own setting for devices that need more time. The file keeps it after a restart.
-          for i in 1 2 3 4 5 6; do "$adb" root || true; sleep 3; [ "$(timeout 60 "$adb" wait-for-device shell id -u)" != 0 ] || break; done     # right after a start the phone may only close the connection
           "$adb" wait-for-device shell 'echo ro.hw_timeout_multiplier=4 > /data/local.prop; chmod 644 /data/local.prop; setprop ro.hw_timeout_multiplier 4; stop; setprop sys.boot_completed 0; start'
           ready
       - name: Try it

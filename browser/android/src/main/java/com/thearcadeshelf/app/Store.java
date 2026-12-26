@@ -18,6 +18,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -364,11 +365,18 @@ final class Store {
 
     /** The settings of the shelf, those of parents included. Not a part of the rest here, because the ways out need them on their own (Guard.release). */
     static JSONObject state(Context c) {
-        byte[] b = bytes(new File(c.getFilesDir(), "state.json"));
+        byte[] b = unsaved;
+        if (b == null) b = bytes(new File(c.getFilesDir(), "state.json"));
         try { return b == null ? null : new JSONObject(text(b)); } catch (JSONException e) { return null; }
     }
 
-    static void state(Context c, JSONObject lib) { write(new File(c.getFilesDir(), "state.json"), lib.toString().getBytes(StandardCharsets.UTF_8)); }
+    /** When the storage is full, the new settings go over the old ones, which needs no new room: a parent who has unlocked the device must not find it locked again. */
+    static synchronized void state(Context c, JSONObject lib) {
+        File f = new File(c.getFilesDir(), "state.json");
+        byte[] b = lib.toString().getBytes(StandardCharsets.UTF_8);
+        unsaved = write(f, b) || over(f, b) ? null : b;
+    }
+    private static volatile byte[] unsaved;           // settings that could not even be saved that way
 
     /** Pictures nobody has looked at for three months. */
     void tidy() {
@@ -402,16 +410,24 @@ final class Store {
         return out.toByteArray();
     }
 
-    private static byte[] bytes(File f) {
+    static byte[] bytes(File f) {
         if (!f.isFile()) return null;
         try (InputStream in = new FileInputStream(f)) { return all(in, Integer.MAX_VALUE); } catch (IOException e) { return null; }
     }
 
     /** Write beside the old file first, so that a sudden stop never leaves half a file. */
-    private static synchronized void write(File f, byte[] b) {
+    private static synchronized boolean write(File f, byte[] b) {
         File part = new File(f.getPath() + ".part");
-        try (OutputStream out = new FileOutputStream(part)) { out.write(b); } catch (IOException e) { part.delete(); return; }
-        if (!part.renameTo(f)) part.delete();
+        try (OutputStream out = new FileOutputStream(part)) { out.write(b); } catch (IOException e) { part.delete(); return false; }
+        if (part.renameTo(f)) return true;
+        part.delete();
+        return false;
+    }
+
+    /** In the place of the old file, as far as its last block of 4096 bytes reaches. */
+    private static synchronized boolean over(File f, byte[] b) {
+        if (b.length > (f.length() + 4095) / 4096 * 4096) return false;
+        try (RandomAccessFile out = new RandomAccessFile(f, "rw")) { out.write(b); out.setLength(b.length); return true; } catch (IOException e) { return false; }
     }
 
     static String text(byte[] b) { return b == null ? "" : new String(b, StandardCharsets.UTF_8); }

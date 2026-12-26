@@ -48,6 +48,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
+import android.view.inspector.WindowInspector;
 import android.view.textclassifier.TextClassifier;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
@@ -79,15 +80,18 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.ref.WeakReference;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -104,7 +108,7 @@ import java.util.concurrent.TimeoutException;
 public final class Main extends Activity {
     private static final int FILL = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT, PICK_FILE = 1, WRITE_FILE = 2, UNLOCK = 3, HOME = 4, TICK = 15_000, HOLD = 3000;
     private static final int NO_SHARING = WebSettings.MENU_ITEM_SHARE | WebSettings.MENU_ITEM_WEB_SEARCH | WebSettings.MENU_ITEM_PROCESS_TEXT;
-    private static final String LAYER = "window.__shelfPlay&&__shelfPlay.";
+    private static final String LAYER = "window.__shelfPlay&&__shelfPlay.", LOST = "lost";
     /** No menu over chosen text: "Share" and "Translate" lead to other apps. */
     private static final ActionMode.Callback NO_MENU = new ActionMode.Callback() {
         @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) { return false; }
@@ -152,6 +156,8 @@ public final class Main extends Activity {
     private long swiped;
     private boolean swallow;
     private AlertDialog asking;                       // a question about the game in front, from the app or from the game itself
+    private final List<JsResult> questions = new ArrayList<>();       // those of pages that came while the number pad was open
+    private final Set<View> windows = Collections.newSetFromMap(new WeakHashMap<>());      // of the web engine, where the volume buttons are known already
 
     private static final class Game {
         String id, charset = "utf-8";
@@ -187,6 +193,8 @@ public final class Main extends Activity {
         });
         store = new Store(this, agent);
         writer.execute(store::tidy);
+        byte[] id = Store.bytes(new File(getFilesDir(), LOST));
+        if (id != null) { lost = Store.text(id); deleteFile(LOST); }    // the app has ended itself (watch), because this game hung
         JSONObject lib = Store.state(this), k = lib == null ? null : lib.optJSONObject("kid");
         if (k != null && k.optBoolean("on") && k.optBoolean("stay") && !Guard.kid(this) && Guard.tried(this) == 0) try {
             Store.state(this, lib.put("kid", k.put("stay", false)));     // the settings of another device: here, nobody has tried the way out yet
@@ -275,6 +283,7 @@ public final class Main extends Activity {
 
     @Override public void onWindowFocusChanged(boolean on) {
         super.onWindowFocusChanged(on);
+        if (!on) windows(false);
         if (on && playing()) bars(false);
         // Android asks before it holds the device in this app, in front of this window. "No thanks" is not up to the children.
         if (on && ready) ui.postDelayed(() -> { if (hasWindowFocus()) { stay(); held(); } }, 700);
@@ -508,25 +517,50 @@ public final class Main extends Activity {
 
     /**
      * A web engine that hangs completely holds up this app as well, and then no button leads out. So in kid mode the app ends itself
-     * after half a minute without a sign of life. Android starts it again in the same place, still held, and there the buttons work.
-     * It counts by seconds and does not look at a clock: while the device sleeps, or Android has put the app to sleep, nothing counts.
+     * after half a minute without a sign of life, or as soon as Android has noticed. Android starts it again in the same place, still
+     * held, and there the buttons work. It counts by itself and does not look at a clock: while the device sleeps, or Android has put
+     * the app to sleep, nothing counts.
      */
     private static void watch() {
         Handler ui = new Handler(Looper.getMainLooper());
         Thread t = new Thread(() -> {
             long asked = 0;
             for (int silent = 0; ; ) {
-                SystemClock.sleep(1000);
+                int pause = silent < 3000 ? 1000 : 200;
+                SystemClock.sleep(pause);
                 if (answered == asked) {
                     long now = ++asked;
                     ui.post(() -> answered = now);
                     silent = 0;
                 } else if (!watched) silent = 0;
-                else if (++silent > 30) Process.killProcess(Process.myPid());
+                else if (((silent += pause) > 30_000 || silent > 3000 && blamed(latest.get())) && answered != asked) restart(latest.get());
             }
         }, "watch");
         t.setDaemon(true);
         t.start();
+    }
+
+    /**
+     * Android has noticed that the app does not respond, and is about to ask whether to close it. A child who says yes is out. And if
+     * somebody says "wait" shortly before the app ends, Android goes on asking for ever. So the app has to be faster.
+     */
+    private static boolean blamed(Main m) {
+        try {
+            if (m == null || !m.locked()) return false;
+            List<ActivityManager.ProcessErrorStateInfo> all = m.getSystemService(ActivityManager.class).getProcessesInErrorState();
+            for (int i = 0; all != null && i < all.size(); i++) {
+                if (all.get(i).pid != Process.myPid() || all.get(i).condition != ActivityManager.ProcessErrorStateInfo.NOT_RESPONDING) continue;
+                SystemClock.sleep(100);               // until its question is there. It goes away together with the app, but only if it has come before
+                return true;
+            }
+        } catch (RuntimeException ignored) { /* no answer from Android: then after half a minute */ }
+        return false;
+    }
+
+    private static void restart(Main m) {
+        Game g = m == null ? null : m.game;
+        if (g != null && g.shown) try (OutputStream o = m.openFileOutput(LOST, MODE_PRIVATE)) { o.write(g.id.getBytes(StandardCharsets.UTF_8)); } catch (IOException ignored) { /* then nobody hears which game it was */ }
+        Process.killProcess(Process.myPid());
     }
 
     /**
@@ -587,8 +621,10 @@ public final class Main extends Activity {
         if (level >= 0) sound.set(level);             // holding the button has not changed the volume
         level = -1;
         unask();
+        windows(true);
         rest();
         noKeyboard();
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);          // and none can come: a field of the page behind it may still be chosen
         exit = new Exit(this, trying ? R.string.try_code : R.string.enter_code, new Exit.Door() {
             @Override public int check(String code) { return Guard.check(Main.this, rules, code); }
             @Override public void open(Exit e) { parent(e); }
@@ -602,6 +638,24 @@ public final class Main extends Activity {
         root.addView(exit, new FrameLayout.LayoutParams(FILL, FILL));
         exit.requestFocus();
         onUserInteraction();
+    }
+
+    /**
+     * The web engine has windows of its own, for the list of a drop-down field or a calendar. They get the keys while they are open,
+     * so the volume buttons have to mean the same there. "close": the number pad would open behind them.
+     * (Before Android 10 no app can find these windows. There, the back key closes them first.)
+     */
+    private void windows(boolean close) {
+        if (Build.VERSION.SDK_INT < 29 || !active) return;
+        for (View v : WindowInspector.getGlobalWindowViews()) {
+            if (v == getWindow().getDecorView() || !v.isShown()) continue;
+            if (windows.add(v)) v.addOnUnhandledKeyEventListener((w, e) -> volume(e));
+            if (!close) continue;
+            long now = SystemClock.uptimeMillis();
+            MotionEvent beside = MotionEvent.obtain(now, now, MotionEvent.ACTION_OUTSIDE, 0, 0, 0);          // a tap beside it
+            v.dispatchTouchEvent(beside);
+            beside.recycle();
+        }
     }
 
     /** A parent is here. */
@@ -628,6 +682,9 @@ public final class Main extends Activity {
         if (exit == null) return;
         root.removeView(exit);
         exit = null;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        for (JsResult r : questions) r.cancel();
+        questions.clear();
         if (playing()) game.view.requestFocus(); else if (library != null) library.requestFocus();
     }
 
@@ -1257,7 +1314,7 @@ public final class Main extends Activity {
 
     private final class Chrome extends WebChromeClient {
         @Override public void onShowCustomView(View v, CustomViewCallback done) {
-            if (fullView != null) { done.onCustomViewHidden(); return; }
+            if (fullView != null || exit != null) { done.onCustomViewHidden(); return; }
             fullView = v;
             fullDone = done;
             root.addView(v, new FrameLayout.LayoutParams(FILL, FILL));
@@ -1286,6 +1343,7 @@ public final class Main extends Activity {
         @Override public boolean onJsBeforeUnload(WebView v, String url, String text, JsResult r) { r.confirm(); return true; }
 
         @Override public boolean onJsPrompt(WebView v, String url, String text, String value, JsPromptResult r) {
+            if (exit != null) return questions.add(r);
             EditText field = new EditText(Main.this);
             field.setInputType(InputType.TYPE_CLASS_TEXT);
             field.setText(value);
@@ -1297,6 +1355,7 @@ public final class Main extends Activity {
         }
 
         private boolean ask(String text, JsResult r, boolean choice) {
+            if (exit != null) return questions.add(r);                 // a page that asks without end must not cover the number pad. It waits, and stands still meanwhile
             AlertDialog.Builder b = question().setMessage(text).setPositiveButton(android.R.string.ok, (d, w) -> r.confirm()).setOnCancelListener(d -> r.cancel());
             if (choice) b.setNegativeButton(android.R.string.cancel, (d, w) -> r.cancel());
             unask();

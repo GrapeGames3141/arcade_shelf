@@ -175,8 +175,8 @@ export default async function parents(phone) {
   });
   await step('the home button never ends in front of an empty screen', async () => {
     // As if it had crashed often, but Android still holds the device: the new home screen comes before the shelf that could let go.
-    const notes = `/data/data/${ID}/shared_prefs/guard.xml`, copy = '/data/local/tmp/guard.xml'; await wait(2000); phone.gone();
-    assert.equal(sh(`sed 's/name="starts" value="[0-9]*"/name="starts" value="9"/' ${notes} > ${copy}; cat ${copy} > ${notes}; grep -c 'name="starts" value="9"' ${notes}; kill -9 $(pidof ${ID}); input keyevent HOME`), '1'); await wait(700); const first = front(); shot('home-held');
+    const notes = `/data/data/${ID}/files/starts`; await wait(2000); phone.gone();          // the last of its four numbers: the starts in a row
+    assert.match(sh(`printf '\\011' | dd of=${notes} bs=1 seek=31 conv=notrunc 2>/dev/null; xxd -p -c 32 ${notes}; kill -9 $(pidof ${ID}); input keyevent HOME`), /^[0-9a-f]{48}0{15}9$/); await wait(700); const first = front(); shot('home-held');
     const t = Date.now(); await until(() => mine() && !/\.Home\}/.test(front()) || out(), 'a way out', 15000); const s = ((Date.now() - t) / 1000).toFixed(1), then = front(); start(); await open(); await until(() => mode() === 'LOCKED', 'the lock, once it works again', 40000); return `${first.slice(-30)}, ${s} s later ${then.slice(-30)}`;
   });
   if (API < 35) await step('the full lock does not keep a parent from switching the web engine on', async () => { const engine = await engineOff(); await until(() => mode() === 'LOCKED', 'the lock again', 40000); return engine; });

@@ -44,7 +44,7 @@ export function tools(phone) {
   /** Everything of Android's own kind on the screen, by its text: where it is and which box it fills. The pages of the web engine say nothing there while they hang. */
   const natives = () => new Map([...quiet(() => sh('uiautomator dump --windows /sdcard/ui.xml | grep -q dumped && cat /sdcard/ui.xml')).matchAll(/<node [^>]*?text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/g)].filter(m => m[1] || m[2]).map(([, text, name, ...at]) => { const [l, u, r, d] = at.map(Number); return [text || name, { x: (l + r) >> 1, y: (u + d) >> 1, box: [l, u, r, d] }]; }));
   const native = (text, ms = 40000) => until(() => natives().get(text), `“${text}”`, ms), tapOn = async text => { const n = await native(text); tap([n.x, n.y]); await wait(500); };
-  const exit = async (meanwhile, key) => { await holding(3600, meanwhile, key); return native('Enter the PIN or the recovery code, then OK.'); };
+  const exit = async (meanwhile, key) => { await holding(3600, meanwhile, key); return native('PIN or recovery code, then OK.'); };
   const enter = async code => { sh('input text ' + code); await wait(400); sh('input keyevent ENTER'); await wait(700); };
   /** The first lock of a device starts with a trial of the way out. */
   const tryOut = async () => { await sheet('Try the way out first'); await holding(3600); await native('Now enter your PIN, then OK.'); await enter(PIN); };

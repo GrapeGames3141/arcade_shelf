@@ -1,6 +1,5 @@
 package com.thearcadeshelf.app;
 
-import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.KeyguardManager;
@@ -24,6 +23,11 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
+
 /**
  * Holds the device in this app, in three steps that parents choose (browser/README.md, "Parental controls"):
  * Android's own screen pinning (Main.stay), this app as the home screen (Home), and the full lock of a device that was
@@ -31,7 +35,7 @@ import org.json.JSONObject;
  * It also knows a parent and lets go of the device without any page (Exit, Free).
  */
 public final class Guard extends DeviceAdminReceiver {
-    private static final String KID = "kid", LAUNCHER = "launcher", STARTS = "starts", LAST = "last", BOOT = "boot", TASK = "task", TRIES = "tries", WAIT = "wait", TRIED = "tried", POWER = "power";
+    private static final String KID = "kid", LAUNCHER = "launcher", TRIES = "tries", WAIT = "wait", TRIED = "tried", POWER = "power";
     /** Under the full lock, the part of Android that asks "Allow USB debugging?" must be able to do so: a parent who has lost the codes may need a computer that the device does not know yet. */
     private static final String SYSTEM = "com.android.systemui";
     private static final int[] PAUSES = { 0, 0, 0, 0, 0, 1, 2, 5, 10, 15 };                                       // minutes after so many wrong PINs in a row, as in parents.js
@@ -51,16 +55,28 @@ public final class Guard extends DeviceAdminReceiver {
      * go of the device, and the home button leads to the other home screen: a fault in this app must not keep a family out of its
      * own device. Returns false if Android has only started the app again in its old place, after it had ended there.
      */
-    @SuppressLint("ApplySharedPref") static boolean began(Activity a) {
-        SharedPreferences p = notes(a);
-        int boot = Settings.Global.getInt(a.getContentResolver(), Settings.Global.BOOT_COUNT, 0), task = a.getTaskId();
-        long now = SystemClock.elapsedRealtime();
-        boolean same = p.getInt(BOOT, -1) == boot, again = same && now - p.getLong(LAST, 0) < 60_000, fresh = !same || p.getInt(TASK, -1) != task;
-        p.edit().putInt(BOOT, boot).putInt(TASK, task).putLong(LAST, now).putInt(STARTS, again ? p.getInt(STARTS, 0) + 1 : 1).commit();       // now, not a moment later
-        return fresh;
+    static boolean began(Activity a) {
+        long boot = Settings.Global.getInt(a.getContentResolver(), Settings.Global.BOOT_COUNT, 0), task = a.getTaskId(), now = SystemClock.elapsedRealtime();
+        long[] was = starts(a);
+        boolean same = was[0] == boot, again = same && now - was[2] < 60_000;
+        starts(a, boot, task, now, again ? was[3] + 1 : 1);
+        return !same || was[1] != task;
     }
-    static void works(Context c) { notes(c).edit().putInt(STARTS, 0).apply(); }
-    static boolean broken(Context c) { return notes(c).getInt(STARTS, 0) > 3; }
+    static void works(Context c) { long[] s = starts(c); starts(c, s[0], s[1], s[2], 0); }
+    static boolean broken(Context c) { return starts(c)[3] > 3; }
+
+    /**
+     * What is known about the last start: how often the device had started, the task, the time, and the starts in a row. It has a small
+     * file of its own that is written over in its place, at once. That also works on a device whose storage is full, and nothing else does.
+     */
+    private static long[] starts(Context c, long... now) {
+        byte[] b = new byte[32];
+        try (RandomAccessFile f = new RandomAccessFile(new File(c.getFilesDir(), "starts"), "rw")) {
+            if (now.length == 0) { if (f.length() == b.length) f.readFully(b); } else f.write(ByteBuffer.wrap(b).putLong(now[0]).putLong(now[1]).putLong(now[2]).putLong(now[3]).array());
+        } catch (IOException ignored) { /* as if there had been none */ }
+        ByteBuffer all = ByteBuffer.wrap(b);
+        return new long[] { all.getLong(), all.getLong(), all.getLong(), all.getLong() };
+    }
 
     // ---------- the home screen ----------
 
@@ -156,7 +172,8 @@ public final class Guard extends DeviceAdminReceiver {
      */
     static int check(Context c, JSONObject kid, String code) {
         SharedPreferences p = notes(c);
-        long now = System.currentTimeMillis(), wait = Math.min(p.getLong(WAIT, 0) - now, 900_000);
+        long now = System.currentTimeMillis(), wait = p.getLong(WAIT, 0) - now;
+        if (wait > 900_000) p.edit().putLong(WAIT, now + (wait = 900_000)).apply();                    // the clock has been set back
         boolean none = kid == null || kid.isNull("pin"), right = none || fits(kid, "rescue", code) || wait <= 0 && fits(kid, "pin", code);
         if (right) { p.edit().remove(TRIES).remove(WAIT).apply(); return -1; }
         if (wait > 0) return (int) ((wait + 59_999) / 60_000);
