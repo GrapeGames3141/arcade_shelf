@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { pin, PIN, press, title } from './sites.mjs';
 import { OTHERS, reads, signedIn, signIn, STAYS, TRAPS, world } from './world.mjs';
 
-export default async function web({ lib, game, home, WIN, asked, wait, until, shot, step: one, start, stop, key, click, state, front, games, saved }) {
+export default async function web({ lib, game, home, WIN, MAC, programs, asked, wait, until, shot, step: one, start, stop, key, click, state, front, games, saved }) {
   const w = await world(), run = code => lib.run(code), knob = text => run(press(text)), sheet = text => lib.until(title(text), `“${text}”`), q = id => `document.querySelector('#${id}')`, down = join(home, 'Downloads'), files = () => existsSync(down) ? readdirSync(down).length : 0;
   const on = (url, what = url) => game.until(`location.href===${JSON.stringify(url)}&&document.readyState==='complete'&&!!window.__shelfPlay`, 'the page ' + what, 40000), go = id => game.run(`(${q(id)}.click(),1)`), to = url => game.run(`(location.href='${url}',1)`), back = async url => { await game.run('(history.back(),1)'); await on(url); };
   const shut = () => run(`document.querySelector('#sheet').close()`), leave = async () => { await game.run(`ipc.postMessage('{"cmd":"leave"}')`); await front(); }, kids = yes => lib.until(`document.body.classList.contains('kids')===${yes}`, 'kid mode ' + (yes ? 'on' : 'off'));
@@ -73,7 +73,9 @@ export default async function web({ lib, game, home, WIN, asked, wait, until, sh
   await step('a website gets no files and not the clipboard, and starts no program', async () => {
     await at('owls'); await game.run(TRAPS); for (const id of ['photo', 'send']) { await click(game, q(id)); await says('Keep that to yourself').catch(e => { throw new Error(`${id}: ${e.message}`); }); if (id === 'photo') { await wait(400); shot('no-files'); } await off(); }
     await click(game, q('robot')); await game.until('got.length===4', 'what the page gets'); assert.deepEqual(await game.run('got'), ['copy no', 'paste no', 'write no', 'read no']);
-    if (WIN) { await game.run(`(()=>{const f=document.createElement('iframe');f.src='mailto:owl@owls.example';document.body.append(f);return 1})()`); await until(() => asked().some(l => /no program for mailto:/.test(l)), 'the word about the program'); await wait(500); shot('no-program'); }
+    if (!WIN) return; const before = programs(), stopped = [];
+    for (const next of ['ms-settings:privacy', 'microsoft-edge:https://example.com/', 'search-ms:query=owls', 'mailto:owl@owls.example']) { await game.run(`(window.next='${next}',1)`); await click(game, q('out')); await wait(1200); if (asked().some(l => l.includes('no program for ' + next))) stopped.push(next); }
+    shot('no-program'); const more = programs().filter(p => !before.includes(p)); assert.ok(stopped.length, 'nobody has stopped any of them, and these are new: ' + more); assert.deepEqual(more.filter(p => /settings|msedge$|explorer|mail|outlook/i.test(p)), []); return 'stopped: ' + stopped.join(' ');
   });
   await step('where a parent has signed in, the kids are not', async () => {
     const at2 = async who => { await at('owls'); assert.equal(await game.run(signedIn), who); }; await at2('nobody nobody'); await game.run(signIn('kid'));
@@ -107,7 +109,7 @@ export default async function web({ lib, game, home, WIN, asked, wait, until, sh
   await step('the other search engines, made safe for kids', async () => {
     const all = []; for (const [name, site] of Object.entries(OTHERS)) {
       await away(); await parent(); await knob('Websites and search'); await sheet('Websites and search'); await knob(name); await until(() => saved().gate.ok.some(h => h.includes(name.toLowerCase())), 'the rules'); await real('volcano', String(site)); await wait(3000); shot('kids-' + name.toLowerCase());
-      const r = await game.run(reads); all.push(`${name}: ${JSON.stringify(r)}`); if (r.robot || !r.found) continue; if (name === 'DuckDuckGo') { assert.doesNotMatch(r.safe, /moderate|off/, all.at(-1)); assert.equal(r.ai, '', all.at(-1)); }
+      const r = await game.run(reads); all.push(`${name}: ${JSON.stringify(r)}`); if (r.robot || !r.found) continue; if (name === 'DuckDuckGo') { assert.doesNotMatch(r.safe, /moderate|off/, all.at(-1)); assert.doesNotMatch(r.ai, /assist/, all.at(-1)); await to('https://duck.ai/'); await says('AI chats are closed'); await off(); }
       const chat = { DuckDuckGo: '/?q=volcano&ia=chat', Google: '/search?q=volcano&udm=50', Bing: '/copilotsearch?q=volcano' }[name]; await to(chat); await says('AI chats are closed'); await wait(500); shot('no-chat-' + name.toLowerCase()); key('Return'); await until(async () => !(await state()).says, 'the results again', 20000);
     }
     return all.join(' · ');
@@ -115,7 +117,7 @@ export default async function web({ lib, game, home, WIN, asked, wait, until, sh
   await step('without kid mode only what is dangerous is closed', async () => {
     await away(); await parent(); await knob('Kid mode'); await kids(false); await until(() => saved().gate.reach === 3, 'the rules'); await search('malware.testcategory.com'); enter(); await sheet('This site is dangerous'); await look('parent-dangerous'); await knob('OK');
     await real('pages in the web', '/^https:\\/\\/(\\w+\\.)?duckduckgo\\.com\\//'); await wait(1500); shot('duck');
-    await real('example.com', '/^https:\\/\\/example\\.com\\//'); await game.run(TRAPS); await click(game, q('robot')); await wait(1500); const got = await game.run('got'); assert.ok(got.length > 1 && !got.includes('paste') && !got.includes('read'), 'nobody has allowed it to look at the clipboard: ' + got); return got.join(', ');
+    await real('example.com', '/^https:\\/\\/example\\.com\\//'); await game.run(TRAPS); await click(game, q('robot')); await wait(1500); if (MAC) for (let i = 0; i < 3; i++) { if (!i) shot('paste'); key('Escape'); await wait(700); } const got = await game.run('got'); assert.ok(got.length > 1 && !got.includes('paste') && !got.includes('read'), 'nobody has allowed it to look at the clipboard: ' + got); return got.join(', ');
   });
   w.close();
 }

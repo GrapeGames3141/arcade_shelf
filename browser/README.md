@@ -57,7 +57,7 @@ A website that parents allow is a page, not a game: there the back key goes back
 
 The search box on the shelf finds games, and one line under it searches the web. The app has no search engine of its own, it opens one that exists (`ENGINES` in `shelf/web.js`): Kiddle for kids, DuckDuckGo for everybody else, and both can have Google or Bing instead. An address typed into the box opens at once.
 
-Kids get DuckDuckGo at its address without AI (`noai.duckduckgo.com`), and Google with its plain list of results (`udm=14`). The chats that these engines have at the address of the search itself (`CHATS`) are out of sight for the gate, so in kid mode the play layer puts a wall in front of them. Google and Bing have no lock against answers written by AI above the results, and the parents area says so.
+Kids get DuckDuckGo at its address without AI (`noai.duckduckgo.com`), Google with its plain list of results (`udm=14`), and Bing with `-ai` after the words, which is Microsoft's own way. The chats that these engines have at the address of the search itself (`CHATS`) are out of sight for the gate, so in kid mode the play layer puts a wall in front of them. For Google and Bing that is no lock: a new search on their own page can bring answers written by AI back, and the parents area says so. The advertisements that DuckDuckGo, Google and Bing show among their own results stay as well: they come from the engine itself, so the gate cannot tell them apart, and DuckDuckGo asks apps not to remove them.
 
 In kid mode, parents choose how much of the web is open (`lib.kid.reach`):
 
@@ -298,7 +298,7 @@ Every pack counts as one request to the site's Pages Function (`tools/game-guard
 ## Limits
 
 - No check knows every dangerous site or every site for adults, and none looks at the words or pictures of a page. Level 0 is the only one that shows nothing new to a child.
-- Google and Bing can show answers written by AI above what they have found, and nobody can switch that off from outside. Kiddle and DuckDuckGo do not have this problem here.
+- Google and Bing can show answers written by AI above what they have found. The app asks them not to, but they have no lock for it. Kiddle and DuckDuckGo do not have this problem here.
 - The gate protects what is open in this app, not other apps or browsers on the device. For those, parents can set a private DNS in Android; the page "Safety check" says how.
 - Saved games live in the app. They do not move over from a normal browser, or between devices.
 - Online games on Mac and Linux need the address `shelf://thearcadeshelf.com` in `services/arcade-relay`, published with the workflow "Deploy Arcade Relay".

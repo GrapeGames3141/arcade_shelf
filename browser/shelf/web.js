@@ -46,13 +46,14 @@ window.shelfWeb = (() => {
 
   // ---------- search engines ----------
   // "q" is its page for some words, "kids" the same with the strict setting, and with as little written by AI as it offers: "noai" is made for
-  // that, udm=14 shows only what was found on the web. "at": where its own pages are. "k": what a parent should know about it.
-  const LOCKED = 'Its safe search is locked at the strictest setting', WRITTEN = '. But it can also show answers written by AI, and those are sometimes wrong. So far it has no lock for that.';
+  // that, udm=14 shows only what was found on the web, and "-ai" after the words is how Bing does it. "at": where its own pages are. "k": what a
+  // parent should know about it.
+  const LOCKED = 'Its safe search is locked at the strictest setting', WRITTEN = '. But above the results it can show advertisements and answers written by AI, and those are sometimes wrong. So far it has no lock for that.';
   const ENGINES = {
     kiddle: { n: 'Kiddle', t: 'Made for children, with big pictures', at: ['kiddle.co'], q: 'https://www.kiddle.co/s.php?q=%s' },
-    duck: { n: 'DuckDuckGo', t: 'Keeps no record of who searches', at: ['duckduckgo.com'], q: 'https://duckduckgo.com/?q=%s', kids: 'https://noai.duckduckgo.com/?q=%s&kp=1', k: LOCKED + ', and answers written by AI are switched off.' },
+    duck: { n: 'DuckDuckGo', t: 'Keeps no record of who searches', at: ['duckduckgo.com'], q: 'https://duckduckgo.com/?q=%s', kids: 'https://noai.duckduckgo.com/?q=%s&kp=1', k: LOCKED + ', and answers written by AI are switched off. Above the results it can show advertisements.' },
     google: { n: 'Google', t: 'The best known', at: ['www.google.com', 'consent.google.com'], q: 'https://www.google.com/search?q=%s', kids: 'https://www.google.com/search?q=%s&safe=active&udm=14', k: LOCKED + WRITTEN },
-    bing: { n: 'Bing', t: 'From Microsoft', at: ['www.bing.com'], q: 'https://www.bing.com/search?q=%s', kids: 'https://www.bing.com/search?q=%s&adlt=strict', k: LOCKED + WRITTEN },
+    bing: { n: 'Bing', t: 'From Microsoft', at: ['www.bing.com'], q: 'https://www.bing.com/search?q=%s', kids: 'https://www.bing.com/search?q=%s+-ai&adlt=strict', k: LOCKED + WRITTEN },
   };
   const engine = (name, or) => ENGINES[name] || ENGINES[or];
   /** The first page of a search. */
@@ -62,7 +63,7 @@ window.shelfWeb = (() => {
   const inside = (host, some) => some.some(h => h.endsWith('.*') ? ('.' + host).includes('.' + h.slice(0, -1)) : host === h || host.endsWith('.' + h));
   /** The words of a search, if this is the address of one, by any of these engines. */
   function searched(url) {
-    try { const u = new URL(url), e = Object.values(ENGINES).find(x => inside(u.hostname.replace(/^m\./, 'www.'), x.at)); return e && u.pathname === new URL(e.q).pathname && u.searchParams.get('q') || ''; } catch (_) { return ''; }
+    try { const u = new URL(url), e = Object.values(ENGINES).find(x => inside(u.hostname.replace(/^m\./, 'www.'), x.at)); return e && u.pathname === new URL(e.q).pathname && (u.searchParams.get('q') || '').replace(/ -ai$/, '') || ''; } catch (_) { return ''; }
   }
 
   /** An address, as somebody types it into a search, or null. "volcano.jpg" and "node.js" are words. */

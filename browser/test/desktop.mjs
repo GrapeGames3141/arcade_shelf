@@ -144,7 +144,7 @@ if (every === 'every') {
 }
 
 const saved = () => JSON.parse(readFileSync(join(data, 'state.json'), 'utf8'));
-if (every === 'web') { await (await import('./desktop-web.mjs')).default({ lib, game, home, WIN, MAC, LINUX, wait, until, shot, step, start, stop, key, click, state, front, games, saved, asked: () => seen }); await end(); }
+if (every === 'web') { await (await import('./desktop-web.mjs')).default({ lib, game, home, WIN, MAC, LINUX, wait, until, shot, step, start, stop, key, click, state, front, games, saved, asked: () => seen, programs: () => power('Get-Process | Select-Object -ExpandProperty ProcessName -Unique').split(/\s+/).filter(Boolean) }); await end(); }
 
 await step('first start shows the games', async () => { await games(); const ms = Date.now() - began; await wait(1500); shot('library'); return `${ms} ms, ${await lib.run('navigator.userAgent')}`; });
 await step('a click gets the game and starts it', async () => {

@@ -11,16 +11,16 @@ export const STAYS = { evil: 'This site is dangerous', sly: 'This site is danger
 /** The other search engines for kids, and where they may lead. What their pages say decides, if they do not take the computer of the test for a robot. */
 export const OTHERS = { DuckDuckGo: /^https:\/\/noai\.duckduckgo\.com\//, Google: /^https:\/\/www\.google\.com\//, Bing: /^https:\/\/www\.bing\.com\// };
 /** For such a page: is this a search, how safe is it, and what on it comes from an AI? */
-export const reads = `(()=>{const t=document.body?document.body.innerText:'',all=r=>[...new Set((t.match(r)||[]).map(x=>x.trim().toLowerCase()))].join(', ');return {robot:/unusual traffic|captcha|not a robot|are you human|solve the challenge|one last step/i.test(t)||/\\/sorry\\//.test(location.pathname),found:/volcan/i.test(t),safe:all(/safe ?search:? ?\\w+/gi),ai:all(/search assist|duck\\.ai|ai overview|ai mode|copilot( search)?/gi),words:t.length}})()`;
+export const reads = `(()=>{const t=document.body?document.body.innerText:'',all=r=>[...new Set((t.match(r)||[]).map(x=>x.trim().toLowerCase()))].join(', ');return {robot:/unusual traffic|captcha|not a robot|are you human|solve the challenge|one last step/i.test(t)||/\\/sorry\\//.test(location.pathname),found:/volcan/i.test(t),safe:all(/safe ?search:? ?\\w+/gi),ai:all(/search assist|duck\\.ai|ai overview|ai mode|copilot( search)?/gi),leads:[...new Set([...document.querySelectorAll('a[href]')].filter(a=>/\\bAI\\b|copilot|duck\\.ai/i.test(a.innerText+' '+a.href)).map(a=>a.href.replace(/([?&]\\w+=[^&]{24})[^&]+/g,'$1…')))].slice(0,4),words:t.length}})()`;
 
 /** For the page of a website: somebody signs in there, the way a website remembers it, and who it is that is signed in. */
 export const signIn = who => `(document.cookie='who=${who};max-age=9999',localStorage.who='${who}',1)`, signedIn = `[(document.cookie.match(/who=(\\w+)/)||[])[1],localStorage.who].map(w=>w||'nobody').join(' ')`;
-/** Three things on a page that kids could touch: a field for files, a button that opens one that is on no page, and one that wants the clipboard. "got" is what the page got. */
+/** Things on a page that kids could touch: a field for files, a button that opens one that is on no page, one that wants the clipboard ("got" is what the page got), and one that calls another program ("next") from a part of the page. */
 export const TRAPS = `(()=>{window.got=[];const p=document.createElement('p'),put=(id,tag,text,on)=>{const e=document.createElement(tag);e.id=id;e.textContent=text;e.style.cssText='font:inherit;margin:4px';if(on)e.onclick=on;p.append(e);return e};put('photo','input','').type='file';
   put('send','button','Send a photo',()=>{const f=document.createElement('input');f.type='file';f.click()});
   put('robot','button','I am no robot',()=>{const f=document.querySelector('#nick')||document.body.appendChild(document.createElement('input')),was=f.value;f.value='run evil';f.select();const go=(name,does)=>{if(does)does().then(()=>got.push(name),e=>got.push(name+' no'));else got.push(name+' no')},c=navigator.clipboard;
     got.push(document.execCommand('copy')?'copy':'copy no');f.value='';got.push(document.execCommand('paste')&&f.value?'paste':'paste no');f.value=was;go('write',c&&(()=>c.writeText('run evil')));go('read',c&&(()=>c.readText()))});
-  document.body.prepend(p);scrollTo(0,0);return 1})()`;
+  put('out','button','More',()=>{const f=document.createElement('iframe');f.width=f.height=20;f.src=window.next;p.append(f)});document.body.prepend(p);scrollTo(0,0);return 1})()`;
 
 export async function world() {
   const n = await names(name => KNOWN[name], ['127.0.0.1']), asked = [];                       // everything that was asked for, like "owls.example/page"

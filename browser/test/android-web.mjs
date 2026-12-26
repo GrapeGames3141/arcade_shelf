@@ -119,7 +119,7 @@ export default async function web(phone) {
   await step('the other search engines, made safe for kids', async () => {
     const all = []; for (const [name, site] of Object.entries(OTHERS)) {
       await away(); await parent(); await finger('Websites and search'); await sheet('Websites and search'); await run(knob(name)); await until(() => saved().gate.ok.some(h => h.includes(name.toLowerCase())), 'the rules'); if (name === 'Google') await still('level-google'); await real('volcano', site); await wait(4000); shot('kids-' + name.toLowerCase());
-      const r = await game.run(reads); all.push(`${name}: ${JSON.stringify(r)}`); if (r.robot || !r.found) continue; if (name === 'DuckDuckGo') { assert.doesNotMatch(r.safe, /moderate|off/, all.at(-1)); assert.equal(r.ai, '', all.at(-1)); }
+      const r = await game.run(reads); all.push(`${name}: ${JSON.stringify(r)}`); if (r.robot || !r.found) continue; if (name === 'DuckDuckGo') { assert.doesNotMatch(r.safe, /moderate|off/, all.at(-1)); assert.doesNotMatch(r.ai, /assist/, all.at(-1)); await game.run(`(location.href='https://duck.ai/',1)`); await says('AI chats are closed'); await off(); }
       const chat = { DuckDuckGo: '/?q=volcano&ia=chat', Google: '/search?q=volcano&udm=50', Bing: '/copilotsearch?q=volcano' }[name]; await game.run(`(location.href='${chat}',1)`); await says('AI chats are closed'); await wait(600); shot('no-chat-' + name.toLowerCase()); enter(); await until(async () => !(await state(game).catch(() => ({ says: 1 }))).says, 'the results again', 20000);
     }
     return all.join(' · ');
