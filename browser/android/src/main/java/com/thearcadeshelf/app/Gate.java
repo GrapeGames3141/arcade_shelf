@@ -67,7 +67,7 @@ class Gate {
     /** What parents have decided, in the words of parents.js. */
     static final class Rules {
         String key = "";
-        boolean kid, home, plain;                    // home, plain: only for tests. Names lead where the services say, even to this device, or else to it, and pages need no https
+        boolean kid, home, plain, all;               // all: wait for every service. home, plain: only for tests. Names lead where the services say, even to this device, or else to it, and pages need no https
         int reach = 3;                               // which pages open. 0 and 1: only those on the list. 2: all that pass. 3: a parent is here
         final Set<String> hosts = new HashSet<>(), ok = new HashSet<>(), trust = new HashSet<>();       // the list, the search engine, and what a parent has opened in spite of a warning
         final Map<String, List<String>> no = new LinkedHashMap<>();
@@ -182,8 +182,12 @@ class Gate {
         return why != null ? why : check(host).why;
     }
 
-    /** What the services say about a name, whatever the rules say. For parents, before they allow it. */
-    String look(String host, List<Service> ask) { return named(clean(host)) ? ask(clean(host), ask, false, new Rules()).why : "home"; }
+    /** What the services say about a name, whatever the rules say. For parents, before they allow it: they can wait for all of them, a page cannot. */
+    String look(String host, List<Service> ask) {
+        Rules r = new Rules();
+        r.all = true;
+        return named(clean(host)) ? ask(clean(host), ask, false, r).why : "home";
+    }
 
     // ---------- the services ----------
 
@@ -246,7 +250,7 @@ class Gate {
                 for (long until = now() + PATIENCE, left; (left = until - now()) > 0; ) {
                     String why = worst(replies);
                     if (why.equals("bad") || replies.size() == services.size()) break;
-                    if (!why.isEmpty()) until = Math.min(until, now() + WORSE); else if (!mains.isEmpty()) until = Math.min(until, now() + MORE);
+                    if (!r.all) { if (!why.isEmpty()) until = Math.min(until, now() + WORSE); else if (!mains.isEmpty()) until = Math.min(until, now() + MORE); }
                     int before = replies.size();
                     while (replies.size() == before && (left = until - now()) > 0) bell.wait(left);
                 }

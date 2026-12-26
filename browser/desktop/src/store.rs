@@ -27,8 +27,10 @@ const OUTSIDE: [&str; 6] = ["fonts.googleapis.com", "fonts.gstatic.com", "cdnjs.
 const DETOUR: &str = "/__outside/";
 const AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 ArcadeShelf/1.0";
 /// The screens that come with the app. Newer ones arrive from the site like a game does.
-const BUILT_IN: [(&str, &[u8]); 7] = [
+const BUILT_IN: &[(&str, &[u8])] = &[
     ("app.json", include_bytes!("../../shelf/app.json")),
+    ("asleep.webp", include_bytes!("../../shelf/asleep.webp")),
+    ("gator.webp", include_bytes!("../../shelf/gator.webp")),
     ("parents.js", include_bytes!("../../shelf/parents.js")),
     ("play.js", include_bytes!("../../shelf/play.js")),
     ("shelf.css", include_bytes!("../../shelf/shelf.css")),

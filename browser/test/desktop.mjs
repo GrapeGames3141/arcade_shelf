@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { boxes } from './png.mjs';
-import { pin, PIN, press, sites, title, type } from './sites.mjs';
+import { NAME, pin, PIN, press, sites, title, type } from './sites.mjs';
 const [program, every, share] = process.argv.slice(2), WIN = process.platform === 'win32', MAC = process.platform === 'darwin', LINUX = !WIN && !MAC;
 const home = mkdtempSync(join(tmpdir(), 'shelf-')), data = join(home, 'data'), quiet = f => { try { return f(); } catch (_) { return ''; } }, wait = ms => new Promise(r => setTimeout(r, ms));
 const sh = (cmd, ...a) => execFileSync(cmd, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(), power = code => sh('powershell', '-NoProfile', '-Command', code);
@@ -146,9 +146,10 @@ if (every === 'every') {
 const saved = () => JSON.parse(readFileSync(join(data, 'state.json'), 'utf8'));
 if (every === 'web') { await (await import('./desktop-web.mjs')).default({ lib, game, home, WIN, MAC, LINUX, wait, until, shot, step, start, stop, key, click, state, front, games, saved, asked: () => seen, programs: () => power('Get-Process | Select-Object -ExpandProperty ProcessName -Unique').split(/\s+/).filter(Boolean) }); await end(); }
 
-await step('first start shows the games', async () => { await games(); const ms = Date.now() - began; await wait(1500); shot('library'); return `${ms} ms, ${await lib.run('navigator.userAgent')}`; });
+const called = name => assert.ok(!LINUX || quiet(() => sh('xdotool', 'search', '--onlyvisible', '--name', `^${name}$`)).trim(), `no window is called “${name}”`);
+await step('first start shows the games', async () => { await games(); const ms = Date.now() - began; await wait(3000); shot('library'); called(NAME); return `${ms} ms, ${await lib.run('navigator.userAgent')}`; });
 await step('a click gets the game and starts it', async () => {
-  await search('floppy'); await wait(600); const t = Date.now(); await click(lib, 'document.querySelector(".card")'); await at('/floppybird/floppybird'); await game.until('__shelfPlay.state().frames>5', 'moving pictures'); const ms = Date.now() - t; await wait(1200); shot('game');
+  await search('floppy'); await wait(600); const t = Date.now(); await click(lib, 'document.querySelector(".card")'); await at('/floppybird/floppybird'); await game.until('__shelfPlay.state().frames>5', 'moving pictures'); const ms = Date.now() - t; await wait(1200); shot('game'); called('Floppy Bird .* ' + NAME);
   assert.ok(!/copied without/.test(await game.run('document.body.innerText'))); return `${ms} ms from the click to moving pictures, download included; ${await game.run('location.origin+", secure "+isSecureContext')}`;
 });
 await step('F10 opens the menu and the game stands still', async () => {
@@ -188,7 +189,7 @@ await step('a picture the game makes lands in Downloads', async () => {
   await game.run('(()=>{const c=document.createElement("canvas");c.width=c.height=64;c.getContext("2d").fillRect(9,9,40,40);const a=document.createElement("a");a.href=c.toDataURL();a.download="shelf test.png";document.body.append(a);a.click()})()');
   const file = join(home, 'Downloads', 'shelf test.png'); await until(() => existsSync(file) && statSync(file).size > 60, 'the file', 8000);
 });
-await step('the home link of a game leads to the library', async () => { await game.run('(location.href="../index.html",1)').catch(() => {}); await front(); await wait(400); assert.equal(await game.run('location.pathname'), '/floppybird/floppybird'); });
+await step('the home link of a game leads to the library', async () => { assert.match(await game.run('document.querySelector("#arcade-home,[data-arcade-home]").textContent'), new RegExp(NAME, 'i'), 'the name of the app'); await game.run('(location.href="../index.html",1)').catch(() => {}); await front(); await wait(400); assert.equal(await game.run('location.pathname'), '/floppybird/floppybird'); });
 await step('get every game, while somebody plays', async () => {
   const here = () => readdirSync(join(data, 'packs')).filter(f => f.endsWith('.zip')), frames = async () => (await state()).frames; await lib.run(`shelf.on({ev:'launch',id:'floppybird'})`); await until(async () => !(await state()).paused, 'the game');
   const t = Date.now(), was = await frames(); await lib.until('(()=>{const b=[...document.querySelectorAll("#device button")].find(b=>/Get all/.test(b.textContent));if(b)b.click();return !!b})()', 'the button');
@@ -268,7 +269,7 @@ await step('kid mode: “Ask a parent” opens the page', async () => {
 });
 await step('kid mode: the time is up in the middle of a page', async () => {
   await stop(); const s = saved(), d = new Date(), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); assert.ok(!s.kid.hosts.includes('127.0.0.1') || s.kid.hosts.length > 1); Object.assign(s.kid.time, { week: 15, end: 15 }); s.kid.log = { [day]: { 'site:localhost': 15 * 60 - 20 } }; writeFileSync(join(data, 'state.json'), JSON.stringify(s));
-  const t = Date.now(); start(); await lib.until('!!document.querySelector("[data-c=site] .card")', 'the shelf', 40000); assert.match(await lib.run('document.querySelector("#left").innerText'), /^1 min left/); await click(lib, 'document.querySelector("[data-c=site] .card")'); await on('one'); await lib.until('/Time is up for today/.test(document.body.innerText)', 'the end', 60000); await front(); shot('kid-time');
+  const t = Date.now(); start(); await lib.until('!!document.querySelector("[data-c=site] .card")', 'the shelf', 40000); assert.match(await lib.run('document.querySelector("#left").innerText'), /^1 min left/); await click(lib, 'document.querySelector("[data-c=site] .card")'); await on('one'); await lib.until('/Time is up for today/.test(document.body.innerText)', 'the end', 60000); await front(); await wait(1500); shot('kid-time');       // without a graphics card, the picture comes later than the page
   assert.equal(await lib.run('document.querySelectorAll(".card").length'), 0); await lib.run(`document.querySelector('.stop button').click()`); await lib.run(pin(PIN)); await sheet('More time'); await lib.run(press('15 minutes')); await lib.until('!!document.querySelector("[data-c=site] .card")', 'the shelf again'); return `after ${Math.round((Date.now() - t) / 1000)} s`;
 });
 await step('kid mode: off again with the PIN', async () => {

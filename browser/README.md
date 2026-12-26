@@ -1,17 +1,26 @@
-# The Arcade Shelf browser
+# Kidigator, the gaming browser of The Arcade Shelf
 
-A small gaming browser for Android, Windows, Mac and Linux. It shows the shelf as a library, keeps games on the device as one small file each, and runs them in full screen with a pause menu, controller support and automatic picture sharpness. It also searches the web, and whatever a website loads goes through a safety check first. Parents can limit it to the games, websites and times they allow, and an Android tablet can be held in it. The games themselves need no changes.
+A small gaming browser for Android, Windows, Mac and Linux, made for kids and their parents. It shows the shelf as a library, keeps games on the device as one small file each, and runs them in full screen with a pause menu, controller support and automatic picture sharpness. It also searches the web, and whatever a website loads goes through a safety check first. Parents can limit it to the games, websites and times they allow, and an Android tablet can be held in it. The games themselves need no changes.
 
-It brings no web engine of its own. Every system already has one (Android System WebView, WebView2 on Windows, WebKit on Mac and Linux), so the apps are tiny: about 0.15 MB on Android and 1 to 3 MB on a computer. iPhones and iPads allow no such app outside their store; there, the installable website is the way.
+It brings no web engine of its own. Every system already has one (Android System WebView, WebView2 on Windows, WebKit on Mac and Linux), so the apps are tiny: about 0.2 MB on Android and 1 to 3 MB on a computer. iPhones and iPads allow no such app outside their store; there, the installable website is the way.
 
 | Part | What it is |
 | --- | --- |
 | `shelf/` | The library screen (`shelf.html`, `.css`, `.js`), the parents area (`parents.js`), what the app knows about the web outside of the shelf (`web.js`) and the play layer (`play.js`), the same on every system |
 | `android/` | The Android app, plain Java |
 | `desktop/` | The Windows, Mac and Linux app, one small Rust program |
+| `icon/` | The icons of all systems, and the script that makes them (`make.mjs`) |
 | `test/` | Tests of the shared parts in Chromium, and of the real apps |
 | `../tools/build-packs.py` | Makes the game packs when the website is published |
 | `../.github/workflows/browser.yml` | Builds all apps and tries them on real systems |
+
+## Name and icon
+
+The name stands in `name` in `shelf/app.json`. The Android app, the desktop app, the names of the finished files, the tests and the folder for saved pictures take it from there. Only `shelf.html` has it again, in its title and its logo, and `library.mjs` compares them.
+
+The gator, which is also the K of the name, is drawn once: `icon/gator.svg`. After a change there, `node browser/icon/make.mjs` makes every icon from it and its two pictures on the shelf (`gator.webp` for the logo, `asleep.webp` for the times when nobody may play), and prints the line for the tab on websites (`GATOR` in `play.js`).
+
+Until version 1.3 the app was called "Arcade Shelf". What a device knows it by has to stay, because otherwise an update would become a second app without the family's games, PIN and settings: the package `com.thearcadeshelf.app` with its key, the `CFBundleIdentifier` on a Mac, the folders called `Arcade Shelf` and `arcade-shelf` where the app keeps its things, the addresses, `ArcadeShelf/1.0` and `X-Shelf-App` in requests, and the program's own name in `Cargo.toml`. The website is still The Arcade Shelf, and the packs hold its pages as they are. Only the link home of a game, which leads to the shelf of the app in here, gets the name of the app when the game starts (`home` in `play.js`).
 
 ## Game packs
 
@@ -19,7 +28,7 @@ Every game is one zip file, `https://thearcadeshelf.com/packs/<id>-<version>.zip
 
 A game that moves to another folder keeps its ID (`LEGACY_PACK_IDS` in `tools/build-packs.py`), so kid mode, home screen icons and the list of last games still find it. As long as the old pack is on the device, the library starts it at its old address.
 
-The library screen and the play layer travel the same way, as the pack `_app`. So most improvements reach installed apps without a new version of the app. `shelf/app.json` holds three numbers for this:
+The library screen and the play layer travel the same way, as the pack `_app`. So most improvements reach installed apps without a new version of the app. Next to the name, `shelf/app.json` holds what is needed for this:
 
 - `needs`: what the screens need from an app. An app takes them only if its own number (`NEEDS` in `Store.java` and `store.rs`) is not lower. Raise both when the screens cannot work without a new message or address.
 - `edition`: an app never takes screens with a lower edition than the ones it came with. Raise it whenever `shelf/` and the apps change together, otherwise the tests on a branch run with the older screens of the website.
@@ -35,7 +44,7 @@ The library runs at `https://app.thearcadeshelf.com/` (Mac and Linux: `app://the
 
 | Address | Answer |
 | --- | --- |
-| `shelf.html`, `shelf.css`, `shelf.js`, `parents.js`, `play.js`, `app.json` | the screens |
+| `shelf.html` and the other files of `shelf/` | the screens |
 | `last/shelf.json` | the list of games as it was last seen |
 | `net/packs/shelf.json` | the list of games, fresh from the website |
 | `net/assets/…?pv=<version>` | a picture from the website, kept on the device |
@@ -75,7 +84,7 @@ While a page from another site is open, the web engine reaches the internet only
 
 1. Have the parents allowed or closed this site themselves? Their list comes before everything but a warning.
 2. Is it a kind of site that is closed for kids (`KINDS`)? Social media and chats, videos and AI chats, unless parents have opened them. Always: search engines whose safe search a page can switch off, and sites that show other sites under their own name.
-3. What do the services say that know dangerous sites, sites for adults and advertisements (`FAMILY`)? One "no" is enough.
+3. What do the services say that know dangerous sites, sites for adults and advertisements (`FAMILY`)? One "no" is enough. A page waits only a moment for a slow service, and what it says later counts from then on. A parent who asks about a site gets the answer of all of them.
 
 If nothing speaks against it, the gate connects. It reaches the big search engines and YouTube at the addresses that their makers offer to schools (`SAFE`), where nobody can switch the safe search off. In kid mode it refuses names that lead into the network at home, and everything without https, unless that very site is on the parents' list.
 
@@ -138,7 +147,7 @@ No website can open windows or other apps, use the camera, the microphone or the
 
 What a parent opens with the search while kid mode is off has a memory of its own (`apart`), so kids are never signed in to the accounts of their parents. Android needs a web engine with several profiles for that (`apart` in its `state`); the page "Safety check" says so if it is too old. A game from another site that somebody has added has one memory for all.
 
-On Android a page that opens one message window right after another gets no more after the third, because scams use them to hold people. With Google Play, Google Safe Browsing looks at the pages there as well, on Windows Microsoft SmartScreen.
+On Android a page that opens one message window right after another gets no more after the third, because scams use them to hold people. With Google Play, Google Safe Browsing looks at the pages there as well, on Windows Microsoft SmartScreen. Safe Browsing stops a page before it takes the place of the one on the screen, so for kids that one simply stays and says why; only from an error page of the web engine itself does the app go back.
 
 ## Parental controls
 
@@ -237,7 +246,7 @@ App to library:
 
 | `ev` | Meaning |
 | --- | --- |
-| `state {kind, ver, code, needs, engine, hz, app, pins, guard, gate, apart, have, lib, live}` | Everything the screen needs at the start. `guard`: 1 if this app can hold websites and times, 2 if it also has a number pad of its own and can hold the volume. `gate`: 1 if pages from other sites go through the gate, 0 if the web engine cannot do that, missing in an older app. `apart`: 1 if the visits of parents can have a memory of their own. The shelf offers only what the app can do |
+| `state {kind, name, ver, code, needs, engine, hz, app, pins, guard, gate, apart, have, lib, live}` | Everything the screen needs at the start. `name`: what the system calls the app, missing in one that is still called "Arcade Shelf". `guard`: 1 if this app can hold websites and times, 2 if it also has a number pad of its own and can hold the volume. `gate`: 1 if pages from other sites go through the gate, 0 if the web engine cannot do that, missing in an older app. `apart`: 1 if the visits of parents can have a memory of their own. The shelf offers only what the app can do |
 | `part {id, n}`, `got {id, v}`, `miss {id, v, why}` | A download: bytes so far, done, or failed (`net`, `gone`, `space`, `bad`) |
 | `dropped {id}`, `kept {url, text}` | Answers to `drop` and `keep` |
 | `back {id, live, why}` | A game was left. `live`: it sleeps and can go on. `why`: `crash` or `web` if it failed |
@@ -258,14 +267,14 @@ Game (play layer) to app: `ready`, `leave`, `pref {key, value}`, `turn {way}`, `
 ## Build and run
 
 - Android: `gradle assembleRelease` in `android/` with a JDK 17 or newer and the Android SDK (platform 36).
-- Windows, Linux: `cargo run --release` in `desktop/`. Linux needs `libwebkit2gtk-4.1-dev` and `libssl-dev`. `arcade-shelf <game id>` starts a game at once.
-- Mac: `bash desktop/pack-mac.sh <folder>` makes `Arcade Shelf.app` and a zip.
+- Windows, Linux: `cargo run --release` in `desktop/`. Linux needs `libwebkit2gtk-4.1-dev` and `libssl-dev`. The program is called `arcade-shelf` until GitHub gives it the name of the app; with `<game id>` behind it, it starts that game at once.
+- Mac: `bash desktop/pack-mac.sh <folder>` makes `Kidigator.app` and a zip.
 
 GitHub builds everything on each push that touches `browser/`; the finished apps are the artifacts of the run "Build the gaming browser".
 
 ### The Android key
 
-Phones only accept an update that is signed with the same key as the installed app. The permanent key is not in this repository. It belongs into the repository secret `SHELF_KEY`, as text (`base64 -w0 arcade-shelf.p12`). Keep a private copy: without it, installed apps can never be updated, and anyone who has it can make updates that phones accept. Without the secret, GitHub builds `arcade-shelf-test.apk` with a throwaway key.
+Phones only accept an update that is signed with the same key as the installed app. The permanent key is not in this repository. It belongs into the repository secret `SHELF_KEY`, as text (`base64 -w0 arcade-shelf.p12`). Keep a private copy: without it, installed apps can never be updated, and anyone who has it can make updates that phones accept. Without the secret, GitHub builds `Kidigator-test.apk` with a throwaway key.
 
 ### A new version of the app
 
@@ -289,7 +298,7 @@ Phones only accept an update that is signed with the same key as the installed a
 | `node browser/test/desktop.mjs path/to/arcade-shelf` | The real program, with real keys and clicks |
 | `node browser/test/desktop.mjs path/to/arcade-shelf web` | The search round of the phones, on a computer |
 
-`test/sites.mjs` is the website of these tests, with every known way to leave an allowed page. `test/world.mjs` is a small web for the search rounds: a search engine, good sites, and some that the pretend services of `test/names.mjs` know as dangerous, for adults or as advertisements. It writes down every request, so a test can see what has slipped through the gate. `android.mjs` and `desktop.mjs` take `every 1/3` as well, which starts every single game in the real app. `android.mjs app.apk often 25/40` starts the app and a game from nothing 25 times, presses the back key 50 times and goes back to the shelf 40 times, for faults that only come now and then. On GitHub both run with "Run workflow" or when a commit message contains `[every game]`; `[again]` runs only the second, longer. `[parents]` runs only the three rounds of kid mode, on Android 10 to 17, and `[web]` only the search round, on phones and computers. (The simulated phones before Android 13 have a web engine that is too old for the games. For these rounds they get a newer one from Android's own open source project.) When something fails, the pictures and the phone's own log are among the files of the run.
+`test/sites.mjs` is the website of these tests, with every known way to leave an allowed page. `test/world.mjs` is a small web for the search rounds: a search engine, good sites, and some that the pretend services of `test/names.mjs` know as dangerous, for adults or as advertisements. It writes down every request, so a test can see what has slipped through the gate. The last steps go to the real web. A search engine that does not answer the computer itself either is no fault of the app, and the test says so. Android's web engine lists a page under its new address before it is there, so ask the page itself where it is. `android.mjs` and `desktop.mjs` take `every 1/3` as well, which starts every single game in the real app. `android.mjs app.apk often 25/40` starts the app and a game from nothing 25 times, presses the back key 50 times and goes back to the shelf 40 times, for faults that only come now and then. On GitHub both run with "Run workflow" or when a commit message contains `[every game]`; `[again]` runs only the second, longer. `[parents]` runs only the three rounds of kid mode, on Android 10 to 17, and `[web]` only the search round, on phones and computers. (The simulated phones before Android 13 have a web engine that is too old for the games. For these rounds they get a newer one from Android's own open source project.) Every picture of the shelf that these rounds take is compared with the same page painted anew without its drawings (`still` in `android.mjs`). Around them nothing may change, or the web engine does not show what the page has drawn. When something fails, the pictures and the phone's own log are among the files of the run.
 
 The simulated phones there have no graphics card, so a heavy 3D game can take many seconds for one picture. If it takes too long, Android cancels the back key or shows that the app "isn't responding". The workflow therefore gives them four times the patience (`ro.hw_timeout_multiplier`, Android's own setting for slow devices). Without it, the test says why something was lost and tries again. A back key that gets lost for any other reason is a fault.
 

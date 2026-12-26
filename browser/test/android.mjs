@@ -4,17 +4,34 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { find } from './png.mjs';
-import { pin, PIN, press as knob } from './sites.mjs';
+import { differ, find, pixels } from './png.mjs';
+import { NAME, pin, PIN, press as knob } from './sites.mjs';
 const [apk, every, share] = process.argv.slice(2), ID = 'com.thearcadeshelf.app', PORT = 9333, long = every === 'every' || every === 'often', kid = /^(parents|ways|web)$/.test(every || ''), PATIENCE = long ? 60000 : 15000;
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1e8 }).trim(), sh = c => adb('shell', c), quiet = f => { try { return f(); } catch (_) { return ''; } };
 const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, what, ms = 20000) => { const end = Date.now() + ms; let look = Date.now() + 3000; for (let last; ;) { try { last = await f(); if (last) return last; } catch (e) { last = e.message; } if (Date.now() > end) throw new Error(`waited for ${what} (${String(last).slice(0, 200)})`); if (Date.now() > look) { calm(); look = Date.now() + 3000; } await wait(200); } };
 mkdirSync('shots', { recursive: true });
 let shots = 0; const grab = () => quiet(() => execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 }).toString('latin1')), shot = (name, picture = grab()) => { const file = `shots/${String(++shots).padStart(2, '0')}-${name}.png`; quiet(() => writeFileSync(file, picture, 'latin1')); return file; };
-// The library, once the phone really shows what the page has drawn. Without a graphics card that can take seconds.
+const steady = async () => { let now = grab(); for (let i = 0, before; i < 6 && now !== before; i++) { await wait(400); before = now; now = grab(); } return now; };
+/**
+ * The library, once the phone really shows what the page has drawn. Without a graphics card that can take seconds.
+ * Then the same page is painted anew without its drawings, and around them everything has to look the same. A web engine can leave old parts
+ * standing, and the curves of a drawing once made Android's show a strip of the page twice: the header again, words cut off. No script notices that.
+ */
 async function still(name) {
   await lib.until('[...document.images].every(i=>i.complete||!i.offsetParent||i.getBoundingClientRect().top>innerHeight)', 'the pictures in view'); await lib.run('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
-  let now = grab(); for (let i = 0, before; i < 6 && now !== before; i++) { await wait(400); before = now; now = grab(); } shot(name, now);
+  shot(name, await steady()); const passing = async () => await lib.run('!document.querySelector("#toast").hidden') || / Toast\}/.test(quiet(() => sh('dumpsys window windows')));
+  for (let more = 2; ; more--) {                                               // a word that passes by may end between the two pictures. A fault stays
+    await until(async () => !await passing(), 'the end of a word that passes by', 12000).catch(() => {}); /* Android 12 can keep one in its list long after it has gone */ const { count, box, plain } = await compare(await steady()); if (count < 200) return;
+    if (!more) { shot(name + '-plain', plain); throw new Error(`“${name}” does not show what was drawn: ${count} pixels between ${box.slice(0, 2)} and ${box.slice(2)}`); }
+  }
+}
+const paint = (colour, see) => lib.run(`new Promise(done=>{for(const e of [document.body,document.querySelector('dialog[open]')])if(e)e.style.backgroundColor='${colour}';for(const e of document.querySelectorAll('svg'))e.style.visibility='${see}';let n=4;const next=()=>n--?requestAnimationFrame(next):done();next()})`);
+async function compare(now) {
+  await paint('#345', 'hidden'); await paint('', 'hidden'); const plain = await steady(), [a, b] = [now, plain].map(p => pixels(Buffer.from(p, 'latin1')));
+  const [size, wide, high, drawings] = await lib.run('[devicePixelRatio,innerWidth,innerHeight,[...document.querySelectorAll("svg")].map(e=>e.getBoundingClientRect()).filter(r=>r.width).map(r=>[r.left,r.top,r.right,r.bottom])]'); await paint('', '');
+  // What the page does not fill belongs to the phone, with bars and a clock. It can be on any side, so a drawing is somewhere in a box that is bigger by that.
+  const rest = [a.width - wide * size, a.height - high * size].map(v => Math.max(0, Math.round(v)));
+  return { plain, ...differ(a, b, rest[1], drawings.map(d => d.map((v, i) => v * size + (i < 2 ? -3 : 3 + rest[i % 2])))) };
 }
 
 // ---------- the pages inside the app, through Chrome's own developer connection ----------
@@ -222,9 +239,9 @@ await step('turning the phone: the same game goes on, menu and shelf fit', async
 });
 await step('a picture the game makes lands in the gallery', async () => {
   await game.run('(()=>{const c=document.createElement("canvas");c.width=c.height=64;c.getContext("2d").fillRect(9,9,40,40);const a=document.createElement("a");a.href=c.toDataURL();a.download="shelf test.png";a.click()})()');
-  await until(() => /shelf test/.test(quiet(() => sh('ls "/sdcard/Pictures/Arcade Shelf/"'))), 'the file'); shot('saved');
+  await until(() => /shelf test/.test(quiet(() => sh(`ls "/sdcard/Pictures/${NAME}/"`))), 'the file'); shot('saved');
 });
-await step('the home link of a game leads to the library', async () => { await game.run('location.href="../index.html"').catch(() => {}); await lib.until('!document.hidden||document.querySelector(".over")?.textContent==="STILL OPEN"', 'the library'); await wait(400); assert.equal(await game.run('location.pathname'), '/floppybird/floppybird'); });
+await step('the home link of a game leads to the library', async () => { assert.match(await game.run('document.querySelector("#arcade-home,[data-arcade-home]").textContent'), new RegExp(NAME, 'i'), 'the name of the app'); await game.run('location.href="../index.html"').catch(() => {}); await lib.until('!document.hidden||document.querySelector(".over")?.textContent==="STILL OPEN"', 'the library'); await wait(400); assert.equal(await game.run('location.pathname'), '/floppybird/floppybird'); });
 await step("the keyboard's search key shows the results", async () => {
   const [w, h] = sh('wm size').match(/(\d+)x(\d+)\s*$/).slice(1).map(Number); await press('document.querySelector("#search")'); await until(keys, 'the keyboard'); await wait(700); sh('input text dice'); await lib.until('document.querySelector("#grid .card")?.dataset.id==="dicebag"', 'the result'); await wait(500);
   tap([w * .919, h * .9075]); await until(() => !keys(), 'the keyboard to go', 5000); assert.equal(await lib.run('document.activeElement.dataset.id'), 'dicebag'); await still('search-done'); await search(lib, '');
@@ -267,7 +284,7 @@ await step('an address shared from another browser becomes a game', async () => 
   game = await Page.at('https://example.com/'); await game.until('!!window.__shelfPlay', 'the play layer');
   await until(() => !keys(), 'the keyboard to go', 5000); await wait(400);     // or it would take the back key
   const t = clock(); back(); try { await until(async () => (await state(game)).open, 'the menu', 9000); } catch (e) { lost('a game from another site', t); throw e; } await wait(300); shot('web-game');
-  await game.run('shelfHost.postMessage(JSON.stringify({cmd:"file",name:"evil.png",type:"image/png",data:"AAAA"}))'); await wait(800); assert.ok(!/evil/.test(quiet(() => sh('ls "/sdcard/Pictures/Arcade Shelf/"'))), 'other sites cannot store files'); await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))');
+  await game.run('shelfHost.postMessage(JSON.stringify({cmd:"file",name:"evil.png",type:"image/png",data:"AAAA"}))'); await wait(800); assert.ok(!/evil/.test(quiet(() => sh(`ls "/sdcard/Pictures/${NAME}/"`))), 'other sites cannot store files'); await game.run('shelfHost.postMessage(JSON.stringify({cmd:"leave"}))');
 });
 await step('kid mode', async () => {
   await lib.until('!document.hidden'); await lib.run('document.querySelector("#settings").click()'); for (const code of [knob('Parental controls'), knob('Choose a PIN'), pin(PIN), pin(PIN), knob('I wrote it down'), knob('Turn on kid mode')]) await lib.run(code);

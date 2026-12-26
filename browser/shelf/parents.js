@@ -1,4 +1,4 @@
-/* The Arcade Shelf browser: what parents can set, and what follows from it. The same on every platform.
+/* The gaming browser: what parents can set, and what follows from it. The same on every platform.
  *
  * First the rules, which have no screen: what is allowed, for how long, which websites. Then the PIN and the parents area,
  * which is always behind it. The settings live in lib.kid. The app keeps them and reads a few itself, because only it can
@@ -167,7 +167,7 @@ window.shelfParents = kit => {
   const text = (...t) => make('p', '', ...t), flip = (title, more, on, change) => { const i = make('input', 'switch'); i.type = 'checkbox'; i.checked = on; i.addEventListener('change', () => change(i.checked, i)); return make('label', 'set', make('span', '', title, more ? make('small', '', more) : null), i); };
   const step = (title, more, value, move) => { const v = make('b', '', value()), b = (sign, d, what) => { const x = button('round', sign, () => { move(d); v.textContent = value(); save(); }); x.setAttribute('aria-label', `${title}: ${what}`); return x; }; const row = make('div', 'set', make('span', '', title, more ? make('small', '', more) : null), make('div', 'step', b('−', -1, 'less'), v, b('+', 1, 'more'))); return row; };
   const next = (list, value, d) => list[Math.max(0, Math.min(list.length - 1, (list.indexOf(value) < 0 ? 0 : list.indexOf(value)) + d))];
-  const tablet = () => place().replace('this ', '');
+  const tablet = () => place().replace('this ', ''), called = () => kit.shell().name || 'Arcade Shelf';     // the name in Android's own lists. Before version 1.4 the app did not tell it
   let redraw = null;
   /** The same page once more, after a change on it: it stays where it was scrolled to. */
   const onPage = title => sheet.open && !!sheet.querySelector('h2')?.textContent.endsWith(title), stay = (title, draw) => { const y = onPage(title) ? sheet.scrollTop : 0; draw(); if (y) sheet.scrollTop = y; };
@@ -365,7 +365,7 @@ window.shelfParents = kit => {
       !day ? null : monthsAgo(+day) > 12 ? row(false, `No security updates since ${month}`, `Look for a system update in the settings. If there is none any more, keep the strictest choice for websites, and use ${it} for no passwords that matter`) : row(true, 'Android gets security updates', 'The last one is from ' + month),
       !android() || !hold ? null : hold.secure ? row(true, 'There is a screen lock') : row(false, 'There is no screen lock', `Anybody who finds ${it} can use it`, button('soft', 'Set one', () => send({ cmd: 'page', name: 'security' })))].filter(Boolean);
     stay('Safety check', () => page('Safety check', hub, make('h3', '', 'On websites in this app'),
-      ...tests.map(([want, url, title, more]) => { const got = results[url]; return row(got === undefined ? undefined : got === want, title, got === undefined ? 'Trying it now…' : got === want ? more : got === 'net' ? 'There is no answer. Until there is one, new websites stay closed for your kids' : 'The test was not stopped. Something in your network may answer in place of the safety check'); }),
+      ...tests.map(([want, url, title, more]) => { const got = results[url]; return row(got === undefined ? undefined : got === want, title, got === undefined ? 'Trying it now…' : got === want ? more : got === 'net' ? 'There is no answer. Until there is one, new websites stay closed for your kids' : 'The test was not stopped. A service did not answer in time, or something in your network answers in its place'); }),
       row(true, 'Search', reach() ? 'Safe search is locked at the strictest setting' : 'Off for your kids: they open only the websites you allow'),
       row(true, 'What no website can do here', `${android() ? 'Save files, open other apps' : 'Open other programs'}, use the camera, the microphone or the location. ${android() ? 'And one' : 'In kid mode it saves no files either. And one'} that you have not allowed gets no password, no picture and nothing else from your kids that is secret`),
       kit.shell().apart === undefined ? null : kit.shell().apart ? row(true, 'Your visits stay yours', 'What you open with the search while kid mode is off has a memory of its own: where you have signed in, your kids are not') : row(false, 'Sign out before your kids come', `The web engine of ${it} cannot keep your visits apart from theirs. Update “Android System WebView” in the Play Store, or sign out everywhere before you turn on kid mode`),
@@ -404,7 +404,7 @@ window.shelfParents = kit => {
       line('Ways out', 'Whatever your kids do, you can always get out', '›', waysPage),
       hold && !h.owner ? make('div', 'more-lines', make('h3', '', 'Make it firm'),
         strong() ? line('The way out', h.tried === 1 ? `Tried on ${it}: hold a volume button, then the PIN` : 'Hold a volume button for 3 seconds, then the PIN', h.tried === 1 ? '✓' : 'Try it', () => tryOut(lockPage, lockPage)) : null,
-        flip('Home button leads here', 'Then the lock also holds after a restart. Android asks which home app to use: choose Arcade Shelf', !!h.home, (on, i) => { i.checked = !!h.home; send({ cmd: 'home', on }); }),
+        flip('Home button leads here', 'Then the lock also holds after a restart. Android asks which home app to use: choose ' + called(), !!h.home, (on, i) => { i.checked = !!h.home; send({ cmd: 'home', on }); }),
         h.secure ? line('Screen lock', `It is set. Your kids do not need it: while ${it} is locked in this app, it wakes up without it`, '✓', () => send({ cmd: 'page', name: 'security' }))
           : make('div', 'now', make('p', '', make('b', '', 'No screen lock yet. '), `Anyone can end the pinning with a gesture. Set a screen lock on ${it} that only you know: then the gesture ends at the lock screen.`), make('div', 'row', button('soft', 'Set a screen lock', () => send({ cmd: 'page', name: 'security' }))))) : null,
       hold ? make('div', 'more-lines', make('h3', '', 'More'), h.owner ? null : line('With Google Family Link', 'What to set there', '›', familyPage), line('Full lock', h.owner ? `This app holds all of ${it}` : 'Without any gesture out. Needs a computer once', '›', fullPage)) : null);
@@ -427,11 +427,11 @@ window.shelfParents = kit => {
   }
   function familyPage() {
     redraw = null; const it = 'this ' + tablet();
-    page('With Google Family Link', lockPage, text(`Open Family Link on your own phone and block the other apps on ${it}. Then there is nowhere else to go, and you can lock, unlock and limit Arcade Shelf from afar, like any app.`),
+    page('With Google Family Link', lockPage, text(`Open Family Link on your own phone and block the other apps on ${it}. Then there is nowhere else to go, and you can lock, unlock and limit ${called()} from afar, like any app.`),
       text('If you lock in here too, set the time limits in this app. Android never pauses its home screen, and it shows no lock screen while an app is pinned, so a limit or a lock from Family Link may not arrive.'),
       text('If Family Link allows only approved websites, add “thearcadeshelf” there, without “.com”, and the websites of your kids. It watches over the pages in this app too.'),
       make('h3', '', 'Spare keys on your own phone'), make('ul', 'steps',
-        item('Block Arcade Shelf in Family Link:', `Android then ends the lock and closes the app. It does not do that while “Home button leads here” is on.`),
+        item(`Block ${called()} in Family Link:`, `Android then ends the lock and closes the app. It does not do that while “Home button leads here” is on.`),
         item(`Give ${it} a new screen lock from afar:`, `your child → Controls → Signed-in devices → ${it} → Lock screen settings. It opens this area if you have allowed that before, under “PIN”.`)),
       text('Try the one you count on once, while you still have your codes.'));
   }
@@ -477,7 +477,7 @@ window.shelfParents = kit => {
   function stop() {
     const w = shown = why(); if (!w) return null; const n = night(now());
     const [sign, title, more] = { shut: ['⏸', 'Paused', 'A parent has to turn it on again.'], bed: ['🌙', 'It is bedtime', n ? `The shelf opens again at ${clock(n.to)}.` : ''], limit: ['⏳', 'Time is up for today', 'The shelf opens again tomorrow.'] }[w];
-    return make('div', 'stop', make('div', 'sign', sign), make('h1', '', title), make('p', '', more), button('go', 'Ask a parent', () => open(() => w === 'shut' && !under() ? give0() : moreTime())));
+    return make('div', 'stop', make('div', 'sign', Object.assign(new Image(), { src: 'asleep.webp', alt: '' }), make('i', '', sign)), make('h1', '', title), make('p', '', more), button('go', 'Ask a parent', () => open(() => w === 'shut' && !under() ? give0() : moreTime())));
   }
 
   /** The settings as they were saved, by any version of the app. */

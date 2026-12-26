@@ -1,6 +1,7 @@
 // A little web for the tests of the search and the gate: a search engine, a few good sites, and some that the pretend services
 // (names.mjs) know as dangerous, for adults or as advertisements. All of them are on one port of this computer, and the services say so.
 import { createServer } from 'node:http';
+import { connect } from 'node:net';
 import { names } from './names.mjs';
 
 /** Who knows what: "a" is like Cloudflare, "b" like AdGuard, "c" like Quad9. The last three are the ones that the page "Safety check" tries. */
@@ -10,6 +11,8 @@ export const STAYS = { evil: 'This site is dangerous', sly: 'This site is danger
 
 /** The other search engines for kids, and where they may lead. What their pages say decides, if they do not take the computer of the test for a robot. */
 export const OTHERS = { DuckDuckGo: /^https:\/\/noai\.duckduckgo\.com\//, Google: /^https:\/\/www\.google\.com\//, Bing: /^https:\/\/www\.bing\.com\// };
+/** Does this computer itself reach such an engine, where the gate leads (SAFE in web.js)? One machine of GitHub in many gets no answer there. Then the app cannot get one either, and that is no fault of it. */
+export const answers = name => new Promise(done => { const s = connect({ host: { DuckDuckGo: 'safe.duckduckgo.com', Google: 'forcesafesearch.google.com', Bing: 'strict.bing.com' }[name], port: 443, timeout: 12000 }), over = yes => { s.destroy(); done(yes); }; s.on('connect', () => over(true)); s.on('timeout', () => over(false)); s.on('error', () => over(false)); });
 /** For such a page: is this a search, how safe is it, and what on it comes from an AI? */
 export const reads = `(()=>{const t=document.body?document.body.innerText:'',all=r=>[...new Set((t.match(r)||[]).map(x=>x.trim().toLowerCase()))].join(', ');return {robot:/unusual traffic|captcha|not a robot|are you human|solve the challenge|one last step/i.test(t)||/\\/sorry\\//.test(location.pathname),found:/volcan/i.test(t),safe:all(/safe ?search:? ?\\w+/gi),ai:all(/search assist|duck\\.ai|ai overview|ai mode|copilot( search)?/gi),leads:[...new Set([...document.querySelectorAll('a[href]')].filter(a=>/\\bAI\\b|copilot|duck\\.ai/i.test(a.innerText+' '+a.href)).map(a=>a.href.replace(/([?&]\\w+=[^&]{24})[^&]+/g,'$1…')))].slice(0,4),words:t.length}})()`;
 

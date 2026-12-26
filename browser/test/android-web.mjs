@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { tools } from './kid.mjs';
 import { pin, PIN, press as knob } from './sites.mjs';
-import { OTHERS, reads, signedIn, signIn, STAYS, TRAPS, world } from './world.mjs';
+import { answers, OTHERS, reads, signedIn, signIn, STAYS, TRAPS, world } from './world.mjs';
 
 export default async function web(phone) {
   const { Page, adb, sh, quiet, wait, until, shot, still, start, back, state, touch, keys } = phone, w = await world(), t = tools(phone), { run, when, sheet, kids, press, finger, mine, saved, open, again, parent } = t;
@@ -101,7 +101,9 @@ export default async function web(phone) {
   });
 
   // ---------- the real web ----------
-  const real = async (words, url) => { await away(); await search(words); enter(); game = await Page.at(url); await game.until('document.readyState==="complete"&&!!window.__shelfPlay', url, 60000); };
+  phone.recover = async () => { phone.gone(); await again().catch(() => {}); };      // no more pretend services, also after a step that failed
+  // The web engine lists a page under its new address before that is there. So the page itself has to say where it is, or a slow search is taken for the page before it.
+  const real = async (words, url) => { await away(); await search(words); enter(); game = await Page.at(url); await game.until(`${url.test ? `${url}.test(location.href)` : `location.href.startsWith(${JSON.stringify(url)})`}&&document.readyState==="complete"&&!!window.__shelfPlay`, String(url), 60000); };
   await step('the real services answer', async () => {
     await again(); await run(`shelf.on({ev:'pref',key:'fps',value:false})`); assert.equal(await run('typeof shelfTest'), 'undefined'); await until(() => /cloudflare/.test(JSON.stringify(saved().gate.ask)), 'the real rules'); await parent(); await finger('Safety check'); await sheet('Safety check'); await when('!/Trying it now/.test(document.querySelector("#sheet").innerText)', 'the answers', 40000); await still('safety-real');
     const marks = (await run('[...document.querySelectorAll("#sheet .check>b")].map(b=>b.textContent)')).slice(0, 3); assert.deepEqual(marks, ['✓', '✓', '✓'], await run('document.querySelector("#sheet").innerText')); await run('document.querySelector("#sheet").close()');
@@ -113,12 +115,16 @@ export default async function web(phone) {
   });
   await step('real websites, and what Google itself knows as dangerous', async () => {
     await real('spaceplace.nasa.gov', 'https://spaceplace.nasa.gov/'); await wait(3000); shot('nasa'); assert.match(await game.run('document.title'), /NASA/i); await game.run(`(location.href='http://example.com/',1)`); await on('https://example.com/', 'example.com, with https although nobody has typed that');
-    // An address that is built into every web engine for tests like this one. Without Google's services on the device it may do nothing.
-    const before = await game.run('location.href'); await game.send('Page.navigate', { url: 'chrome://safe-browsing/match?type=malware' }).catch(() => {}); await wait(4000); shot('safe-browsing'); const now = await state(game).catch(() => null), visible = await run('!document.hidden'); return `${before} → ${now ? now.says || 'nothing' : 'no page'}, ${visible ? 'the shelf: ' + (await run('document.querySelector("#sheet").innerText.slice(0,80)')) : 'the page'}`;
+    // An address that is built into every web engine for tests like this one, and a page of Google's own for the same. Without Google's services on the device they may do nothing. Where one was stopped, the page before it is still there.
+    const said = []; for (const url of ['chrome://safe-browsing/match?type=malware', 'https://testsafebrowsing.appspot.com/s/malware.html']) {
+      await game.send('Page.navigate', { url }).catch(() => {}); await wait(5000); shot('safe-browsing'); assert.equal(await run('document.hidden'), true, 'the page, and not the shelf');
+      const past = await game.send('Page.getNavigationHistory'), now = past.entries[past.currentIndex].url, words = (await state(game).catch(() => ({}))).says; if (now !== url) assert.equal(now, 'https://example.com/', 'the page before stays'); said.push(`${new URL(url).hostname}: ${now === url ? 'opened' : words || 'stopped'}`); if (words) await off();
+    }
+    return said.join(', ');
   });
   await step('the other search engines, made safe for kids', async () => {
     const all = []; for (const [name, site] of Object.entries(OTHERS)) {
-      await away(); await parent(); await finger('Websites and search'); await sheet('Websites and search'); await run(knob(name)); await until(() => saved().gate.ok.some(h => h.includes(name.toLowerCase())), 'the rules'); if (name === 'Google') await still('level-google'); await real('volcano', site); await until(async () => { const r = await game.run(reads); return r.found || r.robot; }, 'the results', 15000).catch(() => {}); await wait(1500); shot('kids-' + name.toLowerCase());
+      await away(); await parent(); await finger('Websites and search'); await sheet('Websites and search'); await run(knob(name)); await until(() => saved().gate.ok.some(h => h.includes(name.toLowerCase())), 'the rules'); if (name === 'Google') await still('level-google'); const at = await real('volcano', site).then(() => game.run('location.href')).catch(e => e.message); if (!site.test(at)) { shot('silent-' + name.toLowerCase()); if (await answers(name)) throw new Error(`${name} does not open: ${at}`); all.push(`${name} does not answer this computer`); continue; } await until(async () => { const r = await game.run(reads); return r.found || r.robot; }, 'the results', 15000).catch(() => {}); await wait(1500); shot('kids-' + name.toLowerCase());
       const r = await game.run(reads); all.push(`${name}: ${JSON.stringify(r)}`); if (r.robot || !r.found) continue; if (name === 'DuckDuckGo') { assert.doesNotMatch(r.safe, /moderate|off/, all.at(-1)); assert.doesNotMatch(r.ai, /assist/, all.at(-1)); await game.run(`(location.href='https://duck.ai/',1)`); await says('AI chats are closed'); await off(); }
       const chat = { DuckDuckGo: '/?q=volcano&ia=chat', Google: '/search?q=volcano&udm=50', Bing: '/copilotsearch?q=volcano' }[name]; await game.run(`(window.before=1,location.href='${chat}',1)`); const where = await game.until(`!window.before&&document.readyState!=='loading'&&!!window.__shelfPlay&&location.href`, 'the chat', 30000);
       if (name === 'Google' && !where.includes('udm=50')) { all.push('Google has no chat for this browser, and leads to ' + where); continue; }
@@ -128,8 +134,8 @@ export default async function web(phone) {
   });
   await step('without kid mode only what is dangerous is closed', async () => {
     await again(); await parent(); await finger('Kid mode'); await kids(false); await until(() => saved().gate.reach === 3, 'the rules'); await run('document.querySelector("#sheet").close()'); await search('malware.testcategory.com'); enter(); await sheet('This site is dangerous'); await still('parent-dangerous'); await run(knob('OK'));
-    await real('pages in the web', 'https://duckduckgo.com/'); await wait(3000); shot('duck');
-    await real('example.com', 'https://example.com/'); await game.run(TRAPS); await touch(q('robot'), 'the button for robots', game); await wait(2000); const got = await game.run('got'); assert.ok(got.length > 1 && !got.includes('paste') && !got.includes('read'), 'nobody has allowed it to look at the clipboard: ' + got); return got.join(', ');
+    let silent = ''; try { await real('pages in the web', 'https://duckduckgo.com/'); await wait(3000); shot('duck'); } catch (e) { if (await answers('DuckDuckGo')) throw e; silent = 'DuckDuckGo does not answer this computer. '; }
+    await real('example.com', 'https://example.com/'); await game.run(TRAPS); await touch(q('robot'), 'the button for robots', game); await wait(2000); const got = await game.run('got'); assert.ok(got.length > 1 && !got.includes('paste') && !got.includes('read'), 'nobody has allowed it to look at the clipboard: ' + got); return silent + got.join(', ');
   });
   w.close();
 }
