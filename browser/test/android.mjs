@@ -28,9 +28,10 @@ async function still(name) {
 const paint = (colour, see) => lib.run(`new Promise(done=>{for(const e of [document.body,document.querySelector('dialog[open]')])if(e)e.style.backgroundColor='${colour}';for(const e of document.querySelectorAll('svg'))e.style.visibility='${see}';let n=4;const next=()=>n--?requestAnimationFrame(next):done();next()})`);
 async function compare(now) {
   await paint('#345', 'hidden'); await paint('', 'hidden'); const plain = await steady(), [a, b] = [now, plain].map(p => pixels(Buffer.from(p, 'latin1')));
-  const [size, high, drawings] = await lib.run('[devicePixelRatio,innerHeight,[...document.querySelectorAll("svg")].map(e=>e.getBoundingClientRect()).filter(r=>r.width).map(r=>[r.left,r.top,r.right,r.bottom])]'); await paint('', '');
-  const top = Math.max(0, a.height - Math.round(high * size));                 // above the page the phone has a bar of its own
-  return { plain, ...differ(a, b, top, drawings.map(d => d.map((v, i) => v * size + (i % 2 ? top : 0) + (i < 2 ? -3 : 3)))) };
+  const [size, wide, high, drawings] = await lib.run('[devicePixelRatio,innerWidth,innerHeight,[...document.querySelectorAll("svg")].map(e=>e.getBoundingClientRect()).filter(r=>r.width).map(r=>[r.left,r.top,r.right,r.bottom])]'); await paint('', '');
+  // What the page does not fill belongs to the phone, with bars and a clock. It can be on any side, so a drawing is somewhere in a box that is bigger by that.
+  const rest = [a.width - wide * size, a.height - high * size].map(v => Math.max(0, Math.round(v)));
+  return { plain, ...differ(a, b, rest[1], drawings.map(d => d.map((v, i) => v * size + (i < 2 ? -3 : 3 + rest[i % 2])))) };
 }
 
 // ---------- the pages inside the app, through Chrome's own developer connection ----------
