@@ -477,7 +477,7 @@ window.shelfParents = kit => {
   function stop() {
     const w = shown = why(); if (!w) return null; const n = night(now());
     const [sign, title, more] = { shut: ['⏸', 'Paused', 'A parent has to turn it on again.'], bed: ['🌙', 'It is bedtime', n ? `The shelf opens again at ${clock(n.to)}.` : ''], limit: ['⏳', 'Time is up for today', 'The shelf opens again tomorrow.'] }[w];
-    return make('div', 'stop', make('div', 'sign', document.querySelector('.mark svg').cloneNode(true), make('i', '', sign)), make('h1', '', title), make('p', '', more), button('go', 'Ask a parent', () => open(() => w === 'shut' && !under() ? give0() : moreTime())));
+    return make('div', 'stop', make('div', 'sign', Object.assign(new Image(), { src: 'asleep.webp', alt: '' }), make('i', '', sign)), make('h1', '', title), make('p', '', more), button('go', 'Ask a parent', () => open(() => w === 'shut' && !under() ? give0() : moreTime())));
   }
 
   /** The settings as they were saved, by any version of the app. */

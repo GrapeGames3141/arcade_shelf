@@ -1,8 +1,8 @@
-// Makes every icon of the apps from the one drawing in ../shelf/shelf.html. After a change there:   node browser/icon/make.mjs
+// Makes every icon of the apps, and the two pictures on the shelf, from the one drawing in gator.svg. After a change there:   node browser/icon/make.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
 import { chromium } from '../test/shell.mjs';
-const at = path => new URL(path, import.meta.url), html = readFileSync(at('../shelf/shelf.html'), 'utf8'), [, drawing] = html.match(/<svg id="parts"[^>]*>([\s\S]*?)<\/svg>/);
+const at = path => new URL(path, import.meta.url), drawing = readFileSync(at('gator.svg'), 'utf8');
 const parts = [...drawing.matchAll(/<(path|circle) (?:data-is="(\w+)" )?([^>]*)\/>/g)].map(([, kind, name, rest]) => ({ kind, name, ...Object.fromEntries([...rest.matchAll(/([\w-]+)="([^"]*)"/g)].map(m => [m[1], m[2]])) })).filter(p => p.name), part = name => parts.find(p => p.name === name);
 // The colours of its skin: from where to where, and from which to which
 const shade = drawing.match(/<linearGradient[^>]*x1="(\d+)" y1="(\d+)" x2="(\d+)" y2="(\d+)"><stop stop-color="(#\w+)"\/><stop offset="1" stop-color="(#\w+)"\/>/).slice(1).map(v => v[0] === '#' ? v : Number(v));
@@ -26,6 +26,14 @@ writeFileSync(android('drawable/icon_one.xml'), vector([...rest.map(p => path({ 
 
 // ---------- pictures ----------
 const browser = await chromium.launch(), page = await browser.newPage();
+/** A drawing as plain pixels (red, green, blue, cover), or as a file for a web page. */
+const paint = async (svg, size, file = false) => Buffer.from(await page.evaluate(async ([svg, size, file]) => {
+  const i = new Image(); i.src = 'data:image/svg+xml,' + encodeURIComponent(svg); await i.decode(); const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); x.drawImage(i, 0, 0, size, size);
+  if (file) return c.toDataURL('image/webp', .85).split(',')[1];
+  const dots = x.getImageData(0, 0, size, size).data; let text = ''; for (let n = 0; n < dots.length; n += 9999) text += String.fromCharCode(...dots.subarray(n, n + 9999)); return btoa(text);
+}, [svg, size, file]), 'base64');
+// The shelf: awake in its logo, asleep when nobody may play. As drawings, Android's web engine did not get along with their big curves: it left old parts of the page standing around them.
+for (const [name, size, other] of [['gator', 102, 'asleep'], ['asleep', 450, 'awake']]) writeFileSync(at(`../shelf/${name}.webp`), await paint(drawing.replace('<svg ', `<svg width="${size}" height="${size}" `).replace(`class="${other}"`, 'display="none"'), size, true));
 /** A gradient out of plain stripes, too fine to see. Chromium's own ones have noise in them, and such a PNG is ten times as big. */
 const stripes = ([x, y, x2, y2, a, b]) => {
   const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), [from, to] = [rgb(a), rgb(b)], n = Math.ceil(Math.max(...from.map((v, i) => Math.abs(v - to[i]))) / 2), [dx, dy] = [x2 - x, y2 - y]; let all = '';
@@ -37,10 +45,7 @@ const picture = async (size, { room = 0, round = .23, big = .78, small = false }
   const side = 100 - 2 * room, skin = part('body'), tag = p => `<path fill="${p.fill}" d="${line(p)}"${p.stroke ? ` stroke="${p.stroke}" stroke-width="${p['stroke-width']}" stroke-linejoin="round" stroke-linecap="round"` : ''}/>`;
   const inside = parts.filter(p => !small || !['tongue', 'light', 'nose', 'smile'].includes(p.name)).map(p => p === skin ? `<g mask="url(#body)">${stripes(shade)}</g>` : tag(p)).join('');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 100 100"><mask id="tile"><rect x="${room}" y="${room}" width="${side}" height="${side}" rx="${side * round}" fill="#fff"/></mask><mask id="body"><path fill="#fff" d="${skin.d}"/></mask><g mask="url(#tile)">${stripes([room, room, 100 - room, 100 - room, '#e6ff8a', '#b9dc45'])}</g><g transform="translate(50 50) scale(${side * big / 100}) translate(-49.5 -49.5)">${inside}</g></svg>`;
-  return Buffer.from(await page.evaluate(async ([svg, size]) => {
-    const i = new Image(); i.src = 'data:image/svg+xml,' + encodeURIComponent(svg); await i.decode(); const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); x.drawImage(i, 0, 0, size, size);
-    const dots = x.getImageData(0, 0, size, size).data; let text = ''; for (let n = 0; n < dots.length; n += 9999) text += String.fromCharCode(...dots.subarray(n, n + 9999)); return btoa(text);
-  }, [svg, size]), 'base64');
+  return paint(svg, size);
 };
 const png = async (size, o) => {
   const raw = await picture(size, o), wide = size * 4, rows = [], chunk = (name, data) => { const b = Buffer.concat([Buffer.from(name), data]), head = Buffer.alloc(4), end = Buffer.alloc(4); head.writeUInt32BE(data.length); end.writeUInt32BE(crc32(b)); return Buffer.concat([head, b, end]); };

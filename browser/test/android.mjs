@@ -11,16 +11,18 @@ const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', stdio: ['ignore
 const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, what, ms = 20000) => { const end = Date.now() + ms; let look = Date.now() + 3000; for (let last; ;) { try { last = await f(); if (last) return last; } catch (e) { last = e.message; } if (Date.now() > end) throw new Error(`waited for ${what} (${String(last).slice(0, 200)})`); if (Date.now() > look) { calm(); look = Date.now() + 3000; } await wait(200); } };
 mkdirSync('shots', { recursive: true });
 let shots = 0; const grab = () => quiet(() => execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 }).toString('latin1')), shot = (name, picture = grab()) => { const file = `shots/${String(++shots).padStart(2, '0')}-${name}.png`; quiet(() => writeFileSync(file, picture, 'latin1')); return file; };
-// The library, once the phone really shows what the page has drawn. Without a graphics card that can take seconds.
 const steady = async () => { let now = grab(); for (let i = 0, before; i < 6 && now !== before; i++) { await wait(400); before = now; now = grab(); } return now; };
+/**
+ * The library, once the phone really shows what the page has drawn. Without a graphics card that can take seconds.
+ * Painted anew, the page has to look the same: a web engine can leave old parts standing (the header twice, words cut off), and no script
+ * notices. Above the page the phone has a bar of its own. A word that passes by, of the app or of Android, may end before that, and the time that is left may change.
+ */
 async function still(name) {
   await lib.until('[...document.images].every(i=>i.complete||!i.offsetParent||i.getBoundingClientRect().top>innerHeight)', 'the pictures in view'); await lib.run('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
-  const now = await steady(); shot(name, now); return now;
-}
-/** Nothing old may stay on the screen: painted anew, the same page has to look the same. Above the page the phone has a bar of its own. */
-async function whole(name) {
-  const now = await still(name), anew = await fresh(), { count, box } = await changed(now, anew);
-  if (count > 200) { shot(name + '-anew', anew); throw new Error(`the screen shows old parts: ${count} pixels between ${box.slice(0, 2)} and ${box.slice(2)}`); }
+  let now = await steady(); shot(name, now); const passing = async () => await lib.run('!document.querySelector("#toast").hidden') || / Toast\}/.test(quiet(() => sh('dumpsys window windows'))), words = () => lib.run('document.body.innerText');
+  if (await passing()) { await until(async () => !await passing(), 'the end of a word that passes by'); now = await steady(); }
+  const said = await words(), anew = await fresh(), { count, box } = await changed(now, anew); if (count < 200 || said !== await words() || await passing()) return;
+  shot(name + '-anew', anew); throw new Error(`“${name}” shows old parts: ${count} pixels between ${box.slice(0, 2)} and ${box.slice(2)}`);
 }
 const paint = colour => lib.run(`new Promise(done=>{for(const e of [document.body,document.querySelector('dialog[open]')])if(e)e.style.backgroundColor='${colour}';let n=4;const next=()=>n--?requestAnimationFrame(next):done();next()})`);
 const fresh = async () => { await paint('#345'); await paint(''); return steady(); }, changed = async (one, two) => { const [a, b] = [one, two].map(p => Buffer.from(p, 'latin1')); return differ(a, b, Math.max(0, pixels(a).height - Math.round(await lib.run('innerHeight*devicePixelRatio')))); };
@@ -137,7 +139,7 @@ const done = () => {
 };
 if (kid) {
   const { default: round } = await import(`./android-${every}.mjs`);
-  await round({ ID, APP, API, apk, Page, adb, root, sh, quiet, wait, until, shot, still, whole, steady, fresh, changed, start, stop, back, state, button, tap, front, calm, step, stands, keys, veiled, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get nagged() { return nagged; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
+  await round({ ID, APP, API, apk, Page, adb, root, sh, quiet, wait, until, shot, still, steady, fresh, changed, share, start, stop, back, state, button, tap, front, calm, step, stands, keys, veiled, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get nagged() { return nagged; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
 }
 start();
 if (API < 33) {          // the web engine of an old emulator image never gets updates

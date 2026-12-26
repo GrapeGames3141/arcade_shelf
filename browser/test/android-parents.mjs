@@ -76,7 +76,7 @@ export default async function parents(phone) {
   // ---------- the time ----------
   const change = how => { const s = saved(), here = join(tmpdir(), 'state.json'); how(s); writeFileSync(here, JSON.stringify(s)); adb('push', here, '/data/local/tmp/state.json'); sh(`cat /data/local/tmp/state.json > ${file}`); };
   await step('the time is up in the middle of a website', async () => {
-    stop(); await wait(500); const day = sh('date +%Y-%m-%d'); change(s => { Object.assign(s.kid.time, { week: 15, end: 15 }); s.kid.log = { [day]: { 'site:localhost': 15 * 60 - 45 } }; s.kid.today.day = '2026-01-01'; });
+    stop(); await wait(500); const day = sh('date +%Y-%m-%d'); change(s => { Object.assign(s.kid.time, { week: 15, end: 15 }); s.kid.log = { [day]: { 'site:localhost': 15 * 60 - 55 } }; s.kid.today.day = '2026-01-01'; });
     start(); await open(); await until(() => !saved().kid.hosts.includes('127.0.0.1'), 'the end of “only today”'); assert.match(await run('document.querySelector("#left").innerText'), /^1 min left/); await still('one-minute'); await press('document.querySelector("[data-c=site] .card")'); game = await Page.at(site.good); await on('one'); const t = Date.now();
     await when('/Time is up for today/.test(document.body.innerText)&&!document.hidden', 'the end', 90000); const s = Math.round((Date.now() - t) / 1000); await still('time-up'); assert.equal(await run('document.querySelectorAll(".card").length'), 0);
     start('-a play --es id popquiz'); await wait(1000); assert.equal(await run('document.hidden'), false, 'no game starts now');
