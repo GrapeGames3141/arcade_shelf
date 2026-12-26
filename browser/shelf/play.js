@@ -9,14 +9,15 @@
  *   - on a computer: F10, or holding Escape, for the menu, and F11 for the full screen
  *   - on Android: saving pictures, sharing and turning the screen, which its web view cannot do alone
  *   - on websites: a button for the menu, with "Back one page", and the word why a page does not open
- *   - on websites that no parent has allowed: kids type no passwords, phone numbers or addresses there
+ *   - on websites that no parent has allowed: kids type no passwords or addresses there, and such a site gets no files and not
+ *     the clipboard
  *
  * The app talks to it through window.__shelfPlay and sets window.__shelfCfg just before this file:
  *   {name, kind:'android'|'desktop', sharp:'auto'|'sharp'|'fast', fps:bool, keys:[...], move:0..3, pad:bool, kids:bool,
  *    hz:highest screen speed, rate:chosen screen speed, tip:bool, own:bool, swipe:bool (Android: gestures, no buttons),
  *    only:[hosts whose pages may open, if that is not up to the gate alone], known:[hosts that parents allow],
  *    words:{why: [title, text]} (web.js), site:the first page of a website, look:bool (its name and icon are still wanted),
- *    search:bool (it began with a search, or with an address that somebody typed)}
+ *    search:bool (it began with a search, or with an address that somebody typed), chats:[patterns of addresses (web.js)]}
  */
 (() => {
   'use strict';
@@ -25,9 +26,11 @@
   try { delete window.__shelfCfg; } catch (_) { /* not important */ }
 
   // ---------- kids on websites ----------
-  // A video call or a chat of this kind would go around the gate.
+  // A video call or a chat of this kind would go around the gate. And no website needs to see the screen, or a whole folder.
   if (cfg.kids && !cfg.own) {
-    const quiet = w => { for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel']) try { delete w[name]; } catch (_) { /* none, or one from another site, where this file runs as well */ } return w; };
+    const quiet = w => {
+      try { for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'showOpenFilePicker', 'showSaveFilePicker', 'showDirectoryPicker']) delete w[name]; if (w.MediaDevices) delete w.MediaDevices.prototype.getDisplayMedia; } catch (_) { /* none, or one from another site, where this file runs as well */ } return w;
+    };
     quiet(window);
     // This file does not run in an empty part, but the page around it can reach into that.
     for (const kind of [HTMLIFrameElement, HTMLObjectElement]) for (const [name, view] of [['contentWindow', w => w], ['contentDocument', d => d && d.defaultView]]) {
@@ -38,14 +41,23 @@
   /** Is this a field for a password, or for something that tells who and where they are? */
   const secret = f => !!f && !!f.matches && f.matches('input,textarea') && (/^(password|email|tel)$/.test(f.type) || /\b(cc-|email|tel|password|street|address|postal|bday)/.test(f.getAttribute('autocomplete') || '')
     || /pass(word|wd|code|phrase)|e-?mail|phone|card.?(num|no\b)|\bcv[vc]\b|street|postal|zip.?code/i.test([f.name, f.id, f.placeholder, f.getAttribute('aria-label')].join(' ')));
-  /** Such fields take nothing on a page that no parent has allowed. "say" tells it, if somebody has touched one. */
+  /** Such fields take nothing on a page that no parent has allowed, and it gets no files and not the clipboard. "say" tells it, if somebody has touched something like that. */
   function guard(say) {
     if (!cfg.kids || cfg.own || !cfg.known) return; const tops = location.ancestorOrigins, top = window.top === window.self ? location.hostname : tops && tops.length ? new URL(tops[tops.length - 1]).hostname : '';
     if (listed(cfg.known, top || location.hostname)) return;
+    const touched = () => { if (!navigator.userActivation || navigator.userActivation.isActive) say(); }, no = e => { e.preventDefault(); e.stopImmediatePropagation(); };
     for (const type of ['focus', 'beforeinput', 'input', 'paste', 'drop']) window.addEventListener(type, e => {
       const f = e.composedPath()[0]; if (!secret(f)) return; e.stopImmediatePropagation(); if (type !== 'focus') { e.preventDefault(); f.value = ''; }
-      f.blur(); if (type === 'focus' && (!navigator.userActivation || navigator.userActivation.isActive)) say();
+      f.blur(); if (type === 'focus') touched();
     }, true);
+    // The pictures and files of the family stay where they are.
+    const picks = f => !!f && !!f.matches && f.matches('input[type=file]'), around = (kind, name) => { const own = kind.prototype[name]; if (own) kind.prototype[name] = function () { if (picks(this)) touched(); else return own.call(this); }; };
+    window.addEventListener('click', e => { if (picks(e.composedPath()[0])) { no(e); touched(); } }, true); around(HTMLElement, 'click'); around(HTMLInputElement, 'showPicker');
+    for (const type of ['dragover', 'drop']) window.addEventListener(type, e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) no(e); }, true);
+    // Some pages put a command into the clipboard, and then they tell people to paste and run it. What somebody copies here is what they see, and a page cannot look at it.
+    for (const type of ['copy', 'cut']) window.addEventListener(type, e => e.stopImmediatePropagation(), true);
+    if (window.Clipboard) for (const name of ['read', 'readText', 'write', 'writeText']) Clipboard.prototype[name] = () => Promise.reject(new DOMException('Not on this page.', 'NotAllowedError'));
+    const does = Document.prototype.execCommand; Document.prototype.execCommand = function (what, ...more) { return !/^(copy|cut|paste)$/i.test(what) && does.call(this, what, ...more); };
   }
 
   // ---------- parts of a page (frames) ----------
@@ -301,7 +313,7 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
     if (open || !document.documentElement || now() - left < 4000 || !chats.some(c => c.test(location.href))) return;
     say(...cfg.words.chat); Object.assign(notice, { full: true, then() { left = now(); if (history.length > 1) history.back(); else leave(); } }); draw();
   }
-  const hold = () => say('Keep that to yourself', `Passwords, phone numbers and addresses are secret. ${short(location.hostname)} gets them only if a parent allows it.`, toParent('Ask a parent', { here: true }));
+  const hold = () => say('Keep that to yourself', `Passwords, addresses and your own pictures are secret. ${short(location.hostname)} gets them only if a parent allows it.`, toParent('Ask a parent', { here: true }));
   const act = i => { const item = items[i]; if (!item) return; pick = i; item.go(); if (open) draw(); };
   function tip(text, ms = 3200) { layer(); el.tip.textContent = text; el.tip.style.opacity = 1; el.tip.hidden = false; front(); setT(() => { el.tip.style.opacity = 0; setT(() => { el.tip.hidden = true; }, 450); }, ms); }
   let meterTimer = 0;

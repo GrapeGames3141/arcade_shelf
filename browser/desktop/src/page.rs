@@ -17,6 +17,8 @@ pub struct Visit {
     pub door: u16, // of the gate
     pub gate: Arc<Gate>,
     pub out: EventLoopProxy<Say>,
+    #[cfg_attr(target_os = "linux", allow(dead_code))] // there it is another folder (main.rs)
+    pub apart: bool, // it keeps what it saves in another place than the pages of the kids
 }
 
 impl Visit {
@@ -117,7 +119,7 @@ mod system {
         rc::Rc,
         thread,
     };
-    use webview2_com::{Microsoft::Web::WebView2::Win32::*, NavigationCompletedEventHandler, NavigationStartingEventHandler, WebResourceRequestedEventHandler, take_pwstr};
+    use webview2_com::{LaunchingExternalUriSchemeEventHandler, Microsoft::Web::WebView2::Win32::*, NavigationCompletedEventHandler, NavigationStartingEventHandler, WebResourceRequestedEventHandler, take_pwstr};
     use windows::{
         Win32::UI::Shell::SHCreateMemStream,
         core::{BOOL, Interface, PWSTR, Result, w},
@@ -131,7 +133,7 @@ mod system {
     /// The same as for the games (builder in main.rs), but with the gate and with Microsoft's own warnings. Even this computer itself is
     /// reached only through the gate, and nothing goes around it.
     pub fn prepare<'a>(b: WebViewBuilder<'a>, visit: &Visit) -> WebViewBuilder<'a> {
-        b.with_profile_name("web").with_additional_browser_args(format!(
+        b.with_profile_name(if visit.apart { "parents" } else { "web" }).with_additional_browser_args(format!(
             "--disable-features=msWebOOUI,msPdfOOUI --autoplay-policy=no-user-gesture-required --force_high_performance_gpu \
              --proxy-server=http://127.0.0.1:{} --proxy-bypass-list=<-loopback> --force-webrtc-ip-handling-policy=disable_non_proxied_udp",
             visit.door
@@ -267,6 +269,15 @@ mod system {
                 Ok(view) => view.AddWebResourceRequestedFilterWithRequestSourceKinds(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL)?,
                 Err(_) => view.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT)?,
             }
+            // A page as a whole gets no further than "starts". But a part of one could ask to start another program.
+            if let Ok(view) = view.cast::<ICoreWebView2_18>() {
+                let no = LaunchingExternalUriSchemeEventHandler::create(Box::new(|_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    crate::log(&format!("no program for {}", text(|t| args.Uri(t))?));
+                    args.SetCancel(true)
+                }));
+                view.add_LaunchingExternalUriScheme(&no, &mut token)?;
+            }
             view.add_WebResourceRequested(&asks, &mut token)?;
             view.add_NavigationStarting(&starts, &mut token)?;
             view.add_NavigationCompleted(&ends, &mut token)
@@ -311,7 +322,7 @@ mod system {
     /// https is called again with it: a Mac would not even tell the gate which of the two it is.
     pub fn prepare<'a>(b: WebViewBuilder<'a>, visit: &Visit) -> WebViewBuilder<'a> {
         let v = visit.clone();
-        let b = b.with_data_store_identifier(*b"arcade-shelf-web").with_navigation_handler(move |url| {
+        let b = b.with_data_store_identifier(if visit.apart { *b"arcade-shelf-own" } else { *b"arcade-shelf-web" }).with_navigation_handler(move |url| {
             let fine = v.may(&url);
             match v.gate.secure(&url, &host(&url)).filter(|_| fine) {
                 Some(url) => v.say(Say::Go(v.number, url)),

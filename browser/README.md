@@ -57,6 +57,8 @@ A website that parents allow is a page, not a game: there the back key goes back
 
 The search box on the shelf finds games, and one line under it searches the web. The app has no search engine of its own, it opens one that exists (`ENGINES` in `shelf/web.js`): Kiddle for kids, DuckDuckGo for everybody else, and both can have Google or Bing instead. An address typed into the box opens at once.
 
+Kids get DuckDuckGo at its address without AI (`noai.duckduckgo.com`), and Google with its plain list of results (`udm=14`). The chats that these engines have at the address of the search itself (`CHATS`) are out of sight for the gate, so in kid mode the play layer puts a wall in front of them. Google and Bing have no lock against answers written by AI above the results, and the parents area says so.
+
 In kid mode, parents choose how much of the web is open (`lib.kid.reach`):
 
 | `reach` | What kids can open |
@@ -122,7 +124,7 @@ Say it that way to parents: it keeps most of it away, not all. AdGuard's terms f
 | System | The way to the gate | Whole pages | Parts of a page (frames) |
 | --- | --- | --- | --- |
 | Android | `ProxyController`, as long as a website is open | `shouldOverrideUrlLoading` (links, scripts, redirects), `shouldInterceptRequest` (sent forms), `onPageStarted` (whatever is left) | not fetched, an empty page takes their place |
-| Windows | An engine of its own (folder `web-other`), started with `--proxy-server` | `NavigationStarting`, `WebResourceRequested` | the same |
+| Windows | An engine of its own (folder `web-other`), started with `--proxy-server` | `NavigationStarting`, `WebResourceRequested` | the same, and `LaunchingExternalUriScheme`: no part starts another program |
 | Mac | A data store of its own with `proxyConfigurations`, from macOS 14 on | the navigation handler | the gate refuses the connection, and the page around it puts an empty one there |
 | Linux | The network settings of WebKitGTK | the answer of the site, because only there WebKit tells a whole page from a part | the same |
 
@@ -132,7 +134,11 @@ A web engine that cannot be led through a proxy (macOS 13 and older, or a WebVie
 
 ### What else a website cannot do
 
-No website can open windows or other apps, or use the camera, the microphone or the location. Files can be saved only on a computer, and not in kid mode. There the play layer also takes away what could go around the gate (WebRTC), and keeps fields for passwords, phone numbers, addresses and cards empty on every site that is not on the parents' list. On Android a page gets no more message windows after the third, because scams use them to hold people. With Google Play, Google Safe Browsing looks at the pages there as well, on Windows Microsoft SmartScreen.
+No website can open windows or other apps, use the camera, the microphone or the location, or read the clipboard. Files can be saved only on a computer, and not in kid mode. There the play layer also takes away what could go around the gate (WebRTC). A site that is not on the parents' list gets even less from kids: fields for passwords, phone numbers, addresses and cards stay empty, it cannot ask for a file or a photo, and it can put nothing into the clipboard, because some pages put a command there and tell people to run it.
+
+What a parent opens with the search while kid mode is off has a memory of its own (`apart`), so kids are never signed in to the accounts of their parents. Android needs a web engine with several profiles for that (`apart` in its `state`); the page "Safety check" says so if it is too old. A game from another site that somebody has added has one memory for all.
+
+On Android a page gets no more message windows after the third, because scams use them to hold people. With Google Play, Google Safe Browsing looks at the pages there as well, on Windows Microsoft SmartScreen.
 
 ## Parental controls
 
@@ -215,7 +221,7 @@ Library to app:
 | `get {id, v, z}`, `drop {id}` | Fetch or remove a pack |
 | `keep {url}` | Fetch and keep a file from another site |
 | `play {id, v, p, cs, name, fresh, cfg}` | Start a game of the shelf, or go on with it unless `fresh` |
-| `open {id, url, name, fresh, to, cfg}` | The same for a game or website from another site, `web` for the search. `to`: go to this address, even if another page of it is open. `cfg` has `only` in kid mode if only these hosts may open, `known` (the parents' list), `words` for pages that stay closed, and `site` for a website (its first page) |
+| `open {id, url, name, fresh, to, apart, cfg}` | The same for a game or website from another site, `web` for the search. `to`: go to this address, even if another page of it is open. `apart`: with the memory of the parents. `cfg` has `only` in kid mode if only these hosts may open, `known` (the parents' list), `words` for pages that stay closed, `chats` (addresses of AI chats inside a search), and `site` for a website (its first page) |
 | `check {url, ask}` | What do these services say about a site? For a parent, before allowing it (`gate`) |
 | `safety` | How safe is this device? For the page "Safety check" (`gate`) |
 | `link {url}` | Open an address in the normal browser |
@@ -231,7 +237,7 @@ App to library:
 
 | `ev` | Meaning |
 | --- | --- |
-| `state {kind, ver, code, needs, engine, hz, app, pins, guard, gate, have, lib, live}` | Everything the screen needs at the start. `guard`: 1 if this app can hold websites and times, 2 if it also has a number pad of its own and can hold the volume. `gate`: 1 if pages from other sites go through the gate, 0 if the web engine cannot do that, missing in an older app. The shelf offers only what the app can do |
+| `state {kind, ver, code, needs, engine, hz, app, pins, guard, gate, apart, have, lib, live}` | Everything the screen needs at the start. `guard`: 1 if this app can hold websites and times, 2 if it also has a number pad of its own and can hold the volume. `gate`: 1 if pages from other sites go through the gate, 0 if the web engine cannot do that, missing in an older app. `apart`: 1 if the visits of parents can have a memory of their own. The shelf offers only what the app can do |
 | `part {id, n}`, `got {id, v}`, `miss {id, v, why}` | A download: bytes so far, done, or failed (`net`, `gone`, `space`, `bad`) |
 | `dropped {id}`, `kept {url, text}` | Answers to `drop` and `keep` |
 | `back {id, live, why}` | A game was left. `live`: it sleeps and can go on. `why`: `crash` or `web` if it failed |
@@ -292,6 +298,7 @@ Every pack counts as one request to the site's Pages Function (`tools/game-guard
 ## Limits
 
 - No check knows every dangerous site or every site for adults, and none looks at the words or pictures of a page. Level 0 is the only one that shows nothing new to a child.
+- Google and Bing can show answers written by AI above what they have found, and nobody can switch that off from outside. Kiddle and DuckDuckGo do not have this problem here.
 - The gate protects what is open in this app, not other apps or browsers on the device. For those, parents can set a private DNS in Android; the page "Safety check" says how.
 - Saved games live in the app. They do not move over from a normal browser, or between devices.
 - Online games on Mac and Linux need the address `shelf://thearcadeshelf.com` in `services/arcade-relay`, published with the workflow "Deploy Arcade Relay".

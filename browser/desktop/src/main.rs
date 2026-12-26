@@ -77,6 +77,7 @@ struct Game {
     name: String,
     number: u32,
     own: bool,
+    apart: bool, // a parent opened it with the search, and it remembers nothing for the kids
     shown: bool,
     begun: bool,     // a page of it is there
     only: String,    // the sites that were allowed when it was opened
@@ -359,7 +360,7 @@ impl App {
         let e = json!({
             "ev": "state", "kind": "desktop", "ver": env!("CARGO_PKG_VERSION"), "code": CODE, "needs": store::NEEDS, "engine": engine, "hz": 60,
             "app": store.screens(), "have": *store.have.lock().unwrap(), "lib": store.state("state.json"), "live": self.game.as_ref().map(|g| &g.id),
-            "guard": 1, "gate": u8::from(page::possible()),
+            "guard": 1, "gate": u8::from(page::possible()), "apart": u8::from(page::possible()),
         });
         self.tell(&e);
         self.ready = true;
@@ -455,7 +456,7 @@ impl App {
 
     fn play(&mut self, mut m: Value, own: bool) {
         let (id, mut then) = (m["id"].as_str().unwrap_or("").to_owned(), String::new());
-        if let Some(g) = self.game.as_ref().filter(|g| g.id == id && m["fresh"] != true) {
+        if let Some(g) = self.game.as_ref().filter(|g| g.id == id && g.apart == (m["apart"] == true) && m["fresh"] != true) {
             let (here, url, to) = (g.view.web.url().unwrap_or_default(), m["url"].as_str().unwrap_or("").to_owned(), m["to"] == true);
             let stays = own || self.closed(&here).is_empty();
             let next = to && stays && url == g.blocked; // the page that this one wanted, and a parent has just allowed it
@@ -498,7 +499,7 @@ impl App {
         match result {
             Ok(view) => {
                 let (name, only, site) = (m["name"].as_str().unwrap_or("").into(), only(&m["cfg"]), m["cfg"]["site"].clone());
-                self.game = Some(Game { id, name, number: self.count, own, shown: false, begun: false, only, site, then, blocked: String::new(), title: String::new(), late: String::new(), view });
+                self.game = Some(Game { id, name, number: self.count, own, apart: m["apart"] == true, shown: false, begun: false, only, site, then, blocked: String::new(), title: String::new(), late: String::new(), view });
                 self.show();
             }
             Err(_) => self.tell(&json!({ "ev": "back", "id": id, "live": false, "why": "web" })),
@@ -516,7 +517,8 @@ impl App {
     fn start(&self, m: &Value, pack: Option<Arc<Pack>>) -> Result<View, String> {
         let (number, say, store, own) = (self.count, self.say.clone(), self.store.clone(), pack.is_some());
         let layer = format!("self.__shelfCfg={};\n{}", m["cfg"], String::from_utf8_lossy(&store.screen("play.js").unwrap_or_default()));
-        let mut context = WebContext::new(Some(self.dir.join(if own { "web" } else { "web-other" })));
+        let apart = m["apart"] == true;
+        let mut context = WebContext::new(Some(self.dir.join(if own { "web" } else if apart && !cfg!(windows) { "web-parents" } else { "web-other" })));
         // On pages from other sites it runs in their parts too: there it stops those that parents have not allowed.
         let mut b = builder(&mut context).with_initialization_script_for_main_only(layer, own);
         let heard = say.clone();
@@ -551,10 +553,16 @@ impl App {
             format!("{}{}", if cfg!(windows) { SITE } else { "shelf://thearcadeshelf.com/" }, m["p"].as_str().unwrap_or(""))
         } else {
             let url = m["url"].as_str().filter(|u| web_address(u)).ok_or("not an address")?.to_owned();
-            let v = Visit { number, door: self.gate.port().map_err(|e| e.to_string())?, gate: self.gate.clone(), out: say.clone() };
+            let v = Visit { number, door: self.gate.port().map_err(|e| e.to_string())?, gate: self.gate.clone(), out: say.clone(), apart };
             let (gate, site) = (self.gate.clone(), host(&url));
             thread::spawn(move || gate.decide(&site)); // the page waits for this anyway
             b = page::prepare(b, &v);
+            // The clipboard belongs to the person, not to a website. Nor does one get anything else that it would have to ask for.
+            b = b.with_clipboard(false).with_permission_handler(|kind| match kind {
+                PermissionKind::PointerLock => PermissionResponse::Allow,
+                PermissionKind::Autoplay | PermissionKind::Sensors | PermissionKind::AutomaticDownloads | PermissionKind::FileSystemAccess => PermissionResponse::Default,
+                _ => PermissionResponse::Deny,
+            });
             // A link that wants a new window: one page is open here, so it takes its place. A game that somebody has added leaves it to the normal browser, but not in kid mode.
             let (stay, out) = (m["cfg"]["search"] == true, v.clone());
             b = b.with_new_window_req_handler(move |url, _| {

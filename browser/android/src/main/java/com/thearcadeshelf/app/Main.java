@@ -170,7 +170,7 @@ public final class Main extends Activity {
 
     private static final class Game {
         String id, charset = "utf-8";
-        boolean own, shown, site, begun;              // site: a website that parents allow. begun: a page of it is there
+        boolean own, apart, shown, site, begun;       // apart: a parent opened it with the search, and it remembers nothing for the kids. site: a website that parents allow. begun: a page of it is there
         String only = "", at = "", blocked = "", say = "", why = "";     // the sites that were allowed when its page began, this page, the last one that did not open, and what to say on the next page. why: that this was why the last one did not open
         int boxes;                                    // questions of this page so far
         long asked;                                   // when it was asked for its menu, 0 as soon as it has answered
@@ -360,7 +360,7 @@ public final class Main extends Activity {
     private void openLibrary() {
         ready = alive = false;
         store.chooseScreens();
-        WebView w = library = view(false);
+        WebView w = library = view(null);
         w.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return store.forLibrary(r.getUrl()); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
@@ -463,7 +463,7 @@ public final class Main extends Activity {
         sound.taste(-1);
         dim(kid ? light : 0);
         tell("state", "kind", "android", "ver", version, "code", code, "needs", Store.NEEDS, "engine", engine, "hz", Math.round(hz), "app", store.screens, "pins", pins,
-                "have", new JSONObject(store.have), "lib", Store.state(this), "live", game == null ? null : game.id, "guard", 2, "gate", WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) ? 1 : 0);
+                "have", new JSONObject(store.have), "lib", Store.state(this), "live", game == null ? null : game.id, "guard", 2, "gate", WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) ? 1 : 0, "apart", WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) ? 1 : 0);
         ready = true;
         calm();
         held();
@@ -952,10 +952,11 @@ public final class Main extends Activity {
 
     // ---------- games ----------
 
-    private WebView view(boolean fromTheWeb) {
+    private WebView view(String profile) {
         WebView w = new WebView(this);
-        // Pages from other sites live in a profile of their own, away from the saves of the games.
-        if (fromTheWeb && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) WebViewCompat.setProfile(w, "web");
+        boolean fromTheWeb = profile != null;
+        // Pages from other sites live in a profile of their own, away from the saves of the games. And where a parent has signed in, the kids are not.
+        if (fromTheWeb && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) WebViewCompat.setProfile(w, profile);
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -984,7 +985,7 @@ public final class Main extends Activity {
         String id = m.optString("id");
         JSONObject cfg = m.optJSONObject("cfg") == null ? new JSONObject() : m.optJSONObject("cfg");
         try { cfg.put("swipe", getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)); } catch (JSONException ignored) { /* then the other hint is shown */ }
-        if (game != null && game.id.equals(id) && !m.optBoolean("fresh")) {
+        if (game != null && game.id.equals(id) && game.apart == m.optBoolean("apart") && !m.optBoolean("fresh")) {
             // A page from another site goes on with the list that the parents have now. "to": the page it wanted is on it now.
             boolean same = own || game.only.equals(only(cfg));
             if (!same) layer(game, cfg);
@@ -998,6 +999,7 @@ public final class Main extends Activity {
         Game g = new Game();
         g.id = id;
         g.own = own;
+        g.apart = m.optBoolean("apart");
         Uri u;
         if (own) {
             try { g.pack = store.open(id, m.optString("v")); } catch (IOException e) { store.drop(id); tell("dropped", "id", id); tell("back", "id", id, "live", false, "why", "web"); return; }
@@ -1009,7 +1011,7 @@ public final class Main extends Activity {
         if (no != null && !no.isEmpty()) { tell("back", "id", id, "live", false, "why", ""); tell("blocked", "id", id, "url", u.toString(), "why", no, "gone", true); return; }
         shut();
 
-        WebView w = g.view = view(!own);
+        WebView w = g.view = view(own ? null : g.apart ? "parents" : "web");
         g.site = cfg.has("site");
         if (g.site) {                                 // a page to read, not a game: two fingers make it bigger
             w.getSettings().setSupportZoom(true);

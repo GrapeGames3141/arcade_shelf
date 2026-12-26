@@ -97,7 +97,7 @@
     if (!searching()) return; if (!navigator.onLine) return toast(`Websites need internet. The games on ${place()} work without it.`);
     const fresh = stale === 'web'; stale = ''; if (fresh || url || live !== 'web') parents.begins(); home = url || home || 'https://' + engine().at[0] + '/';
     if (sheet.open) sheet.close(); $('#search').blur();
-    send({ cmd: 'open', id: 'web', url: home, name: 'Web', fresh, ...(url ? { to: true } : {}), cfg: { ...prefs({ n: '', own: false, site: true, url: home, pic: true }), search: true } }); live = 'web';
+    send({ cmd: 'open', id: 'web', url: home, name: 'Web', fresh, ...(url ? { to: true } : {}), ...(lib.kid.on ? {} : { apart: true }), cfg: { ...prefs({ n: '', own: false, site: true, url: home, pic: true }), search: true } }); live = 'web';
   }
   const seek = text => { const u = web.typed(text); surf(u ? u.href : web.search(engine(), text, lib.kid.on)); };
   /** What the words in the search field can mean outside of the shelf. */

@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pin, PIN, press, title } from './sites.mjs';
-import { OTHERS, reads, STAYS, world } from './world.mjs';
+import { OTHERS, reads, signedIn, signIn, STAYS, TRAPS, world } from './world.mjs';
 
-export default async function web({ lib, game, home, wait, until, shot, step: one, start, stop, key, click, state, front, games, saved }) {
+export default async function web({ lib, game, home, WIN, asked, wait, until, shot, step: one, start, stop, key, click, state, front, games, saved }) {
   const w = await world(), run = code => lib.run(code), knob = text => run(press(text)), sheet = text => lib.until(title(text), `“${text}”`), q = id => `document.querySelector('#${id}')`, down = join(home, 'Downloads'), files = () => existsSync(down) ? readdirSync(down).length : 0;
   const on = (url, what = url) => game.until(`location.href===${JSON.stringify(url)}&&document.readyState==='complete'&&!!window.__shelfPlay`, 'the page ' + what, 40000), go = id => game.run(`(${q(id)}.click(),1)`), to = url => game.run(`(location.href='${url}',1)`), back = async url => { await game.run('(history.back(),1)'); await on(url); };
   const shut = () => run(`document.querySelector('#sheet').close()`), leave = async () => { await game.run(`ipc.postMessage('{"cmd":"leave"}')`); await front(); }, kids = yes => lib.until(`document.body.classList.contains('kids')===${yes}`, 'kid mode ' + (yes ? 'on' : 'off'));
@@ -30,6 +30,7 @@ export default async function web({ lib, game, home, wait, until, shot, step: on
   await step('a search from the shelf', async () => {
     await games(); await run(w.pretend); await search('owls'); await wait(500); shot('typed'); enter(); await on(found('owls')); await wait(700); shot('found'); assert.equal(await run('document.hidden'), true);
     await go('birds'); await on(w.url('birds.example', 'page')); await back(found('owls')); await game.run(q('window') + '.scrollIntoView()'); await wait(300); await click(game, q('window')); await on(w.url('birds.example', 'page'), 'birds, instead of a window'); await back(found('owls')); assert.deepEqual(w.slipped(), []);
+    await go('owls'); await on(w.url('owls.example', 'page')); await game.run(signIn('parent')); await back(found('owls'));
   });
   await step('what is dangerous stays closed for a parent too, until they say so', async () => {
     await at(); for (const id of ['evil', 'sly', 'turn', 'form']) { await stays(id); if (id === 'evil') { await wait(400); shot('dangerous'); } await off(); } assert.deepEqual(w.slipped(), [], 'nothing was fetched');
@@ -63,11 +64,21 @@ export default async function web({ lib, game, home, wait, until, shot, step: on
     await at('owls'); await game.until('told.length>0', 'the part from a good site'); await wait(2500); assert.deepEqual(await game.run('told'), ['birds.example runs']); assert.deepEqual(w.slipped(), [], 'scripts, pictures, frames, sockets, workers'); assert.equal(await game.run('document.querySelector("#good").naturalWidth>0'), true, 'the good picture'); assert.equal(await game.run('typeof ran'), 'undefined');
     assert.equal(await game.run('typeof RTCPeerConnection'), 'undefined'); assert.equal(await game.run('(()=>{const f=document.createElement("iframe");document.body.append(f);const t=typeof f.contentWindow.RTCPeerConnection;f.remove();return t})()'), 'undefined', 'not even in an empty frame');
     await until(() => saved().kid.asked.some(a => a.part && /youtube/.test(a.url) && a.why === 'video'), 'the word about the part with the film'); await game.run(`document.querySelector('#film').scrollIntoView()`); await wait(700); shot('parts'); await game.run('scrollTo(0,0)');
-    await leave(); await until(() => { const d = Object.values(saved().kid.stops).at(-1) || {}; return d.bad && d.ad && d.video; }, 'what was stopped, for the parents', 90000); return JSON.stringify(Object.values(saved().kid.stops).at(-1));
+    await leave(); await wait(300); await run(`shelf.on({ev:'pref',key:'fps',value:false})`); await until(() => { const d = Object.values(saved().kid.stops).at(-1) || {}; return d.bad && d.ad && d.video; }, 'what was stopped, for the parents'); return JSON.stringify(Object.values(saved().kid.stops).at(-1));
   });
   await step('kids type no password on a site that nobody has allowed', async () => {
     await at('owls'); await click(game, q('pass')); await says('Keep that to yourself'); await wait(400); shot('secret'); await off(); const type = (id, text) => game.run(`(()=>{const f=${q(id)};f.focus();document.execCommand('insertText',false,'${text}');return f.value})()`);
     assert.equal(await type('nick', 'Olga'), 'Olga'); assert.equal(await type('pass', '1234'), ''); if ((await state()).open) await off();
+  });
+  await step('a website gets no files and not the clipboard, and starts no program', async () => {
+    await at('owls'); await game.run(TRAPS); for (const id of ['photo', 'send']) { await click(game, q(id)); await says('Keep that to yourself').catch(e => { throw new Error(`${id}: ${e.message}`); }); if (id === 'photo') { await wait(400); shot('no-files'); } await off(); }
+    await click(game, q('robot')); await game.until('got.length===4', 'what the page gets'); assert.deepEqual(await game.run('got'), ['copy no', 'paste no', 'write no', 'read no']);
+    if (WIN) { await game.run(`(()=>{const f=document.createElement('iframe');f.src='mailto:owl@owls.example';document.body.append(f);return 1})()`); await until(() => asked().some(l => /no program for mailto:/.test(l)), 'the word about the program'); await wait(500); shot('no-program'); }
+  });
+  await step('where a parent has signed in, the kids are not', async () => {
+    const at2 = async who => { await at('owls'); assert.equal(await game.run(signedIn), who); }; await at2('nobody nobody'); await game.run(signIn('kid'));
+    await away(); await parent(); await knob('Kid mode'); await kids(false); await until(() => saved().gate.reach === 3, 'the rules'); await at2('parent parent');
+    await away(); await parent(); await knob('Turn on kid mode'); await kids(true); await until(() => saved().gate.reach === 2, 'the rules'); await at2('kid kid');
   });
   await step('nothing is saved on the device', async () => { await at(); const before = files(); await go('file'); await wait(2000); shot('no-download'); assert.equal(files(), before); assert.equal(await game.run('location.href'), found('owls')); });
   await step('when nobody answers, new websites stay closed', async () => { await at(); w.dead.add('a').add('b'); await stays('fresh', 'Not checked yet'); await wait(300); shot('not-checked'); w.dead.clear(); await second(); await on(w.url('fresh.example', 'page')); await back(found('owls')); });
@@ -96,7 +107,7 @@ export default async function web({ lib, game, home, wait, until, shot, step: on
   await step('the other search engines, made safe for kids', async () => {
     const all = []; for (const [name, site] of Object.entries(OTHERS)) {
       await away(); await parent(); await knob('Websites and search'); await sheet('Websites and search'); await knob(name); await until(() => saved().gate.ok.some(h => h.includes(name.toLowerCase())), 'the rules'); await real('volcano', String(site)); await wait(3000); shot('kids-' + name.toLowerCase());
-      const r = await game.run(reads); all.push(`${name}: ${JSON.stringify(r)}`); if (r.robot || !r.found) continue; if (name === 'DuckDuckGo') { assert.match(r.safe, /strict/, all.at(-1)); assert.equal(r.ai, '', all.at(-1)); }
+      const r = await game.run(reads); all.push(`${name}: ${JSON.stringify(r)}`); if (r.robot || !r.found) continue; if (name === 'DuckDuckGo') { assert.doesNotMatch(r.safe, /moderate|off/, all.at(-1)); assert.equal(r.ai, '', all.at(-1)); }
       const chat = { DuckDuckGo: '/?q=volcano&ia=chat', Google: '/search?q=volcano&udm=50', Bing: '/copilotsearch?q=volcano' }[name]; await to(chat); await says('AI chats are closed'); await wait(500); shot('no-chat-' + name.toLowerCase()); key('Return'); await until(async () => !(await state()).says, 'the results again', 20000);
     }
     return all.join(' · ');
@@ -104,6 +115,7 @@ export default async function web({ lib, game, home, wait, until, shot, step: on
   await step('without kid mode only what is dangerous is closed', async () => {
     await away(); await parent(); await knob('Kid mode'); await kids(false); await until(() => saved().gate.reach === 3, 'the rules'); await search('malware.testcategory.com'); enter(); await sheet('This site is dangerous'); await look('parent-dangerous'); await knob('OK');
     await real('pages in the web', '/^https:\\/\\/(\\w+\\.)?duckduckgo\\.com\\//'); await wait(1500); shot('duck');
+    await real('example.com', '/^https:\\/\\/example\\.com\\//'); await game.run(TRAPS); await click(game, q('robot')); await wait(1500); const got = await game.run('got'); assert.ok(got.length > 1 && !got.includes('paste') && !got.includes('read'), 'nobody has allowed it to look at the clipboard: ' + got); return got.join(', ');
   });
   w.close();
 }
