@@ -49,6 +49,7 @@ export function tools(phone) {
       if (listed) {                                 // first "Cancel": all is as before. After that, the switch leads to the list in the settings, because Android can be told not to ask again
         await press2('android:id/button2', '“Cancel”'); await back2(); await sheet('Lock and ways out'); await when('!' + flip, 'the switch, still off'); assert.ok(!homeApp().includes(ID), homeApp());
         await finger('Home button leads here'); await until(() => !mine() && !question() && button('Arcade Shelf'), 'the list of home screens', 40000); listed(); await press2('Arcade Shelf');
+        if (await until(() => homeApp().includes(ID) ? 'done' : button('android:id/button1', '--windows') && 'asks', 'the new home screen', 40000) === 'asks') await press2('android:id/button1', '“Change”');          // Android 17 asks once more
       } else { await press2('Arcade Shelf'); await wait(700); await press2('android:id/button1', '“Set as default”'); }
       await until(() => homeApp().includes(ID), 'the new home screen');
     }
