@@ -138,7 +138,8 @@ public final class Main extends Activity {
     private Exit exit;                                // the way out, while it is open
     private boolean trying, over, proving, tasting;   // a parent tries the way out before the first lock. A parent has unlocked, and the shelf does not know it yet. Android's own question belongs to the way out. A parent chooses how bright it shall be
     private TextView hint;                            // a word about the volume buttons
-    private int level = -1;                           // the volume when a volume button went down
+    private long pressed = -1;                        // when the volume button went down that is held now
+    private int level = -1;                           // the volume then, until the number pad has opened
     private boolean ours;                             // and whether this app has kept that press to itself
     private final Runnable way = this::way, longer = () -> hint(getString(R.string.keep_holding), 2600), unhint = () -> hint(null, 0), shut = this::shut;
     private static WeakReference<Main> latest = new WeakReference<>(null);
@@ -352,16 +353,28 @@ public final class Main extends Activity {
         });
         WebViewCompat.addWebMessageListener(w, "shelfHost", Collections.singleton("https://" + Store.APP_HOST), (v, m, from, top, reply) -> { if (v == library) hear(m.getData()); });
         root.addView(w, 0, new FrameLayout.LayoutParams(FILL, FILL));
+        if (playing()) w.setVisibility(View.INVISIBLE);
         w.loadUrl("https://" + Store.APP_HOST + "/shelf.html");
         // New screens from the site that never answer: go back to the ones this app came with.
-        ui.postDelayed(() -> { if (w == library && !alive && store.screensFail()) { remove(w); openLibrary(); } }, 12_000);
+        ui.postDelayed(() -> { if (w == library && !alive && store.screensFail()) reopen(); }, 12_000);
         ui.postDelayed(() -> { if (!alive) noShelf(w); }, 20_000);
+    }
+
+    /**
+     * A new shelf in place of the old one, as soon as nothing of that one is left. Else an older web engine goes on with the same
+     * process. If that one still waits for the answer to a question of a page that is gone, it is deaf to every touch.
+     */
+    private void reopen() {
+        if (library != null) remove(library);
+        library = null;
+        ready = false;
+        ui.postDelayed(() -> { if (library == null && !isDestroyed()) openLibrary(); }, 200);
     }
 
     /** Not even those: another program keeps the web engine from showing them, most likely the parental controls of the device. */
     private void noShelf(WebView w) {
         if (w != library || ready || trouble != null || playing()) return;
-        trouble = notice(R.string.no_shelf, R.string.again, (Runnable) () -> { calm(); remove(library); openLibrary(); }, R.string.home_screen, (Runnable) this::out);
+        trouble = notice(R.string.no_shelf, R.string.again, (Runnable) () -> { calm(); reopen(); }, R.string.home_screen, (Runnable) this::out);
         root.addView(trouble, new FrameLayout.LayoutParams(FILL, FILL));
     }
 
@@ -565,19 +578,27 @@ public final class Main extends Activity {
 
     /**
      * In kid mode the volume buttons belong to the parents. A short press changes the volume only as far as they allow it, and
-     * holding one opens the way out, over everything and without asking any page.
+     * holding one opens the way out, over everything and without asking any page. The time counts from the press itself, however
+     * late this app hears of it: a busy one may have been told only after the button is up again, and one that has just started
+     * again itself may find it held.
      */
     private boolean volume(KeyEvent e) {
         int k = e.getKeyCode();
         if (k == KeyEvent.KEYCODE_VOLUME_MUTE) return sound.ruled() && !sound.keys();
         if (k != KeyEvent.KEYCODE_VOLUME_UP && k != KeyEvent.KEYCODE_VOLUME_DOWN || !kid && !trying) return false;
-        if (e.getAction() == KeyEvent.ACTION_UP) { released(); return ours; }
-        boolean first = e.getRepeatCount() == 0;
+        long down = e.getDownTime();
+        boolean first = down != pressed;
+        if (e.getAction() == KeyEvent.ACTION_UP) {
+            released();
+            if (!first && level >= 0 && !e.isCanceled() && e.getEventTime() - down >= HOLD) way();
+            return ours;
+        }
         if (first) {
             released();
+            pressed = down;
             level = sound.level();
             ours = trying || exit != null || sound.ruled();              // else it does what it always does
-            if (exit == null) { ui.postDelayed(longer, 900); ui.postDelayed(way, HOLD); }
+            if (exit == null) { ui.postAtTime(longer, down + 900); ui.postAtTime(way, down + HOLD); }
         }
         if (exit != null || trying || !sound.ruled()) return ours || exit != null;
         if (sound.keys()) sound.step(k == KeyEvent.KEYCODE_VOLUME_UP ? 1 : -1);
@@ -585,7 +606,7 @@ public final class Main extends Activity {
         return true;
     }
 
-    private void released() { ui.removeCallbacks(longer); ui.removeCallbacks(way); }
+    private void released() { pressed = -1; ui.removeCallbacks(longer); ui.removeCallbacks(way); }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) { return volume(e) || exit != null && exit.typed(e) || super.dispatchKeyEvent(e); }
 
@@ -733,18 +754,19 @@ public final class Main extends Activity {
 
     /** Tell the shelf something and wait for its answer. No answer: it hangs, or it has ended together with a game and is a new one by now. */
     private void knock(JSONObject e, Runnable silent) {
-        if (library == null) return;
+        if (library == null) { silent.run(); return; }          // a new one is on its way
         boolean[] there = { false };
         library.evaluateJavascript("window.shelf&&shelf.on(" + e + ")", r -> there[0] = true);
-        ui.postDelayed(() -> { if (!there[0] && library != null && trouble == null) silent.run(); }, 4000);
+        ui.postDelayed(() -> { if (!there[0] && trouble == null) silent.run(); }, 4000);
     }
 
     /** The shelf hangs, most likely because a game does: often both live in one process of the web engine. That process ends, and the shelf starts again (gone). */
     private void anew() {
         WebView w = library;
+        if (w == null) return;
         ready = false;
         stop(process(w));
-        ui.postDelayed(() -> { if (w == library && w != null) { close(); remove(w); openLibrary(); } }, 3000);
+        ui.postDelayed(() -> { if (w == library) { close(); reopen(); } }, 3000);
     }
 
     /** The process of the web engine that shows this page, or null. */
@@ -952,8 +974,7 @@ public final class Main extends Activity {
         g.view.onResume();
         g.view.requestFocus();
         g.view.evaluateJavascript(LAYER + "wake()", null);
-        library.setVisibility(View.INVISIBLE);
-        library.onPause();
+        if (library != null) { library.setVisibility(View.INVISIBLE); library.onPause(); }
         dress();
     }
 
@@ -1007,11 +1028,8 @@ public final class Main extends Activity {
             lost = game.id;
             close();
             if (shown) shelf();
-        } else if (v == library) {
-            remove(v);
-            openLibrary();
-            if (playing()) library.setVisibility(View.INVISIBLE);
-        } else v.destroy();
+        } else if (v == library) reopen();
+        else v.destroy();
         ui.postDelayed(this::report, 500);
     }
 

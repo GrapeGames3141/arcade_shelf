@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { find } from './png.mjs';
 import { pin, PIN, press as knob } from './sites.mjs';
 const [apk, every, share] = process.argv.slice(2), ID = 'com.thearcadeshelf.app', PORT = 9333, long = every === 'every' || every === 'often', kid = every === 'parents' || every === 'ways', PATIENCE = long ? 60000 : 15000;
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1e8 }).trim(), sh = c => adb('shell', c), quiet = f => { try { return f(); } catch (_) { return ''; } };
@@ -31,11 +32,18 @@ class Page {
   until(code, what = code, ms) { return until(() => this.run(code), what, ms); }
   close() { this.ws.close(); }
 }
-const APP = 'https://app.thearcadeshelf.com/', SITE = 'https://thearcadeshelf.com/';
-const start = (...more) => { sh(['am start -W -n', `${ID}/.Main`, ...(more.length ? more : ['-a android.intent.action.MAIN -c android.intent.category.LAUNCHER'])].join(' ')); pid ||= quiet(() => sh(`pidof ${ID}`)).split(' ')[0]; }, back = () => sh('input keyevent BACK'), stop = () => { pid = ''; nagged = false; return sh(`am force-stop ${ID}`); };
+const APP = 'https://app.thearcadeshelf.com/', SITE = 'https://thearcadeshelf.com/', API = Number(sh('getprop ro.build.version.sdk'));
+// "stop": if a pinned app is the home screen as well, Android 11 forgets to end the pin together with the app, and then starts nothing at all until a restart. Only a computer can end an app like this.
+const start = (...more) => { sh(['am start -W -n', `${ID}/.Main`, ...(more.length ? more : ['-a android.intent.action.MAIN -c android.intent.category.LAUNCHER'])].join(' ')); pid ||= quiet(() => sh(`pidof ${ID}`)).split(' ')[0]; }, back = () => sh('input keyevent BACK'), stop = () => { pid = ''; nagged = false; return sh(`${API === 30 ? 'am task lock stop; ' : ''}am force-stop ${ID}`); };
 const state = g => g.run('JSON.stringify(__shelfPlay.state())').then(JSON.parse), pick = 'const card=n=>[...document.querySelectorAll(".card")].find(c=>c.dataset.id===n);';
 // The middle of a button in a notice, by its text or its name in Android (android:id/button1). While a picture moves, "uiautomator dump" gives up and leaves the old file; a notice itself never moves.
-const button = (what, where = '') => { const n = quiet(() => sh(`uiautomator dump ${where} /sdcard/ui.xml | grep -q dumped && cat /sdcard/ui.xml`)).match(new RegExp(`(?:text|resource-id)="${what}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]`)); return n && [(+n[1] + +n[3]) >> 1, (+n[2] + +n[4]) >> 1]; }, tap = ([x, y]) => sh(`input tap ${Math.round(x)} ${Math.round(y)}`);
+const button = (what, where = '') => { if (API < 30 && what.endsWith('screen_pinning_ok_button')) return pinning(); const n = quiet(() => sh(`uiautomator dump ${where} /sdcard/ui.xml | grep -q dumped && cat /sdcard/ui.xml`)).match(new RegExp(`(?:text|resource-id)="${what}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]`)); return n && [(+n[1] + +n[3]) >> 1, (+n[2] + +n[4]) >> 1]; }, tap = ([x, y]) => sh(`input tap ${Math.round(x)} ${Math.round(y)}`);
+// Android 10 says nothing about a window that is not the one in front, and its question about the pinning is none. So there it is found by its colour: "Got it" is 84 dp from the right side of the box.
+// (A change of the screen size leaves a white veil over everything on that phone, so every colour can also be a lighter one.)
+const veiled = c => c.map(v => Math.round(v * .7 + 76.5)), pinning = () => {
+  if (!/ScreenPinningConfirmation/.test(quiet(() => sh('dumpsys window windows')))) return null; const file = 'shots/.question.png'; writeFileSync(file, grab(), 'latin1');
+  for (const colour of [[0, 133, 119], veiled([0, 133, 119])]) { const { count, box } = find(file, colour, 6), dp = Number(sh('wm density').match(/(\d+)\s*$/)[1]) / 160; if (count > 40000) return [Math.round(box[2] - 84 * dp), Math.round(box[3] - 28 * dp)]; } return null;
+};
 const search = (lib, word) => lib.run(`(()=>{const s=document.querySelector('#search');s.value=${JSON.stringify(word)};s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
 // Is a question of the app in front of the game? It is a second window of the same name. The list of windows comes at once, "uiautomator dump" can take ten seconds.
 const asked = () => (quiet(() => sh('dumpsys window windows')).match(/Window #\d+ Window\{\S+ u\d+ com\.thearcadeshelf\.app\/com\.thearcadeshelf\.app\.Main\}/g) || []).length > 1;
@@ -69,7 +77,7 @@ function alive(name) {
 }
 async function step(name, f) { const t = Date.now(); try { const say = await f(); row = 0; results.push(name); console.log(`ok   ${name}${say ? ': ' + say : ''} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; shot('BAD-' + name.replace(/\W+/g, '-')); console.log(`BAD  ${name}: ${String(e.message).split('\n').slice(0, 6).join(' | ')} ${(e.stack || '').split('\n').find(l => l.includes('android.mjs'))?.trim() || ''}`); quiet(() => writeFileSync(`shots/log-BAD-${name.replace(/\W+/g, '-')}.txt`, sh('logcat -b all -d -t 9000'))); if (recover) { await recover().catch(e => console.log('     and then: ' + e.message)); } else if (/page is gone/.test(e.message) && !long) { evidence(name); lib = await Page.at(APP).catch(() => lib); } if (bad > 4 && !long && !kid || ++row > 5) { console.log('That is enough.'); process.exit(1); } } alive(name); if (every === 'upto' && name === share) { console.log(`${bad} bad`); process.exit(bad ? 1 : 0); } }
 
-console.log(`Android ${sh('getprop ro.build.version.release')} (API ${sh('getprop ro.build.version.sdk')}), web engine ${quiet(() => sh('dumpsys webviewupdate')).match(/Current WebView package[^)]*\)?/)?.[0] || '?'}, patience ${sh('getprop ro.hw_timeout_multiplier') || 1}`);
+console.log(`Android ${sh('getprop ro.build.version.release')} (API ${API}), web engine ${quiet(() => sh('dumpsys webviewupdate')).match(/Current WebView package[^:]*: \(([^)]*)\)/)?.[1] || '?'}, patience ${sh('getprop ro.hw_timeout_multiplier') || 1}`);
 // An emulator lets the test do everything. Right after a start it may only close the connection, so ask again.
 const root = async () => { for (let i = 0; i < 6; i++) { quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); if (quiet(() => sh('id -u')) === '0') return; } };
 quiet(() => adb('uninstall', ID)); adb('install', apk); await root(); quiet(() => sh('logcat -b all -c'));
@@ -95,7 +103,7 @@ const stands = async () => {
 const work = async () => { const at = () => sh('cat /proc/stat').split('\n')[0].trim().split(/\s+/).slice(1, 9).map(Number), a = at(); await wait(2000); const d = at().map((v, i) => v - a[i]); return 1 - (d[3] + d[4]) / d.reduce((x, y) => x + y); };
 { const t = Date.now(); let busy = 1; for (let quietly = 0; quietly < 3 && Date.now() - t < 90000;) { busy = await work().catch(() => 1); quietly = busy < .4 ? quietly + 1 : 0; } console.log(`     Android has set itself up after ${Math.round((Date.now() - t) / 1000)} s, ${Math.round(busy * 100)} % busy`); }
 const disk = what => Number(quiet(() => sh(`du -sk /data/data/${ID}/${what}`)).split(/\s/)[0]) || 0;
-const API = Number(sh('getprop ro.build.version.sdk')); let lib, game;
+let lib, game;
 const keys = () => /mInputShown=true/.test(quiet(() => sh('dumpsys input_method | grep mInputShown')));
 // Where the page is on the screen: a finger on a glass over it finds out. ("uiautomator dump" knows it too, but gives up while a picture moves.)
 const place = (wide, page) => until(async () => {
@@ -119,7 +127,7 @@ const done = () => {
 };
 if (kid) {
   const { default: round } = await import(`./android-${every}.mjs`);
-  await round({ ID, APP, API, Page, adb, root, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step, stands, keys, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get nagged() { return nagged; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
+  await round({ ID, APP, API, Page, adb, root, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step, stands, keys, veiled, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get nagged() { return nagged; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
 }
 start();
 if (API < 33) {          // the web engine of an old emulator image never gets updates

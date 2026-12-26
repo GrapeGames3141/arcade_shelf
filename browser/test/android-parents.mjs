@@ -153,7 +153,7 @@ export default async function parents(phone) {
 
   // ---------- the full lock ----------
   await step('the full lock needs no question, and nothing gets past it', async () => {
-    const said = sh(`dpm set-device-owner ${ID}/.Guard 2>&1`); assert.match(said, /Success/, said); home(); await until(() => mode() === 'LOCKED', 'the full lock', 40000); await again(); await until(() => mode() === 'LOCKED', 'the full lock after a start'); assert.ok(!button(PINNING + 'ok_button', '--windows'), 'no question');
+    const said = sh(`dpm set-device-owner ${ID}/.Guard 2>&1`); assert.match(said, /Success/, said); home(); await until(() => mode() === 'LOCKED', 'the full lock', 40000); await again(); await unlock(); /* with the pin that ends here, the lock screen may come once more */ await until(() => mode() === 'LOCKED', 'the full lock after a start'); assert.ok(!button(PINNING + 'ok_button', '--windows'), 'no question');
     for (const k of ['HOME', 'APP_SWITCH', 'BACK', 'ALL_APPS', 'NOTIFICATION']) { sh('input keyevent ' + k); await wait(900); assert.ok(mine(), `${k} leads to ${front()}`); } sh('cmd statusbar expand-notifications'); await wait(900); shot('full-lock'); assert.ok(mine(), 'the notifications');
     quiet(() => sh('am start -n com.android.settings/.Settings')); await wait(1500); assert.ok(mine() || /BlockedApp/.test(front()), 'another app came in front: ' + front()); if (!mine()) back(); await parent(); await finger('Lock and ways out'); await still('lock-owner'); await finger('Full lock'); await still('full-lock-page'); await finger('‹'); await finger('‹');
     // The device has a screen lock now, and it has been dark in the meantime. So Android shows that first.
@@ -176,7 +176,7 @@ export default async function parents(phone) {
   await step('the home button never ends in front of an empty screen', async () => {
     // As if it had crashed often, but Android still holds the device: the new home screen comes before the shelf that could let go.
     const notes = `/data/data/${ID}/files/starts`; await wait(2000); phone.gone();          // the last of its four numbers: the starts in a row
-    assert.match(sh(`printf '\\011' | dd of=${notes} bs=1 seek=31 conv=notrunc 2>/dev/null; xxd -p -c 32 ${notes}; kill -9 $(pidof ${ID}); input keyevent HOME`), /^[0-9a-f]{48}0{15}9$/); await wait(700); const first = front(); shot('home-held');
+    assert.match(sh(`printf '\\011' | dd of=${notes} bs=1 seek=31 conv=notrunc 2>/dev/null; xxd -p ${notes} | tr -d '\\n'; kill -9 $(pidof ${ID}); input keyevent HOME`), /^[0-9a-f]{48}0{15}9$/); await wait(700); const first = front(); shot('home-held');
     const t = Date.now(); await until(() => mine() && !/\.Home\}/.test(front()) || out(), 'a way out', 15000); const s = ((Date.now() - t) / 1000).toFixed(1), then = front(); start(); await open(); await until(() => mode() === 'LOCKED', 'the lock, once it works again', 40000); return `${first.slice(-30)}, ${s} s later ${then.slice(-30)}`;
   });
   if (API < 35) await step('the full lock does not keep a parent from switching the web engine on', async () => { const engine = await engineOff(); await until(() => mode() === 'LOCKED', 'the lock again', 40000); return engine; });

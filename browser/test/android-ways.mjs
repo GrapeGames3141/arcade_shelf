@@ -9,7 +9,7 @@ import { painted } from './png.mjs';
 import { pin, PIN, press as knob, sites, type } from './sites.mjs';
 
 export default async function ways(phone) {
-  const { ID, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, step, stands, keys, touch } = phone;
+  const { ID, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, step, stands, keys, touch, veiled } = phone;
   const site = await sites(), reach = () => adb('reverse', `tcp:${site.port}`, `tcp:${site.port}`), t = tools(phone), reboot = () => t.reboot(reach);
   const { LOCK, run, when, sheet, kids, press, finger, mode, mine, home, out, saved, open, locked, unlock, again, parent, press2, gotIt, settled, homeApp, holding, natives, native, tapOn, exit, enter, tryOut } = t;
   const RIGHT = 'What would you like to do?', UNLOCK = 'Unlock this phone', AREA = 'Open the parents area', computer = 'am broadcast -n com.thearcadeshelf.app/.Free';
@@ -22,8 +22,9 @@ export default async function ways(phone) {
     const all = sh('dumpsys audio').split('- STREAM_MUSIC:')[1]; return [Number((all.match(/streamVolume:(\d+)/) || all.match(/\(speaker\): (\d+)/))[1]), Number(all.match(/Max: (\d+)/)[1])];
   }, volume = () => sound()[0], set = n => sh(media + '--set ' + n), MOST = sound()[1];
   /** The number pad is really on the screen: its keys have this colour, and nothing else has. 11 keys and the buttons below. */
-  const seen = name => { const keys = painted(shot(name), [41, 49, 42]); assert.ok(keys > 90000, `the number pad is not to be seen (${keys})`); return keys; };
+  const seen = name => { const file = shot(name), keys = painted(file, [41, 49, 42]) || painted(file, veiled([41, 49, 42])); assert.ok(keys > 90000, `the number pad is not to be seen (${keys})`); return keys; };
   const website = async () => { await press('document.querySelector("[data-c=site] .card")'); game = await Page.at(site.good); await game.until(`!!document.querySelector('#one')&&!!window.__shelfPlay&&document.readyState==='complete'`, 'the website', 30000); await wait(800); };
+  const awake = () => game.run('__shelfPlay.state().open&&__shelfPlay.menu()');          // the number pad has opened the menu of the page, and leaves it open
   const hang = async page => { await page.run('(setTimeout(()=>{for(;;);},60),1)'); await wait(1500); };
   const relock = async () => { await until(() => mode() === 'NONE' && out(), 'the home screen'); assert.equal(saved().kid.on, false); phone.gone(); start(); await open(); await kids(false); await press('document.querySelector("#lock")'); await kids(true); await gotIt(); };
   const engine = () => quiet(() => sh('ps -A -o PID,NAME')).split('\n').filter(l => /sandboxed_process|webview_renderer/.test(l) && /webview|chrom/i.test(l)).map(l => l.trim().split(/\s+/)[0]);
@@ -60,11 +61,16 @@ export default async function ways(phone) {
   await step('the way out opens over a website, and closes again', async () => {
     await website(); await exit(); seen('pad'); assert.equal((await state(game)).paused, true, 'the page stands still'); await tapOn('Back'); await until(() => !natives().get('For parents'), 'the end of the pad'); assert.ok(mine() && mode() === 'PINNED'); await exit(undefined, 115); back(); await until(() => !natives().get('For parents'), 'the back key closes it'); assert.equal(await game.run('location.hostname'), 'localhost');
     // Somebody is writing: then the keyboard gets every key first.
-    await touch('document.querySelector("#field")', 'the field', game); await until(keys, 'the keyboard'); await wait(1500); shot('typing'); await exit(); seen('pad-typing'); assert.ok(!keys(), 'the keyboard is still there'); await tapOn('Back'); await until(() => !natives().get('For parents'), 'the end of the pad'); assert.equal(await game.run('document.querySelector("#field").value'), 'some words');
+    await awake(); await touch('document.querySelector("#field")', 'the field', game); await until(keys, 'the keyboard'); await wait(1500); shot('typing'); await exit(); seen('pad-typing'); assert.ok(!keys(), 'the keyboard is still there'); await tapOn('Back'); await until(() => !natives().get('For parents'), 'the end of the pad'); assert.equal(await game.run('document.querySelector("#field").value'), 'some words');
     // The list of a drop-down field is a window of the web engine, which gets every key while it is open. A question of the page has a window of its own too.
     const closed = async () => { await tapOn('Back'); await until(() => !natives().get('For parents'), 'the end of the pad'); };
-    await touch('document.querySelector("#list")', 'the list', game); await native('Blue'); await wait(800); shot('list'); await exit(); seen('pad-list'); await closed(); assert.ok(!natives().get('Blue'), 'the list is still open');
-    await game.run('(setTimeout(()=>{window.said=String(prompt("What is your name?"))},60),1)'); await native('What is your name?'); await exit(); seen('pad-question'); await closed(); assert.equal(await game.run('window.said'), 'null'); assert.equal(mode(), 'PINNED');
+    await awake(); await touch('document.querySelector("#list")', 'the list', game); await native('Blue'); await wait(800); shot('list'); await exit(); seen('pad-list'); await closed(); assert.ok(!natives().get('Blue'), 'the list is still open');
+    await awake(); await game.run('(setTimeout(()=>{window.said=String(prompt("What is your name?"))},60),1)'); await native('What is your name?'); await exit(); seen('pad-question'); await closed(); assert.equal(await game.run('window.said'), 'null'); assert.equal(mode(), 'PINNED');
+  });
+  await step('a device that is busy hears of the button late, and the way out opens all the same', async () => {
+    const app = sh('pidof ' + ID).split(' ')[0], busy = on => sh(`kill -${on ? 'STOP' : 'CONT'} ${app}`), closed = async () => { await native('PIN or recovery code, then OK.'); await tapOn('Back'); await until(() => !natives().get('For parents'), 'the end of the pad'); assert.equal(mode(), 'PINNED'); };
+    try { await holding(3600, async () => { busy(true); await wait(2500); busy(false); }); await closed(); busy(true); await holding(3600); busy(false); await closed(); } finally { quiet(() => busy(false)); }
+    busy(true); try { await holding(1500); } finally { busy(false); } await wait(2500); assert.ok(!natives().get('For parents'), 'a short press opens the pad'); assert.ok(mine());
   });
   await step('out of a website that asks something without end', async () => {
     await website(); await game.run('(setTimeout(()=>{for(;;)alert("Hello")},60),1)'); for (let i = 0; i < 2; i++) { await native('Hello'); await tapOn('OK'); } await native('Hello'); await exit(); await wait(1500); seen('pad-asking'); assert.ok(!natives().get('Hello'), 'a question covers the pad');
