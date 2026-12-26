@@ -105,21 +105,23 @@ jobs:
           ready
           super() { for i in 1 2 3 4 5 6; do "$adb" root || true; sleep 3; [ "$(timeout 60 "$adb" wait-for-device shell id -u)" != 0 ] || break; done; }     # right after a start the phone may only close the connection
           super
+          # Without a graphics card one picture can take seven seconds. After five, Android says that the app "isn't responding", and
+          # does not stop saying it when the app goes on. This is Android's own setting for devices that need more time (since Android 12). The file keeps it after a restart.
+          patience='echo ro.hw_timeout_multiplier=4 > /data/local.prop; chmod 644 /data/local.prop'
           if [ -n "$engine" ]; then
             restart() { "$adb" reboot; sleep 12; ready; super; }
             from="https://android.googlesource.com/platform/external/chromium-webview/+/refs/heads/android17-release/$engine/x86_64/webview.apk?format=TEXT"
             curl -sS -f --retry 3 "$from" | base64 -d > engine.apk & load=$!
             "$adb" shell avbctl disable-verification || true; "$adb" disable-verity || true; restart
             "$adb" remount > /dev/null 2>&1 || true
-            "$adb" shell 'rm -rf /product/app/webview /system/product/app/webview /system/app/webview /data/system/package_cache/*'; restart
+            "$adb" shell "rm -rf /product/app/webview /system/product/app/webview /system/app/webview /data/system/package_cache/*; $patience"; restart
             wait $load
             "$adb" install engine.apk
             rm engine.apk
+          else
+            "$adb" wait-for-device shell "$patience; setprop ro.hw_timeout_multiplier 4; stop; setprop sys.boot_completed 0; start"
+            ready
           fi
-          # Without a graphics card one picture can take seven seconds. After five, Android says that the app "isn't responding", and
-          # does not stop saying it when the app goes on. This is Android's own setting for devices that need more time. The file keeps it after a restart.
-          "$adb" wait-for-device shell 'echo ro.hw_timeout_multiplier=4 > /data/local.prop; chmod 644 /data/local.prop; setprop ro.hw_timeout_multiplier 4; stop; setprop sys.boot_completed 0; start'
-          ready
       - name: Try it
         run: node browser/test/android.mjs out/*.apk ${{ matrix.phone.mode }}
       - name: How the phone is
