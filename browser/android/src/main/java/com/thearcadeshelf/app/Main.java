@@ -172,6 +172,7 @@ public final class Main extends Activity {
         String id, charset = "utf-8";
         boolean own, apart, shown, site, begun;       // apart: a parent opened it with the search, and it remembers nothing for the kids. site: a website that parents allow. begun: a page of it is there
         String only = "", at = "", blocked = "", say = "", why = "";     // the sites that were allowed when its page began, this page, the last one that did not open, and what to say on the next page. why: that this was why the last one did not open
+        boolean failed;                               // a page of it did not come just now, and it is about to go back from there
         int boxes;                                    // questions of its pages that came right after each other
         long replied;                                 // when the last one of them got its answer
         long asked;                                   // when it was asked for its menu, 0 as soon as it has answered
@@ -1227,12 +1228,27 @@ public final class Main extends Activity {
             if (!g.begun && why.isEmpty() && String.valueOf(e.getDescription()).contains("NETWORK_CHANGED")) { v.loadUrl(u.toString()); return; }       // the device has just found its Wi-Fi: once more
             if (!g.begun) { if (why.isEmpty()) leave(false, "web"); else blocked(g, u, why); return; }
             if (!g.site && why.isEmpty()) { leave(false, "web"); return; }
+            if (g.failed) return;                     // the web engine can say it twice, but it goes back only once
+            g.failed = true;
             ui.postDelayed(() -> {                    // one bad link does not end the visit
+                g.failed = false;
                 if (g != game) return;
-                if (!v.canGoBack()) { if (why.isEmpty()) leave(false, "web"); else { g.begun = false; blocked(g, u, why); } return; }
-                if (why.isEmpty()) g.say = getString(R.string.no_page); else { g.blocked = u.toString(); g.why = why; }
-                v.goBack();
+                if (bare(String.valueOf(v.getUrl())).equals(bare(u.toString()))) { undo(v, u, why); return; }
+                // Google Safe Browsing stops a page before it takes the place of the one on the screen. Then there is nothing to go back from.
+                v.evaluateJavascript("location.protocol", at -> {
+                    if (g != game) return;
+                    if (String.valueOf(at).contains("chrome-error")) undo(v, u, why);
+                    else if (why.isEmpty()) tip(getString(R.string.no_page));
+                    else blocked(g, u, why);
+                });
             }, 400);
+        }
+
+        /** From the web engine's own page about an error back to the one before, which then says what has happened (onPageCommitVisible). */
+        private void undo(WebView v, Uri u, String why) {
+            if (!v.canGoBack()) { if (why.isEmpty()) leave(false, "web"); else { g.begun = false; blocked(g, u, why); } return; }
+            if (why.isEmpty()) g.say = getString(R.string.no_page); else { g.blocked = u.toString(); g.why = why; }
+            v.goBack();
         }
 
         /** Google Safe Browsing, on devices with Google Play. A parent gets its red page, for kids the page closes at once (onReceivedError). */

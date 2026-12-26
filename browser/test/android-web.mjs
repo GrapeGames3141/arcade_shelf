@@ -114,8 +114,12 @@ export default async function web(phone) {
   });
   await step('real websites, and what Google itself knows as dangerous', async () => {
     await real('spaceplace.nasa.gov', 'https://spaceplace.nasa.gov/'); await wait(3000); shot('nasa'); assert.match(await game.run('document.title'), /NASA/i); await game.run(`(location.href='http://example.com/',1)`); await on('https://example.com/', 'example.com, with https although nobody has typed that');
-    // An address that is built into every web engine for tests like this one. Without Google's services on the device it may do nothing.
-    const before = await game.run('location.href'); await game.send('Page.navigate', { url: 'chrome://safe-browsing/match?type=malware' }).catch(() => {}); await wait(4000); shot('safe-browsing'); const now = await state(game).catch(() => null), visible = await run('!document.hidden'); return `${before} → ${now ? now.says || 'nothing' : 'no page'}, ${visible ? 'the shelf: ' + (await run('document.querySelector("#sheet").innerText.slice(0,80)')) : 'the page'}`;
+    // An address that is built into every web engine for tests like this one, and a page of Google's own for the same. Without Google's services on the device they may do nothing. Where one was stopped, the page before it is still there.
+    const said = []; for (const url of ['chrome://safe-browsing/match?type=malware', 'https://testsafebrowsing.appspot.com/s/malware.html']) {
+      await game.send('Page.navigate', { url }).catch(() => {}); await wait(5000); shot('safe-browsing'); assert.equal(await run('document.hidden'), true, 'the page, and not the shelf');
+      const past = await game.send('Page.getNavigationHistory'), now = past.entries[past.currentIndex].url, words = (await state(game).catch(() => ({}))).says; if (now !== url) assert.equal(now, 'https://example.com/', 'the page before stays'); said.push(`${new URL(url).hostname}: ${now === url ? 'opened' : words || 'stopped'}`); if (words) await off();
+    }
+    return said.join(', ');
   });
   await step('the other search engines, made safe for kids', async () => {
     const all = []; for (const [name, site] of Object.entries(OTHERS)) {
