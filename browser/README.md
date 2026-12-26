@@ -16,7 +16,7 @@ It brings no web engine of its own. Every system already has one (Android System
 
 ## Name and icon
 
-The name stands in `name` in `shelf/app.json`. The Android app, the desktop app, the names of the finished files, the tests and the folder for saved pictures take it from there. Only the logo has it a second time, as two words of the same line in `shelf.html`, and `library.mjs` compares the two.
+The name stands in `name` in `shelf/app.json`. The Android app, the desktop app, the names of the finished files, the tests and the folder for saved pictures take it from there. Only `shelf.html` has it again, in its title and its logo, and `library.mjs` compares them.
 
 The gator, which is also the K of the name, is drawn once: `<symbol id="gator">` in `shelf.html`. After a change there, `node browser/icon/make.mjs` makes every icon from it and prints the line for the tab on websites (`GATOR` in `play.js`).
 
