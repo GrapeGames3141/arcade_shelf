@@ -9,6 +9,7 @@ import android.graphics.drawable.RippleDrawable;
 import android.text.SpannableString;
 import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
+import android.util.TypedValue;
 import android.view.FocusFinder;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -60,10 +61,14 @@ import java.util.Collections;
         bad = line(15, BAD, false);
         for (String row : new String[] { "123", "456", "789", "⌫0✓" }) {
             LinearLayout r = new LinearLayout(c);
+            r.setBaselineAligned(false);              // "OK" is smaller than the digits, and its key would hang lower
             for (char k : row.toCharArray()) {
                 Button b = button(k == '✓' ? c.getString(android.R.string.ok) : String.valueOf(k), k == '✓', () -> press(k));
                 if (k == '⌫') b.setContentDescription(c.getString(R.string.delete));
-                b.setTextSize(k == '✓' ? 18 : 24);
+                // As big as the font of the device wants it, but no key cuts it off.
+                b.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.min(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, k == '✓' ? 18 : 24, getResources().getDisplayMetrics()), dp(32)));
+                b.setIncludeFontPadding(false);
+                b.setPadding(0, 0, 0, 0);
                 r.addView(b, room(84, 54, 5, 5));
             }
             keys.addView(r, new LinearLayout.LayoutParams(WRAP, WRAP));
