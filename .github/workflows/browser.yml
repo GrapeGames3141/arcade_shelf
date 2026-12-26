@@ -96,7 +96,14 @@ jobs:
           nohup bash -c '"$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -camera-back none -gpu swangle_indirect -memory 4096 -cores 4; echo "The phone ended with $?"' > emulator.log 2>&1 &
           sleep 5
           kill -0 $! || { cat emulator.log; exit 1; }
-          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done; input keyevent 82' || { tail -50 emulator.log; exit 1; }
+          adb="$ANDROID_HOME/platform-tools/adb"
+          ready() { timeout 300 "$adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done; input keyevent 82' || { tail -50 emulator.log; exit 1; }; }
+          ready
+          # Without a graphics card one picture can take seven seconds. After five, Android says that the app "isn't responding", and
+          # does not stop saying it when the app goes on. This is Android's own setting for devices that need more time. The file keeps it after a restart.
+          "$adb" root; sleep 3
+          "$adb" wait-for-device shell 'echo ro.hw_timeout_multiplier=4 > /data/local.prop; chmod 644 /data/local.prop; setprop ro.hw_timeout_multiplier 4; stop; setprop sys.boot_completed 0; start'
+          ready
       - name: Try it
         run: node browser/test/android.mjs out/*.apk ${{ matrix.phone.mode }}
       - name: How the phone is
@@ -139,8 +146,8 @@ jobs:
       - name: What Linux needs
         if: runner.os == 'Linux'
         run: |
-          # A mirror that hangs may cost a minute, not the whole round. Only downloads are ever cut off.
-          fetch() { for i in 1 2 3 4; do sudo timeout -k 5 150 apt-get -q -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 "$@" > /dev/null && return; echo "again: $1"; done; return 1; }
+          # A mirror that hangs may cost a minute, not the whole round. Only downloads are ever cut off. The first one on the list is GitHub's own: if it is too slow twice, go on without it.
+          fetch() { for i in 1 2 3 4; do sudo timeout -k 5 150 apt-get -q -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 "$@" > /dev/null && return; echo "again: $1"; [ $i != 2 ] || sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt || true; done; return 1; }
           needs="libwebkit2gtk-4.1-dev libssl-dev xvfb xdotool imagemagick openbox"
           fetch update; fetch install -y --download-only $needs; sudo apt-get install -y -q $needs > /dev/null
       - name: Build

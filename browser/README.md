@@ -171,7 +171,7 @@ Phones only accept an update that is signed with the same key as the installed a
 
 `test/sites.mjs` is the website of these tests, with every known way to leave an allowed page. `android.mjs` and `desktop.mjs` take `every 1/3` as well, which starts every single game in the real app. `android.mjs app.apk often 25/40` starts the app and a game from nothing 25 times, presses the back key 50 times and goes back to the shelf 40 times, for faults that only come now and then. On GitHub both run with "Run workflow" or when a commit message contains `[every game]`; `[again]` runs only the second, longer. `[parents]` runs only kid mode on Android 14, 16 and 17. When something fails, the pictures and the phone's own log are among the files of the run.
 
-The simulated phones there have no graphics card, so a heavy 3D game can take many seconds for one picture. If it takes too long, Android cancels the back key or shows that the app "isn't responding". The test then says why and tries again. A back key that gets lost for any other reason is a fault.
+The simulated phones there have no graphics card, so a heavy 3D game can take many seconds for one picture. If it takes too long, Android cancels the back key or shows that the app "isn't responding". The workflow therefore gives them four times the patience (`ro.hw_timeout_multiplier`, Android's own setting for slow devices). Without it, the test says why something was lost and tries again. A back key that gets lost for any other reason is a fault.
 
 Every pack counts as one request to the site's Pages Function (`tools/game-guard.mjs`), and Cloudflare's free plan allows 100,000 a day for the whole account. One ordinary round fetches about 600. So do not let a test fetch every game again and again.
 

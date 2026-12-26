@@ -34,7 +34,7 @@ export default async function parents(phone) {
   const PINNING = 'com.android.systemui:id/screen_pinning_', gotIt = async () => { for (let i = 0, open = true; open; i++) { await press2(PINNING + 'ok_button', 'the question of Android'); if (await until(() => mode() === 'PINNED', 'the pin', 8000).catch(() => false)) return; open = i < 2 && button(PINNING + 'ok_button', '--windows'); } await until(() => mode() === 'PINNED', 'the pin'); };
   const reboot = async () => {
     phone.gone(); quiet(() => adb('reboot')); await wait(10000); adb('wait-for-device'); await until(() => sh('getprop sys.boot_completed') === '1', 'Android after the restart', 240000);
-    quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); reach(); sh('input keyevent WAKEUP'); quiet(() => sh('wm dismiss-keyguard'));
+    quiet(() => adb('root')); await wait(1500); adb('wait-for-device'); reach(); console.log(`     after the restart: patience ${sh('getprop ro.hw_timeout_multiplier') || 1}`); sh('input keyevent WAKEUP'); quiet(() => sh('wm dismiss-keyguard'));
   };
   const settled = () => wait(9000);                 // a few seconds after a restart, Android starts every screen again, because its colours have come
   phone.recover = async () => { phone.gone(); await again().catch(() => {}); await unlock(); start(); await open(); await wait(2500); const go = button(PINNING + 'ok_button', '--windows'); if (go) tap(go); await wait(1500); };
