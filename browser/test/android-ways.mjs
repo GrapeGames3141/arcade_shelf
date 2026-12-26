@@ -147,7 +147,8 @@ export default async function ways(phone) {
   });
   await step('a computer that the device does not know yet can ask to be let in', async () => {
     quiet(() => plain('am start -n com.android.settings/.Settings')); await wait(1500); assert.ok(!/settings\.Settings/.test(front()), 'the settings opened'); if (!mine()) back();
-    sh('am start -n com.android.systemui/.usb.UsbDebuggingActivity --es key test --es fingerprints AA:BB:CC'); /* as Android itself does it */ await until(() => /UsbDebugging/.test(front()), 'the question of Android', 20000); await wait(1200); shot('computer-asks'); back(); await until(mine, 'the app again'); assert.equal(mode(), 'LOCKED');
+    // As Android itself does it. Android 11 closes the question at once if no cable is plugged in, and this phone has none: there it is told that the computer comes through the network.
+    if (API === 30) sh('setprop service.adb.tcp.port 5555'); sh('am start -n com.android.systemui/.usb.UsbDebuggingActivity --es key test --es fingerprints AA:BB:CC'); await until(() => /UsbDebugging/.test(front()), 'the question of Android', 20000); await wait(1200); shot('computer-asks'); assert.match(front(), /UsbDebugging/, 'the question has gone again'); if (API === 30) sh('setprop service.adb.tcp.port 0'); back(); await until(mine, 'the app again'); assert.equal(mode(), 'LOCKED');
   });
   await step('the full lock allows no safe mode', async () => {
     sh('setprop persist.sys.safemode 1'); await reboot(); assert.notEqual(sh('getprop ro.sys.safemode'), '1', 'safe mode'); await until(() => mine() && mode() === 'LOCKED', 'the full lock', 120000); await settled(); await open(); await kids(true); assert.equal(mode(), 'LOCKED'); await exit(); await tapOn('Back');
