@@ -134,13 +134,15 @@ export default async function ways(phone) {
   await step('safe mode leads to the other home screen, and the lock is back afterwards', async () => {
     await prepare(); await parent(); await finger('Lock and ways out'); await finger('Home button leads here'); await press2('Arcade Shelf'); await wait(700); await press2('android:id/button1', '“Set as default”'); await until(() => homeApp().includes(ID), 'the new home screen'); await gotIt(); await run('document.querySelector("#sheet").close()'); await wait(1500);
     sh('setprop persist.sys.safemode 1'); await reboot(); assert.equal(sh('getprop ro.sys.safemode'), '1', 'this is not safe mode'); await until(out, 'the other home screen', 120000); await settled(); await until(out, 'the other home screen', 60000); shot('safe-mode'); assert.equal(mode(), 'NONE'); assert.equal(quiet(() => sh('pidof ' + ID)), '', 'the app runs'); quiet(() => sh('am start -n com.android.settings/.Settings')); await until(() => /settings/i.test(front()), 'the settings', 40000); await wait(1000); shot('safe-mode-settings');
-    await reboot(); await until(() => out() || mine(), 'a home screen', 120000); await settled(); const now = homeApp(); if (!mine()) start(); await open(); await kids(true); await gotIt(); return `afterwards the home button leads to ${now}`;
+    // Now it is back, or Android has gone back to its own home screen, or it asks (13 and 14).
+    const asks = () => /Resolver/.test(front()); await reboot(); await until(() => out() || mine() || asks(), 'a home screen', 120000); await settled(); const now = asks() ? 'a question of Android' : homeApp(); if (asks()) { shot('safe-mode-over'); await press2('Arcade Shelf'); await until(mine, 'the app'); } else if (!mine()) start(); await open(); await kids(true); await gotIt(); return `afterwards the home button leads to ${now}`;
   });
 
   // ---------- the full lock ----------
   await step('under the full lock the pad opens too, and the codes work', async () => {
     const said = sh(`dpm set-device-owner ${ID}/.Guard 2>&1`); assert.match(said, /Success/, said); home(); await until(() => mode() === 'LOCKED', 'the full lock', 40000); await again(); await until(() => mode() === 'LOCKED', 'the full lock after a start'); const was = volume(); sh('input keyevent VOLUME_UP'); await wait(300); assert.equal(volume(), was);
-    await hang(phone.lib); await exit(); seen('pad-full-lock'); await enter(PIN); await native(RIGHT); await tapOn(UNLOCK); await until(() => mode() === 'NONE' && out(), 'the home screen'); shot('full-lock-free'); phone.gone(); start(); await open(); await press('document.querySelector("#lock")'); await kids(true); await until(() => mode() === 'LOCKED', 'the full lock again');
+    await hang(phone.lib); await exit(); seen('pad-full-lock'); await enter(PIN); await native(RIGHT); await tapOn(UNLOCK); await until(() => mode() === 'NONE' && out(), 'the home screen'); shot('full-lock-free');
+    phone.gone(); const t = Date.now(); start(); await open(); const s = Math.round((Date.now() - t) / 1000); await press('document.querySelector("#lock")'); await kids(true); await until(() => mode() === 'LOCKED', 'the full lock again'); return `the shelf that hung was new after ${s} s`;
   });
   await step('a computer that the device does not know yet can ask to be let in', async () => {
     quiet(() => plain('am start -n com.android.settings/.Settings')); await wait(1500); assert.ok(!/settings\.Settings/.test(front()), 'the settings opened'); if (!mine()) back();

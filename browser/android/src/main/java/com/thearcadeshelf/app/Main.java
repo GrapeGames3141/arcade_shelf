@@ -755,9 +755,14 @@ public final class Main extends Activity {
     /** Tell the shelf something and wait for its answer. No answer: it hangs, or it has ended together with a game and is a new one by now. */
     private void knock(JSONObject e, Runnable silent) {
         if (library == null) { silent.run(); return; }          // a new one is on its way
+        WebViewRenderProcess p = process(library);
         boolean[] there = { false };
         library.evaluateJavascript("window.shelf&&shelf.on(" + e + ")", r -> there[0] = true);
-        ui.postDelayed(() -> { if (!there[0] && trouble == null) silent.run(); }, 4000);
+        ui.postDelayed(() -> {
+            if (there[0]) return;
+            // The end of the full lock takes this activity with it. The next one may have come so soon that its shelf is in the process that hangs.
+            if (isDestroyed()) stop(p); else if (trouble == null) silent.run();
+        }, 4000);
     }
 
     /** The shelf hangs, most likely because a game does: often both live in one process of the web engine. That process ends, and the shelf starts again (gone). */
