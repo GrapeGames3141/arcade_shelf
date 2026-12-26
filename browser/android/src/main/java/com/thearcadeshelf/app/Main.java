@@ -23,6 +23,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.Icon;
 import android.media.AudioManager;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -54,6 +56,7 @@ import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
 import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.SafeBrowsingResponse;
 import android.webkit.ServiceWorkerClient;
 import android.webkit.ServiceWorkerController;
 import android.webkit.ValueCallback;
@@ -70,6 +73,9 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.annotation.RequiresApi;
+import androidx.webkit.ProxyConfig;
+import androidx.webkit.ProxyController;
 import androidx.webkit.ScriptHandler;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -88,8 +94,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ExecutionException;
@@ -128,7 +135,8 @@ public final class Main extends Activity {
     private Game game;
     private boolean ready, alive, active, stay, picking, choosing, declined, led;       // choosing: Android asks which home screen to use. led: homeFirst
     private volatile boolean kid;
-    private volatile Set<String> hosts = Collections.emptySet();       // the sites that parents allow
+    private final Gate gate = new Gate();             // every connection of a page from another site leads through it
+    private int through;                              // the door that the web engine uses for it now. 0: none
     private long beat;                                // up to when the time of the children is counted
     private final Runnable pulse = this::pulse;
     private String asked = "";                        // the way in which Android was asked for a parent
@@ -163,7 +171,8 @@ public final class Main extends Activity {
     private static final class Game {
         String id, charset = "utf-8";
         boolean own, shown, site, begun;              // site: a website that parents allow. begun: a page of it is there
-        String only = "", blocked = "", say = "";     // the sites that were allowed when its page began, the last page that was not, and what to say on the next page
+        String only = "", blocked = "", say = "", why = "";     // the sites that were allowed when its page began, the last page that was not, and what to say on the next page. why: that this was why the last one did not open
+        int boxes;                                    // questions of this page so far
         long asked;                                   // when it was asked for its menu, 0 as soon as it has answered
         Store.Pack pack;
         WebView view;
@@ -427,6 +436,11 @@ public final class Main extends Activity {
             case "page": page(m.optString("name")); break;
             case "pin": pin(id, m.optString("name")); break;
             case "link": link(Uri.parse(url)); break;
+            case "check":                             // what is known about a site, before a parent allows it
+                List<Gate.Service> ask = services(m.optJSONArray("ask"));
+                lanes.execute(() -> { String why = gate.look(host(url), ask); ui.post(() -> tell("checked", "url", url, "why", why)); });
+                break;
+            case "safety": safety(); break;
             case "quit": moveTaskToBack(true); break;
             default: break;
         }
@@ -449,7 +463,7 @@ public final class Main extends Activity {
         sound.taste(-1);
         dim(kid ? light : 0);
         tell("state", "kind", "android", "ver", version, "code", code, "needs", Store.NEEDS, "engine", engine, "hz", Math.round(hz), "app", store.screens, "pins", pins,
-                "have", new JSONObject(store.have), "lib", Store.state(this), "live", game == null ? null : game.id, "guard", 2);
+                "have", new JSONObject(store.have), "lib", Store.state(this), "live", game == null ? null : game.id, "guard", 2, "gate", WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) ? 1 : 0);
         ready = true;
         calm();
         held();
@@ -461,13 +475,10 @@ public final class Main extends Activity {
     /** The parts of the settings that matter here. */
     private void remember(JSONObject lib) {
         JSONObject k = lib == null ? null : lib.optJSONObject("kid"), s = lib == null ? null : lib.optJSONObject("set");
-        JSONArray some = k == null ? null : k.optJSONArray("hosts");
-        Set<String> all = new HashSet<>();
-        for (int i = 0; some != null && i < some.length(); i++) all.add(some.optString(i));
-        hosts = all;
         boolean was = kid;
         rules = k;
         kid = k != null && k.optBoolean("on");
+        gate.rules(rules(kid, k == null ? null : k.optJSONArray("hosts"), lib == null ? null : lib.optJSONObject("gate")));
         if (active) watched = kid;
         Guard.kid(this, kid);
         Guard.power(this, k == null || k.optBoolean("power", true));
@@ -481,29 +492,83 @@ public final class Main extends Activity {
 
     // ---------- for parents ----------
 
-    /** May this address fill the screen? In kid mode only the sites on the list of the parents, with all their pages. */
-    private boolean allowed(Uri u) {
-        if (!kid) return true;
-        String host = String.valueOf(u.getHost()).toLowerCase(Locale.ROOT);
-        if (host.endsWith(".")) host = host.substring(0, host.length() - 1);
-        for (String h : hosts) if (host.equals(h) || host.endsWith("." + h)) return true;
-        return false;
+    private static List<String> list(JSONArray some) {
+        List<String> all = new ArrayList<>();
+        for (int i = 0; some != null && i < some.length(); i++) all.add(some.optString(i));
+        return all;
+    }
+
+    private static List<Gate.Service> services(JSONArray some) {
+        List<Gate.Service> all = new ArrayList<>();
+        for (int i = 0; some != null && i < some.length(); i++) {
+            JSONObject a = some.optJSONObject(i), signs = a == null ? null : a.optJSONObject("s");
+            if (signs == null) continue;
+            Gate.Service s = new Gate.Service(a.optString("u"), a.optBoolean("main"), a.optBoolean("h2"));
+            for (Iterator<String> k = signs.keys(); k.hasNext(); ) { String sign = k.next(); s.signs.put(sign, signs.optString(sign)); }
+            all.add(s);
+        }
+        return all;
+    }
+
+    /** The rules of the gate, as web.js in browser/shelf writes them. Without any, only the list of the parents counts. */
+    private static Gate.Rules rules(boolean kid, JSONArray hosts, JSONObject g) {
+        Gate.Rules r = new Gate.Rules();
+        r.key = kid + "" + hosts + g;
+        r.kid = kid;
+        r.reach = kid ? 0 : 3;
+        r.hosts.addAll(list(hosts));
+        if (g == null) return r;
+        if (kid) r.reach = Math.min(2, g.optInt("reach"));
+        r.home = g.optBoolean("home");
+        r.plain = g.optBoolean("plain");
+        r.ok.addAll(list(g.optJSONArray("ok")));
+        r.trust.addAll(list(g.optJSONArray("trust")));
+        JSONObject no = g.optJSONObject("no");
+        if (no != null) for (Iterator<String> k = no.keys(); k.hasNext(); ) { String why = k.next(); r.no.put(why, list(no.optJSONArray(why))); }
+        JSONArray to = g.optJSONArray("to");
+        for (int i = 0; to != null && i < to.length(); i++) { List<String> t = list(to.optJSONArray(i)); if (t.size() == 2) r.to.add(t.toArray(new String[0])); }
+        r.ask.addAll(services(g.optJSONArray("ask")));
+        return r;
     }
 
     private static boolean web(Uri u) { return "https".equals(u.getScheme()) || "http".equals(u.getScheme()); }
+    private static String host(String url) { return String.valueOf(Uri.parse(url).getHost()); }
+    /** Why this address must not fill the screen, as far as that is known without a look at the network. */
+    private String closed(String url) { String why = gate.page(host(url)); return why == null ? "" : why; }
 
-    /** A page was on its way that parents have not allowed. The page before it stays, or the shelf says what happened. */
-    private void blocked(Game g, Uri u) {
+    /** Pages from other sites go through the gate, the shelf and its own games do not need it. */
+    private void through(boolean on, Runnable then) {
+        int door = 0;
+        if (on) try { door = gate.port(); } catch (IOException e) { leave(false, "web"); return; }
+        if (door == through || !WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) { then.run(); return; }
+        through = door;
+        if (on) ProxyController.getInstance().setProxyOverride(new ProxyConfig.Builder().addProxyRule("127.0.0.1:" + door).removeImplicitRules().build(), ui::post, then);
+        else ProxyController.getInstance().clearProxyOverride(ui::post, then);
+    }
+
+    /** A page was on its way that must not open. The page before it stays, or the shelf says what happened. */
+    private void blocked(Game g, Uri u, String why) {
         if (g != game) return;
         g.blocked = u.toString();
-        tell("blocked", "id", g.id, "url", g.blocked, "gone", !g.begun);
-        if (g.begun) g.view.evaluateJavascript(LAYER + "blocked(" + JSONObject.quote(g.blocked) + ")", null); else leave(false, "");
+        g.why = "";
+        tell("blocked", "id", g.id, "url", g.blocked, "why", why, "gone", !g.begun);
+        if (g.begun) g.view.evaluateJavascript(LAYER + "blocked(" + JSONObject.quote(g.blocked) + "," + JSONObject.quote(why) + ")", null); else leave(false, "");
+    }
+
+    /** How safe the device itself is, for the page with the safety check. */
+    private void safety() {
+        ConnectivityManager net = getSystemService(ConnectivityManager.class);
+        LinkProperties link = Build.VERSION.SDK_INT < 28 ? null : net.getLinkProperties(net.getActiveNetwork());
+        String names = link == null || Build.VERSION.SDK_INT < 28 ? null : link.getPrivateDnsServerName();
+        tell("safety", "patch", Build.VERSION.SECURITY_PATCH, "dns", names == null ? "" : names, "sdk", Build.VERSION.SDK_INT, "secure", Guard.secure(this));
     }
 
     /** The library counts how long the children play (browser/shelf/parents.js), and says when the time is up. */
     private void tick(boolean end) {
         long now = SystemClock.elapsedRealtime(), ms = now - beat;
         beat = now;
+        Map<String, Integer> stopped = gate.stopped();
+        if (ready && kid && !stopped.isEmpty()) tell("stopped", "n", new JSONObject(stopped));
         if (ready && kid && active) tell("tick", "ms", ms, "id", playing() ? game.id : "", "now", time(), "end", end);
     }
 
@@ -847,6 +912,7 @@ public final class Main extends Activity {
         if (name.equals("leave")) { out(); return; }
         let();
         if (name.equals("parents")) Guard.go(this, new Intent("android.settings.SUPERVISION_SETTINGS"), new Intent(Settings.ACTION_SETTINGS));
+        else if (name.equals("network")) Guard.go(this, new Intent(Settings.ACTION_WIRELESS_SETTINGS), new Intent(Settings.ACTION_SETTINGS));
         else Guard.go(this, new Intent(DevicePolicyManager.ACTION_SET_NEW_PASSWORD), new Intent(Settings.ACTION_SECURITY_SETTINGS));
     }
 
@@ -918,9 +984,11 @@ public final class Main extends Activity {
         try { cfg.put("swipe", getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)); } catch (JSONException ignored) { /* then the other hint is shown */ }
         if (game != null && game.id.equals(id) && !m.optBoolean("fresh")) {
             // A page from another site goes on with the list that the parents have now. "to": the page it wanted is on it now.
-            boolean same = own || game.only.equals(cfg.optString("only"));
+            boolean same = own || game.only.equals(only(cfg));
             if (!same) layer(game, cfg);
-            if (m.optBoolean("to") || !own && !allowed(Uri.parse(String.valueOf(game.view.getUrl())))) game.view.loadUrl(m.optString("url")); else if (!same) game.view.reload();
+            Game g = game;
+            boolean to = m.optBoolean("to") || !own && !closed(String.valueOf(g.view.getUrl())).isEmpty();
+            through(!own, () -> { if (g == game) { if (to) g.view.loadUrl(m.optString("url")); else if (!same) g.view.reload(); } });
             show();
             return;
         }
@@ -934,7 +1002,9 @@ public final class Main extends Activity {
             u = Uri.parse(Store.SITE + Uri.encode(m.optString("p"), "/"));
             if (!m.optString("cs").isEmpty()) g.charset = m.optString("cs");
         } else u = Uri.parse(m.optString("url"));
-        if (!web(u) || !own && !allowed(u)) return;
+        if (!web(u)) return;
+        String no = own ? "" : closed(u.toString());
+        if (!no.isEmpty()) { tell("back", "id", id, "live", false, "why", ""); tell("blocked", "id", id, "url", u.toString(), "why", no, "gone", true); return; }
         shut();
 
         WebView w = g.view = view(!own);
@@ -945,21 +1015,28 @@ public final class Main extends Activity {
             w.getSettings().setDisplayZoomControls(false);
         }
         if (!own && kid && Build.VERSION.SDK_INT >= 26) w.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        if (!own) w.setDownloadListener((url, agent, name, type, size) -> { if (g == game) { if (g.begun) tip(getString(R.string.no_download)); else leave(false, "web"); } });
         layer(g, cfg);
         WebViewCompat.addWebMessageListener(w, "shelfHost", from(g), (v, data, from, top, reply) -> { if (top && g == game) hearGame(g, data.getData()); });
         w.setWebViewClient(new GameClient(g));
         root.addView(w, new FrameLayout.LayoutParams(FILL, FILL));
         game = g;
-        w.loadUrl(u.toString());
+        if (own) { through(false, () -> { }); w.loadUrl(u.toString()); } else {
+            lanes.execute(() -> gate.decide(u.getHost()));                 // the page waits for this anyway
+            through(true, () -> { if (g == game) w.loadUrl(u.toString()); });
+        }
         show();
     }
+
+    /** The part of the settings of a page that parents may change while it is open. */
+    private static String only(JSONObject cfg) { return cfg.optString("only") + cfg.optString("known"); }
 
     private static Set<String> from(Game g) { return Collections.singleton(g.own ? "https://" + Store.HOST : "*"); }
 
     /** What comes in front of every page of this game: the play layer with its settings. */
     private void layer(Game g, JSONObject cfg) {
         if (g.layer != null) g.layer.remove();
-        g.only = cfg.optString("only");
+        g.only = only(cfg);
         g.layer = WebViewCompat.addDocumentStartJavaScript(g.view, "self.__shelfCfg=" + cfg + ";\n" + Store.text(store.screen("play.js")), from(g));
     }
 
@@ -969,8 +1046,11 @@ public final class Main extends Activity {
         // These are harmless, so pages from other sites may send them too.
         switch (m.optString("cmd")) {
             case "leave": leave(true, ""); return;
-            case "ask": if (!g.blocked.isEmpty()) { leave(true, ""); tell("ask", "id", g.id, "url", g.blocked); } return;
-            case "frame": tell("blocked", "id", g.id, "url", m.optString("url"), "part", true); return;
+            case "ask":                               // about the page that did not open, or ("here") about this one
+                String page = m.optBoolean("here") ? String.valueOf(g.view.getUrl()) : g.blocked;
+                if (!page.isEmpty()) { leave(true, ""); tell("ask", "id", g.id, "url", page, "why", closed(page)); }
+                return;
+            case "frame": tell("blocked", "id", g.id, "url", m.optString("url"), "why", closed(m.optString("url")), "part", true); return;
             case "about": if (g.site) tell("about", "id", g.id, "title", m.optString("title"), "pic", m.optString("pic")); return;
             case "pref":
                 if (m.optString("key").equals("rate")) { rate = m.optInt("value"); smooth(); }
@@ -1047,6 +1127,7 @@ public final class Main extends Activity {
         if (g == null) return;
         endFull();
         remove(g.view);
+        if (!g.own) gate.shut();
         if (g.pack != null) writer.execute(g.pack::close);
     }
 
@@ -1080,39 +1161,48 @@ public final class Main extends Activity {
         @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
             if (g.own) return store.forGame(g.pack, g.charset, r);
             Uri u = r.getUrl();
-            if (allowed(u) || !web(u)) return null;
-            // A sent form does not come through shouldOverrideUrlLoading. "No content" leaves the page as it is.
-            if (r.isForMainFrame()) { ui.post(() -> blocked(g, u)); return empty(204); }
-            // A part of the page from another site. Nothing of it is fetched, and the play layer in it says why (play.js).
             String wants = r.getRequestHeaders().get("Accept");
-            return wants != null && wants.contains("text/html") ? empty(200) : null;
+            if (!web(u) || !r.isForMainFrame() && (wants == null || !wants.contains("text/html"))) return null;       // not a page. The gate looks at it all the same
+            String why = gate.decide(u.getHost());
+            if (why.isEmpty()) return null;
+            // Here a page can be stopped before it begins, however it was called: a link, a script, a form. "No content" leaves the page before it as it is.
+            if (r.isForMainFrame()) { ui.post(() -> blocked(g, u, why)); return empty(204, ""); }
+            // A part of the page from another site. Nothing of it is fetched, and the play layer in it says why (play.js).
+            return empty(200, why);
         }
 
-        private WebResourceResponse empty(int code) { return new WebResourceResponse("text/html", "utf-8", code, code == 200 ? "OK" : "No Content", Collections.emptyMap(), new ByteArrayInputStream(new byte[0])); }
+        private WebResourceResponse empty(int code, String why) { return new WebResourceResponse("text/html", "utf-8", code, code == 200 ? "OK" : "No Content", Collections.emptyMap(), new ByteArrayInputStream((code == 200 ? "<!DOCTYPE html><html data-shelf=\"" + why + "\">" : "").getBytes(StandardCharsets.UTF_8))); }
 
         /** The last word: whatever way a page came here, one that is not allowed does not stay. */
         @Override public void onPageStarted(WebView v, String url, Bitmap icon) {
+            if (g.own || g != game) return;
+            g.boxes = 0;
+            gate.next();
             Uri u = Uri.parse(url);
-            if (g.own || g != game || !web(u) || allowed(u)) return;
+            String why = web(u) ? closed(url) : "";
+            if (why.isEmpty()) return;
             v.stopLoading();
             g.begun = false;
-            ui.post(() -> blocked(g, u));
+            ui.post(() -> blocked(g, u, why));
         }
 
         @Override public void onPageCommitVisible(WebView v, String url) {
             g.begun = true;
-            if (!g.say.isEmpty() && g == game) tip(g.say);
+            if (g == game && !g.why.isEmpty()) blocked(g, Uri.parse(g.blocked), g.why); else if (g == game && !g.say.isEmpty()) tip(g.say);
             g.say = "";
         }
+
+        @Override public void onPageFinished(WebView v, String url) { if (g == game && !g.own && g.begun && web(Uri.parse(url))) tell("went", "id", g.id, "url", url, "title", v.getTitle()); }
 
         @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
             if (!r.isForMainFrame()) return false;
             if (g != game) return true;               // just closed
             Uri u = r.getUrl();
             if (!g.own) {
-                if (web(u) && allowed(u)) return false;
-                if (web(u)) ui.post(() -> blocked(g, u));
-                return true;
+                // Where a page leads on to another one, this is the only place that hears of it, and it must not wait for the network. If nobody knows that site yet, the gate looks at it on the way (onReceivedError).
+                String why = web(u) ? closed(u.toString()) : null;
+                if (why != null && !why.isEmpty()) ui.post(() -> blocked(g, u, why));
+                return why == null || !why.isEmpty();
             }
             if (String.valueOf(u.getHost()).equals(Store.HOST)) {
                 if (Store.find(g.pack, u) != null) return false;
@@ -1123,13 +1213,23 @@ public final class Main extends Activity {
 
         @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
             if (!r.isForMainFrame() || g != game) return;
-            if (!g.site || !g.begun) { leave(false, "web"); return; }
+            Uri u = r.getUrl();
+            String why = g.own || !web(u) ? "" : closed(u.toString());      // then it was the gate that has not let it through
+            if (!g.begun) { if (why.isEmpty()) leave(false, "web"); else blocked(g, u, why); return; }
+            if (!g.site && why.isEmpty()) { leave(false, "web"); return; }
             ui.postDelayed(() -> {                    // one bad link does not end the visit
                 if (g != game) return;
-                if (!v.canGoBack()) { leave(false, "web"); return; }
-                g.say = getString(R.string.no_page);
+                if (!v.canGoBack()) { if (why.isEmpty()) leave(false, "web"); else { g.begun = false; blocked(g, u, why); } return; }
+                if (why.isEmpty()) g.say = getString(R.string.no_page); else { g.blocked = u.toString(); g.why = why; }
                 v.goBack();
             }, 400);
+        }
+
+        /** Google Safe Browsing, on devices with Google Play. A parent gets its red page, for kids the page closes at once (onReceivedError). */
+        @RequiresApi(27) @Override public void onSafeBrowsingHit(WebView v, WebResourceRequest r, int threat, SafeBrowsingResponse answer) {
+            if (!kid) { super.onSafeBrowsingHit(v, r, threat, answer); return; }
+            gate.bad(String.valueOf(r.getUrl().getHost()));
+            answer.backToSafety(false);
         }
 
         @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { gone(v); return true; }
@@ -1392,11 +1492,19 @@ public final class Main extends Activity {
             return true;
         }
 
-        @Override public boolean onJsAlert(WebView v, String url, String text, JsResult r) { return ask(text, r, false); }
-        @Override public boolean onJsConfirm(WebView v, String url, String text, JsResult r) { return ask(text, r, true); }
+        /** A page from another site that asks without end wants to scare or to hold somebody. After three questions nobody sees the next ones. */
+        private boolean enough(JsResult r) {
+            if (game == null || game.own || ++game.boxes <= 3) return false;
+            r.cancel();
+            return true;
+        }
+
+        @Override public boolean onJsAlert(WebView v, String url, String text, JsResult r) { return enough(r) || ask(text, r, false); }
+        @Override public boolean onJsConfirm(WebView v, String url, String text, JsResult r) { return enough(r) || ask(text, r, true); }
         @Override public boolean onJsBeforeUnload(WebView v, String url, String text, JsResult r) { r.confirm(); return true; }
 
         @Override public boolean onJsPrompt(WebView v, String url, String text, String value, JsPromptResult r) {
+            if (enough(r)) return true;
             if (exit != null) return questions.add(r);
             EditText field = new EditText(Main.this);
             field.setInputType(InputType.TYPE_CLASS_TEXT);
