@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { pin, PIN, press as knob, title } from './sites.mjs';
 
 export function tools(phone) {
-  const { ID, APP, Page, adb, root, sh, quiet, wait, until, start, stop, button, tap, front, calm, touch } = phone;
+  const { ID, API, APP, Page, adb, root, sh, quiet, wait, until, start, stop, button, tap, front, calm, touch } = phone;
   const run = code => phone.lib.run(code), when = (code, what, ms) => phone.lib.until(code, what, ms), sheet = text => when(title(text), `“${text}”`), kids = on => when(`document.body.classList.contains("kids")===${on}`, 'kid mode ' + (on ? 'on' : 'off'));
   // On a slow emulator a tap can hit nothing while a window of Android goes away, or a notice that the app "isn't responding". So the page counts what arrives, except on the glass that only finds out where the page is.
   const press = async (what, name = what) => { for (let i = 1; ; i++) {
@@ -34,6 +34,32 @@ export function tools(phone) {
   const settled = () => wait(9000);                 // a few seconds after a restart, Android starts every screen again, because its colours have come
   const homeApp = () => quiet(() => sh('cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME')).split('\n').pop();
 
+  /** The device is pinned: its home button leads nowhere. */
+  const homeStays = async () => { for (let i = 0; i < 2; i++) { home(); await wait(1200); assert.ok(mine(), 'the home button leads to ' + front()); assert.equal(mode(), 'PINNED'); } };
+  /**
+   * "Home button leads here", on the page about the lock. Android asks, unless this app was its home screen until a few seconds ago.
+   * Then it opens the new home screen at once, also without kid mode, and that has to lead back to the same page.
+   */
+  const leadHere = async (seen, listed) => {
+    const held = mode() === 'PINNED', flip = `[...document.querySelectorAll('#sheet label')].find(l=>l.innerText.trim().startsWith('Home button leads here')).querySelector('input').checked`, question = () => button('android:id/button1', '--windows') && button('Arcade Shelf', '--windows');
+    const back2 = async () => { await wait(2000); await until(mine, 'the app again', 5000); if (held && mode() !== 'PINNED') await gotIt(); };
+    await finger('Home button leads here');
+    if (await until(() => homeApp().includes(ID) ? 'known' : question() && 'asks', 'the question for a home screen', 40000) === 'asks') {
+      if (seen) seen();
+      if (listed) {                                 // first "Cancel": all is as before. After that, the switch leads to the list in the settings, because Android can be told not to ask again
+        await press2('android:id/button2', '“Cancel”'); await back2(); await sheet('Lock and ways out'); await when('!' + flip, 'the switch, still off'); assert.ok(!homeApp().includes(ID), homeApp());
+        await finger('Home button leads here'); await until(() => !mine() && !question() && button('Arcade Shelf'), 'the list of home screens', 40000); listed(); await press2('Arcade Shelf');
+        if (await until(() => homeApp().includes(ID) ? 'done' : button('android:id/button1', '--windows') && 'asks', 'the new home screen', 40000) === 'asks') await press2('android:id/button1', '“Change”');          // Android 17 asks once more
+      } else { await press2('Arcade Shelf'); await wait(700); await press2('android:id/button1', '“Set as default”'); }
+      await until(() => homeApp().includes(ID), 'the new home screen');
+    }
+    await back2();
+    // If its bar changes with the home screen, Android 10 starts every window anew. Then the app opens the parents area by itself.
+    if (API < 30 && await run('1').catch(() => 0) !== 1) { await open(); await sheet('Parents'); await finger('Lock and ways out'); }
+    await sheet('Lock and ways out'); await when(flip, 'the switch for the home button');
+    if (held) await homeStays();
+  };
+
   // ---------- the volume buttons, and the number pad of the app itself ----------
   // "input" presses a key only for a moment. So this is a finger on the real button: 114 is "volume down" in Linux, 115 is "up". After a restart its device can have another number.
   let buttons = '';
@@ -49,6 +75,6 @@ export function tools(phone) {
   /** The first lock of a device starts with a trial of the way out. */
   const tryOut = async () => { await sheet('Try the way out first'); await holding(3600); await native('Now enter your PIN, then OK.'); await enter(PIN); };
 
-  const t = { secured: false, LOCK, PINNING, run, when, sheet, kids, press, finger, fingers, mode, mine, home, out, file, saved, open, locked, typed, unlock, ended, again, parent, press2, gotIt, reboot, settled, homeApp, holding, natives, native, tapOn, exit, enter, tryOut, knob };
+  const t = { secured: false, LOCK, PINNING, run, when, sheet, kids, press, finger, fingers, mode, mine, home, out, file, saved, open, locked, typed, unlock, ended, again, parent, press2, gotIt, reboot, settled, homeApp, homeStays, leadHere, holding, natives, native, tapOn, exit, enter, tryOut, knob };
   return t;
 }

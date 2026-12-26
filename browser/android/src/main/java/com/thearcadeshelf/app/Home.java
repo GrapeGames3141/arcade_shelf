@@ -2,6 +2,7 @@ package com.thearcadeshelf.app;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -13,10 +14,21 @@ import android.os.SystemClock;
  */
 public final class Home extends Activity {
     static final String ACTION = "home";
+    static int running;                                   // how many of it, so 1 or 0
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable look = this::look;
     private int tries;
     private static long held;                             // since when, although nothing is to hold the device. With the lock Android also ends this window and starts it anew
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        running++;
+    }
+
+    @Override protected void onDestroy() {
+        running--;
+        super.onDestroy();
+    }
 
     @Override protected void onResume() {
         super.onResume();
@@ -46,7 +58,7 @@ public final class Home extends Activity {
     private void lead() {
         Intent shelf = new Intent(this, Main.class).setAction(ACTION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
         long now = SystemClock.uptimeMillis();
-        boolean there = Guard.kid(this) && !Guard.broken(this);
+        boolean there = Guard.kid(this) && !Guard.broken(this) || Main.asks();
         // Still held, although nothing is to hold the device? Then no other home screen opens, and this one is empty. The shelf
         // may have ended before it could let go. Without the permission, Android ends the lock of all windows of this app.
         // Should that ever not be enough, the shelf has to come: it can end its own lock.

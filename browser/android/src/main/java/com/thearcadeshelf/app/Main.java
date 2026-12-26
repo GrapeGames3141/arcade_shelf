@@ -126,7 +126,7 @@ public final class Main extends Activity {
     private FrameLayout root;
     private WebView library;
     private Game game;
-    private boolean ready, alive, active, stay, picking, choosing;    // choosing: Android asks which home screen to use
+    private boolean ready, alive, active, stay, picking, choosing, declined, led;       // choosing: Android asks which home screen to use. led: homeFirst
     private volatile boolean kid;
     private volatile Set<String> hosts = Collections.emptySet();       // the sites that parents allow
     private long beat;                                // up to when the time of the children is counted
@@ -179,6 +179,7 @@ public final class Main extends Activity {
         boolean fresh = Guard.began(this);
         if (Guard.broken(this)) let();
         latest = new WeakReference<>(this);
+        choosing = Boolean.TRUE.equals(getLastNonConfigurationInstance());
         sound = new Sound(this, this::held);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         String agent;
@@ -222,7 +223,14 @@ public final class Main extends Activity {
         root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> edges());
         openLibrary();
         if (saved == null && fresh) arrived(getIntent());               // not the same game again after it has brought the app down
+        if (choosing) later("area");                                    // where the parent was
     }
+
+    /**
+     * With another home screen, Android 10 may also change its bar, and then starts all windows anew. That happens while a parent
+     * chooses, so the new window has to know about it.
+     */
+    @SuppressWarnings("deprecation") @Override public Object onRetainNonConfigurationInstance() { return choosing; }
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
@@ -255,8 +263,7 @@ public final class Main extends Activity {
         if (playing()) { game.view.onResume(); game.view.requestFocus(); bars(false); }
         beat = SystemClock.elapsedRealtime();
         pulse();
-        if (choosing && !Guard.isHome(this)) Guard.offerHome(this, false);
-        choosing = false;
+        if (choosing) ui.postDelayed(decided, 500);     // a window that Android starts anew behind its question is resumed too, for a moment
         held();
     }
 
@@ -810,8 +817,30 @@ public final class Main extends Activity {
         if (!on || Guard.isHome(this)) { held(); return; }
         let();
         choosing = true;                              // the answer is looked up in onResume
-        try { startActivityForResult(Build.VERSION.SDK_INT >= 29 ? getSystemService(RoleManager.class).createRequestRoleIntent(RoleManager.ROLE_HOME) : new Intent(Settings.ACTION_HOME_SETTINGS), HOME); } catch (RuntimeException e) { choosing = false; Guard.offerHome(this, false); held(); }
+        // To the question somebody can say "Don't ask again", and then Android says no by itself. The list in its settings always opens.
+        try { startActivityForResult(Build.VERSION.SDK_INT >= 29 && !declined ? getSystemService(RoleManager.class).createRequestRoleIntent(RoleManager.ROLE_HOME) : new Intent(Settings.ACTION_HOME_SETTINGS), HOME); } catch (RuntimeException e) { choosing = false; Guard.offerHome(this, false); held(); }
     }
+
+    private final Runnable decided = this::decided;
+
+    /** Android's question is over. */
+    private void decided() {
+        if (!active || !choosing) return;
+        choosing = false;
+        declined = !Guard.isHome(this);
+        if (declined) Guard.offerHome(this, false);
+        held();
+    }
+
+    /** Is a parent just choosing the home screen, because of the switch in here? Android opens the new one at once, and it has to lead back to that switch. */
+    static boolean asks() { Main m = latest.get(); return m != null && m.choosing; }
+
+    /**
+     * Android 11 refuses a home screen over a pinned app only after it has opened it, if that one does not run yet. The home button
+     * then ends at the old home screen of the device. And after an update, the one of this app does not run. So it opens once before
+     * the pin, and leads back here.
+     */
+    private boolean homeFirst() { return led = Build.VERSION.SDK_INT == 30 && !led && Home.running == 0 && Guard.isHome(this) && Guard.go(this, Guard.homes().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
 
     /** A place outside of this app: the home screen, or a page of Android's settings. */
     private void page(String name) {
@@ -1250,7 +1279,7 @@ public final class Main extends Activity {
         boolean owner = Guard.owner(this);            // the device may have been handed over just now, while it was only pinned
         if (trouble != null || !active || locked() && (!owner || getSystemService(ActivityManager.class).getLockTaskModeState() == ActivityManager.LOCK_TASK_MODE_LOCKED)) return;
         try {
-            if (owner) { let(); Guard.hold(this, true); }
+            if (owner) { let(); Guard.hold(this, true); } else if (homeFirst()) return;
             startLockTask();
         } catch (RuntimeException ignored) { /* not offered on this device */ }
     }

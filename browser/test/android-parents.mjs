@@ -12,7 +12,7 @@ import { pin, PIN, press as knob, sites, title, type } from './sites.mjs';
 export default async function parents(phone) {
   const { ID, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step } = phone;
   const site = await sites(), reach = () => adb('reverse', `tcp:${site.port}`, `tcp:${site.port}`);
-  const t = tools(phone), { LOCK, PINNING, run, when, sheet, kids, press, finger, fingers, mode, mine, home, out, file, saved, open, locked, typed, unlock, again, parent, press2, gotIt, settled, homeApp, tryOut, exit, native, tapOn } = t, reboot = () => t.reboot(reach);
+  const t = tools(phone), { LOCK, PINNING, run, when, sheet, kids, press, finger, fingers, mode, mine, home, out, file, saved, open, locked, typed, unlock, again, parent, press2, gotIt, settled, homeApp, homeStays, leadHere, tryOut, exit, enter, native, tapOn } = t, reboot = () => t.reboot(reach);
   phone.recover = async () => { phone.gone(); await again().catch(() => {}); await unlock(); start(); await open(); await wait(2500); const go = button(PINNING + 'ok_button', '--windows'); if (go) tap(go); await wait(1500); };
   let game;
 
@@ -107,9 +107,13 @@ export default async function parents(phone) {
     quiet(() => sh(`am start -n ${ID}/.Main`)); await wait(4000); shot('paused-start'); const now = front(); assert.ok(!mine(), 'in front: ' + now); assert.equal(mode(), 'NONE'); back(); paused(false); start(); await open(); await kids(true); await gotIt(); return `its window is gone ${s} s after the pin, and a start leads to ${now.slice(-70)}`;
   });
   await step('the home button leads here', async () => {
-    const before = homeApp(); await parent(); await finger('Lock and ways out'); await sheet('Lock and ways out'); await still('lock'); await finger('Home button leads here'); await until(() => button('Arcade Shelf', '--windows'), 'the question for a home screen', 40000); shot('home-question'); await press2('Arcade Shelf'); await wait(700); await press2('android:id/button1', '“Set as default”');
-    await until(() => homeApp().includes(ID), 'the new home screen'); await gotIt(); assert.match(paused(true), /state: false/, 'Android never pauses the home screen'); await still('lock-home'); await finger('‹'); await finger('Leave for a moment'); await until(() => !mine() && /[Ll]auncher/.test(front()), 'the other home screen'); await wait(800); shot('left'); assert.equal(mode(), 'NONE');
+    const before = homeApp(); await parent(); await finger('Lock and ways out'); await sheet('Lock and ways out'); await still('lock'); await leadHere(() => shot('home-question'), () => shot('home-list'));
+    assert.match(paused(true), /state: false/, 'Android never pauses the home screen'); await still('lock-home'); await finger('‹'); await finger('Leave for a moment'); await until(() => !mine() && /[Ll]auncher/.test(front()), 'the other home screen'); await wait(800); shot('left'); assert.equal(mode(), 'NONE');
     home(); await until(mine, 'the shelf, from the home button'); await gotIt(); return `${before} before, ${homeApp()} now`;
+  });
+  await step('after an update the home button still leads nowhere else', async () => {
+    await exit(); await enter(PIN); await tapOn('Unlock this phone'); await until(() => mode() === 'NONE' && out(), 'the home screen'); phone.gone(); adb('install', '-r', phone.apk);
+    assert.ok(homeApp().includes(ID), homeApp()); const runs = quiet(() => sh('dumpsys activity activities')).includes(ID + '/.Home'); start(); await open(); await kids(false); await press('document.querySelector("#lock")'); await kids(true); await gotIt(); await homeStays(); return `its home screen ${runs ? 'ran' : 'did not run'} then`;
   });
   await step('after a restart the shelf is there by itself, and holds the device', async () => {
     const t = Date.now(); await reboot(); await until(mine, 'the app in front', 120000); const s = Math.round((Date.now() - t) / 1000); await settled(); await open(); await kids(true); await gotIt(); await still('restarted'); home(); await wait(1000); assert.ok(mine()); return `${s} s`;
