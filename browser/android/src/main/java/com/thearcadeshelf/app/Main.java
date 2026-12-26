@@ -126,7 +126,7 @@ public final class Main extends Activity {
     private FrameLayout root;
     private WebView library;
     private Game game;
-    private boolean ready, alive, active, stay, picking, choosing;    // choosing: Android asks which home screen to use
+    private boolean ready, alive, active, stay, picking, choosing, led;       // choosing: Android asks which home screen to use. led: homeFirst
     private volatile boolean kid;
     private volatile Set<String> hosts = Collections.emptySet();       // the sites that parents allow
     private long beat;                                // up to when the time of the children is counted
@@ -813,6 +813,16 @@ public final class Main extends Activity {
         try { startActivityForResult(Build.VERSION.SDK_INT >= 29 ? getSystemService(RoleManager.class).createRequestRoleIntent(RoleManager.ROLE_HOME) : new Intent(Settings.ACTION_HOME_SETTINGS), HOME); } catch (RuntimeException e) { choosing = false; Guard.offerHome(this, false); held(); }
     }
 
+    /** Is a parent just choosing the home screen, because of the switch in here? Android opens the new one at once, and it has to lead back to that switch. */
+    static boolean asks() { Main m = latest.get(); return m != null && m.choosing; }
+
+    /**
+     * Android 11 refuses a home screen over a pinned app only after it has opened it, if that one does not run yet. The home button
+     * then ends at the old home screen of the device. And after an update, the one of this app does not run. So it opens once before
+     * the pin, and leads back here.
+     */
+    private boolean homeFirst() { return led = Build.VERSION.SDK_INT == 30 && !led && Home.running == 0 && Guard.isHome(this) && Guard.go(this, Guard.homes().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
+
     /** A place outside of this app: the home screen, or a page of Android's settings. */
     private void page(String name) {
         if (name.equals("leave")) { out(); return; }
@@ -1250,7 +1260,7 @@ public final class Main extends Activity {
         boolean owner = Guard.owner(this);            // the device may have been handed over just now, while it was only pinned
         if (trouble != null || !active || locked() && (!owner || getSystemService(ActivityManager.class).getLockTaskModeState() == ActivityManager.LOCK_TASK_MODE_LOCKED)) return;
         try {
-            if (owner) { let(); Guard.hold(this, true); }
+            if (owner) { let(); Guard.hold(this, true); } else if (homeFirst()) return;
             startLockTask();
         } catch (RuntimeException ignored) { /* not offered on this device */ }
     }

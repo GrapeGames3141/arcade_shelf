@@ -85,6 +85,7 @@ quiet(() => adb('uninstall', ID)); adb('install', apk); await root(); quiet(() =
 // An emulator is set up for the test. Somebody's own phone stays as it is.
 if (/1/.test(sh('getprop ro.boot.qemu; getprop ro.kernel.qemu'))) for (const c of [
   'settings put global window_animation_scale 0', 'cmd overlay enable com.android.internal.systemui.navbar.gestural',
+  'am start -W -n com.android.provision/.DefaultActivity',            // a plain Android ends its first start with this home screen, which then switches itself off. Sometimes that has not happened yet
   ...(long ? [
     'settings put secure immersive_mode_confirmations confirmed',        // Android's notice about the full screen would take the back key; the ordinary test tries that
     // On a new phone, Google Play services restart while they set themselves up. Android then ends every app that is just using them, and
@@ -128,7 +129,7 @@ const done = () => {
 };
 if (kid) {
   const { default: round } = await import(`./android-${every}.mjs`);
-  await round({ ID, APP, API, Page, adb, root, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step, stands, keys, veiled, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get nagged() { return nagged; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
+  await round({ ID, APP, API, apk, Page, adb, root, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step, stands, keys, veiled, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get nagged() { return nagged; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
 }
 start();
 if (API < 33) {          // the web engine of an old emulator image never gets updates

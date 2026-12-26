@@ -34,6 +34,21 @@ export function tools(phone) {
   const settled = () => wait(9000);                 // a few seconds after a restart, Android starts every screen again, because its colours have come
   const homeApp = () => quiet(() => sh('cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME')).split('\n').pop();
 
+  /** The device is pinned: its home button leads nowhere. */
+  const homeStays = async () => { for (let i = 0; i < 2; i++) { home(); await wait(1200); assert.ok(mine(), 'the home button leads to ' + front()); assert.equal(mode(), 'PINNED'); } };
+  /**
+   * "Home button leads here", on the page about the lock. Android asks, unless this app was its home screen until a few seconds ago.
+   * Then it opens the new home screen at once, also without kid mode, and that has to lead back to the same page.
+   */
+  const leadHere = async (seen = () => {}) => {
+    const held = mode() === 'PINNED'; await finger('Home button leads here');
+    if (await until(() => homeApp().includes(ID) ? 'known' : button('android:id/button1', '--windows') && 'asks', 'the question for a home screen', 40000) === 'asks') {
+      seen(); await press2('Arcade Shelf'); await wait(700); await press2('android:id/button1', '“Set as default”'); await until(() => homeApp().includes(ID), 'the new home screen'); await wait(2000);
+    }
+    await until(mine, 'the app again', 5000); await sheet('Lock and ways out'); await when(`[...document.querySelectorAll('#sheet label')].find(l=>l.innerText.trim().startsWith('Home button leads here')).querySelector('input').checked`, 'the switch for the home button');
+    if (held) { if (mode() !== 'PINNED') await gotIt(); await homeStays(); }
+  };
+
   // ---------- the volume buttons, and the number pad of the app itself ----------
   // "input" presses a key only for a moment. So this is a finger on the real button: 114 is "volume down" in Linux, 115 is "up". After a restart its device can have another number.
   let buttons = '';
@@ -49,6 +64,6 @@ export function tools(phone) {
   /** The first lock of a device starts with a trial of the way out. */
   const tryOut = async () => { await sheet('Try the way out first'); await holding(3600); await native('Now enter your PIN, then OK.'); await enter(PIN); };
 
-  const t = { secured: false, LOCK, PINNING, run, when, sheet, kids, press, finger, fingers, mode, mine, home, out, file, saved, open, locked, typed, unlock, ended, again, parent, press2, gotIt, reboot, settled, homeApp, holding, natives, native, tapOn, exit, enter, tryOut, knob };
+  const t = { secured: false, LOCK, PINNING, run, when, sheet, kids, press, finger, fingers, mode, mine, home, out, file, saved, open, locked, typed, unlock, ended, again, parent, press2, gotIt, reboot, settled, homeApp, homeStays, leadHere, holding, natives, native, tapOn, exit, enter, tryOut, knob };
   return t;
 }

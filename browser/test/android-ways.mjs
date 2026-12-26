@@ -11,7 +11,7 @@ import { pin, PIN, press as knob, sites, type } from './sites.mjs';
 export default async function ways(phone) {
   const { ID, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, step, stands, keys, touch, veiled } = phone;
   const site = await sites(), reach = () => adb('reverse', `tcp:${site.port}`, `tcp:${site.port}`), t = tools(phone), reboot = () => t.reboot(reach);
-  const { LOCK, run, when, sheet, kids, press, finger, mode, mine, home, out, saved, open, locked, unlock, again, parent, press2, gotIt, settled, homeApp, holding, natives, native, tapOn, exit, enter, tryOut } = t;
+  const { LOCK, run, when, sheet, kids, press, finger, mode, mine, home, out, saved, open, locked, unlock, again, parent, press2, gotIt, settled, homeApp, homeStays, leadHere, holding, natives, native, tapOn, exit, enter, tryOut } = t;
   const RIGHT = 'What would you like to do?', UNLOCK = 'Unlock this phone', AREA = 'Open the parents area', computer = 'am broadcast -n com.thearcadeshelf.app/.Free';
   // As a computer sends it. This test itself is "root" on the device, and may do more than any parent.
   const plain = c => sh(`su shell sh -c '${c}' 2>&1`);
@@ -130,14 +130,15 @@ export default async function ways(phone) {
   });
   await step('a computer frees the device, and no app can', async () => {
     const other = quiet(() => sh('pm list packages -U com.android.providers.calendar')).match(/uid:(\d+)/)?.[1]; if (other) { const said = quiet(() => sh(`su ${other} ${computer} 2>&1`)); await wait(1000); assert.ok(mine() && mode() === 'PINNED' && saved().kid.on, 'another app has ended the lock: ' + said); }
-    await parent(); await finger('Lock and ways out'); await finger('Home button leads here'); await press2('Arcade Shelf'); await wait(700); await press2('android:id/button1', '“Set as default”'); await until(() => homeApp().includes(ID), 'the new home screen'); await gotIt();
+    await parent(); await finger('Lock and ways out'); await leadHere();
     const said = plain(computer); assert.match(said, /Free\. Kid mode is off/, said); await until(() => mode() === 'NONE' && out(), 'the home screen'); await until(() => !homeApp().includes(ID), 'the old home screen'); shot('free'); const { on, pin: code, rescue, stay } = saved().kid; assert.deepEqual([on, code, rescue, stay], [false, null, null, false]); home(); await wait(1000); assert.ok(out()); return said.split('\n').pop().slice(0, 100);
   });
-  const prepare = async firm => {
-    phone.gone(); start(); await open(); await press('document.querySelector("#lock")'); await sheet('Parental controls'); await run(knob('Choose a PIN')); await run(pin(PIN)); await run(pin(PIN)); await run(knob('I wrote it down')); await sheet('Parents'); await finger('Lock this'); await finger('🔒 Lock this'); await kids(true); if (!firm) await gotIt();
+  const prepare = async (firm, first = () => {}) => {
+    phone.gone(); start(); await open(); await press('document.querySelector("#lock")'); await sheet('Parental controls'); await run(knob('Choose a PIN')); await run(pin(PIN)); await run(pin(PIN)); await run(knob('I wrote it down')); await sheet('Parents'); await finger('Lock this'); await first(); await finger('🔒 Lock this'); await kids(true); if (!firm) await gotIt();
   };
   await step('safe mode leads to the other home screen, and the lock is back afterwards', async () => {
-    await prepare(); await parent(); await finger('Lock and ways out'); await finger('Home button leads here'); await press2('Arcade Shelf'); await wait(700); await press2('android:id/button1', '“Set as default”'); await until(() => homeApp().includes(ID), 'the new home screen'); await gotIt(); await run('document.querySelector("#sheet").close()'); await wait(1500);
+    // This time a parent chooses the home screen before kid mode is on. Android has forgotten the choice of the last step by then.
+    await until(() => !quiet(() => sh('dumpsys role')).includes(ID), 'the end of the last choice', 20000).catch(() => {}); await prepare(false, async () => { await finger('Lock and ways out'); await leadHere(); await finger('‹'); }); await homeStays(); await wait(1500);
     sh('setprop persist.sys.safemode 1'); await reboot(); assert.equal(sh('getprop ro.sys.safemode'), '1', 'this is not safe mode'); await until(out, 'the other home screen', 120000); await settled(); await until(out, 'the other home screen', 60000); shot('safe-mode'); assert.equal(mode(), 'NONE'); assert.equal(quiet(() => sh('pidof ' + ID)), '', 'the app runs'); quiet(() => sh('am start -n com.android.settings/.Settings')); await until(() => /settings/i.test(front()), 'the settings', 40000); await wait(1000); shot('safe-mode-settings');
     // Now it is back, or Android has gone back to its own home screen, or it asks (13 and 14).
     const asks = () => /Resolver/.test(front()); await reboot(); await until(() => out() || mine() || asks(), 'a home screen', 120000); await settled(); const now = asks() ? 'a question of Android' : homeApp(); if (asks()) { shot('safe-mode-over'); await press2('Arcade Shelf'); await until(mine, 'the app'); } else if (!mine()) start(); await open(); await kids(true); await gotIt(); return `afterwards the home button leads to ${now}`;

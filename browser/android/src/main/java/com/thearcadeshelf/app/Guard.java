@@ -44,7 +44,7 @@ public final class Guard extends DeviceAdminReceiver {
     private static SharedPreferences notes(Context c) { return c.getSharedPreferences("guard", Context.MODE_PRIVATE); }
     private static ComponentName me(Context c) { return new ComponentName(c, Guard.class); }
     private static ComponentName home(Context c) { return new ComponentName(c, Home.class); }
-    private static Intent homes() { return new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME); }
+    static Intent homes() { return new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME); }
 
     /** Kept apart from the other settings, because the home button asks before anything else of the app runs. */
     static void kid(Context c, boolean on) { if (kid(c) != on) notes(c).edit().putBoolean(KID, on).apply(); }
