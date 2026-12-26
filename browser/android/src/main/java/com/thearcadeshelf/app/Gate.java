@@ -67,7 +67,7 @@ class Gate {
     /** What parents have decided, in the words of parents.js. */
     static final class Rules {
         String key = "";
-        boolean kid, home, plain;                    // home, plain: only for tests. Names may lead to this device, and pages need no https
+        boolean kid, home, plain;                    // home, plain: only for tests. Names lead where the services say, even to this device, and pages need no https
         int reach = 3;                               // which pages open. 0 and 1: only those on the list. 2: all that pass. 3: a parent is here
         final Set<String> hosts = new HashSet<>(), ok = new HashSet<>(), trust = new HashSet<>();       // the list, the search engine, and what a parent has opened in spite of a warning
         final Map<String, List<String>> no = new LinkedHashMap<>();
@@ -213,7 +213,7 @@ class Gate {
         Answer a = ask(h, r.ask, listed, r);
         // Nobody has answered. What parents have allowed opens as if there were no such service, and so does what belongs to it.
         if (a.why.equals(SILENT) && (listed || !r.kid || r.reach == 0)) return new Answer(YES, h, null, 10);
-        return r.kid ? a : new Answer(a.why, h, null, 600);              // a parent may have a name server at home that knows more
+        return r.kid || r.home ? a : new Answer(a.why, h, null, 600);    // a parent may have a name server at home that knows more
     }
 
     /** All services at once. One "no" is enough, and the others can only say for a moment that it is worse. If all is well, the slower ones get more time, and may still say no later on. */

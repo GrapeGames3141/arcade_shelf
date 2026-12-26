@@ -1215,6 +1215,7 @@ public final class Main extends Activity {
             if (!r.isForMainFrame() || g != game) return;
             Uri u = r.getUrl();
             String why = g.own || !web(u) ? "" : closed(u.toString());      // then it was the gate that has not let it through
+            if (!g.begun && why.isEmpty() && String.valueOf(e.getDescription()).contains("NETWORK_CHANGED")) { v.loadUrl(u.toString()); return; }       // the device has just found its Wi-Fi: once more
             if (!g.begun) { if (why.isEmpty()) leave(false, "web"); else blocked(g, u, why); return; }
             if (!g.site && why.isEmpty()) { leave(false, "web"); return; }
             ui.postDelayed(() -> {                    // one bad link does not end the visit

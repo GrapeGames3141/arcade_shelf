@@ -26,7 +26,14 @@
 
   // ---------- kids on websites ----------
   // A video call or a chat of this kind would go around the gate.
-  if (cfg.kids && !cfg.own) for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel']) try { delete window[name]; } catch (_) { /* then it stays */ }
+  if (cfg.kids && !cfg.own) {
+    const quiet = w => { for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel']) try { delete w[name]; } catch (_) { /* none, or one from another site, where this file runs as well */ } return w; };
+    quiet(window);
+    // This file does not run in an empty part, but the page around it can reach into that.
+    for (const kind of [HTMLIFrameElement, HTMLObjectElement]) for (const [name, view] of [['contentWindow', w => w], ['contentDocument', d => d && d.defaultView]]) {
+      const own = Object.getOwnPropertyDescriptor(kind.prototype, name); if (own && own.configurable) Object.defineProperty(kind.prototype, name, { ...own, get() { const it = own.get.call(this); quiet(view(it)); return it; } });
+    }
+  }
   const listed = (some, host) => some.some(h => host === h || host.endsWith('.' + h)), short = host => host.replace(/^www\./, '');
   /** Is this a field for a password, or for something that tells who and where they are? */
   const secret = f => !!f && !!f.matches && f.matches('input,textarea') && (/^(password|email|tel)$/.test(f.type) || /\b(cc-|email|tel|password|street|address|postal|bday)/.test(f.getAttribute('autocomplete') || '')
