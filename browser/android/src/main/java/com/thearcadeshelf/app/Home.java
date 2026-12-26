@@ -14,7 +14,7 @@ import android.os.SystemClock;
 public final class Home extends Activity {
     static final String ACTION = "home";
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final Runnable lead = this::lead;
+    private final Runnable look = this::look;
     private int tries;
     private static long held;                             // since when, although nothing is to hold the device. With the lock Android also ends this window and starts it anew
 
@@ -26,8 +26,22 @@ public final class Home extends Activity {
 
     @Override protected void onPause() {
         super.onPause();
-        ui.removeCallbacks(lead);
+        ui.removeCallbacks(look);
     }
+
+    /** Something that was in front of it is gone, like a question of Android. */
+    @Override public void onWindowFocusChanged(boolean on) {
+        super.onWindowFocusChanged(on);
+        if (!on) return;
+        tries = 6;
+        ui.removeCallbacks(look);
+        ui.postDelayed(look, 1000);
+    }
+
+    /** Still in front? For some seconds after a pinned app has ended, Android starts nothing. (And it does not always say when something else has come in front: "resumed" is not enough here.) */
+    private void look() { if (hasWindowFocus()) lead(); else again(); }
+
+    private void again() { if (--tries > 0) ui.postDelayed(look, 2000); }
 
     private void lead() {
         Intent shelf = new Intent(this, Main.class).setAction(ACTION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
@@ -39,6 +53,6 @@ public final class Home extends Activity {
         if (there || !Guard.locked(this)) held = 0;
         else { Guard.loose(this); if (held == 0) held = now; there = now - held > 5000; }
         if (there) Guard.go(this, shelf); else Guard.go(this, Guard.launcher(this), shelf);
-        if (--tries > 0) ui.postDelayed(lead, 2000);          // still in front? For some seconds after a pinned app has ended, Android starts nothing
+        again();
     }
 }

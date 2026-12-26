@@ -19,6 +19,8 @@ import android.graphics.Canvas;
 import android.graphics.Insets;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.Icon;
 import android.media.AudioManager;
 import android.net.Uri;
@@ -27,6 +29,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
 import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
@@ -35,6 +38,7 @@ import android.util.Base64;
 import android.view.ActionMode;
 import android.view.Display;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.MotionEvent;
@@ -44,6 +48,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
+import android.view.inspector.WindowInspector;
 import android.view.textclassifier.TextClassifier;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
@@ -75,16 +80,24 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * The gaming browser on Android: one web view with the library and, over it, one with the running game.
@@ -93,9 +106,9 @@ import java.util.concurrent.Executors;
  * a page cannot do. The messages between them are listed in browser/README.md.
  */
 public final class Main extends Activity {
-    private static final int FILL = ViewGroup.LayoutParams.MATCH_PARENT, PICK_FILE = 1, WRITE_FILE = 2, UNLOCK = 3, HOME = 4, TICK = 15_000;
+    private static final int FILL = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT, PICK_FILE = 1, WRITE_FILE = 2, UNLOCK = 3, HOME = 4, TICK = 15_000, HOLD = 3000;
     private static final int NO_SHARING = WebSettings.MENU_ITEM_SHARE | WebSettings.MENU_ITEM_WEB_SEARCH | WebSettings.MENU_ITEM_PROCESS_TEXT;
-    private static final String LAYER = "window.__shelfPlay&&__shelfPlay.";
+    private static final String LAYER = "window.__shelfPlay&&__shelfPlay.", LOST = "lost";
     /** No menu over chosen text: "Share" and "Translate" lead to other apps. */
     private static final ActionMode.Callback NO_MENU = new ActionMode.Callback() {
         @Override public boolean onCreateActionMode(ActionMode mode, Menu menu) { return false; }
@@ -119,6 +132,20 @@ public final class Main extends Activity {
     private long beat;                                // up to when the time of the children is counted
     private final Runnable pulse = this::pulse;
     private String asked = "";                        // the way in which Android was asked for a parent
+    private JSONObject rules;                         // what parents have set, as the shelf saved it last
+    private Sound sound;
+    private int light;                                // how bright the screen is in kid mode, in percent. 0: as the device has it
+    private Exit exit;                                // the way out, while it is open
+    private boolean trying, over, proving, tasting;   // a parent tries the way out before the first lock. A parent has unlocked, and the shelf does not know it yet. Android's own question belongs to the way out. A parent chooses how bright it shall be
+    private TextView hint;                            // a word about the volume buttons
+    private long pressed = -1;                        // when the volume button went down that is held now
+    private int level = -1;                           // the volume then, until the number pad has opened
+    private boolean ours;                             // and whether this app has kept that press to itself
+    private final Runnable way = this::way, longer = () -> hint(getString(R.string.keep_holding), 2600), unhint = () -> hint(null, 0), shut = this::shut;
+    private static WeakReference<Main> latest = new WeakReference<>(null);
+    private static volatile boolean watched;          // this app is in front, in kid mode
+    private static volatile long answered;
+    static { watch(); }
     private View trouble;                             // the notice that the library does not open
     private int rate;
     private String lost;                              // a game that crashed, until the library knows
@@ -130,6 +157,8 @@ public final class Main extends Activity {
     private long swiped;
     private boolean swallow;
     private AlertDialog asking;                       // a question about the game in front, from the app or from the game itself
+    private final List<JsResult> questions = new ArrayList<>();       // those of pages that came while the number pad was open
+    private final Set<View> windows = Collections.newSetFromMap(new WeakHashMap<>());      // of the web engine, where the volume buttons are known already
 
     private static final class Game {
         String id, charset = "utf-8";
@@ -146,8 +175,11 @@ public final class Main extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(null);
+        watched = Guard.kid(this);
         boolean fresh = Guard.began(this);
         if (Guard.broken(this)) let();
+        latest = new WeakReference<>(this);
+        sound = new Sound(this, this::held);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         String agent;
         try {
@@ -162,7 +194,12 @@ public final class Main extends Activity {
         });
         store = new Store(this, agent);
         writer.execute(store::tidy);
-        JSONObject lib = store.state(), k = lib == null ? null : lib.optJSONObject("kid");
+        byte[] id = Store.bytes(new File(getFilesDir(), LOST));
+        if (id != null) { lost = Store.text(id); deleteFile(LOST); }    // the app has ended itself (watch), because this game hung
+        JSONObject lib = Store.state(this), k = lib == null ? null : lib.optJSONObject("kid");
+        if (k != null && k.optBoolean("on") && k.optBoolean("stay") && !Guard.kid(this) && Guard.tried(this) == 0) try {
+            Store.state(this, lib.put("kid", k.put("stay", false)));     // the settings of another device: here, nobody has tried the way out yet
+        } catch (JSONException e) { throw new IllegalStateException(e); }
         remember(lib);
         stay = kid && k != null && k.optBoolean("stay");                // from the first moment on, before the library is there
 
@@ -212,7 +249,9 @@ public final class Main extends Activity {
     @Override protected void onResume() {
         super.onResume();
         active = true;
+        watched = Guard.kid(this);
         if (store == null || root == null) return;
+        sound.listen(true);
         if (playing()) { game.view.onResume(); game.view.requestFocus(); bars(false); }
         beat = SystemClock.elapsedRealtime();
         pulse();
@@ -225,21 +264,34 @@ public final class Main extends Activity {
     @Override protected void onPause() {
         super.onPause();
         tick(true);
-        active = false;
+        active = watched = false;
         ui.removeCallbacks(pulse);
+        released();
+        if (!proving) shut();
+        sound.listen(false);
         if (!playing() || picking) return;
-        game.view.evaluateJavascript("window.__shelfPlay&&(__shelfPlay.state().open||__shelfPlay.menu())", null);
+        rest();
         game.view.onPause();
+    }
+
+    /** The game stands still behind its menu. */
+    private void rest() {
+        if (!playing()) return;
+        Game g = game;
+        long at = g.asked = SystemClock.uptimeMillis();
+        g.view.evaluateJavascript("window.__shelfPlay&&(__shelfPlay.state().open||__shelfPlay.menu())", r -> { if (g.asked == at) g.asked = 0; });
     }
 
     @Override public void onWindowFocusChanged(boolean on) {
         super.onWindowFocusChanged(on);
+        if (!on) windows(false);
         if (on && playing()) bars(false);
         // Android asks before it holds the device in this app, in front of this window. "No thanks" is not up to the children.
         if (on && ready) ui.postDelayed(() -> { if (hasWindowFocus()) { stay(); held(); } }, 700);
     }
 
     @Override protected void onDestroy() {
+        if (latest.get() == this) latest = new WeakReference<>(null);
         close();
         if (library != null) library.destroy();
         library = null;
@@ -301,16 +353,28 @@ public final class Main extends Activity {
         });
         WebViewCompat.addWebMessageListener(w, "shelfHost", Collections.singleton("https://" + Store.APP_HOST), (v, m, from, top, reply) -> { if (v == library) hear(m.getData()); });
         root.addView(w, 0, new FrameLayout.LayoutParams(FILL, FILL));
+        if (playing()) w.setVisibility(View.INVISIBLE);
         w.loadUrl("https://" + Store.APP_HOST + "/shelf.html");
         // New screens from the site that never answer: go back to the ones this app came with.
-        ui.postDelayed(() -> { if (w == library && !alive && store.screensFail()) { remove(w); openLibrary(); } }, 12_000);
+        ui.postDelayed(() -> { if (w == library && !alive && store.screensFail()) reopen(); }, 12_000);
         ui.postDelayed(() -> { if (!alive) noShelf(w); }, 20_000);
+    }
+
+    /**
+     * A new shelf in place of the old one, as soon as nothing of that one is left. Else an older web engine goes on with the same
+     * process. If that one still waits for the answer to a question of a page that is gone, it is deaf to every touch.
+     */
+    private void reopen() {
+        if (library != null) remove(library);
+        library = null;
+        ready = false;
+        ui.postDelayed(() -> { if (library == null && !isDestroyed()) openLibrary(); }, 200);
     }
 
     /** Not even those: another program keeps the web engine from showing them, most likely the parental controls of the device. */
     private void noShelf(WebView w) {
         if (w != library || ready || trouble != null || playing()) return;
-        trouble = notice(R.string.no_shelf, R.string.again, (Runnable) () -> { calm(); remove(library); openLibrary(); }, R.string.home_screen, (Runnable) this::out);
+        trouble = notice(R.string.no_shelf, R.string.again, (Runnable) () -> { calm(); reopen(); }, R.string.home_screen, (Runnable) this::out);
         root.addView(trouble, new FrameLayout.LayoutParams(FILL, FILL));
     }
 
@@ -329,8 +393,9 @@ public final class Main extends Activity {
                 JSONObject lib = m.optJSONObject("lib");
                 if (lib == null) break;
                 if (!alive) { alive = true; store.screensWork(); ui.postDelayed(this::works, 10_000); }
+                if (over) over = still(lib);
                 remember(lib);
-                writer.execute(() -> store.state(lib));
+                writer.execute(() -> Store.state(this, lib));
                 break;
             case "get": lanes.execute(() -> get(id, v, m.optLong("z"))); break;
             case "drop": store.drop(id); tell("dropped", "id", id); break;
@@ -339,7 +404,16 @@ public final class Main extends Activity {
             case "open": play(m, false); break;
             case "front": if (playing()) leave(true, ""); break;
             case "tip": tip(m.optString("text")); break;
-            case "stay": stay = m.optBoolean("on"); stay(); if (!stay) Guard.hold(this, false); held(); break;
+            case "stay": stay = m.optBoolean("on") && !over; stay(); if (!stay) Guard.hold(this, false); held(); break;
+            case "try":                               // the way out, before the device is locked for the first time
+                trying = m.optBoolean("on");
+                if (m.optBoolean("none")) { Guard.tried(this, 2); held(); }
+                break;
+            case "level":                             // a parent chooses how loud and how bright it shall be, and hears and sees it. Without "light": no longer
+                tasting = m.has("light");
+                sound.taste(m.optInt("loud", -1));
+                dim(tasting ? m.optInt("light") : kid ? light : 0);
+                break;
             case "home": home(m.optBoolean("on")); break;
             case "free": let(); Guard.free(this); stay(); held(); break;
             case "unlock": unlock(m.optString("how")); break;
@@ -364,8 +438,11 @@ public final class Main extends Activity {
         float hz = 60;
         for (Display.Mode m : getWindowManager().getDefaultDisplay().getSupportedModes()) hz = Math.max(hz, m.getRefreshRate());
         boolean pins = Build.VERSION.SDK_INT >= 26 && getSystemService(ShortcutManager.class).isRequestPinShortcutSupported();
+        over = trying = tasting = false;              // this page starts with what is on the disk, where kid mode is off by now, and nobody is trying anything on it yet
+        sound.taste(-1);
+        dim(kid ? light : 0);
         tell("state", "kind", "android", "ver", version, "code", code, "needs", Store.NEEDS, "engine", engine, "hz", Math.round(hz), "app", store.screens, "pins", pins,
-                "have", new JSONObject(store.have), "lib", store.state(), "live", game == null ? null : game.id, "guard", 1);
+                "have", new JSONObject(store.have), "lib", Store.state(this), "live", game == null ? null : game.id, "guard", 2);
         ready = true;
         calm();
         held();
@@ -382,8 +459,15 @@ public final class Main extends Activity {
         for (int i = 0; some != null && i < some.length(); i++) all.add(some.optString(i));
         hosts = all;
         boolean was = kid;
+        rules = k;
         kid = k != null && k.optBoolean("on");
+        if (active) watched = kid;
         Guard.kid(this, kid);
+        Guard.power(this, k == null || k.optBoolean("power", true));
+        boolean keys = k == null || k.optBoolean("keys", true);
+        sound.rule(kid, keys, k == null ? 100 : keys ? k.optInt("loud", 100) : k.optInt("vol", -1));
+        light = k == null ? 0 : k.optInt("light");
+        if (!tasting) dim(kid ? light : 0);
         rate = s == null ? 0 : s.optInt("rate");
         if (kid != was && library != null) library.getSettings().setDisabledActionModeMenuItems(kid ? NO_SHARING : 0);
     }
@@ -437,7 +521,269 @@ public final class Main extends Activity {
         boolean secure = Guard.secure(this);
         if (secure) ways.put("device");
         if (Guard.ask(this, "parents") != null) ways.put("parents");
-        tell("hold", "held", locked(), "home", Guard.isHome(this), "owner", Guard.owner(this), "secure", secure, "ways", ways, "sdk", Build.VERSION.SDK_INT);
+        tell("hold", "held", locked(), "home", Guard.isHome(this), "owner", Guard.owner(this), "secure", secure, "ways", ways, "sdk", Build.VERSION.SDK_INT, "tried", Guard.tried(this), "vol", sound.now());
+    }
+
+    // ---------- the ways out ----------
+
+    static Main running() { return latest.get(); }
+
+    /**
+     * A web engine that hangs completely holds up this app as well, and then no button leads out. So in kid mode the app ends itself
+     * after half a minute without a sign of life, or as soon as Android has noticed. Android starts it again in the same place, still
+     * held, and there the buttons work. It counts by itself and does not look at a clock: while the device sleeps, or Android has put
+     * the app to sleep, nothing counts.
+     */
+    private static void watch() {
+        Handler ui = new Handler(Looper.getMainLooper());
+        Thread t = new Thread(() -> {
+            long asked = 0;
+            for (int silent = 0; ; ) {
+                int pause = silent < 3000 ? 1000 : 200;
+                SystemClock.sleep(pause);
+                if (answered == asked) {
+                    long now = ++asked;
+                    ui.post(() -> answered = now);
+                    silent = 0;
+                } else if (!watched) silent = 0;
+                else if (((silent += pause) > 30_000 || silent > 3000 && blamed(latest.get())) && answered != asked) restart(latest.get());
+            }
+        }, "watch");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /**
+     * Android has noticed that the app does not respond, and is about to ask whether to close it. A child who says yes is out. And if
+     * somebody says "wait" shortly before the app ends, Android goes on asking for ever. So the app has to be faster.
+     */
+    private static boolean blamed(Main m) {
+        try {
+            if (m == null || !m.locked()) return false;
+            List<ActivityManager.ProcessErrorStateInfo> all = m.getSystemService(ActivityManager.class).getProcessesInErrorState();
+            for (int i = 0; all != null && i < all.size(); i++) {
+                if (all.get(i).pid != Process.myPid() || all.get(i).condition != ActivityManager.ProcessErrorStateInfo.NOT_RESPONDING) continue;
+                SystemClock.sleep(100);               // until its question is there. It goes away together with the app, but only if it has come before
+                return true;
+            }
+        } catch (RuntimeException ignored) { /* no answer from Android: then after half a minute */ }
+        return false;
+    }
+
+    private static void restart(Main m) {
+        Game g = m == null ? null : m.game;
+        if (g != null && g.shown) try (OutputStream o = m.openFileOutput(LOST, MODE_PRIVATE)) { o.write(g.id.getBytes(StandardCharsets.UTF_8)); } catch (IOException ignored) { /* then nobody hears which game it was */ }
+        Process.killProcess(Process.myPid());
+    }
+
+    /**
+     * In kid mode the volume buttons belong to the parents. A short press changes the volume only as far as they allow it, and
+     * holding one opens the way out, over everything and without asking any page. The time counts from the press itself, however
+     * late this app hears of it: a busy one may have been told only after the button is up again, and one that has just started
+     * again itself may find it held.
+     */
+    private boolean volume(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (k == KeyEvent.KEYCODE_VOLUME_MUTE) return sound.ruled() && !sound.keys();
+        if (k != KeyEvent.KEYCODE_VOLUME_UP && k != KeyEvent.KEYCODE_VOLUME_DOWN || !kid && !trying) return false;
+        long down = e.getDownTime();
+        boolean first = down != pressed;
+        if (e.getAction() == KeyEvent.ACTION_UP) {
+            released();
+            if (!first && level >= 0 && !e.isCanceled() && e.getEventTime() - down >= HOLD) way();
+            return ours;
+        }
+        if (first) {
+            released();
+            pressed = down;
+            level = sound.level();
+            ours = trying || exit != null || sound.ruled();              // else it does what it always does
+            if (exit == null) { ui.postAtTime(longer, down + 900); ui.postAtTime(way, down + HOLD); }
+        }
+        if (exit != null || trying || !sound.ruled()) return ours || exit != null;
+        if (sound.keys()) sound.step(k == KeyEvent.KEYCODE_VOLUME_UP ? 1 : -1);
+        if (first || sound.keys() && e.getEventTime() - e.getDownTime() < 900) hint(sound.keys() ? getString(R.string.volume, sound.now()) : getString(R.string.volume_off), sound.keys() ? 1500 : 3500);
+        return true;
+    }
+
+    private void released() { pressed = -1; ui.removeCallbacks(longer); ui.removeCallbacks(way); }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent e) { return volume(e) || exit != null && exit.typed(e) || super.dispatchKeyEvent(e); }
+
+    /** A few words at the top, from the app itself and not from a page. */
+    private void hint(String text, long ms) {
+        ui.removeCallbacks(unhint);
+        if (hint != null && text == null) root.removeView(hint);
+        if (text == null) { hint = null; return; }
+        if (hint == null) {
+            float dp = getResources().getDisplayMetrics().density;
+            hint = new TextView(this);
+            hint.setTextColor(getColor(R.color.back));
+            hint.setTextSize(15);
+            hint.setTypeface(Typeface.DEFAULT_BOLD);
+            hint.setGravity(Gravity.CENTER);
+            hint.setPadding((int) (18 * dp), (int) (11 * dp), (int) (18 * dp), (int) (11 * dp));
+            GradientDrawable shape = new GradientDrawable();
+            shape.setColor(getColor(R.color.lime));
+            shape.setCornerRadius(22 * dp);
+            hint.setBackground(shape);
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            p.setMargins((int) (14 * dp), (int) (18 * dp), (int) (14 * dp), 0);
+            root.addView(hint, p);
+        }
+        hint.setText(text);
+        ui.postDelayed(unhint, ms);
+    }
+
+    /** The number pad for parents. Whoever has opened it can go back, so it is no way to disturb a game for long. */
+    private void way() {
+        if (exit != null || root == null || !active) return;
+        hint(null, 0);
+        if (level >= 0) sound.set(level);             // holding the button has not changed the volume
+        level = -1;
+        unask();
+        windows(true);
+        rest();
+        noKeyboard();
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);          // and none can come: a field of the page behind it may still be chosen
+        exit = new Exit(this, trying ? R.string.try_code : R.string.enter_code, new Exit.Door() {
+            @Override public int check(String code) { return Guard.check(Main.this, rules, code); }
+            @Override public void open(Exit e) { parent(e); }
+            @Override public void close() { shut(); }
+        });
+        JSONArray others = rules == null ? null : rules.optJSONArray("ways");
+        for (int i = 0; others != null && i < others.length(); i++) {
+            String how = others.optString(i);
+            if (Guard.ask(this, how) != null && (!how.equals("device") || Guard.secure(this))) exit.also(how.equals("device") ? R.string.use_lock : R.string.use_controls, () -> { proving = true; unlock(how); });
+        }
+        root.addView(exit, new FrameLayout.LayoutParams(FILL, FILL));
+        exit.requestFocus();
+        onUserInteraction();
+    }
+
+    /**
+     * The web engine has windows of its own, for the list of a drop-down field or a calendar. They get the keys while they are open,
+     * so the volume buttons have to mean the same there. "close": the number pad would open behind them.
+     * (Before Android 10 no app can find these windows. There, the back key closes them first.)
+     */
+    private void windows(boolean close) {
+        if (Build.VERSION.SDK_INT < 29 || !active) return;
+        for (View v : WindowInspector.getGlobalWindowViews()) {
+            if (v == getWindow().getDecorView() || !v.isShown()) continue;
+            if (windows.add(v)) v.addOnUnhandledKeyEventListener((w, e) -> volume(e));
+            if (!close) continue;
+            long now = SystemClock.uptimeMillis();
+            MotionEvent beside = MotionEvent.obtain(now, now, MotionEvent.ACTION_OUTSIDE, 0, 0, 0);          // a tap beside it
+            v.dispatchTouchEvent(beside);
+            beside.recycle();
+        }
+    }
+
+    /** A parent is here. */
+    private void parent(Exit e) {
+        if (trying) { trying = false; Guard.tried(this, 1); shut(); tell("tried"); held(); return; }
+        Guard.tried(this, 1);
+        e.ask(getString(R.string.what_now), stay ? getString(R.string.unlock_it, getString(R.string.device)) : getString(R.string.kid_off), (Runnable) () -> release(false),
+                getString(R.string.parents_area), (Runnable) () -> {
+                    shut();
+                    aside();
+                    WebView w = library;
+                    knock(event("area"), () -> { if (w == library) anew(); later("area"); });
+                }, getString(R.string.back_to_kids), shut);
+    }
+
+    /** A parent leaves the game. One that has not answered since the number pad opened hangs, and would hang the next time too. */
+    private void aside() {
+        if (!playing()) return;
+        if (game.asked > 0 && SystemClock.uptimeMillis() - game.asked > 1500) end(); else leave(true, "");
+    }
+
+    private void shut() {
+        ui.removeCallbacks(shut);
+        if (exit == null) return;
+        root.removeView(exit);
+        exit = null;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        for (JsResult r : questions) r.cancel();
+        questions.clear();
+        if (playing()) game.view.requestFocus(); else if (library != null) library.requestFocus();
+    }
+
+    /** Nobody uses the number pad: it goes away again. */
+    @Override public void onUserInteraction() {
+        if (exit == null) return;
+        ui.removeCallbacks(shut);
+        ui.postDelayed(shut, 60_000);
+    }
+
+    /**
+     * Kid mode ends, and the device is free. All of it happens here, because the shelf may be the one that hangs. It only hears
+     * about it. "all": sent from a computer (Free), so the PIN is gone too.
+     */
+    void release(boolean all) {
+        boolean leave = stay || all;
+        over = true;
+        try { writer.submit(() -> Guard.release(this, all)).get(3, TimeUnit.SECONDS); } catch (ExecutionException | InterruptedException | TimeoutException | RejectedExecutionException e) { Guard.release(this, all); }
+        stay = trying = false;
+        let();
+        if (store == null) return;
+        remember(Store.state(this));
+        shut();
+        aside();
+        WebView w = library;
+        knock(event("released", "all", all), () -> { if (w == library) anew(); });
+        if (leave) out();
+    }
+
+    /** What the shelf saves until it has heard that kid mode is over. */
+    private static boolean still(JSONObject lib) {
+        JSONObject k = lib.optJSONObject("kid");
+        if (k == null || !k.optBoolean("on")) return false;
+        try { k.put("on", false); } catch (JSONException e) { throw new IllegalStateException(e); }
+        return true;
+    }
+
+    /** How bright this window is, in percent. 0: as the device has it. */
+    private void dim(int percent) {
+        WindowManager.LayoutParams p = getWindow().getAttributes();
+        float want = percent <= 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : Math.max(5, Math.min(100, percent)) / 100f;
+        if (p.screenBrightness == want) return;
+        p.screenBrightness = want;
+        getWindow().setAttributes(p);
+    }
+
+    /** Tell the shelf something and wait for its answer. No answer: it hangs, or it has ended together with a game and is a new one by now. */
+    private void knock(JSONObject e, Runnable silent) {
+        if (library == null) { silent.run(); return; }          // a new one is on its way
+        WebViewRenderProcess p = process(library);
+        boolean[] there = { false };
+        library.evaluateJavascript("window.shelf&&shelf.on(" + e + ")", r -> there[0] = true);
+        ui.postDelayed(() -> {
+            if (there[0]) return;
+            // The end of the full lock takes this activity with it. The next one may have come so soon that its shelf is in the process that hangs.
+            if (isDestroyed()) stop(p); else if (trouble == null) silent.run();
+        }, 4000);
+    }
+
+    /** The shelf hangs, most likely because a game does: often both live in one process of the web engine. That process ends, and the shelf starts again (gone). */
+    private void anew() {
+        WebView w = library;
+        if (w == null) return;
+        ready = false;
+        stop(process(w));
+        ui.postDelayed(() -> { if (w == library) { close(); reopen(); } }, 3000);
+    }
+
+    /** The process of the web engine that shows this page, or null. */
+    private static WebViewRenderProcess process(WebView v) { return WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_VIEW_RENDERER) ? WebViewCompat.getWebViewRenderProcess(v) : null; }
+
+    private static void stop(WebViewRenderProcess p) { if (p != null && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)) p.terminate(); }
+
+    /** Back to the shelf. The game is over, even if it hangs. */
+    private void end() {
+        WebViewRenderProcess p = process(game.view);
+        leave(false, "");
+        stop(p);
     }
 
     /** Ask Android itself whether a parent is here. */
@@ -447,7 +793,15 @@ public final class Main extends Activity {
         if (locked()) Guard.guest(this, i);
         try { if (i != null) { startActivityForResult(i, UNLOCK); return; } } catch (RuntimeException ignored) { /* said below */ }
         if (locked()) Guard.guest(this, null);
-        tell("unlocked", "how", how, "ok", false);
+        proved(false);
+    }
+
+    /** Android's answer goes to whoever has asked. */
+    private void proved(boolean ok) {
+        proving = false;
+        if (exit == null) tell("unlocked", "how", asked, "ok", ok);
+        else if (ok) parent(exit);
+        else exit.say(getString(R.string.no_proof));
     }
 
     /** The home button leads here, also after a restart, or no longer. */
@@ -552,6 +906,7 @@ public final class Main extends Activity {
             if (!m.optString("cs").isEmpty()) g.charset = m.optString("cs");
         } else u = Uri.parse(m.optString("url"));
         if (!web(u) || !own && !allowed(u)) return;
+        shut();
 
         WebView w = g.view = view(!own);
         g.site = cfg.has("site");
@@ -624,8 +979,7 @@ public final class Main extends Activity {
         g.view.onResume();
         g.view.requestFocus();
         g.view.evaluateJavascript(LAYER + "wake()", null);
-        library.setVisibility(View.INVISIBLE);
-        library.onPause();
+        if (library != null) { library.setVisibility(View.INVISIBLE); library.onPause(); }
         dress();
     }
 
@@ -679,11 +1033,8 @@ public final class Main extends Activity {
             lost = game.id;
             close();
             if (shown) shelf();
-        } else if (v == library) {
-            remove(v);
-            openLibrary();
-            if (playing()) library.setVisibility(View.INVISIBLE);
-        } else v.destroy();
+        } else if (v == library) reopen();
+        else v.destroy();
         ui.postDelayed(this::report, 500);
     }
 
@@ -772,7 +1123,7 @@ public final class Main extends Activity {
             case MotionEvent.ACTION_DOWN:
                 swallow = false;
                 boolean side = e.getX() < 26 * dp || e.getX() > wide - 26 * dp;
-                sideX = playing() && side && e.getY() < getWindow().getDecorView().getHeight() * .35f ? e.getX() : -1;
+                sideX = playing() && exit == null && side && e.getY() < getWindow().getDecorView().getHeight() * .35f ? e.getX() : -1;
                 sideY = e.getY();
                 break;
             case MotionEvent.ACTION_MOVE: case MotionEvent.ACTION_UP:       // on a busy phone a quick swipe arrives without any steps in between
@@ -797,8 +1148,13 @@ public final class Main extends Activity {
     }
 
     private void back() {
+        if (exit != null) { shut(); return; }
         if (fullView != null) { endFull(); return; }
-        if (!playing()) { if (ready) tell("backkey"); else moveTaskToBack(true); return; }
+        if (!playing()) {
+            WebView w = library;
+            if (ready) knock(event("backkey"), () -> { if (w == library && active && !playing()) stuck(null); }); else moveTaskToBack(true);
+            return;
+        }
         Game g = game;
         // While a busy game has not answered the last press, one more must not close the menu again that the last one is about to open.
         String press = (g.asked == 0 ? "" : "__shelfPlay.state().open||") + "__shelfPlay.menu(" + (g.site && g.view.canGoBack()) + ")";
@@ -817,16 +1173,18 @@ public final class Main extends Activity {
         if (d != null && d.isShowing()) d.cancel();
     }
 
-    /** The page does not answer: a game in an endless loop, or a page without the menu. */
+    /** The page does not answer: a game in an endless loop, a page without the menu, or (null) the shelf itself. */
     private void stuck(Game g) {
-        if (asking != null && asking.isShowing()) return;
-        asking = new AlertDialog.Builder(this).setMessage(R.string.no_answer).setPositiveButton(R.string.wait, null).setNegativeButton(R.string.to_the_shelf, (d, w) -> {
-            if (g != game) return;
-            WebViewRenderProcess p = WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_VIEW_RENDERER) ? WebViewCompat.getWebViewRenderProcess(g.view) : null;
-            leave(false, "");
-            if (p != null && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)) p.terminate();
-        }).show();
+        if (asking != null && asking.isShowing() || exit != null) return;
+        AlertDialog.Builder b = question().setMessage(R.string.no_answer).setPositiveButton(R.string.wait, null).setNegativeButton(g == null ? R.string.open_again : R.string.to_the_shelf, (d, w) -> {
+            if (g == null) anew(); else if (g == game) end();
+        });
+        if (kid) b.setNeutralButton(R.string.for_parents, (d, w) -> way());
+        asking = b.show();
     }
+
+    /** A question in a window of its own. The volume buttons go to that window then, and mean the same there. */
+    private AlertDialog.Builder question() { return new AlertDialog.Builder(this).setOnKeyListener((d, k, e) -> volume(e)); }
 
     // ---------- the window ----------
 
@@ -844,6 +1202,8 @@ public final class Main extends Activity {
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController c = getWindow().getInsetsController();
             if (c == null) return;
+            // Android 11 forgets this with every change of the window (dress, smooth, dim, way), and then takes the first touch for itself, to show the bars. It keeps the older flag.
+            if (Build.VERSION.SDK_INT == 30) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
             c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
             if (on) c.show(WindowInsets.Type.systemBars()); else c.hide(WindowInsets.Type.systemBars());
         } else getWindow().getDecorView().setSystemUiVisibility(on ? 0 : View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
@@ -960,7 +1320,7 @@ public final class Main extends Activity {
 
     @Override protected void onActivityResult(int what, int result, Intent data) {
         picking = false;
-        if (what == UNLOCK) { if (locked()) Guard.guest(this, null); tell("unlocked", "how", asked, "ok", result == RESULT_OK); }
+        if (what == UNLOCK) { if (locked()) Guard.guest(this, null); proved(result == RESULT_OK); }
         if (what == PICK_FILE && chosen != null) { chosen.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)); chosen = null; }
         if (what == WRITE_FILE && toWrite != null) {
             boolean done = result == RESULT_OK && data != null && data.getData() != null && write(data.getData(), toWrite);
@@ -979,7 +1339,7 @@ public final class Main extends Activity {
 
     private final class Chrome extends WebChromeClient {
         @Override public void onShowCustomView(View v, CustomViewCallback done) {
-            if (fullView != null) { done.onCustomViewHidden(); return; }
+            if (fullView != null || exit != null) { done.onCustomViewHidden(); return; }
             fullView = v;
             fullDone = done;
             root.addView(v, new FrameLayout.LayoutParams(FILL, FILL));
@@ -1008,18 +1368,20 @@ public final class Main extends Activity {
         @Override public boolean onJsBeforeUnload(WebView v, String url, String text, JsResult r) { r.confirm(); return true; }
 
         @Override public boolean onJsPrompt(WebView v, String url, String text, String value, JsPromptResult r) {
+            if (exit != null) return questions.add(r);
             EditText field = new EditText(Main.this);
             field.setInputType(InputType.TYPE_CLASS_TEXT);
             field.setText(value);
             if (kid) { field.setCustomSelectionActionModeCallback(NO_MENU); field.setCustomInsertionActionModeCallback(NO_MENU); }
             unask();
-            asking = new AlertDialog.Builder(Main.this).setMessage(text).setView(field).setPositiveButton(android.R.string.ok, (d, w) -> r.confirm(field.getText().toString()))
+            asking = question().setMessage(text).setView(field).setPositiveButton(android.R.string.ok, (d, w) -> r.confirm(field.getText().toString()))
                     .setNegativeButton(android.R.string.cancel, (d, w) -> r.cancel()).setOnCancelListener(d -> r.cancel()).show();
             return true;
         }
 
         private boolean ask(String text, JsResult r, boolean choice) {
-            AlertDialog.Builder b = new AlertDialog.Builder(Main.this).setMessage(text).setPositiveButton(android.R.string.ok, (d, w) -> r.confirm()).setOnCancelListener(d -> r.cancel());
+            if (exit != null) return questions.add(r);                 // a page that asks without end must not cover the number pad. It waits, and stands still meanwhile
+            AlertDialog.Builder b = question().setMessage(text).setPositiveButton(android.R.string.ok, (d, w) -> r.confirm()).setOnCancelListener(d -> r.cancel());
             if (choice) b.setNegativeButton(android.R.string.cancel, (d, w) -> r.cancel());
             unask();
             asking = b.show();

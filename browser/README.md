@@ -2,7 +2,7 @@
 
 A small gaming browser for Android, Windows, Mac and Linux. It shows the shelf as a library, keeps games on the device as one small file each, and runs them in full screen with a pause menu, controller support and automatic picture sharpness. Parents can limit it to the games, websites and times they allow, and an Android tablet can be held in it. The games themselves need no changes.
 
-It brings no web engine of its own. Every system already has one (Android System WebView, WebView2 on Windows, WebKit on Mac and Linux), so the apps are tiny: about 0.1 MB on Android and 1 to 3 MB on a computer. iPhones and iPads allow no such app outside their store; there, the installable website is the way.
+It brings no web engine of its own. Every system already has one (Android System WebView, WebView2 on Windows, WebKit on Mac and Linux), so the apps are tiny: about 0.15 MB on Android and 1 to 3 MB on a computer. iPhones and iPads allow no such app outside their store; there, the installable website is the way.
 
 | Part | What it is |
 | --- | --- |
@@ -55,9 +55,9 @@ A website that parents allow is a page, not a game: there the back key goes back
 
 ## Parental controls
 
-One PIN opens the parents area (`shelf/parents.js`). A recovery code of 12 digits, shown once, replaces a forgotten PIN. After five wrong PINs every further try has to wait, up to 15 minutes. Parents choose the games and websites, a daily limit for school days and weekends, bedtime, and what works even when the time is up. They can lock everything at once, give more time, and see the time of the last seven days. All of it stays on the device, in `lib.kid`; the PIN and the code only as salted SHA-256.
+One PIN opens the parents area (`shelf/parents.js`). A recovery code of 12 digits, shown once, replaces a forgotten PIN. After five wrong PINs every further try has to wait, up to 15 minutes. Parents choose the games and websites, a daily limit for school days and weekends, bedtime, and what works even when the time is up. They can pause everything at once, give more time, and see the time of the last seven days. On Android they can also lock the device into the app, switch its volume buttons off, and choose how loud and how bright it may be. All of it stays on the device, in `lib.kid`; the PIN and the code only as salted SHA-256.
 
-The library decides and counts, the apps only enforce. They read `on`, `hosts` and `stay` out of every `save`. While an app is in front it sends a `tick` every 15 seconds. The library adds them up and answers with `front` when the time is over. On a computer only games and websites count, not a shelf that stands open.
+The library decides and counts, the apps only enforce. They read `on` and `hosts` out of every `save`, the Android app also what it needs for the lock, the volume and the ways out. While an app is in front it sends a `tick` every 15 seconds. The library adds them up and answers with `front` when the time is over. On a computer only games and websites count, not a shelf that stands open.
 
 ### Only allowed websites
 
@@ -76,17 +76,49 @@ The page before stays, and a card offers "Ask a parent": after the PIN the page 
 
 A game or page that was opened before kid mode was switched on starts again afterwards, because it still has the menu and the rights of before.
 
-### Holding an Android device
+### Locking an Android device
 
-Each step makes it firmer. Parents choose them on the page "Lock this tablet":
+"Lock this tablet" is one switch (`lib.kid.stay`). While kid mode is on, there is then no home screen, no other app, no notification and no volume button. The 🔒 button on the shelf locks with one tap and without the PIN. Only the way out needs it.
 
-1. **Stay in this app** uses Android's screen pinning. Android asks at each start. If the device has a screen lock, leaving the app ends in front of it.
+The lock is Android's screen pinning, so Android asks at each start, and after "No thanks" it asks again. Two steps on the page "Lock and ways out" make it firm, a third takes the place of the pinning:
+
+1. **A screen lock.** Anyone can end the pinning with a gesture. If the device has a screen lock, the gesture ends in front of it. The kids do not need to know it: a pinned device wakes up without it.
 2. **Home button leads here** makes `Home.java` the home screen. In kid mode it opens the shelf, also after a restart, else the home screen that was there before.
-3. **Full lock** makes the app the "device owner" (`Guard.java`). It needs no question and has no way out except the PIN, also after a restart. It takes one command from a computer, on a device without any account, so not together with Google Family Link: `adb shell dpm set-device-owner com.thearcadeshelf.app/.Guard`. The parents area can remove it. It never forbids a factory reset. The lock screen of Android then says that the device belongs to your organization.
+3. **Full lock** makes the app the "device owner" (`Guard.java`). It needs no question and no gesture ends it, also after a restart. It takes one command from a computer, on a device without any account, so not together with Google Family Link: `adb shell dpm set-device-owner com.thearcadeshelf.app/.Guard`. The parents area can remove it. The lock screen of Android then says that the device belongs to your organization.
 
 If Android ends the app (too little memory, a new version of the web engine), it starts it again in the same place, still held: that is what `stateNotNeeded` in the manifest is for. If the app crashes, screen pinning ends in front of the screen lock, and Android forgets which home screen was chosen and asks again (it does that with every home screen from a shop or a file). So a device that is held without the full lock needs a screen lock that the kids do not know. And if the shelf does not come up four times in a row, the app lets go of the device, and the home button leads to the other home screen. Under the full lock Android locks the app by itself at each start. So whenever the app lets go, it takes back that permission too (`Guard.loose`), until it holds the device again. Its home screen does the same if the shelf ended before it could. "Force stop" of a pinned app is slower: for five seconds Android then starts nothing, and Android 16 tries it over and over.
 
 A computer cannot be held by an app. Give children an account of their own there.
+
+### Ways out
+
+A family must never lose its own device. So the app locks nothing before a parent has used the first of these ways on that very device (`try`, `tried`). It notes this apart from `lib.kid`, because settings can move to another device.
+
+| Way out | What it needs | When it works |
+| --- | --- | --- |
+| Hold one volume button for 3 seconds: a number pad opens | The PIN, the recovery code, or another key that parents have switched on | Everywhere in the app: over a game, a website or a question, also while a page hangs. If the web engine holds up the whole app, after the app has started again by itself |
+| "Parents" on the shelf | The same | While the shelf works |
+| The back key while a page hangs: "There is no answer", "For parents" | The same | For devices without volume buttons |
+| Restart it with the power button | Nothing | If nothing moves at all. No app can prevent it, and after it the ways above work again |
+| Safe mode: power button (on some devices with "volume up"), then hold "Power off" | Nothing, or the screen lock if there is one | Whenever the device is only pinned. In safe mode no installed app runs, so this one can be removed. Afterwards Android may ask for the home screen again or take its own, and airplane mode may still be on |
+| `adb shell am broadcast -n com.thearcadeshelf.app/.Free` | A computer that may use USB debugging on the device | Always. Kid mode, the lock, the full lock and the PIN are gone |
+| A factory reset | | Always. Nothing here ever forbids it |
+
+Two reports in forums say that Google Family Link allows neither safe mode nor USB debugging on the device of a child. But Family Link has two spare keys of its own, on the parent's phone. If parents block the app there, Android takes it off the screen even while it is pinned, unless it is the home screen as well. And in a video in Google's own community, parents give the device a new screen lock from there, which opens the parents area if they have allowed that before. The test phones have no Family Link, so the rounds only try what Android does: a pinned app that is suspended, and a pinned device that gets a new screen lock.
+
+The number pad (`Exit.java`) is made of Android's own parts and asks no page for anything. It checks the codes itself (`Guard.check`) and counts wrong ones apart from the shelf. The recovery code always works at once, so a child who tries PINs cannot keep a parent out. To unlock, the app first writes to its own settings that kid mode is over, then lets go of the device, and only then tells the shelf (`released`). If the storage of the device is full, it writes over the old settings, which needs no new room (`Store.state`). It counts its starts in the same way (`Guard.starts`). A shelf that does not answer is started again, and a game that did not answer is over.
+
+A page that hangs does not hold up the app. A web engine that stands still completely does, because Android's part for web pages waits for it, and then no button arrives any more. So in kid mode the app watches itself (`Main.watch`): after half a minute without a sign of life it ends itself, Android starts it again in the same place, still held, and the buttons work again. While the device is held, it does so as soon as Android notices, about five seconds after a touch or a key. Else Android would ask whether to close the app, and for Android that is the same as a crash: the pinning ends, and the children are out.
+
+Some windows belong to the web engine and not to the page, like the list of a drop-down field. They get every key while they are open, so the app listens to the volume buttons there too (`Main.windows`), and closes them before the number pad opens. While the pad is open no keyboard can come up, and a page that asks something has to wait for its answer. If that page is closed instead, an older web engine keeps waiting and is deaf to every touch, also for a new page in the same process. So a new shelf starts only when nothing of the old one is left (`Main.reopen`).
+
+Android gives volume keys to the app in front before it uses them itself. One button is enough, because holding both is Android's own shortcut for accessibility. The three seconds count from the press itself, not from the moment a busy app hears of it. Android lets only itself and `adb` send something to `Free`: the receiver asks for the permission `DUMP`, which no other app can get. Under the full lock the part of Android that asks "Allow USB debugging?" may still show itself, for a computer that the device does not know yet.
+
+### Volume and brightness
+
+The lock switches the volume buttons off, until parents decide otherwise on the page "Volume and screen" (`keys`). The volume then stays at `vol`. With the buttons on, `loud` is the limit. A button is only one way to change the volume, so `Sound.java` listens to every change while the app is in front, also from a headset, another app or new headphones, and takes it back. It is the volume of media: calls and alarms have their own. (Android's own rule against changes, `DISALLOW_ADJUST_VOLUME`, would mute the device.)
+
+`light` is how bright the app's own window is in kid mode, 0 for as the device has it. The power button always works. Only the full lock can take its menu away (`power`).
 
 ### Other parental controls
 
@@ -119,13 +151,15 @@ Library to app:
 | `front`, `tip {text}` | Bring the library in front of the game, show a short text over the game |
 | `pin {id, name}`, `quit` | Put a game on the home screen, leave (Android) |
 | `stay {on}`, `home {on}`, `free` | Hold the device in the app, lead the home button here, remove the full lock (Android) |
+| `try {on, none}` | A parent tries the way out before the first lock. `none`: the device has no volume buttons (Android, `guard` 2) |
+| `level {loud, light}` | A parent chooses the volume or the brightness: let them hear and see it. `loud` -1: leave the volume. Without `light`: it is over (Android, `guard` 2) |
 | `unlock {how}`, `page {name}` | Let Android ask for a parent (`device`, `parents`). Go to the home screen or a page of the settings (`leave`, `security`, `parents`) (Android) |
 
 App to library:
 
 | `ev` | Meaning |
 | --- | --- |
-| `state {kind, ver, code, needs, engine, hz, app, pins, guard, have, lib, live}` | Everything the screen needs at the start. `guard`: this app can hold websites and times, so the parents area offers them |
+| `state {kind, ver, code, needs, engine, hz, app, pins, guard, have, lib, live}` | Everything the screen needs at the start. `guard`: 1 if this app can hold websites and times, 2 if it also has a number pad of its own and can hold the volume. The parents area offers only what the app can do |
 | `part {id, n}`, `got {id, v}`, `miss {id, v, why}` | A download: bytes so far, done, or failed (`net`, `gone`, `space`, `bad`) |
 | `dropped {id}`, `kept {url, text}` | Answers to `drop` and `keep` |
 | `back {id, live, why}` | A game was left. `live`: it sleeps and can go on. `why`: `crash` or `web` if it failed |
@@ -135,7 +169,9 @@ App to library:
 | `tick {ms, id, now, end}` | Kid mode: so long this game was in front (`id` empty: the library), the right time, and whether the app goes away now |
 | `blocked {id, url, part, gone}`, `ask {id, url}` | A page was not allowed. `part`: only a frame in it. `gone`: there is no page to go back to. "Ask a parent" was pressed |
 | `about {id, title, pic}` | The name and icon of an allowed website |
-| `hold {held, home, owner, secure, ways, sdk}`, `unlocked {how, ok}` | How firmly Android holds the device and who else can prove a parent, and that answer |
+| `hold {held, home, owner, secure, ways, sdk, tried, vol}`, `unlocked {how, ok}` | How firmly Android holds the device and who else can prove a parent, and that answer. `tried`: 1 if a parent has used the number pad here, 2 if there are no volume buttons. `vol`: the volume in percent, -1 if no app can change it |
+| `tried`, `area` | A parent has used the way out in the trial. The app itself has asked for the PIN, so open the parents area |
+| `released {all}` | A parent has ended kid mode on the number pad. `all`: from a computer, so the PIN is gone too |
 
 Game (play layer) to app: `ready`, `leave`, `pref {key, value}`, `turn {way}`, `full` (F11) and `full {on}` (the game's own button), `ask`, `frame {url}` (a part was left out), `about {title, pic}`, and only from games of the shelf `share {title, text}` and `file {name, type, data}`. Pages from other sites can send these too, so an app must never do anything for them that could harm. App to play layer: `__shelfPlay.menu(back)`, `sleep()`, `wake()`, `tip(text)`, `blocked(url)`.
 
@@ -167,9 +203,10 @@ Phones only accept an update that is signed with the same key as the installed a
 | `node browser/test/games.mjs 1/4` | Every game under the play layer: starts, pauses, goes on (part 1 of 4) |
 | `node browser/test/android.mjs app.apk` | The real app on a phone or an emulator |
 | `node browser/test/android.mjs app.apk parents` | Kid mode the way a family uses it, on an emulator: it restarts it, hands it over to the app and switches parts of Android off |
+| `node browser/test/android.mjs app.apk ways` | The lock, the volume and every way out, also of a page that hangs, an app that stands still, and under the full lock. On an emulator, too |
 | `node browser/test/desktop.mjs path/to/arcade-shelf` | The real program, with real keys and clicks |
 
-`test/sites.mjs` is the website of these tests, with every known way to leave an allowed page. `android.mjs` and `desktop.mjs` take `every 1/3` as well, which starts every single game in the real app. `android.mjs app.apk often 25/40` starts the app and a game from nothing 25 times, presses the back key 50 times and goes back to the shelf 40 times, for faults that only come now and then. On GitHub both run with "Run workflow" or when a commit message contains `[every game]`; `[again]` runs only the second, longer. `[parents]` runs only kid mode on Android 14, 16 and 17. When something fails, the pictures and the phone's own log are among the files of the run.
+`test/sites.mjs` is the website of these tests, with every known way to leave an allowed page. `android.mjs` and `desktop.mjs` take `every 1/3` as well, which starts every single game in the real app. `android.mjs app.apk often 25/40` starts the app and a game from nothing 25 times, presses the back key 50 times and goes back to the shelf 40 times, for faults that only come now and then. On GitHub both run with "Run workflow" or when a commit message contains `[every game]`; `[again]` runs only the second, longer. `[parents]` runs only the two rounds of kid mode, on Android 10 to 17. (The simulated phones before Android 13 have a web engine that is too old for the games. For these rounds they get a newer one from Android's own open source project.) When something fails, the pictures and the phone's own log are among the files of the run.
 
 The simulated phones there have no graphics card, so a heavy 3D game can take many seconds for one picture. If it takes too long, Android cancels the back key or shows that the app "isn't responding". The workflow therefore gives them four times the patience (`ro.hw_timeout_multiplier`, Android's own setting for slow devices). Without it, the test says why something was lost and tries again. A back key that gets lost for any other reason is a fault.
 
@@ -183,5 +220,7 @@ Every pack counts as one request to the site's Pages Function (`tools/game-guard
 - Linux needs WebKitGTK 2.52 or newer: Ubuntu 24.04, Debian 13, Linux Mint 22 and later. With 2.50 (Ubuntu 22.04, Debian 12), full screen ends the app and games stand still after a pause, so the app says that the system is too old.
 - The Windows and Mac versions are not signed by a paid developer account, so both systems warn at the first start.
 - From 2027 on, Android wants to know who makes an app before somebody can install it by hand ([developer verification](https://developer.android.com/developer-verification)). For up to 50 devices, a "limited distribution" account is free and needs no ID; the app is registered there with its permanent key. Installing with `adb` stays free of it.
-- Kid mode holds the app. Without the full lock, somebody who gets into the settings of the device can still remove the app.
+- Kid mode holds the app. Without the full lock, somebody who gets into the settings of the device can still remove the app. Without a screen lock on the device, a gesture ends the pinning, and safe mode is open to everyone.
+- A pinned device can still be switched off, restarted and made dark with its power button. No app can change that, and it is one of the ways out.
+- Unlock the device before a computer replaces or ends the app. If the home button leads here, Android 11 forgets to end the pinning with the app, and shows an empty screen until a restart.
 - Android does not tell apps whether its own parental controls have a PIN. If parents remove those controls one day, they should first switch off that way to unlock.

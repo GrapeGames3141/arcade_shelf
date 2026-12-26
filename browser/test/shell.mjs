@@ -58,7 +58,7 @@ export const address = game => `${SITE}/${game.p}`;
 
 /** A stand-in app around the library screen. It keeps its state in memory, like the real ones keep it on disk. */
 export class FakeApp {
-  constructor(context, options = {}) { Object.assign(this, { context, have: {}, lib: null, last: null, log: [], live: null, game: null, net: true, slow: 0, kind: 'android', hz: 120, guard: 1, hold: null, unlocks: true, list: shelf, errors: [] }, options); }
+  constructor(context, options = {}) { Object.assign(this, { context, have: {}, lib: null, last: null, log: [], live: null, game: null, net: true, slow: 0, kind: 'android', hz: 120, guard: 2, hold: null, unlocks: true, list: shelf, errors: [] }, options); }
   async start() {
     await this.context.route(APP + '/**', route => this.serve(route));
     this.page = await this.context.newPage(); this.watch(this.page, 'library');
@@ -88,6 +88,7 @@ export class FakeApp {
     if (m.cmd === 'stay') return hold({ held: m.on });
     if (m.cmd === 'home') return hold({ home: m.on });
     if (m.cmd === 'free') return hold({ owner: false });
+    if (m.cmd === 'try') { this.trying = m.on; return m.none && hold({ tried: 2 }); }
     if (m.cmd === 'unlock') { await this.say({ ev: 'unlocked', how: m.how, ok: this.unlocks }); if (!this.hold) return; const held = this.hold.held; await hold({ held: !held }); return hold({ held }); }      // back from its own question, Android tells everything again
     if (m.cmd === 'save') this.lib = JSON.parse(JSON.stringify(m.lib));
     if (m.cmd === 'get') {
@@ -128,6 +129,8 @@ export class FakeApp {
     if (game && live) await game.evaluate(() => { window.__shelfPlay.sleep(); }).catch(() => {}); await this.page.bringToFront(); if (game && !live) await game.close().catch(() => {});
     return this.say({ ev: 'back', id, live, why });
   }
+  /** A parent holds a volume button and enters the PIN on the number pad of the app itself. In the trial, that is all. */
+  async tries() { if (!this.trying) return; this.trying = false; await this.say({ ev: 'tried' }); if (this.hold) { this.hold.tried = 1; await this.say({ ev: 'hold', ...this.hold }); } }
   /** Some time goes by, as the real apps report it. "now" is a time of the day, like '2026-03-02T19:30', or left out. */
   async pass(minutes, now) { for (let left = minutes * 60000; left > 0; left -= 60000) await this.say({ ev: 'tick', ms: Math.min(60000, left), id: this.front ? this.live : '', ...(now ? { now: +new Date(now) + minutes * 60000 - left + 60000 } : {}) }); }
 }
