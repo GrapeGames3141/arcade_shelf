@@ -16,7 +16,8 @@ export function tools(phone) {
   const file = `/data/data/${ID}/files/state.json`, saved = () => JSON.parse(sh('cat ' + file));
   const open = async () => { await until(async () => { if (phone.lib) phone.lib.close(); phone.lib = await Page.at(APP); await wait(600); return run('document.querySelectorAll(".card").length>3||!!document.querySelector(".stop")||!!document.querySelector("[data-c=site] .card")'); }, 'the shelf', 60000); };
   // A device with a screen lock shows it as soon as a pinned app ends. After "force stop" that takes Android five seconds, and until then it starts nothing.
-  const LOCK = '1234', locked = () => /KeyguardShowing=true/.test(quiet(() => sh('dumpsys activity activities | grep KeyguardShowing')));
+  // Android 17 has gone on saying "KeyguardShowing" after its lock screen had left (its own log said "mShowing=false"). So it also matters who has the keys.
+  const LOCK = '1234', locked = () => /KeyguardShowing=true/.test(quiet(() => sh('dumpsys activity activities | grep KeyguardShowing'))) && !mine();
   // A slow emulator can lose digits that come while its PIN pad still opens. Then once more: half a PIN only empties the pad, and only the fifth wrong one shuts it.
   const typed = async (digits, done, what, pad = () => {}) => { for (let i = 1; ; i++) { calm(); await pad(); sh('input text ' + digits); await wait(500); sh('input keyevent ENTER'); try { return await until(done, what, 8000); } catch (e) { if (i > 3) throw e; } } };
   const unlock = async () => { if (locked()) await typed(LOCK, () => !locked(), 'the end of the lock screen', async () => { sh('input keyevent WAKEUP'); sh('wm dismiss-keyguard'); await wait(2000); }); };

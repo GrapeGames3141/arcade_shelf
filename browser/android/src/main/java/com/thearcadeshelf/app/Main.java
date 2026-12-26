@@ -172,7 +172,8 @@ public final class Main extends Activity {
         String id, charset = "utf-8";
         boolean own, apart, shown, site, begun;       // apart: a parent opened it with the search, and it remembers nothing for the kids. site: a website that parents allow. begun: a page of it is there
         String only = "", at = "", blocked = "", say = "", why = "";     // the sites that were allowed when its page began, this page, the last one that did not open, and what to say on the next page. why: that this was why the last one did not open
-        int boxes;                                    // questions of this page so far
+        int boxes;                                    // questions of its pages that came right after each other
+        long replied;                                 // when the last one of them got its answer
         long asked;                                   // when it was asked for its menu, 0 as soon as it has answered
         Store.Pack pack;
         WebView view;
@@ -778,7 +779,7 @@ public final class Main extends Activity {
         root.removeView(exit);
         exit = null;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
-        for (JsResult r : questions) r.cancel();
+        for (JsResult r : questions) answer(r, null);
         questions.clear();
         if (playing()) game.view.requestFocus(); else if (library != null) library.requestFocus();
     }
@@ -1182,7 +1183,6 @@ public final class Main extends Activity {
         /** The last word: whatever way a page came here, one that is not allowed does not stay. */
         @Override public void onPageStarted(WebView v, String url, Bitmap icon) {
             if (g.own || g != game) return;
-            g.boxes = 0;
             gate.next();
             Uri u = Uri.parse(url);
             String why = web(u) ? closed(url) : "";
@@ -1320,6 +1320,12 @@ public final class Main extends Activity {
         });
         if (kid) b.setNeutralButton(R.string.for_parents, (d, w) -> way());
         asking = b.show();
+    }
+
+    /** What a page gets for its question: these words, "" for a plain "OK", or null for "no". From here on it counts how soon it asks again (enough). */
+    private void answer(JsResult r, String text) {
+        if (game != null) game.replied = SystemClock.elapsedRealtime();
+        if (text == null) r.cancel(); else if (r instanceof JsPromptResult) ((JsPromptResult) r).confirm(text); else r.confirm();
     }
 
     /** A question in a window of its own. The volume buttons go to that window then, and mean the same there. */
@@ -1502,10 +1508,16 @@ public final class Main extends Activity {
             return true;
         }
 
-        /** A page from another site that asks without end wants to scare or to hold somebody. After three questions nobody sees the next ones. */
+        /**
+         * A page from another site that asks again as soon as it has its answer wants to scare or to hold somebody. After three such questions nobody
+         * sees the next ones. Each of them waits a second for its "no", or a page that asks without end would keep the whole device busy.
+         */
         private boolean enough(JsResult r) {
-            if (game == null || game.own || ++game.boxes <= 3) return false;
-            r.cancel();
+            Game g = game;
+            if (g == null || g.own || exit != null) return false;
+            if (SystemClock.elapsedRealtime() - g.replied > 3000) g.boxes = 0;
+            if (++g.boxes <= 3) return false;
+            ui.postDelayed(() -> answer(r, null), 1000);
             return true;
         }
 
@@ -1521,15 +1533,15 @@ public final class Main extends Activity {
             field.setText(value);
             if (kid) { field.setCustomSelectionActionModeCallback(NO_MENU); field.setCustomInsertionActionModeCallback(NO_MENU); }
             unask();
-            asking = question().setMessage(text).setView(field).setPositiveButton(android.R.string.ok, (d, w) -> r.confirm(field.getText().toString()))
-                    .setNegativeButton(android.R.string.cancel, (d, w) -> r.cancel()).setOnCancelListener(d -> r.cancel()).show();
+            asking = question().setMessage(text).setView(field).setPositiveButton(android.R.string.ok, (d, w) -> answer(r, field.getText().toString()))
+                    .setNegativeButton(android.R.string.cancel, (d, w) -> answer(r, null)).setOnCancelListener(d -> answer(r, null)).show();
             return true;
         }
 
         private boolean ask(String text, JsResult r, boolean choice) {
             if (exit != null) return questions.add(r);                 // a page that asks without end must not cover the number pad. It waits, and stands still meanwhile
-            AlertDialog.Builder b = question().setMessage(text).setPositiveButton(android.R.string.ok, (d, w) -> r.confirm()).setOnCancelListener(d -> r.cancel());
-            if (choice) b.setNegativeButton(android.R.string.cancel, (d, w) -> r.cancel());
+            AlertDialog.Builder b = question().setMessage(text).setPositiveButton(android.R.string.ok, (d, w) -> answer(r, "")).setOnCancelListener(d -> answer(r, null));
+            if (choice) b.setNegativeButton(android.R.string.cancel, (d, w) -> answer(r, null));
             unask();
             asking = b.show();
             return true;
