@@ -102,7 +102,8 @@ export default async function web(phone) {
 
   // ---------- the real web ----------
   phone.recover = async () => { phone.gone(); await again().catch(() => {}); };      // no more pretend services, also after a step that failed
-  const real = async (words, url) => { await away(); await search(words); enter(); game = await Page.at(url); await game.until('document.readyState==="complete"&&!!window.__shelfPlay', url, 60000); };
+  // The web engine lists a page under its new address before that is there. So the page itself has to say where it is, or a slow search is taken for the page before it.
+  const real = async (words, url) => { await away(); await search(words); enter(); game = await Page.at(url); await game.until(`${url.test ? `${url}.test(location.href)` : `location.href.startsWith(${JSON.stringify(url)})`}&&document.readyState==="complete"&&!!window.__shelfPlay`, String(url), 60000); };
   await step('the real services answer', async () => {
     await again(); await run(`shelf.on({ev:'pref',key:'fps',value:false})`); assert.equal(await run('typeof shelfTest'), 'undefined'); await until(() => /cloudflare/.test(JSON.stringify(saved().gate.ask)), 'the real rules'); await parent(); await finger('Safety check'); await sheet('Safety check'); await when('!/Trying it now/.test(document.querySelector("#sheet").innerText)', 'the answers', 40000); await still('safety-real');
     const marks = (await run('[...document.querySelectorAll("#sheet .check>b")].map(b=>b.textContent)')).slice(0, 3); assert.deepEqual(marks, ['✓', '✓', '✓'], await run('document.querySelector("#sheet").innerText')); await run('document.querySelector("#sheet").close()');
