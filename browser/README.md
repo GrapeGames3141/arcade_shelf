@@ -2,7 +2,7 @@
 
 A small gaming browser for Android, Windows, Mac and Linux, made for kids and their parents. It shows the shelf as a library, keeps games on the device as one small file each, and runs them in full screen with a pause menu, controller support and automatic picture sharpness. It also searches the web, and whatever a website loads goes through a safety check first. Parents can limit it to the games, websites and times they allow, and an Android tablet can be held in it. The games themselves need no changes.
 
-It brings no web engine of its own. Every system already has one (Android System WebView, WebView2 on Windows, WebKit on Mac and Linux), so the apps are tiny: about 0.15 MB on Android and 1 to 3 MB on a computer. iPhones and iPads allow no such app outside their store; there, the installable website is the way.
+It brings no web engine of its own. Every system already has one (Android System WebView, WebView2 on Windows, WebKit on Mac and Linux), so the apps are tiny: about 0.2 MB on Android and 1 to 3 MB on a computer. iPhones and iPads allow no such app outside their store; there, the installable website is the way.
 
 | Part | What it is |
 | --- | --- |
@@ -44,7 +44,7 @@ The library runs at `https://app.thearcadeshelf.com/` (Mac and Linux: `app://the
 
 | Address | Answer |
 | --- | --- |
-| `shelf.html`, `shelf.css`, `shelf.js`, `parents.js`, `play.js`, `app.json` | the screens |
+| `shelf.html` and the other files of `shelf/` | the screens |
 | `last/shelf.json` | the list of games as it was last seen |
 | `net/packs/shelf.json` | the list of games, fresh from the website |
 | `net/assets/…?pv=<version>` | a picture from the website, kept on the device |
