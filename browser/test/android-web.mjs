@@ -59,7 +59,7 @@ export default async function web(phone) {
   // ---------- kids: what passes the check opens ----------
   await step('kids open what passes the safety check, and nothing else', async () => {
     await away(); await parent(); await finger('Websites and search'); await sheet('Websites and search'); await finger('Search, and open'); await until(() => saved().gate.reach === 2, 'the rules'); await still('level-check');
-    await run(`(()=>{const b=document.querySelector('[aria-label^="Remove owls"]');if(b)b.click()})()`); await until(() => !saved().kid.hosts.includes('owls.example'), 'owls.example off the list'); await run('document.querySelector("#sheet").close()'); await find('owls'); for (const [id, what] of Object.entries(STAYS)) { await stays(id, what); if (/grown|tiktok|ads/.test(id)) { await wait(400); shot('stays-' + id); } await off(); }
+    await run(`(()=>{const b=document.querySelector('[aria-label^="Remove owls"]');if(b)b.click()})()`); await until(() => !saved().kid.hosts.includes('owls.example'), 'owls.example off the list'); await run('document.querySelector("#sheet").close()'); await find('owls'); for (const [id, what] of Object.entries(STAYS)) { await stays(id, what); if (/evil|grown|tiktok|ads/.test(id)) { await wait(400); shot('stays-' + id); } await off(); }
     assert.deepEqual(w.slipped(), [], 'nothing was fetched'); await go('owls'); await on(w.url('owls.example', 'page'));
   });
   await step('no part of a page gets around the check', async () => {
