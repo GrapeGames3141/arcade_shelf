@@ -17,7 +17,7 @@
   // ---------- what we know ----------
   let shell = { kind: 'android', ver: '', code: 0, engine: '', hz: 60 }, have = {}, list = { games: [], names: {} }, live = null, stale = '', ready = false, offline = false;
   const lib = { set: { sharp: 'auto', fps: false, rate: 0, auto: true, engine: 'duck', guard: true }, recent: [], web: [], kid: { on: false, allow: [], pin: null, stay: false }, trust: [], tips: 0, seen: 0, hidden: '', old: {} };
-  const save = () => { lib.kid.hosts = parents.hosts(); lib.gate = web.gate(lib); send({ cmd: 'save', lib }); };
+  const save = () => { lib.kid.hosts = parents.hosts(); lib.gate = web.gate(lib, parents.reach()); send({ cmd: 'save', lib }); };
   const games = () => [...list.games, ...lib.web.map(w => ({ id: w.id, n: w.n, t: new URL(w.url).hostname, c: 'web', s: w.url, url: w.url, own: false })), ...parents.sites()];
   const game = id => games().find(g => g.id === id);
   const allowed = g => parents.may(g);

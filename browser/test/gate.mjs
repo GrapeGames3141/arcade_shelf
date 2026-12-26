@@ -61,7 +61,9 @@ const tests = {
   async 'services that do not answer'(g, n) {
     const set = (on, reach = 2) => g.rules(on, ['mine.example'], { ...gate({ on, reach }), key: Math.random(), ask: n.mine(web.FAMILY) }), decide = h => g.ask('decide', h);
     n.dead.add('a').add('b').add('c'); await set(true); assert.equal(await decide('one.example'), 'net', 'for kids it stays closed'); assert.equal(await decide('mine.example'), '', 'but not what parents have allowed'); await set(true, 0); assert.equal(await decide('mine.example'), ''); await set(false); assert.equal(await decide('one.example'), '', 'and not for a parent');
-    n.dead.clear(); await set(true); n.dead.add('a'); let t = Date.now(); assert.equal(await decide('two.example'), '', 'one of the two that know everything is enough'); assert.equal(await decide('bad-b.example'), 'bad');
+    // "Try again" asks once more, even a service that has a rest by now. The other connections of a page do not.
+    await set(true); for (let i = 0; i < 4; i++) await decide(`out${i}.example`); n.dead.clear(); assert.equal(await g.ask('page', 'out3.example'), 'net'); assert.equal(await decide('out3.example'), 'net'); assert.equal(await decide('new.example'), 'net', 'all of them have a rest'); assert.equal(await g.ask('begin', 'out3.example'), 'null'); assert.equal(await decide('out3.example'), ''); assert.equal(await g.ask('begin', 'out3.example'), '');
+    await set(true); n.dead.add('a'); let t = Date.now(); assert.equal(await decide('two.example'), '', 'one of the two that know everything is enough'); assert.equal(await decide('bad-b.example'), 'bad');
     n.dead.clear(); n.dead.add('b').add('c'); await set(true); assert.equal(await decide('three.example'), ''); n.dead.add('a'); n.dead.delete('c'); await set(true); assert.equal(await decide('four.example'), 'net', 'the third one knows nothing about adult sites');
     // A slow one must not hold up every page. What it says later counts from then on.
     n.dead.clear(); const slow = start(); try {
@@ -90,6 +92,7 @@ const tests = {
     // Plain http: it becomes https, except on a site that parents have allowed.
     const plain = (url, how = 'GET', more = '', body = '') => talk(port, `${how} ${url} HTTP/1.1\r\nHost: ${new URL(url).host}\r\nProxy-Connection: keep-alive\r\nCookie: a=b\r\nConnection: keep-alive\r\n${more}\r\n${body}`);
     assert.match(await plain('http://good.example/a?b=1'), /^HTTP\/1\.1 307 .*\r\nLocation: https:\/\/good\.example\/a\?b=1\r\n/); for (const h of ['bad-a', 'home']) assert.equal(await plain(`http://${h}.example/`), '', 'a page of the gate would look like one of the site'); assert.match(await plain('http://mine.example/a?b=1'), /200 OK[\s\S]*you asked for GET \/a\?b=1/);
+    assert.equal(code(await tunnel(port, 'good.example:80')), 403, 'nor on the way that a Mac takes'); assert.equal(code(await tunnel(port, 'mine.example:80')), 200);
     assert.match(await plain('http://mine.example:8080'), /you asked for GET \/ /); assert.equal(g.dials.at(-1), 'mine.example 203.0.113.7 8080'); assert.match(await plain('http://mine.example/form', 'POST', 'Content-Length: 11\r\n', 'hello=world'), /you asked for POST \/form with hello=world/);
     const head = site.last.rawHeaders.join('|'); assert.match(head, /Cookie\|a=b/); assert.match(head, /Connection\|close/i); assert.ok(!/proxy|keep-alive/i.test(head), head);
     for (const junk of ['hello\r\n\r\n', '\r\n\r\n', 'GET / HTTP/1.1\r\n\r\n', 'CONNECT  HTTP/1.1\r\n\r\n', 'CONNECT good.example:x HTTP/1.1\r\n\r\n', 'CONNECT ..:443 HTTP/1.1\r\n\r\n', 'CONNECT a..b.example:443 HTTP/1.1\r\n\r\n', `CONNECT ${'a'.repeat(70)}.example:443 HTTP/1.1\r\n\r\n`, 'GET http:// HTTP/1.1\r\n\r\n']) assert.ok(!/ 200 /.test(await talk(port, junk)), junk.slice(0, 40));

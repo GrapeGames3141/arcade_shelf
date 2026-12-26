@@ -37,5 +37,5 @@ const inSheet = code => `(()=>{const all=[...document.querySelectorAll('#sheet b
 export const press = text => inSheet(`all.find(b=>b.innerText.trim().startsWith(${JSON.stringify(text)}))`);
 /** Type a PIN with the keys on the screen. */
 export const pin = (digits, ok = true) => `(()=>{const keys=[...document.querySelectorAll('#sheet .pad button')];if(!keys.length)throw new Error('no keys: '+document.querySelector('#sheet').innerText.slice(0,200));for(const d of ${JSON.stringify([...digits, ...(ok ? ['OK'] : [])])}){const k=[...document.querySelectorAll('#sheet .pad button')].find(b=>b.textContent===d);if(k)k.click()}return true})()`;
-export const type = text => `(()=>{const f=document.querySelector('#sheet input:not([type=checkbox])');f.value=${JSON.stringify(text)};return true})()`;
+export const type = text => `(()=>{const f=document.querySelector('#sheet input:not([type=checkbox],[type=radio])');f.value=${JSON.stringify(text)};return true})()`;
 export const title = text => `document.querySelector('#sheet').open&&document.querySelector('#sheet h2').textContent.includes(${JSON.stringify(text)})`;

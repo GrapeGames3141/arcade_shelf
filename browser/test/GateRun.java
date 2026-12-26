@@ -37,6 +37,7 @@ final class GateRun {
                     if (what.equals("rules")) gate.rules(rules(m));
                     else if (what.equals("port")) answer = "" + gate.port();
                     else if (what.equals("page")) answer = String.valueOf(gate.page(m[2]));
+                    else if (what.equals("begin")) answer = String.valueOf(gate.begin(m[2]));
                     else if (what.equals("decide")) answer = gate.decide(m[2]);
                     else if (what.equals("look")) answer = gate.look(m[2], rules(m).ask);
                     else if (what.equals("stopped")) answer = gate.stopped().toString();

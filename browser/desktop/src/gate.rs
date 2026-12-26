@@ -97,6 +97,11 @@ impl Rules {
         self.no.iter().find(|(_, some)| kind(some, h)).map(|(why, _)| why.as_str())
     }
 
+    /// Without https, everybody on the way could change a page. So it has to be https, unless parents have allowed that very site.
+    fn open(&self, h: &str) -> bool {
+        self.kid && !self.plain && !below(&self.hosts, h)
+    }
+
     /// Where the safe search of this search engine cannot be switched off.
     fn safe(&self, h: &str) -> Option<&str> {
         self.to.iter().find(|(from, _)| from.strip_suffix('*').map_or(h == from, |start| h.starts_with(start))).map(|(_, to)| to.as_str())
@@ -260,11 +265,6 @@ impl Gate {
         self.now().kid
     }
 
-    /// Have parents allowed this very site?
-    pub fn listed(&self, host: &str) -> bool {
-        below(&self.now().hosts, &clean(host))
-    }
-
     fn knows(&self, h: &str) -> Option<Answer> {
         self.known.lock().unwrap().get(h).filter(|a| a.until >= Instant::now()).cloned()
     }
@@ -286,6 +286,25 @@ impl Gate {
             return Some("list".into());
         }
         r.said(&h).map(str::to_owned).or_else(|| self.knows(&h).map(|a| a.why))
+    }
+
+    /// The same for a whole page that is about to begin. If nobody has answered before, it is worth another question, also to a service that has a rest.
+    pub fn begin(&self, host: &str) -> Option<String> {
+        let h = clean(host);
+        if self.knows(&h).is_some_and(|a| a.why == SILENT) {
+            self.known.lock().unwrap().remove(&h);
+            for s in &self.now().ask {
+                s.rest.lock().unwrap().1 = Instant::now();
+            }
+        }
+        self.page(&h)
+    }
+
+    /// The same address with https, if the page must not come without it.
+    #[cfg(target_os = "macos")]
+    pub fn secure(&self, url: &str, host: &str) -> Option<String> {
+        self.now().open(&clean(host)).then_some(())?;
+        Some(format!("https://{}", url.strip_prefix("http://")?))
     }
 
     /// The same, however long it takes. Never on the thread of the window.
@@ -494,9 +513,10 @@ impl Gate {
         self.stopped.lock().unwrap().1.clear();
     }
 
-    fn count(&self, h: &str, why: &str) {
+    /// Something was stopped, here or already by the app.
+    pub fn count(&self, host: &str, why: &str) {
         let mut s = self.stopped.lock().unwrap();
-        if s.1.insert(h.into()) {
+        if s.1.insert(clean(host)) {
             *s.0.entry(why.into()).or_default() += 1;
         }
     }
@@ -532,9 +552,9 @@ impl Gate {
             self.count(&h, &a.why);
             return if tunnel { say(&from.to, "403 Forbidden", "") } else { Ok(()) };
         }
-        // Without https, everybody on the way could change the page. So it has to be https, unless parents have allowed that very site.
-        if !tunnel && r.kid && !r.plain && !below(&r.hosts, &h) {
-            return say(&from.to, "307 Temporary Redirect", &format!("Location: https://{}{rest}\r\n", if port == 80 { &h } else { place }));
+        if (!tunnel || port == 80) && r.open(&h) {
+            let (what, more) = if tunnel { ("403 Forbidden", String::new()) } else { ("307 Temporary Redirect", format!("Location: https://{}{rest}\r\n", if port == 80 { &h } else { place })) };
+            return say(&from.to, what, &more);
         }
         let to = match self.dial(&r, &a.name, a.at.as_deref(), &h, port) {
             Ok(to) => Arc::new(self.hold(to)?),
@@ -587,7 +607,7 @@ impl Gate {
     fn dial(&self, r: &Rules, name: &str, at: Option<&[IpAddr]>, h: &str, port: u16) -> Result<TcpStream, Fail> {
         let anywhere = !r.kid || r.home || below(&r.hosts, h);
         // The network of a school or an office can have a proxy of its own. Then only that one leads outside.
-        let by = ureq::Proxy::try_from_env().filter(|p| p.protocol() == ureq::ProxyProtocol::Http && !near(name) && !format!("https://{name}").parse().is_ok_and(|u| p.is_no_proxy(&u)));
+        let by = ureq::Proxy::try_from_env().filter(|p| p.protocol() == ureq::ProxyProtocol::Http && !r.home && !near(name) && !format!("https://{name}").parse().is_ok_and(|u| p.is_no_proxy(&u)));
         for known in [true, false] {
             let there: Vec<IpAddr> = match (known, at, &by) {
                 (true, None, _) => continue,
@@ -928,6 +948,7 @@ pub fn test() {
                 "rules" => gate.rules(Rules::read(json(2)["kid"] == true, &json(2)["hosts"], &json(2)["gate"])),
                 "port" => answer = gate.port().map_or_else(|e| format!("ERROR {e}"), |p| p.to_string()),
                 "page" => answer = gate.page(word(2)).unwrap_or("null".into()),
+                "begin" => answer = gate.begin(word(2)).unwrap_or("null".into()),
                 "decide" => answer = gate.decide(word(2)),
                 "look" => answer = gate.look(word(2), &json(3)),
                 "stopped" => answer = json!(gate.stopped()).to_string(),

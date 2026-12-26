@@ -154,7 +154,7 @@ jobs:
 
   desktop:
     name: ${{ matrix.pc.name }}
-    if: ${{ !contains(github.event.head_commit.message, '[parents]') && !contains(github.event.head_commit.message, '[web]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[parents]') }}
     runs-on: ${{ matrix.pc.os }}
     timeout-minutes: 45
     strategy:
@@ -211,17 +211,25 @@ jobs:
       - name: Try it
         run: |
           case "$RUNNER_OS" in
-            Windows) try() { node browser/test/desktop.mjs "out/Arcade Shelf.exe" "$@"; } ;;
-            macOS) try() { node browser/test/desktop.mjs "out/Arcade Shelf.app/Contents/MacOS/arcade-shelf" "$@"; } ;;
-            # A virtual screen with a window manager. Without the last setting, every question to the services of a desktop that
-            # is not there would wait half a minute.
-            Linux)
-              export NO_AT_BRIDGE=1 DBUS_SESSION_BUS_ADDRESS=/dev/null
-              try() { xvfb-run -a -s "-screen 0 1280x820x24" bash -c 'openbox & sleep 1; node browser/test/desktop.mjs out/arcade-shelf "$@"' try "$@"; } ;;
+            Windows) app="out/Arcade Shelf.exe" ;;
+            macOS) app="out/Arcade Shelf.app/Contents/MacOS/arcade-shelf" ;;
+            Linux) app=out/arcade-shelf ;;
           esac
-          try
-          if [ "$EVERY" = true ]; then try every; fi
+          try() { node browser/test/desktop.mjs "$app" "$@"; }
+          # A virtual screen with a window manager. Without the last setting, every question to the services of a desktop that
+          # is not there would wait half a minute.
+          if [ "$RUNNER_OS" = Linux ]; then
+            export NO_AT_BRIDGE=1 DBUS_SESSION_BUS_ADDRESS=/dev/null
+            try() { xvfb-run -a -s "-screen 0 1280x820x24" bash -c 'openbox & sleep 1; node browser/test/desktop.mjs out/arcade-shelf "$@"' try "$@"; }
+          fi
+          bad=0
+          node browser/test/gate.mjs "$app" || bad=1
+          [ "$WEB" = true ] || try || bad=1
+          try web || bad=1
+          if [ "$EVERY" = true ]; then try every || bad=1; fi
+          exit $bad
         env:
+          WEB: ${{ contains(github.event.head_commit.message, '[web]') }}
           EVERY: ${{ inputs.every_game || contains(github.event.head_commit.message, '[every game]') }}
       - if: always()
         uses: actions/upload-artifact@v4

@@ -198,7 +198,7 @@ window.shelfParents = kit => {
       android() ? line('Lock and ways out', firmText(), '›', lockPage) : null,
       gate() ? line('Safety check', 'What protects your kids here, and what you can still do', '›', safetyPage) : null,
       line('PIN', kid.rescue ? 'PIN, recovery code and other ways to unlock' : 'There is no recovery code yet', '›', pinPage),
-      !guard ? text(make('br'), 'Websites, time limits and activity need the newest version of this app.') : android() && !strong() ? text(make('br'), 'Volume, and a way out that also works when a game hangs, need the newest version of this app.') : gate() ? null : text(make('br'), kit.shell().gate === 0 ? `A safe search for your kids needs a newer web engine. Update “Android System WebView” in the Play Store, or the system of this ${tablet()}.` : 'A safe search for your kids needs the newest version of this app.'),
+      !guard ? text(make('br'), 'Websites, time limits and activity need the newest version of this app.') : android() && !strong() ? text(make('br'), 'Volume, and a way out that also works when a game hangs, need the newest version of this app.') : gate() ? null : text(make('br'), kit.shell().gate === 0 ? `A safe search for your kids needs a newer web engine. ${android() ? 'Update “Android System WebView” in the Play Store' : `Update the system of this ${tablet()}`}.` : 'A safe search for your kids needs the newest version of this app.'),
       kid.on ? null : make('div', 'row last', button('go', kid.stay && android() ? `🔒 Lock this ${tablet()} now` : 'Turn on kid mode', () => turnOn())));
   }
   // Is there still a limit under a lock that a parent has set?
@@ -352,7 +352,7 @@ window.shelfParents = kit => {
   // ---------- the safety check ----------
   const DNS = 'family.adguard-dns.com', monthsAgo = t => Math.floor((now() - t) / (30.4 * 864e5));
   /** About how many months behind the newest one, or null: there is a new Chromium every four weeks at least, and 143 came on 2 December 2025. */
-  const oldEngine = () => { const v = +(/Chromium (\d+)/.exec(kit.shell().engine) || [])[1]; return v ? Math.max(0, Math.floor((143 + (now() - Date.UTC(2025, 11, 2)) / (28 * 864e5) - v) * 28 / 30.4)) : null; };
+  const oldEngine = () => { const v = +(/(?:Chromium|WebView2) (\d+)/.exec(kit.shell().engine) || [])[1]; return v ? Math.max(0, Math.floor((143 + (now() - Date.UTC(2025, 11, 2)) / (28 * 864e5) - v) * 28 / 30.4)) : null; };
   const results = {}; let device = {};            // what the services and the app have answered
   function safety(m) { device = m; if (onPage('Safety check')) safetyPage(); }
   function safetyPage() {
@@ -360,14 +360,15 @@ window.shelfParents = kit => {
     const row = (state, title, more, act) => make('div', 'site check', make('b', state === false ? 'warn' : '', state === undefined ? '…' : state ? '✓' : '!'), make('span', '', title, more ? make('small', '', more) : null), act || null);
     const tests = [['bad', 'https://malware.testcategory.com/', 'Dangerous websites', 'They steal passwords or harm devices. Closed for everybody'], ['adult', 'https://nudity.testcategory.com/', 'Websites for adults', 'Closed in kid mode'], ['ad', 'https://pagead2.googlesyndication.com/', 'Advertisements and trackers', kid.open.includes('ad') ? 'You have opened them' : 'Closed in kid mode']];
     if (!onPage('Safety check')) { send({ cmd: 'safety' }); for (const [, url] of tests) { delete results[url]; inquire(url, why => { results[url] = why; if (onPage('Safety check')) safetyPage(); }); } }
+    const here = [
+      months === null ? null : months > 6 ? row(false, 'The web engine is old', `About ${count(months, 'month')} behind. ${android() ? 'Update “Android System WebView” in the Play Store' : 'Windows updates it by itself while the computer is online'}: every update closes holes`) : row(true, 'The web engine is new enough', kit.shell().engine),
+      !day ? null : monthsAgo(+day) > 12 ? row(false, `No security updates since ${month}`, `Look for a system update in the settings. If there is none any more, keep the strictest choice for websites, and use ${it} for no passwords that matter`) : row(true, 'Android gets security updates', 'The last one is from ' + month),
+      !android() || !hold ? null : hold.secure ? row(true, 'There is a screen lock') : row(false, 'There is no screen lock', `Anybody who finds ${it} can use it`, button('soft', 'Set one', () => send({ cmd: 'page', name: 'security' })))].filter(Boolean);
     stay('Safety check', () => page('Safety check', hub, make('h3', '', 'On websites in this app'),
       ...tests.map(([want, url, title, more]) => { const got = results[url]; return row(got === undefined ? undefined : got === want, title, got === undefined ? 'Trying it now…' : got === want ? more : got === 'net' ? 'There is no answer. Until there is one, new websites stay closed for your kids' : 'The test was not stopped. Something in your network may answer in place of the safety check'); }),
       row(true, 'Search', reach() ? 'Safe search is locked at the strictest setting' : 'Off for your kids: they open only the websites you allow'),
       row(true, 'What no website can do', 'Save files, open other apps, use the camera, the microphone or the location. And your kids can type no password on a website that you have not allowed'),
-      make('h3', '', 'On ' + it),
-      months === null ? null : months > 6 ? row(false, 'The web engine is old', `About ${count(months, 'month')} behind. Update “Android System WebView” in the Play Store: every update closes holes`) : row(true, 'The web engine is new enough', kit.shell().engine),
-      !day ? null : monthsAgo(+day) > 12 ? row(false, `No security updates since ${month}`, `Look for a system update in the settings. If there is none any more, keep the strictest choice for websites, and use ${it} for no passwords that matter`) : row(true, 'Android gets security updates', 'The last one is from ' + month),
-      !android() || !hold ? null : hold.secure ? row(true, 'There is a screen lock') : row(false, 'There is no screen lock', `Anybody who finds ${it} can use it`, button('soft', 'Set one', () => send({ cmd: 'page', name: 'security' }))),
+      ...(here.length ? [make('h3', '', 'On ' + it), ...here] : []),
       ...(android() && sdk >= 28 ? [make('h3', '', 'In all other apps'), /family|kids|child|parent/i.test(dns) ? row(true, 'There is a family filter for all apps', `“${dns}” is set as Private DNS`) : row(false, 'There is no family filter for other apps', `This app can protect only itself. But Android can use the same kind of filter everywhere${dns ? `. Now “${dns}” is set there` : ''}`),
         make('ol', 'steps', make('li', '', 'Open the settings of Android, then “Network & internet”. Some brands call it “Connections”.'), make('li', '', 'Tap “Private DNS” and choose “Private DNS provider hostname”.'), make('li', '', 'Type this, then save it:', make('div', 'code small', DNS))), make('div', 'row', button('soft', 'Open the settings', () => send({ cmd: 'page', name: 'network' }))),
         text(make('br'), 'It is free, belongs to the company AdGuard, and closes advertisements, dangerous websites and those for adults. “Automatic” in the same place undoes it.')] : [])));

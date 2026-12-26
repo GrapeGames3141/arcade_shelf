@@ -166,6 +166,16 @@ class Gate {
         return a == null || a.until < now() ? null : a.why;
     }
 
+    /** The same for a whole page that is about to begin. If nobody has answered before, it is worth another question, also to a service that has a rest. */
+    String begin(String host) {
+        String h = clean(host);
+        synchronized (known) {
+            Answer a = known.get(h);
+            if (a != null && a.why.equals(SILENT)) { known.remove(h); for (Service s : rules.ask) s.rests = 0; }
+        }
+        return page(h);
+    }
+
     /** The same, however long it takes. Never on the thread of the window. */
     String decide(String host) {
         String why = page(host);
@@ -484,7 +494,8 @@ class Gate {
     /** A new page: count anew. */
     void next() { synchronized (stopped) { counted.clear(); } }
 
-    private void count(String h, String why) { synchronized (stopped) { if (counted.add(h)) stopped.merge(why, 1, Integer::sum); } }
+    /** Something was stopped, here or already by the app. */
+    void count(String host, String why) { synchronized (stopped) { if (counted.add(clean(host))) stopped.merge(why, 1, Integer::sum); } }
 
     private void end(Socket s) {
         open.remove(s);
@@ -510,7 +521,10 @@ class Gate {
             // "No" is an answer of the gate only in front of a tunnel. Without one, the web engine would take it for a page of that site. So it gets nothing, which is an error like any other.
             if (!a.why.isEmpty()) { count(h, a.why); if (tunnel) say(from, "403 Forbidden", ""); return; }
             // Without https, everybody on the way could change the page. So it has to be https, unless parents have allowed that very site.
-            if (plain && r.kid && !r.plain && !in(r.hosts, h)) { say(from, "307 Temporary Redirect", "Location: https://" + (colon < 0 || port == 80 ? h : place) + rest + "\r\n"); return; }
+            if ((!tunnel || port == 80) && r.kid && !r.plain && !in(r.hosts, h)) {
+                if (tunnel) say(from, "403 Forbidden", ""); else say(from, "307 Temporary Redirect", "Location: https://" + (port == 80 ? h : place) + rest + "\r\n");
+                return;
+            }
             try { to = dial(r, a, h, port); } catch (IOException e) {
                 synchronized (known) { known.remove(h); }
                 if (e instanceof Inside) { keep(r, h, new Answer("home", h, null, 600)); count(h, "home"); }
@@ -564,7 +578,7 @@ class Gate {
     /** First where the service says the site is, then where the device finds it: some networks know only their own kind of address. */
     private Socket dial(Rules r, Answer a, String h, int port) throws IOException {
         boolean anywhere = !r.kid || r.home || in(r.hosts, h);
-        InetSocketAddress by = proxy(a.name);
+        InetSocketAddress by = r.home ? null : proxy(a.name);
         for (int i = a.at == null ? 1 : 0; i < 2; i++) {
             if (i == 1 && by != null) return through(by, a.name, port);
             for (InetAddress there : i == 0 ? a.at : r.home ? new InetAddress[]{InetAddress.getLoopbackAddress()} : InetAddress.getAllByName(a.name)) {

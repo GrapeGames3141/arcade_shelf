@@ -1,5 +1,5 @@
 // The real program on Windows, Mac or Linux: real keys, real clicks, real packs from the site, no internet, crashes, kid mode.
-//   node browser/test/desktop.mjs path/to/arcade-shelf [every part/of]        ONLY='kid mode|first start' before it: only these steps
+//   node browser/test/desktop.mjs path/to/arcade-shelf [every part/of | web]        ONLY='kid mode|first start' before it: only these steps
 // The program runs scripts that it gets on its standard input (SHELF_TEST in browser/desktop/src/main.rs). Its data lands in
 // a new empty folder, pictures of every step in the folder "shots".
 import assert from 'node:assert/strict';
@@ -143,6 +143,9 @@ if (every === 'every') {
   console.log(`${all.length} games, ${moving} draw by themselves`); await end();
 }
 
+const saved = () => JSON.parse(readFileSync(join(data, 'state.json'), 'utf8'));
+if (every === 'web') { await (await import('./desktop-web.mjs')).default({ lib, game, home, WIN, MAC, LINUX, wait, until, shot, step, start, stop, key, click, state, front, games, saved, asked: () => seen }); await end(); }
+
 await step('first start shows the games', async () => { await games(); const ms = Date.now() - began; await wait(1500); shot('library'); return `${ms} ms, ${await lib.run('navigator.userAgent')}`; });
 await step('a click gets the game and starts it', async () => {
   await search('floppy'); await wait(600); const t = Date.now(); await click(lib, 'document.querySelector(".card")'); await at('/floppybird/floppybird'); await game.until('__shelfPlay.state().frames>5', 'moving pictures'); const ms = Date.now() - t; await wait(1200); shot('game');
@@ -232,7 +235,7 @@ await step('a game from another site', async () => {
   await game.until(`location.hostname==='example.com'&&!!window.__shelfPlay`, 'the page', 30000); await wait(500); key('F10'); await until(async () => (await state()).open, 'the menu'); await wait(300); shot('web-game'); await game.run(`(__shelfPlay.menu(),ipc.postMessage('{"cmd":"leave"}'))`); await front();
 });
 // ---------- kid mode ----------
-const site = await sites(), saved = () => JSON.parse(readFileSync(join(data, 'state.json'), 'utf8')), on = (page, what = page) => game.until(`!!document.querySelector('#${page}')&&!!window.__shelfPlay&&document.readyState==='complete'`, 'the page ' + what, 30000);
+const site = await sites(), on = (page, what = page) => game.until(`!!document.querySelector('#${page}')&&!!window.__shelfPlay&&document.readyState==='complete'`, 'the page ' + what, 30000);
 const says = (what = 'Not on your list') => until(async () => (await state()).says === what, `“${what}”`), sheet = text => lib.until(title(text), `“${text}”`), go = id => game.run(`(document.querySelector('#${id}').click(),1)`);
 // Every way out of an allowed page. The page stays, a card says why, and "OK" goes on.
 const stays = async (id, by = go) => { await by(id); await says().catch(e => { throw new Error(`${id}: ${e.message}`); }); assert.equal(await game.run('location.hostname'), 'localhost', id); if (id === 'away') { await wait(300); shot('kid-blocked'); } await game.run('__shelfPlay.menu()'); assert.equal((await state()).open, false); await wait(200); };

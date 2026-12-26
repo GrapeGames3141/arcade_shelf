@@ -69,12 +69,12 @@ window.shelfWeb = (() => {
 
   // ---------- for the gate ----------
   const FAMILY = [CLOUDFLARE, ADGUARD, QUAD9];
-  /** What parents have decided, in the words of the app (browser/README.md). "lib" is all that the shelf keeps. */
-  function gate({ kid, set, trust }) {
+  /** What parents have decided, in the words of the app (browser/README.md). "lib" is all that the shelf keeps. "reach" is 0 in an app without a gate, whatever they have chosen somewhere else. */
+  function gate({ kid, set, trust }, reach = kid.reach) {
     const test = window.shelfTest || {}, mine = ask => test.ask ? test.ask(ask) : ask, more = { home: !!test.home, plain: !!test.plain };         // only a test sets it: pretend services, and pages without https
     if (!kid.on) return { reach: 3, ask: set.guard === false ? [] : mine([SECURE, QUAD9]), to: [], no: {}, ok: [], trust, ...more };
     const no = { never: kid.never, way: KINDS.way, search: KINDS.search }; for (const k of ['social', 'video', 'ai']) if (!kid.open.includes(k)) no[k] = KINDS[k];
-    return { reach: kid.reach, ask: mine(kid.open.includes('ad') ? [CLOUDFLARE, NO_ADS, QUAD9] : FAMILY), to: SAFE, no, ok: kid.reach ? engine(kid.engine, 'kiddle').at : [], trust: kid.trust, ...more };
+    return { reach, ask: mine(kid.open.includes('ad') ? [CLOUDFLARE, NO_ADS, QUAD9] : FAMILY), to: SAFE, no, ok: reach ? engine(kid.engine, 'kiddle').at : [], trust: kid.trust, ...more };
   }
   /** The services as they are asked about one site, for a parent who wants to know. */
   const family = () => (window.shelfTest && window.shelfTest.ask || (x => x))(FAMILY);

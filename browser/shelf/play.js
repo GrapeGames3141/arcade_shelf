@@ -50,7 +50,7 @@
 
   // ---------- parts of a page (frames) ----------
   // A part that must not open stays empty and says why. Videos in a part stop with the page around it.
-  const HUSH = '__shelf-hush', GO_ON = '__shelf-go-on', PART = '__shelf-part=', SECRET = '__shelf-secret';
+  const HUSH = '__shelf-hush', GO_ON = '__shelf-go-on', PART = '__shelf-part=', SECRET = '__shelf-secret', FOR_GOOD = /^(bad|adult|ad|net)$/;     // nothing that a parent could allow: such a part says nothing
   const inside = what => { for (let i = 0; i < window.length; i++) window[i].postMessage(what, '*'); };
   if (window.top !== window.self) {
     const stopped = [], instead = location.href.startsWith('about:blank#' + PART), page = instead ? location.hash.slice(PART.length + 1) : location.href;
@@ -66,7 +66,7 @@
     const said = () => document.documentElement && document.documentElement.getAttribute('data-shelf') || '';
     const instantly = go => { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go, { once: true }); else go(); };
     const show = () => {
-      if (/^(bad|adult|ad|net)$/.test(said())) return;                         // nothing that a parent could allow
+      if (FOR_GOOD.test(said())) return;
       // Small parts are mostly advertisements and counters: they say nothing. WebKit gives a part its size only a moment later.
       let told = false; const fit = () => {
         document.body.textContent = innerWidth < 200 || innerHeight < 90 ? '' : `This part comes from ${at}. A parent has to allow it first.`;
@@ -77,8 +77,8 @@
     };
     // Where the app cannot do that, the list of the parents is looked up here, and an empty page takes the place of the part. Chromium does not
     // draw a page that was stopped before it began, and WebKit does not tell the page around it, which then waits for ever.
-    if (cfg.only && !listed(cfg.only, from.hostname)) { if (instead || said()) instantly(show); else { window.stop(); location.replace('about:blank#' + PART + page); } }
-    else if (instead) location.replace(page);                                  // allowed in the meantime, and somebody went back
+    if (instead) instantly(show);
+    else if (cfg.only && !listed(cfg.only, from.hostname)) { if (said()) instantly(show); else { window.stop(); location.replace('about:blank#' + PART + page); } }
     else instantly(() => { if (said()) show(); });
     return;
   }
@@ -456,9 +456,11 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
     if (typeof e.data !== 'string' || !e.data.startsWith(PART)) return;
     e.stopImmediatePropagation(); const from = e.data.slice(PART.length); if (/^https?:\/\/[^/]+$/.test(from)) tell({ cmd: 'frame', url: from + '/' });
   }, true);
+  /** WebKit: the gate has not let a part through, so nothing of ours is in it. An empty page that says why takes its place. */
+  function part(url, why) { if (!FOR_GOOD.test(why)) for (const f of document.querySelectorAll('iframe')) if (f.src === url) f.contentWindow.location.replace('about:blank#' + PART + url); }
   guard(hold);
   window.__shelfPlay = Object.freeze({
-    menu: toggle, sleep, wake() { resume(); return true; }, tip, blocked,
+    menu: toggle, sleep, wake() { resume(); return true; }, tip, blocked, part,
     state: () => ({ open, says: notice ? notice.title : '', paused, cap, shown: shown(), real: real(), speed: speed(), tuned: tuning.log.slice(), sharp: cfg.sharp, frames: steps, asks }),
   });
   const begin = () => {

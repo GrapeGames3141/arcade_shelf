@@ -23,7 +23,7 @@ class Page {
   static async at(match) {
     return until(async () => {
       const pid = sh(`pidof ${ID}`).split(' ')[0]; adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`);
-      const t = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find(x => x.type === 'page' && x.url.startsWith(match)); if (!t) return null;
+      const t = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find(x => x.type === 'page' && (match.test ? match.test(x.url) : x.url.startsWith(match))); if (!t) return null;
       const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; }); return new Page(ws);
     }, 'the page ' + match, 30000);
   }

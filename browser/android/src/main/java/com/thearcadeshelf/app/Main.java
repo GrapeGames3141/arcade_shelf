@@ -171,7 +171,7 @@ public final class Main extends Activity {
     private static final class Game {
         String id, charset = "utf-8";
         boolean own, shown, site, begun;              // site: a website that parents allow. begun: a page of it is there
-        String only = "", blocked = "", say = "", why = "";     // the sites that were allowed when its page began, the last page that was not, and what to say on the next page. why: that this was why the last one did not open
+        String only = "", at = "", blocked = "", say = "", why = "";     // the sites that were allowed when its page began, this page, the last one that did not open, and what to say on the next page. why: that this was why the last one did not open
         int boxes;                                    // questions of this page so far
         long asked;                                   // when it was asked for its menu, 0 as soon as it has answered
         Store.Pack pack;
@@ -532,6 +532,7 @@ public final class Main extends Activity {
     }
 
     private static boolean web(Uri u) { return "https".equals(u.getScheme()) || "http".equals(u.getScheme()); }
+    private static String bare(String url) { return url.split("#", 2)[0]; }
     private static String host(String url) { return String.valueOf(Uri.parse(url).getHost()); }
     /** Why this address must not fill the screen, as far as that is known without a look at the network. */
     private String closed(String url) { String why = gate.page(host(url)); return why == null ? "" : why; }
@@ -549,6 +550,7 @@ public final class Main extends Activity {
     /** A page was on its way that must not open. The page before it stays, or the shelf says what happened. */
     private void blocked(Game g, Uri u, String why) {
         if (g != game) return;
+        gate.count(u.getHost(), why);
         g.blocked = u.toString();
         g.why = "";
         tell("blocked", "id", g.id, "url", g.blocked, "why", why, "gone", !g.begun);
@@ -1003,8 +1005,8 @@ public final class Main extends Activity {
             if (!m.optString("cs").isEmpty()) g.charset = m.optString("cs");
         } else u = Uri.parse(m.optString("url"));
         if (!web(u)) return;
-        String no = own ? "" : closed(u.toString());
-        if (!no.isEmpty()) { tell("back", "id", id, "live", false, "why", ""); tell("blocked", "id", id, "url", u.toString(), "why", no, "gone", true); return; }
+        String no = own ? null : gate.begin(u.getHost());
+        if (no != null && !no.isEmpty()) { tell("back", "id", id, "live", false, "why", ""); tell("blocked", "id", id, "url", u.toString(), "why", no, "gone", true); return; }
         shut();
 
         WebView w = g.view = view(!own);
@@ -1163,11 +1165,13 @@ public final class Main extends Activity {
             Uri u = r.getUrl();
             String wants = r.getRequestHeaders().get("Accept");
             if (!web(u) || !r.isForMainFrame() && (wants == null || !wants.contains("text/html"))) return null;       // not a page. The gate looks at it all the same
+            if (r.isForMainFrame()) gate.begin(u.getHost());
             String why = gate.decide(u.getHost());
             if (why.isEmpty()) return null;
             // Here a page can be stopped before it begins, however it was called: a link, a script, a form. "No content" leaves the page before it as it is.
             if (r.isForMainFrame()) { ui.post(() -> blocked(g, u, why)); return empty(204, ""); }
             // A part of the page from another site. Nothing of it is fetched, and the play layer in it says why (play.js).
+            gate.count(u.getHost(), why);
             return empty(200, why);
         }
 
@@ -1180,7 +1184,7 @@ public final class Main extends Activity {
             gate.next();
             Uri u = Uri.parse(url);
             String why = web(u) ? closed(url) : "";
-            if (why.isEmpty()) return;
+            if (why.isEmpty()) { g.at = bare(url); return; }
             v.stopLoading();
             g.begun = false;
             ui.post(() -> blocked(g, u, why));
@@ -1192,17 +1196,20 @@ public final class Main extends Activity {
             g.say = "";
         }
 
-        @Override public void onPageFinished(WebView v, String url) { if (g == game && !g.own && g.begun && web(Uri.parse(url))) tell("went", "id", g.id, "url", url, "title", v.getTitle()); }
+        /** The web engine also says that about a page that was stopped before it came. */
+        @Override public void onPageFinished(WebView v, String url) { if (g == game && !g.own && g.begun && web(Uri.parse(url)) && bare(url).equals(g.at)) tell("went", "id", g.id, "url", url, "title", v.getTitle()); }
 
         @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
             if (!r.isForMainFrame()) return false;
             if (g != game) return true;               // just closed
             Uri u = r.getUrl();
             if (!g.own) {
+                if (!web(u)) return true;
                 // Where a page leads on to another one, this is the only place that hears of it, and it must not wait for the network. If nobody knows that site yet, the gate looks at it on the way (onReceivedError).
-                String why = web(u) ? closed(u.toString()) : null;
-                if (why != null && !why.isEmpty()) ui.post(() -> blocked(g, u, why));
-                return why == null || !why.isEmpty();
+                String why = gate.begin(u.getHost());
+                if (why == null || why.isEmpty()) return false;
+                ui.post(() -> blocked(g, u, why));
+                return true;
             }
             if (String.valueOf(u.getHost()).equals(Store.HOST)) {
                 if (Store.find(g.pack, u) != null) return false;
