@@ -118,9 +118,11 @@ export default async function web(phone) {
   });
   await step('the other search engines, made safe for kids', async () => {
     const all = []; for (const [name, site] of Object.entries(OTHERS)) {
-      await away(); await parent(); await finger('Websites and search'); await sheet('Websites and search'); await run(knob(name)); await until(() => saved().gate.ok.some(h => h.includes(name.toLowerCase())), 'the rules'); if (name === 'Google') await still('level-google'); await real('volcano', site); await wait(4000); shot('kids-' + name.toLowerCase());
+      await away(); await parent(); await finger('Websites and search'); await sheet('Websites and search'); await run(knob(name)); await until(() => saved().gate.ok.some(h => h.includes(name.toLowerCase())), 'the rules'); if (name === 'Google') await still('level-google'); await real('volcano', site); await until(async () => { const r = await game.run(reads); return r.found || r.robot; }, 'the results', 15000).catch(() => {}); await wait(1500); shot('kids-' + name.toLowerCase());
       const r = await game.run(reads); all.push(`${name}: ${JSON.stringify(r)}`); if (r.robot || !r.found) continue; if (name === 'DuckDuckGo') { assert.doesNotMatch(r.safe, /moderate|off/, all.at(-1)); assert.doesNotMatch(r.ai, /assist/, all.at(-1)); await game.run(`(location.href='https://duck.ai/',1)`); await says('AI chats are closed'); await off(); }
-      const chat = { DuckDuckGo: '/?q=volcano&ia=chat', Google: '/search?q=volcano&udm=50', Bing: '/copilotsearch?q=volcano' }[name]; await game.run(`(location.href='${chat}',1)`); await says('AI chats are closed'); await wait(600); shot('no-chat-' + name.toLowerCase()); enter(); await until(async () => !(await state(game).catch(() => ({ says: 1 }))).says, 'the results again', 20000);
+      const chat = { DuckDuckGo: '/?q=volcano&ia=chat', Google: '/search?q=volcano&udm=50', Bing: '/copilotsearch?q=volcano' }[name]; await game.run(`(window.before=1,location.href='${chat}',1)`); const where = await game.until(`!window.before&&document.readyState!=='loading'&&!!window.__shelfPlay&&location.href`, 'the chat', 30000);
+      if (name === 'Google' && !where.includes('udm=50')) { all.push('Google has no chat for this browser, and leads to ' + where); continue; }
+      await says('AI chats are closed'); await wait(600); shot('no-chat-' + name.toLowerCase()); enter(); await until(async () => !(await state(game).catch(() => ({ says: 1 }))).says, 'the results again', 20000);
     }
     return all.join(' · ');
   });

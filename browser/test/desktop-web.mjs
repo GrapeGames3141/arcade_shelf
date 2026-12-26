@@ -108,9 +108,11 @@ export default async function web({ lib, game, home, WIN, MAC, programs, asked, 
   await step('real websites', async () => { await real('spaceplace.nasa.gov', '/^https:\\/\\/spaceplace\\.nasa\\.gov\\//'); await wait(2000); shot('nasa'); assert.match(await game.run('document.title'), /NASA/i); await to('http://example.com/'); await on('https://example.com/', 'example.com, with https although nobody has typed that'); });
   await step('the other search engines, made safe for kids', async () => {
     const all = []; for (const [name, site] of Object.entries(OTHERS)) {
-      await away(); await parent(); await knob('Websites and search'); await sheet('Websites and search'); await knob(name); await until(() => saved().gate.ok.some(h => h.includes(name.toLowerCase())), 'the rules'); await real('volcano', String(site)); await wait(3000); shot('kids-' + name.toLowerCase());
+      await away(); await parent(); await knob('Websites and search'); await sheet('Websites and search'); await knob(name); await until(() => saved().gate.ok.some(h => h.includes(name.toLowerCase())), 'the rules'); await real('volcano', String(site)); await until(async () => { const r = await game.run(reads); return r.found || r.robot; }, 'the results', 15000).catch(() => {}); await wait(1500); shot('kids-' + name.toLowerCase());        // Bing shows them only after some seconds to a browser it does not know
       const r = await game.run(reads); all.push(`${name}: ${JSON.stringify(r)}`); if (r.robot || !r.found) continue; if (name === 'DuckDuckGo') { assert.doesNotMatch(r.safe, /moderate|off/, all.at(-1)); assert.doesNotMatch(r.ai, /assist/, all.at(-1)); await to('https://duck.ai/'); await says('AI chats are closed'); await off(); }
-      const chat = { DuckDuckGo: '/?q=volcano&ia=chat', Google: '/search?q=volcano&udm=50', Bing: '/copilotsearch?q=volcano' }[name]; await to(chat); await says('AI chats are closed'); await wait(500); shot('no-chat-' + name.toLowerCase()); key('Return'); await until(async () => !(await state()).says, 'the results again', 20000);
+      const chat = { DuckDuckGo: '/?q=volcano&ia=chat', Google: '/search?q=volcano&udm=50', Bing: '/copilotsearch?q=volcano' }[name]; await game.run('(window.before=1)'); await to(chat); const where = await game.until(`!window.before&&document.readyState!=='loading'&&!!window.__shelfPlay&&location.href`, 'the chat', 30000);
+      if (name === 'Google' && !where.includes('udm=50')) { all.push('Google has no chat for this browser, and leads to ' + where); continue; }
+      await says('AI chats are closed'); await wait(500); shot('no-chat-' + name.toLowerCase()); key('Return'); await until(async () => !(await state()).says, 'the results again', 20000);
     }
     return all.join(' · ');
   });
