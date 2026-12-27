@@ -119,6 +119,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Space Gunner | `space-gunner/space-gunner.html` | `http://127.0.0.1:8000/space-gunner/space-gunner.html` |
 | Escape from Mr. Pottlewick's Garden | `pottlewick/pottlewick.html` | `http://127.0.0.1:8000/pottlewick/pottlewick.html` |
 | Noon Sight | `noonsight/noonsight.html` | `http://127.0.0.1:8000/noonsight/noonsight.html` |
+| Cube Class | `cubeclass/cubeclass.html` | `http://127.0.0.1:8000/cubeclass/cubeclass.html` |
 | Plot Armor | `experiments/plotarmor/plotarmor.html` | `http://127.0.0.1:8000/experiments/plotarmor/plotarmor.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
