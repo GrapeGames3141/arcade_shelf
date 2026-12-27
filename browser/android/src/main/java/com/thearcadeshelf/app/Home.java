@@ -16,7 +16,7 @@ public final class Home extends Activity {
     static final String ACTION = "home";
     static int running;                                   // how many of it, so 1 or 0
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final Runnable look = this::look;
+    private final Runnable look = this::look, lead = this::lead;
     private int tries;
     private static long held;                             // since when, although nothing is to hold the device. With the lock Android also ends this window and starts it anew
 
@@ -33,11 +33,12 @@ public final class Home extends Activity {
     @Override protected void onResume() {
         super.onResume();
         tries = 6;
-        lead();
+        ui.post(lead);                                // not at once: Android 10 also resumes a screen that it only wants to stop, and by then a parent may have opened something else
     }
 
     @Override protected void onPause() {
         super.onPause();
+        ui.removeCallbacks(lead);
         ui.removeCallbacks(look);
     }
 

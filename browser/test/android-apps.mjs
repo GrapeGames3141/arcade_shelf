@@ -21,7 +21,7 @@ export default async function apps(phone) {
   /** Something happens in there, or behind the back of the shelf, and it has to be in front again soon. Returns how long the children saw something else. */
   const led = async (what, act, ms = 12000) => {
     const here = mine(); await act(); const was = Date.now(); let away = 0, strange = 0;
-    await until(() => { const now = front(), me = now.includes(ID + '/'); if (!me) away ||= Date.now(); if (!me && !now.includes('test.guest.')) strange ||= Date.now(); return me && (!here || away || Date.now() - was > 2000); }, `the shelf after ${what}`, ms);
+    await until(() => { const now = front(), me = now.includes(ID + '/'); if (!me) away ||= Date.now(); if (!me && !/test\.guest\.|=null$/.test(now)) strange ||= Date.now(); return me && (!here || away || Date.now() - was > 2000); }, `the shelf after ${what}`, ms);
     const back = Date.now(), s = strange ? back - strange : 0; await stays(mine, `the shelf after ${what}`, 1200); await when('!document.hidden', 'the shelf itself', 15000); console.log(`     ${what}: back after ${back - was} ms${s ? `, something else was there for ${s} ms` : ''}`); return s;
   };
   const inside = text => async () => { const n = await native(text); tap([n.x, n.y]); }, toast = () => run('(t=>t.hidden?"":t.textContent)(document.querySelector("#toast"))');
@@ -147,6 +147,11 @@ export default async function apps(phone) {
   // ---------- the full lock ----------
   /** Android itself keeps the other apps out. So nothing foreign may be seen, not even for a moment. (From Android 12 on, it says so in a window of its own.) */
   const shut = async (what, act, app = FILM) => { await act(); for (const end = Date.now() + 3000; Date.now() < end; await wait(250)) assert.ok(mine() || within(app) || /BlockedApp|ActionDisabled|=null$/.test(front()), `${what} leads to ${front()}`); shot('shut-' + what.replace(/\W+/g, '-')); if (/BlockedApp|ActionDisabled/.test(front())) { back(); await wait(700); } assert.equal(mode(), 'LOCKED'); };
+  /** Android 10 keeps some of them out, and lets an app open others inside of itself. Then the shelf comes. In any case, nothing foreign stays. Returns how long it was there. */
+  const soon = async (what, act, app = FILM) => {
+    await act(); const was = Date.now(); let seen = 0; for (; Date.now() - was < 15000; await wait(250)) if (!mine() && !within(app) && !/=null$/.test(front())) seen = Date.now(); else if (Date.now() - Math.max(seen, was) > 3000) break;
+    shot('soon-' + what.replace(/\W+/g, '-')); assert.ok(mine() || within(app), `${what} leads to ${front()}`); assert.equal(mode(), 'LOCKED'); return seen ? seen - was : 0;
+  };
   await step('the full lock takes other apps with it', async () => {
     const said = sh(`dpm set-device-owner ${ID}/.Guard 2>&1`); assert.match(said, /Success/, said); phone.gone(); if (ordinary) { start(); await open(); if (!saved().kid.pin) await choosePin(); else { await press('document.querySelector("#settings")'); await finger('Parental controls'); await sheet('Enter the PIN'); await run(pin(PIN)); await sheet('Parents'); } await finger('Other apps'); if (!saved().kid.apps.length) await tick(); }
     else { home(); await wait(800); start(); await open(); if (!await run('document.querySelector("#sheet").open')) { await press('document.querySelector("#settings")'); await finger('Parental controls'); await sheet('Enter the PIN'); await run(pin(PIN)); await sheet('Parents'); await finger('Other apps'); } await tick(); }
@@ -157,7 +162,7 @@ export default async function apps(phone) {
   await step('under the full lock an app opens, and nothing else does', async () => {
     await go(FILM); await stays(() => at(FILM), 'the movie player', 4000); assert.equal(mode(), 'LOCKED'); shot('movie-player-full-lock'); await tapOn('Next page'); await until(() => at(FILM, 'Room$Side'), 'its next page'); back(); await until(() => at(FILM), 'its first page'); await tapOn('Camera'); if (await until(() => /GrantPermissions/.test(front()), 'the question for the camera', 6000).catch(() => false)) { await stays(() => /GrantPermissions/.test(front()), 'the question'); shot('question-full-lock'); back(); await wait(700); if (/GrantPermissions/.test(front())) await until(async () => { for (const id of ['com.android.permissioncontroller:id/permission_deny_button', 'com.android.permissioncontroller:id/permission_deny_and_dont_ask_again_button']) { const b = button(id); if (b) { tap(b); return true; } } return false; }, 'its button', 30000); await until(() => at(FILM), 'the movie player'); }
     await tapOn('Other app'); await until(() => at(GAME), 'the game'); await stays(() => at(GAME), 'the game'); await led('the home button', home); const all = [];
-    for (const what of ['Settings', 'Settings apart', 'Website']) { await go(FILM); await wait(500); if (API < 30) { all.push(`${what} ${await led('“' + what + '”', inside(what))} ms`); } else { await shut(what, inside(what)); if (within(FILM)) await led('the home button', home); } }
+    for (const what of ['Settings', 'Settings apart', 'Website']) { await go(FILM); await wait(500); if (API < 30) all.push(`${what} was there for ${await soon(what, inside(what))} ms`); else await shut(what, inside(what)); if (within(FILM)) await led('the home button', home); }
     await go(FILM); await shut('the settings from above', () => quiet(() => sh(SETTINGS))); if (!within(FILM)) { home(); await go(FILM); } await shut('the open apps', () => sh('input keyevent APP_SWITCH')); if (!within(FILM)) await go(FILM); await shut('the notifications', () => sh('cmd statusbar expand-notifications')); if (mine()) await go(FILM); await led('“Fall over”', inside('Fall over')); return all.join(', ');
   });
   await step('the time is up under the full lock', async () => {
