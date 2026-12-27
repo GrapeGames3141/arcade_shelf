@@ -20,6 +20,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.util.Log;
 
 import org.json.JSONObject;
 
@@ -148,7 +149,14 @@ public final class Watch extends Service {
         if (running != this) return;
         boolean awake = power.isInteractive(), locked = awake && lock.isKeyguardLocked();
         hand.postDelayed(look, !awake ? ASLEEP : locked ? LOCKED : EVERY);
-        long now = SystemClock.elapsedRealtime();
+        // If this app fell over here, Android would forget its home screen. So the shelf comes back, and the next look comes soon.
+        try { look(awake, locked, SystemClock.elapsedRealtime()); } catch (RuntimeException e) {
+            Log.w("Kidigator", "other apps", e);
+            if (awake && !locked && !Main.front()) lead("");
+        }
+    }
+
+    private void look(boolean awake, boolean locked, long now) {
         if (awake && now - alarmed > 10_000) { alarmed = now; alarm(this, true); }
         if (!Guard.kid(this)) { ui.post(() -> stop(this)); return; }
         if (now - checked > 5000 || checked == 0) { checked = now; seen = Apps.seen(this); }
@@ -208,7 +216,7 @@ public final class Watch extends Service {
         long now = SystemClock.elapsedRealtime();
         if (now - led < 1500) return;
         // The app may still have a page of another one on top of it from the last time, and nobody could get past that. So it starts anew, once.
-        Intent i = anew || now - since > 4000 || opened.isEmpty() || to.equals(opened) ? null : Apps.start(this, opened, true);
+        Intent i = anew || now - since > 4000 || opened.isEmpty() || to.isEmpty() || to.equals(opened) ? null : Apps.start(this, opened, true);
         if (i != null && !split) {
             anew = true;
             led = now - 700;

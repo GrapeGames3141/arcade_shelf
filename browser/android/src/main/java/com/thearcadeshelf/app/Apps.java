@@ -112,8 +112,11 @@ final class Apps {
         }
         // Somebody calls, or is on the phone.
         int mode = c.getSystemService(AudioManager.class).getMode();
-        return (mode == AudioManager.MODE_RINGTONE || mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION) && (screen.contains("InCall") || app.equals(c.getSystemService(TelecomManager.class).getDefaultDialerPackage()));
+        return (mode == AudioManager.MODE_RINGTONE || mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION) && (screen.contains("InCall") || app.equals(phone(c)));
     }
+
+    /** The app for calls, or null. Many tablets have none. */
+    private static String phone(Context c) { try { return c.getSystemService(TelecomManager.class).getDefaultDialerPackage(); } catch (RuntimeException e) { return null; } }
 
     /** For the full lock, where Android itself decides by the names of the apps. */
     static String[] held(Context c, String... also) {
@@ -177,17 +180,18 @@ final class Apps {
         try { return String.valueOf(m.getApplicationLabel(m.getApplicationInfo(app, 0))); } catch (PackageManager.NameNotFoundException e) { return app; }
     }
 
-    /** The icon of an app as a picture for the shelf, or null if the app is not there. */
+    /** The icon of an app as a picture for the shelf, or null if the app is not there. It belongs to somebody else, so anything can be wrong with it, and an exception here would end this app. */
     static byte[] icon(Context c, String app) {
-        Drawable d;
-        try { d = c.getPackageManager().getApplicationIcon(app); } catch (PackageManager.NameNotFoundException e) { return null; }
-        Bitmap b = Bitmap.createBitmap(ICON, ICON, Bitmap.Config.ARGB_8888);
-        d.setBounds(0, 0, ICON, ICON);
-        d.draw(new Canvas(b));
-        ByteArrayOutputStream o = new ByteArrayOutputStream();
-        b.compress(Bitmap.CompressFormat.PNG, 100, o);
-        b.recycle();
-        return o.toByteArray();
+        try {
+            Drawable d = c.getPackageManager().getApplicationIcon(app);
+            Bitmap b = Bitmap.createBitmap(ICON, ICON, Bitmap.Config.ARGB_8888);
+            d.setBounds(0, 0, ICON, ICON);
+            d.draw(new Canvas(b));
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            b.compress(Bitmap.CompressFormat.PNG, 100, o);
+            b.recycle();
+            return o.toByteArray();
+        } catch (PackageManager.NameNotFoundException | RuntimeException | OutOfMemoryError e) { return null; }         // then the shelf shows its first letter
     }
 
     /** Open it where it was, as a home screen does. Or "anew", from its first screen. null: it is not there. */
