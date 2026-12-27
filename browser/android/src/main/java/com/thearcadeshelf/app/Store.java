@@ -230,6 +230,7 @@ final class Store {
             return p.length < 3 ? missing() : found(read(p[1], p[2]), p[2], "utf-8", null, false);
         }
         if (path.equals("last/shelf.json")) return found(bytes(new File(files, "list.json")), path, "utf-8", null, false);
+        if (path.startsWith("apps/")) return found(Apps.icon(context, path.substring(5)), "icon.png", "utf-8", null, false);
         if (path.startsWith("net/")) return net(path.substring(4), u.getEncodedQuery());
         return found(screen(path.isEmpty() ? "shelf.html" : path), path.isEmpty() ? "shelf.html" : path, "utf-8", null, false);
     }

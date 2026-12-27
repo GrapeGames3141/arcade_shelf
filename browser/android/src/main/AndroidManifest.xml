@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Other apps in kid mode (Watch): which one is in front (a parent allows it in Android's settings), and to go on looking while it is. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
-    <!-- What this app has to look up: the web engine, the other home screen, and Android's own question for a parent. -->
+    <!-- What this app has to look up: the web engine, the other home screen, Android's own question for a parent, and the apps that parents can choose. -->
     <queries>
         <package android:name="com.google.android.webview" />
         <package android:name="com.android.webview" />
@@ -16,6 +21,13 @@
         </intent>
         <intent>
             <action android:name="android.app.supervision.action.CONFIRM_SUPERVISION_CREDENTIALS" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.content.pm.action.REQUEST_PERMISSIONS" />
         </intent>
     </queries>
 
@@ -69,6 +81,19 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- Leads the children back when they leave an app that parents allow. -->
+        <service
+            android:name=".Watch"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Parental control: while a child uses an app that the parents allow, it leads back from every other app, and counts the time." />
+        </service>
+        <receiver
+            android:name=".Watch$Again"
+            android:exported="false" />
 
         <!-- The full lock: a device is handed to this app once, with a computer. Without that this does nothing. -->
         <receiver

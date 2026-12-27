@@ -1,5 +1,6 @@
 package com.thearcadeshelf.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.KeyguardManager;
@@ -35,7 +36,7 @@ import java.nio.ByteBuffer;
  * It also knows a parent and lets go of the device without any page (Exit, Free).
  */
 public final class Guard extends DeviceAdminReceiver {
-    private static final String KID = "kid", LAUNCHER = "launcher", TRIES = "tries", WAIT = "wait", TRIED = "tried", POWER = "power";
+    private static final String KID = "kid", LAUNCHER = "launcher", TRIES = "tries", WAIT = "wait", TRIED = "tried", POWER = "power", WEAK = "weak";
     /** Under the full lock, the part of Android that asks "Allow USB debugging?" must be able to do so: a parent who has lost the codes may need a computer that the device does not know yet. */
     private static final String SYSTEM = "com.android.systemui";
     private static final int[] PAUSES = { 0, 0, 0, 0, 0, 1, 2, 5, 10, 15 };                                       // minutes after so many wrong PINs in a row, as in parents.js
@@ -118,12 +119,12 @@ public final class Guard extends DeviceAdminReceiver {
     /** Under the full lock Android itself locks this app at each start. Not after it has let go: hold() asks for it again. */
     static void loose(Context c) { if (owner(c)) c.getSystemService(DevicePolicyManager.class).setLockTaskPackages(me(c), new String[0]); }
 
-    /** While kid mode holds the device, nothing but this app can be in front, also after a restart. Without the full lock this does nothing. */
+    /** While kid mode holds the device, nothing but this app (and the other apps that parents allow) can be in front, also after a restart. Without the full lock this does nothing. */
     static void hold(Context c, boolean on) {
         if (!owner(c)) return;
         DevicePolicyManager d = c.getSystemService(DevicePolicyManager.class);
         ComponentName me = me(c);
-        d.setLockTaskPackages(me, on ? new String[] { c.getPackageName(), SYSTEM } : new String[0]);
+        d.setLockTaskPackages(me, on ? Apps.held(c, SYSTEM) : new String[0]);
         features(c);
         for (String rule : RULES) if (on) d.addUserRestriction(me, rule); else d.clearUserRestriction(me, rule);
         d.clearPackagePersistentPreferredActivities(me, c.getPackageName());
@@ -133,16 +134,24 @@ public final class Guard extends DeviceAdminReceiver {
         f.addCategory(Intent.CATEGORY_HOME);
         f.addCategory(Intent.CATEGORY_DEFAULT);
         d.addPersistentPreferredActivity(me, f, home(c));
+        // Else nobody would see "5 minutes left" in another app.
+        if (Apps.any(c) && Build.VERSION.SDK_INT >= 33) d.setPermissionGrantState(me, c.getPackageName(), Manifest.permission.POST_NOTIFICATIONS, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
+    }
+
+    /** Parents have changed which other apps may open, while the full lock holds the device. */
+    static void apps(Context c) {
+        if (!owner(c)) return;
+        c.getSystemService(DevicePolicyManager.class).setLockTaskPackages(me(c), Apps.held(c, SYSTEM));
+        features(c);
     }
 
     /**
-     * Under the full lock only this app can open screens. Android's own question for a parent belongs to another package, so that
-     * one is let in until it is answered. null: this app alone again.
+     * Only this app can open screens while it holds the device. Android's own question for a parent belongs to another package, so
+     * that one is let in until it is answered. null: it is.
      */
     static void guest(Context c, Intent i) {
-        if (!owner(c)) return;
-        String it = i == null ? null : i.getComponent() != null ? i.getComponent().getPackageName() : i.getPackage();
-        c.getSystemService(DevicePolicyManager.class).setLockTaskPackages(me(c), it == null ? new String[] { c.getPackageName(), SYSTEM } : new String[] { c.getPackageName(), SYSTEM, it });
+        String it = Apps.guest(c, i);
+        if (owner(c)) c.getSystemService(DevicePolicyManager.class).setLockTaskPackages(me(c), Apps.held(c, SYSTEM, it));
     }
 
     /** Under the full lock, parents can also take the menu of the power button away. */
@@ -153,7 +162,11 @@ public final class Guard extends DeviceAdminReceiver {
     }
 
     private static void features(Context c) {
-        if (Build.VERSION.SDK_INT >= 28 && owner(c)) c.getSystemService(DevicePolicyManager.class).setLockTaskFeatures(me(c), DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO | (notes(c).getBoolean(POWER, true) ? DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS : 0));
+        if (Build.VERSION.SDK_INT < 28 || !owner(c)) return;
+        int some = DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO | (notes(c).getBoolean(POWER, true) ? DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS : 0);
+        // From another app the home button leads back to the shelf. And without the second one, such an app could open a page of any other app inside of its own.
+        if (Apps.any(c)) some |= DevicePolicyManager.LOCK_TASK_FEATURE_HOME | (Build.VERSION.SDK_INT >= 30 ? DevicePolicyManager.LOCK_TASK_FEATURE_BLOCK_ACTIVITY_START_IN_TASK : 0);
+        c.getSystemService(DevicePolicyManager.class).setLockTaskFeatures(me(c), some);
     }
 
     /** Give the device back. Only a computer can hand it over again. */
@@ -199,6 +212,7 @@ public final class Guard extends DeviceAdminReceiver {
             Store.state(c, lib);
         } catch (JSONException e) { throw new IllegalStateException(e); }
         kid(c, false);
+        Watch.stop(c);
         hold(c, false);
         if (!all) return;
         notes(c).edit().remove(TRIES).remove(WAIT).apply();
@@ -209,6 +223,10 @@ public final class Guard extends DeviceAdminReceiver {
     /** Has a parent tried on this device how to get out? 1: yes. 2: it has no volume buttons for that. Not kept with the settings, because those can move to another device. */
     static int tried(Context c) { return notes(c).getInt(TRIED, 0); }
     static void tried(Context c, int how) { notes(c).edit().putInt(TRIED, how).apply(); }
+
+    /** This device did not let the shelf come back over another app, so parents have to know that only the full lock holds here (Watch.lead). */
+    static boolean weak(Context c) { return notes(c).getBoolean(WEAK, false); }
+    static void weak(Context c, boolean on) { if (weak(c) != on) notes(c).edit().putBoolean(WEAK, on).apply(); }
 
     // ---------- other ways to know a parent ----------
 

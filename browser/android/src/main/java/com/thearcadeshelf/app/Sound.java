@@ -11,6 +11,10 @@ import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.view.KeyEvent;
+
+import org.json.JSONObject;
 
 /**
  * How loud the device is in kid mode. Parents can switch its volume buttons off, and say how loud it may get at most. A button
@@ -46,6 +50,12 @@ final class Sound extends BroadcastReceiver {
         this.keys = keys;
         this.loud = loud < 0 ? now() : loud;
         look();
+    }
+
+    /** The same, as the shelf keeps it. */
+    void rule(JSONObject kid) {
+        boolean keys = kid == null || kid.optBoolean("keys", true);
+        rule(kid != null && kid.optBoolean("on"), keys, kid == null ? 100 : keys ? kid.optInt("loud", 100) : kid.optInt("vol", -1));
     }
 
     /** Is there a rule at all? Without one, the buttons and the display of Android itself do what they always do. */
@@ -87,7 +97,14 @@ final class Sound extends BroadcastReceiver {
         ui.postDelayed(told, 200);
     }
 
-    /** Only while the app is in front. */
+    /** Whatever plays in another app stands still. */
+    static void hush(Context c) {
+        AudioManager a = c.getSystemService(AudioManager.class);
+        long now = SystemClock.uptimeMillis();
+        if (a.isMusicActive()) for (int what : new int[] { KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP }) a.dispatchMediaKeyEvent(new KeyEvent(now, now, what, KeyEvent.KEYCODE_MEDIA_PAUSE, 0));
+    }
+
+    /** Only while the app is in front, or looks after the children in another one (Watch). */
     @SuppressLint("UnspecifiedRegisterReceiverFlag") void listen(boolean on) {
         if (on == listening) return;
         listening = on;

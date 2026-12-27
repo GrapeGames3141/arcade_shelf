@@ -1,8 +1,11 @@
 package com.thearcadeshelf.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.app.ActivityOptions;
 import android.app.AlertDialog;
+import android.app.NotificationManager;
 import android.app.admin.DevicePolicyManager;
 import android.app.role.RoleManager;
 import android.content.ActivityNotFoundException;
@@ -72,6 +75,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.RequiresApi;
 import androidx.webkit.ProxyConfig;
@@ -93,6 +97,7 @@ import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -113,7 +118,7 @@ import java.util.concurrent.TimeoutException;
  * a page cannot do. The messages between them are listed in browser/README.md.
  */
 public final class Main extends Activity {
-    private static final int FILL = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT, PICK_FILE = 1, WRITE_FILE = 2, UNLOCK = 3, HOME = 4, TICK = 15_000, HOLD = 3000;
+    private static final int FILL = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT, PICK_FILE = 1, WRITE_FILE = 2, UNLOCK = 3, HOME = 4, NOTES = 5, TICK = 15_000, HOLD = 3000;
     private static final int NO_SHARING = WebSettings.MENU_ITEM_SHARE | WebSettings.MENU_ITEM_WEB_SEARCH | WebSettings.MENU_ITEM_PROCESS_TEXT;
     private static final String LAYER = "window.__shelfPlay&&__shelfPlay.", LOST = "lost";
     /** No menu over chosen text: "Share" and "Translate" lead to other apps. */
@@ -133,7 +138,7 @@ public final class Main extends Activity {
     private FrameLayout root;
     private WebView library;
     private Game game;
-    private boolean ready, alive, active, stay, picking, choosing, declined, led;       // choosing: Android asks which home screen to use. led: homeFirst
+    private boolean ready, alive, active, stay, picking, choosing, declined, led, noted;       // choosing: Android asks which home screen to use. led: homeFirst. noted: Android was asked for notifications
     private volatile boolean kid;
     private final Gate gate = new Gate();             // every connection of a page from another site leads through it
     private int through;                              // the door that the web engine uses for it now. 0: none
@@ -150,8 +155,11 @@ public final class Main extends Activity {
     private int level = -1;                           // the volume then, until the number pad has opened
     private boolean ours;                             // and whether this app has kept that press to itself
     private final Runnable way = this::way, longer = () -> hint(getString(R.string.keep_holding), 2600), unhint = () -> hint(null, 0), shut = this::shut;
+    private long gone = -5000;                        // when a parent has left for another place of the device
+    /** Time that the children have spent in other apps, and that the shelf has not heard of. */
+    private static final Map<String, Long> late = new HashMap<>();
     private static WeakReference<Main> latest = new WeakReference<>(null);
-    private static volatile boolean watched;          // this app is in front, in kid mode
+    private static volatile boolean watched, front;   // this app is in front, in kid mode. This app is in front
     private static volatile long answered;
     static { watch(); }
     private View trouble;                             // the notice that the library does not open
@@ -252,6 +260,11 @@ public final class Main extends Activity {
     private void arrived(Intent i) {
         if (i == null || i.getAction() == null) return;
         if (i.getAction().equals(Home.ACTION)) { if (kid && playing()) leave(true, ""); }
+        else if (i.getAction().equals(Watch.BACK)) {                    // from another app that is not on the list of the parents
+            String from = i.getStringExtra("from");
+            if (from != null) Guard.weak(this, false);                  // Android lets the shelf come to the front, so this lock holds
+            if (kid && from != null && !from.isEmpty()) later("strayed", "n", Apps.name(this, from));
+        }
         else if (i.getAction().equals("play") && i.getStringExtra("id") != null) later("launch", "id", i.getStringExtra("id"));
         else if (i.getAction().equals(Intent.ACTION_SEND) && i.getStringExtra(Intent.EXTRA_TEXT) != null && !kid) {
             if (playing()) leave(true, "");
@@ -267,9 +280,10 @@ public final class Main extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        active = true;
+        active = front = true;
         watched = Guard.kid(this);
         if (store == null || root == null) return;
+        Watch.front(true);
         sound.listen(true);
         if (playing()) { game.view.onResume(); game.view.requestFocus(); bars(false); }
         beat = SystemClock.elapsedRealtime();
@@ -282,11 +296,12 @@ public final class Main extends Activity {
     @Override protected void onPause() {
         super.onPause();
         tick(true);
-        active = watched = false;
+        active = watched = front = false;
         ui.removeCallbacks(pulse);
         released();
         if (!proving) shut();
         sound.listen(false);
+        Watch.front(false);
         if (!playing() || picking) return;
         rest();
         game.view.onPause();
@@ -420,7 +435,13 @@ public final class Main extends Activity {
             case "keep": lanes.execute(() -> { String css = store.keep(url); ui.post(() -> tell("kept", "url", url, "text", css)); }); break;
             case "play": play(m, true); break;
             case "open": play(m, false); break;
-            case "front": if (playing()) leave(true, ""); break;
+            case "app": app(m.optString("p"), m.optLong("left", -1), true); break;
+            case "apps": lanes.execute(() -> { JSONArray all = Apps.all(this); ui.post(() -> tell("installed", "list", all)); }); break;
+            case "front":
+                if (playing()) leave(true, "");
+                if (!active) Watch.back();            // another app is in front
+                if (m.optBoolean("hush")) Sound.hush(this);
+                break;
             case "tip": tip(m.optString("text")); break;
             case "stay": stay = m.optBoolean("on") && !over; stay(); if (!stay) Guard.hold(this, false); held(); break;
             case "try":                               // the way out, before the device is locked for the first time
@@ -465,10 +486,11 @@ public final class Main extends Activity {
         sound.taste(-1);
         dim(kid ? light : 0);
         tell("state", "kind", "android", "name", getString(R.string.app_name), "ver", version, "code", code, "needs", Store.NEEDS, "engine", engine, "hz", Math.round(hz), "app", store.screens, "pins", pins,
-                "have", new JSONObject(store.have), "lib", Store.state(this), "live", game == null ? null : game.id, "guard", 2, "gate", WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) ? 1 : 0, "apart", WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) ? 1 : 0);
+                "have", new JSONObject(store.have), "lib", Store.state(this), "live", game == null ? null : game.id, "guard", 2, "gate", WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) ? 1 : 0, "apart", WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) ? 1 : 0, "apps", Apps.can());
         ready = true;
         calm();
         held();
+        outside("", 0, true);
         for (JSONObject e : waiting) tell(e);
         waiting.clear();
         report();
@@ -484,8 +506,9 @@ public final class Main extends Activity {
         if (active) watched = kid;
         Guard.kid(this, kid);
         Guard.power(this, k == null || k.optBoolean("power", true));
-        boolean keys = k == null || k.optBoolean("keys", true);
-        sound.rule(kid, keys, k == null ? 100 : keys ? k.optInt("loud", 100) : k.optInt("vol", -1));
+        sound.rule(k);
+        Watch.loud(k);
+        if (Apps.keep(k) && kid && active && ready) { if (locked()) Guard.apps(this); stay(); }
         light = k == null ? 0 : k.optInt("light");
         if (!tasting) dim(kid ? light : 0);
         rate = s == null ? 0 : s.optInt("rate");
@@ -494,7 +517,7 @@ public final class Main extends Activity {
 
     // ---------- for parents ----------
 
-    private static List<String> list(JSONArray some) {
+    static List<String> list(JSONArray some) {
         List<String> all = new ArrayList<>();
         for (int i = 0; some != null && i < some.length(); i++) all.add(some.optString(i));
         return all;
@@ -590,15 +613,46 @@ public final class Main extends Activity {
         return System.currentTimeMillis();
     }
 
+    /** The same for the time in another app (Watch). What the shelf does not hear now, it hears later, a minute at a time. */
+    static void outside(String app, long ms, boolean end) {
+        Main m = latest.get();
+        if (!app.isEmpty()) late.merge(app, ms, Long::sum);
+        if (m == null || !m.ready || !m.kid) return;
+        for (Map.Entry<String, Long> e : late.entrySet()) for (long left = e.getValue(), now = time(); ; left -= 60_000) {
+            boolean last = left <= 60_000;
+            m.tell("tick", "ms", Math.min(left, 60_000), "id", "app:" + e.getKey(), "now", now, "end", end && last);
+            if (last) break;
+        }
+        late.clear();
+    }
+
     /** Tell the library how firmly the device is held, and what else could prove that a parent is here. */
-    private void held() {
+    void held() {
         if (!ready) return;
         JSONArray ways = new JSONArray();
         boolean secure = Guard.secure(this);
         if (secure) ways.put("device");
         if (Guard.ask(this, "parents") != null) ways.put("parents");
-        tell("hold", "held", locked(), "home", Guard.isHome(this), "owner", Guard.owner(this), "secure", secure, "ways", ways, "sdk", Build.VERSION.SDK_INT, "tried", Guard.tried(this), "vol", sound.now());
+        tell("hold", "held", locked() || Watch.on(), "home", Guard.isHome(this), "owner", Guard.owner(this), "secure", secure, "ways", ways, "sdk", Build.VERSION.SDK_INT, "tried", Guard.tried(this), "vol", sound.now(),
+                "seen", Apps.seen(this), "notes", getSystemService(NotificationManager.class).areNotificationsEnabled(), "weak", Guard.weak(this), "users", Apps.users(this), "lack", Apps.lack(this));
     }
+
+    // ---------- other apps ----------
+
+    /** The children open an app that parents allow. It opens only while somebody looks after them there. */
+    private void app(String p, long left, boolean first) {
+        Intent i = Apps.allowed(this, p) ? Apps.start(this, p, false) : null;
+        if (i == null || !active || !Watch.on() && !first) { tell("noapp", "p", p, "gone", i == null); held(); return; }
+        if (!Watch.on()) { stay(); ui.postDelayed(() -> app(p, left, false), 900); return; }
+        Watch.opening(p, left < 0 ? -1 : left * 1000);
+        // Under the full lock, the app then ends together with the permission to be open.
+        Bundle how = Build.VERSION.SDK_INT >= 28 && Guard.owner(this) ? ActivityOptions.makeBasic().setLockTaskEnabled(true).toBundle() : null;
+        try { startActivity(i, how); } catch (RuntimeException e) { tell("noapp", "p", p, "gone", false); }
+    }
+
+    /** Is this app in front? Android may show another one beside it: then the display is split. */
+    static boolean front() { return front; }
+    static boolean split() { Main m = latest.get(); return m != null && m.isInMultiWindowMode(); }
 
     // ---------- the ways out ----------
 
@@ -621,7 +675,7 @@ public final class Main extends Activity {
                     long now = ++asked;
                     ui.post(() -> answered = now);
                     silent = 0;
-                } else if (!watched) silent = 0;
+                } else if (!watched && !Watch.on()) silent = 0;
                 else if (((silent += pause) > 30_000 || silent > 3000 && blamed(latest.get())) && answered != asked) restart(latest.get());
             }
         }, "watch");
@@ -635,7 +689,7 @@ public final class Main extends Activity {
      */
     private static boolean blamed(Main m) {
         try {
-            if (m == null || !m.locked()) return false;
+            if (m == null || !m.locked() && !Watch.on()) return false;
             List<ActivityManager.ProcessErrorStateInfo> all = m.getSystemService(ActivityManager.class).getProcessesInErrorState();
             for (int i = 0; all != null && i < all.size(); i++) {
                 if (all.get(i).pid != Process.myPid() || all.get(i).condition != ActivityManager.ProcessErrorStateInfo.NOT_RESPONDING) continue;
@@ -866,11 +920,13 @@ public final class Main extends Activity {
     private void unlock(String how) {
         asked = how;
         Intent i = Guard.ask(this, how);
-        if (locked()) Guard.guest(this, i);
+        guest(i);
         try { if (i != null) { startActivityForResult(i, UNLOCK); return; } } catch (RuntimeException ignored) { /* said below */ }
-        if (locked()) Guard.guest(this, null);
+        guest(null);
         proved(false);
     }
+
+    private void guest(Intent i) { if (locked() || Watch.on()) Guard.guest(this, i); }
 
     /** Android's answer goes to whoever has asked. */
     private void proved(boolean ok) {
@@ -883,7 +939,7 @@ public final class Main extends Activity {
     /** The home button leads here, also after a restart, or no longer. */
     private void home(boolean on) {
         Guard.offerHome(this, on);
-        if (!on || Guard.isHome(this)) { held(); return; }
+        if (!on || Guard.isHome(this)) { stay(); held(); return; }
         let();
         choosing = true;                              // the answer is looked up in onResume
         // To the question somebody can say "Don't ask again", and then Android says no by itself. The list in its settings always opens.
@@ -907,22 +963,36 @@ public final class Main extends Activity {
     /**
      * Android 11 refuses a home screen over a pinned app only after it has opened it, if that one does not run yet. The home button
      * then ends at the old home screen of the device. And after an update, the one of this app does not run. So it opens once before
-     * the pin, and leads back here.
+     * the pin, and leads back here. For the same reason it opens before children may go to other apps: only the home screen that has
+     * run last may call the shelf back (Watch.shelf).
      */
-    private boolean homeFirst() { return led = Build.VERSION.SDK_INT == 30 && !led && Home.running == 0 && Guard.isHome(this) && Guard.go(this, Guard.homes().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
+    private boolean homeFirst() { return led = !led && Home.running == 0 && Guard.isHome(this) && Guard.go(this, Guard.homes().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
 
     /** A place outside of this app: the home screen, or a page of Android's settings. */
     private void page(String name) {
         if (name.equals("leave")) { out(); return; }
         let();
-        if (name.equals("parents")) Guard.go(this, new Intent("android.settings.SUPERVISION_SETTINGS"), new Intent(Settings.ACTION_SETTINGS));
-        else if (name.equals("network")) Guard.go(this, new Intent(Settings.ACTION_WIRELESS_SETTINGS), new Intent(Settings.ACTION_SETTINGS));
-        else Guard.go(this, new Intent(DevicePolicyManager.ACTION_SET_NEW_PASSWORD), new Intent(Settings.ACTION_SECURITY_SETTINGS));
+        gone = SystemClock.uptimeMillis();
+        Uri me = Uri.parse("package:" + getPackageName());
+        switch (name) {
+            case "parents": Guard.go(this, new Intent("android.settings.SUPERVISION_SETTINGS"), new Intent(Settings.ACTION_SETTINGS)); break;
+            case "network": Guard.go(this, new Intent(Settings.ACTION_WIRELESS_SETTINGS), new Intent(Settings.ACTION_SETTINGS)); break;
+            case "seen": Guard.go(this, new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, me), new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS), new Intent(Settings.ACTION_SECURITY_SETTINGS)); break;
+            case "me": Guard.go(this, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me)); break;
+            case "notes":                             // Android asks twice at most, then it says no by itself. The page in its settings always opens
+                if (Build.VERSION.SDK_INT >= 33 && !noted) { noted = true; requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, NOTES); }
+                else Guard.go(this, new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()).putExtra("app_package", getPackageName()).putExtra("app_uid", Process.myUid()), new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me));
+                break;
+            default: Guard.go(this, new Intent(DevicePolicyManager.ACTION_SET_NEW_PASSWORD), new Intent(Settings.ACTION_SECURITY_SETTINGS));
+        }
     }
+
+    @Override public void onRequestPermissionsResult(int what, String[] some, int[] results) { held(); }
 
     /** A parent wants to use the device for a moment. The home button, or a tap on the icon of this app, leads back and holds it again. */
     private void out() {
         let();
+        gone = SystemClock.uptimeMillis();
         if (!Guard.go(this, Guard.launcher(this))) moveTaskToBack(true);
     }
 
@@ -1402,16 +1472,23 @@ public final class Main extends Activity {
         try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException e) { say(getString(R.string.no_browser)); }
     }
 
-    private void tip(String text) { if (game != null) game.view.evaluateJavascript(LAYER + "tip(" + JSONObject.quote(text) + ")", null); }
+    private void tip(String text) {
+        if (!active && Watch.on()) Toast.makeText(getApplicationContext(), text, Toast.LENGTH_LONG).show();       // another app is in front
+        else if (game != null) game.view.evaluateJavascript(LAYER + "tip(" + JSONObject.quote(text) + ")", null);
+    }
     private void say(String text) { if (playing()) tip(text); else tell("toast", "text", text); }
 
     /** Hold the device in this app, or let it go. Android calls it screen pinning, and with the full lock "lock task mode". Leaving needs the PIN in the library. */
     private void stay() {
         if (!stay || Guard.broken(this)) { let(); return; }
-        boolean owner = Guard.owner(this);            // the device may have been handed over just now, while it was only pinned
-        if (trouble != null || !active || locked() && (!owner || getSystemService(ActivityManager.class).getLockTaskModeState() == ActivityManager.LOCK_TASK_MODE_LOCKED)) return;
+        if (trouble != null || !active || SystemClock.uptimeMillis() - gone < 2000) return;
+        boolean owner = Guard.owner(this), open = Apps.open(this);           // the device may have been handed over just now, while it was only pinned
+        if (open && !Watch.on() && homeFirst()) return;
+        if (open || owner && Apps.any(this)) Watch.start(this); else if (Watch.on()) Watch.stop(this);
+        if (open) { unpin(); return; }                // a pinned app lets nobody into another one. So the shelf comes back instead (Watch)
+        if (locked() && (!owner || getSystemService(ActivityManager.class).getLockTaskModeState() == ActivityManager.LOCK_TASK_MODE_LOCKED)) return;
         try {
-            if (owner) { let(); Guard.hold(this, true); } else if (homeFirst()) return;
+            if (owner) { unpin(); Guard.hold(this, true); } else if (Build.VERSION.SDK_INT == 30 && homeFirst()) return;
             startLockTask();
         } catch (RuntimeException ignored) { /* not offered on this device */ }
     }
@@ -1424,7 +1501,8 @@ public final class Main extends Activity {
     }
 
     /** Only until this app is in front again. */
-    private void let() { if (locked()) try { stopLockTask(); Guard.loose(this); } catch (RuntimeException ignored) { /* then it was held by somebody else */ } }
+    private void unpin() { if (locked()) try { stopLockTask(); Guard.loose(this); } catch (RuntimeException ignored) { /* then it was held by somebody else */ } }
+    private void let() { Watch.stop(this); unpin(); }
 
     private boolean locked() { return Guard.locked(this); }
 
@@ -1481,7 +1559,7 @@ public final class Main extends Activity {
 
     @Override protected void onActivityResult(int what, int result, Intent data) {
         picking = false;
-        if (what == UNLOCK) { if (locked()) Guard.guest(this, null); proved(result == RESULT_OK); }
+        if (what == UNLOCK) { guest(null); proved(result == RESULT_OK); }
         if (what == PICK_FILE && chosen != null) { chosen.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)); chosen = null; }
         if (what == WRITE_FILE && toWrite != null) {
             boolean done = result == RESULT_OK && data != null && data.getData() != null && write(data.getData(), toWrite);

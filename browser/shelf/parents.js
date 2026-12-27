@@ -37,7 +37,7 @@ window.shelfParents = kit => {
   /** What stops them now: '' nothing, 'shut' a parent, 'bed' or 'limit'. */
   const why = (t = now()) => !kid.on ? '' : kid.shut ? 'shut' : bedLeft(t) <= 0 ? 'bed' : limitLeft(t) <= 0 ? 'limit' : '';
   /** Is it on the list of the parents, and may it be played right now? */
-  const listed = g => !kid.on || !!g.site || kid.allow.includes(g.id);
+  const listed = g => !kid.on || !!g.site || !!g.app || kid.allow.includes(g.id);
   const free = id => kid.free.includes(id), may = g => { const w = why(); return listed(g) && (!w || w !== 'shut' && free(g.id)); };
 
   // ---------- websites ----------
@@ -56,6 +56,23 @@ window.shelfParents = kit => {
     kid.asked = kid.asked.filter(a => !inside(hostOf(a.url))); kid.never = kid.never.filter(n => n !== h && !n.endsWith('.' + h) && !h.endsWith('.' + n)); save();
   }
 
+  // ---------- other apps ----------
+  // Screens of Android itself that may come in front of an app from the shelf for a moment, like a sign-in or the question for a
+  // permission: "app", "app/EndOfTheScreen", and * for any app, or for the rest of its name. Anything else leads back to the shelf.
+  const PASS = ['com.android.systemui', 'com.android.phone', 'com.android.server.telecom', 'com.google.android.gms', 'com.google.android.gsf*', 'com.android.credentialmanager', 'com.google.android.photopicker', 'com.google.android.apps.kids.familylinkhelper',
+    ...['GrantPermissionsActivity', 'PhotoPickerActivity', 'CellBroadcastAlertDialog', 'AlarmActivity', 'DreamActivity'].map(x => '*/' + x), ...['SuspendedAppActivity', 'BlockedAppActivity', 'UnlaunchableAppActivity'].map(x => 'android/' + x)];
+  /** What this device lets the app do: 2: hold the kids in other apps too. 1: only with the full lock. 0: this version of the app does not know how. */
+  const others = () => kit.shell().kind === 'android' && kit.shell().apps || 0;
+  /** Without the full lock it takes three things: the lock, the home button, and Android telling which app is open. */
+  const missing = () => !hold ? 3 : [kid.stay, hold.owner || hold.home, hold.owner || hold.seen].filter(x => !x).length;
+  const works = () => !!hold && (others() === 2 || others() === 1 && hold.owner) && !missing(), beyond = () => kid.apps.length > 0 && works();
+  const appCard = a => ({ id: 'app:' + a.p, n: a.n, t: '', s: '', c: 'app', app: a.p, own: false, pic: 'apps/' + a.p });
+  const apps = () => kid.on && works() ? kid.apps.filter(a => !(hold.lack || []).includes(a.p)).map(appCard) : [];
+  /** What the app itself has to know about them: it does the watching. */
+  const out = () => kid.apps.length ? { apps: kid.apps.map(a => a.p), free: kid.apps.map(a => a.p).filter(p => free('app:' + p)), pass: PASS } : null;
+  /** How many seconds the kids have for it now. -1: no end. */
+  const rest = id => free(id) || left() > 1e6 ? -1 : Math.max(0, Math.round(left()));
+
   // ---------- counting ----------
   let kept = 0, said = 0, shown = '', parent = false, at = {};
   /** A site that is always allowed has led to another one. Then its time counts like any other. */
@@ -68,7 +85,7 @@ window.shelfParents = kit => {
     if (m.ms > 0 && counts && !parent && (mine ? !kid.shut : !why(t))) { const d = kid.log[day] ||= {}, id = off ? 'web' : m.id || 'shelf'; d[id] = Math.round(((d[id] || 0) + Math.min(m.ms, 60000) / 1000) * 10) / 10; }
     if (kid.today.hosts.length && kid.today.day !== day) { kid.today = { day, hosts: [] }; save(); }                  // the app must know that it is over
     const w = why(t), s = left(t);
-    if (w && m.id && (w === 'shut' || !mine)) { if (off) kit.anew(m.id); send({ cmd: 'front' }); }           // the time is up while a game runs
+    if (w && (m.id ? w === 'shut' || !mine : w !== shown && kid.apps.length)) { if (off) kit.anew(m.id); send({ cmd: 'front', ...(kid.apps.some(a => !free('app:' + a.p)) ? { hush: true } : {}) }); }           // the time is up while a game or another app runs, or while one still plays music
     else if (m.id && !mine) for (const min of [1, 5]) if (s <= min * 60) { if (said !== min && said !== 1) { said = min; send({ cmd: 'tip', text: count(Math.ceil(s / 60), 'minute') + ' left' }); } break; }
     if (s > 330) said = 0;
     if (m.end || w !== shown || t - kept > 60000) { kept = t; for (const d of Object.keys(kid.log).sort().slice(0, -15)) delete kid.log[d]; save(); }
@@ -148,7 +165,8 @@ window.shelfParents = kit => {
   const android = () => kit.shell().kind === 'android', strong = () => android() && kit.shell().guard > 1;        // strong: this app has a way out of its own, and can hold the volume
   const ways = () => (hold && hold.ways || []).filter(w => kid.ways.includes(w));
   function held(m) {
-    const same = JSON.stringify(m) === JSON.stringify(hold); hold = m; if (kid.on && buttonsOff()) save();              // locked by an older version, which left the volume alone
+    const same = JSON.stringify(m) === JSON.stringify(hold), before = apps().length; hold = m; if (kid.on && buttonsOff()) save();              // locked by an older version, which left the volume alone
+    if (apps().length !== before) kit.draw();
     if (same || !redraw || !sheet.open) return;
     const said = sheet.querySelector('.bad')?.textContent; redraw(); const b = sheet.querySelector('.bad'); if (b && said) b.textContent = said;       // an answer of a moment ago stays
   }
@@ -188,17 +206,18 @@ window.shelfParents = kit => {
     page('Parents', null,
       flip('Kid mode', 'Only what you allow, and leaving it needs the PIN', kid.on, on => { on ? turnOn() : turnOff(); }),
       android() ? lockFlip(hub) : null,
-      kid.on && guard ? make('div', 'now', make('p', '', today()), make('div', 'row', why() || limits ? button('go', why() === 'shut' ? 'Go on' : 'More time', () => why() === 'shut' && !under() ? give0() : moreTime()) : null, why() === 'shut' ? null : button('soft', 'Pause now', () => { kid.shut = true; save(); sheet.close(); kit.draw(); }),
+      kid.on && guard ? make('div', 'now', make('p', '', today()), make('div', 'row', why() || limits ? button('go', why() === 'shut' ? 'Go on' : 'More time', () => why() === 'shut' && !under() ? give0() : moreTime()) : null, why() === 'shut' ? null : button('soft', 'Pause now', () => { kid.shut = true; save(); sheet.close(); kit.draw(); if (beyond()) send({ cmd: 'front', hush: true }); }),
         hold && kid.stay ? button('soft', 'Leave for a moment', leave) : null)) : null,
       line('Games', `${count(kid.allow.length, 'game')} allowed`, '›', gamesPage),
       guard ? line(gate() ? 'Websites and search' : 'Websites', reach() ? `Search with ${web.engine(kid.engine, 'kiddle').n}. ${reach() > 1 ? 'Every website that passes the check' : 'You allow each new website'}` : kid.sites.length ? `Only ${kid.sites.slice(0, 2).map(s => s.n).join(', ')}${kid.sites.length > 2 ? ` and ${kid.sites.length - 2} more` : ''}` : 'None allowed', '›', () => sitesPage()) : null,
+      others() ? line('Other apps', appsText(), '›', () => appsPage()) : null,
       guard ? line('Time', limits ? limits[0].toUpperCase() + limits.slice(1) : 'No limits', '›', timePage) : null,
       strong() ? line('Volume and screen', soundText(), '›', soundPage) : null,
       guard ? line('Activity', minutes ? `${span(minutes)} in the last 7 days` : 'Nothing yet', '›', () => activityPage()) : null,
       android() ? line('Lock and ways out', firmText(), '›', lockPage) : null,
       gate() ? line('Safety check', 'What protects your kids here, and what you can still do', '›', safetyPage) : null,
       line('PIN', kid.rescue ? 'PIN, recovery code and other ways to unlock' : 'There is no recovery code yet', '›', pinPage),
-      !guard ? text(make('br'), 'Websites, time limits and activity need the newest version of this app.') : android() && !strong() ? text(make('br'), 'Volume, and a way out that also works when a game hangs, need the newest version of this app.') : gate() ? null : text(make('br'), kit.shell().gate === 0 ? `A safe search for your kids needs a newer web engine. ${android() ? 'Update “Android System WebView” in the Play Store' : `Update the system of this ${tablet()}`}.` : 'A safe search for your kids needs the newest version of this app.'),
+      !guard ? text(make('br'), 'Websites, time limits and activity need the newest version of this app.') : android() && !strong() ? text(make('br'), 'Volume, and a way out that also works when a game hangs, need the newest version of this app.') : gate() ? android() && !others() ? text(make('br'), 'Other apps on the shelf, like a movie player, need the newest version of this app.') : null : text(make('br'), kit.shell().gate === 0 ? `A safe search for your kids needs a newer web engine. ${android() ? 'Update “Android System WebView” in the Play Store' : `Update the system of this ${tablet()}`}.` : 'A safe search for your kids needs the newest version of this app.'),
       kid.on ? null : make('div', 'row last', button('go', kid.stay && android() ? `🔒 Lock this ${tablet()} now` : 'Turn on kid mode', () => turnOn())));
   }
   // Is there still a limit under a lock that a parent has set?
@@ -223,7 +242,7 @@ window.shelfParents = kit => {
   /** The list of games with ticks, for "allowed" and "always allowed". */
   function picks(all, chosen, change) {
     const box = make('div', 'picks'), names = kit.names();
-    for (const c of ['kids', ...Object.keys(names).filter(x => x !== 'kids'), 'web', 'site']) {
+    for (const c of ['kids', ...Object.keys(names).filter(x => x !== 'kids'), 'web', 'site', 'app']) {
       const some = all.filter(g => g.c === c); if (!some.length) continue; const h = make('h4', '', kit.kindName(c)); h.dataset.c = c; box.append(h);
       for (const g of some) { const i = make('input'); i.type = 'checkbox'; i.checked = chosen.includes(g.id); i.dataset.g = g.id; i.dataset.c = c; i.addEventListener('change', () => change(g.id, i.checked)); box.append(make('label', '', i, kit.face(g), make('span', '', g.n, g.mp ? make('small', '', 'Can be played online with others') : null))); }
     }
@@ -231,7 +250,7 @@ window.shelfParents = kit => {
   }
   const mark = (list, id, on) => { const at = list.indexOf(id); if (on && at < 0) list.push(id); else if (!on && at >= 0) list.splice(at, 1); };
   function gamesPage() {
-    redraw = null; const all = kit.games().filter(g => !g.site).sort(kit.newest), total = make('b'), say = () => { total.textContent = count(kid.allow.length, 'game'); };
+    redraw = null; const all = kit.games().filter(g => !g.site && !g.app).sort(kit.newest), total = make('b'), say = () => { total.textContent = count(kid.allow.length, 'game'); };
     const box = picks(all, kid.allow, (id, on) => { mark(kid.allow, id, on); say(); save(); }), set = test => { kid.allow = all.filter(test).map(g => g.id); box.querySelectorAll('input').forEach(i => { i.checked = kid.allow.includes(i.dataset.g); }); say(); save(); };
     page('Games', hub, make('div', 'row', button('soft', 'Kids games', () => set(g => g.c === 'kids')), button('soft', 'All', () => set(() => true)), button('soft', 'None', () => set(() => false))), make('h3', '', 'Allowed: ', total), box); say();
   }
@@ -241,11 +260,52 @@ window.shelfParents = kit => {
     const always = () => line('Always allowed', kid.free.length ? `${count(kid.free.length, 'thing')} that work even when the time is up` : 'What works even when the time is up, for example to learn', '›', freePage);
     bed.append(step('From', '', () => clockAt(time.from), d => turn('from', d)), step('Until', 'The next morning', () => clockAt(time.to), d => turn('to', d)), step('Friday and Saturday', '', () => time.late ? span(time.late) + ' later' : 'The same', d => { time.late = Math.max(0, Math.min(180, time.late + d * 30)); }));
     page('Time', hub, make('h3', '', 'A day'), step('School days', 'Monday to Friday', () => max(time.week), d => { time.week = next(DAY, time.week, d); }), step('Weekend', 'Saturday and Sunday', () => max(time.end), d => { time.end = next(DAY, time.end, d); }),
-      make('h3', '', 'Bedtime'), flip('Bedtime', 'Nothing can be opened at night', time.bed, on => { time.bed = on; bed.hidden = !on; save(); }), bed, make('h3', '', 'Except'), always(), text(make('br'), 'Only time in this app counts, and only while kid mode is on.'));
+      make('h3', '', 'Bedtime'), flip('Bedtime', 'Nothing can be opened at night', time.bed, on => { time.bed = on; bed.hidden = !on; save(); }), bed, make('h3', '', 'Except'), always(), text(make('br'), `Only time in this app${beyond() ? ', and in the other apps on the shelf,' : ''} counts, and only while kid mode is on.`));
   }
   function freePage() {
-    redraw = null; const all = kit.games().filter(g => g.site || kid.allow.includes(g.id)).sort(kit.newest);
-    page('Always allowed', timePage, text('These work even when the time is up or at bedtime, and their time does not count.'), all.length ? picks([...all, ...(kid.on ? [] : kid.sites.filter(s => !s.part).map(s => ({ id: 'site:' + s.h, n: s.n, c: 'site', url: s.url, pic: s.pic, site: true })))], kid.free, (id, on) => { mark(kid.free, id, on); save(); }) : text('Allow some games or websites first.'));
+    redraw = null; const all = [...kit.games().filter(g => !g.site && !g.app && kid.allow.includes(g.id)).sort(kit.newest), ...kid.sites.filter(s => !s.part).map(s => ({ id: 'site:' + s.h, n: s.n, c: 'site', url: s.url, pic: s.pic, site: true })), ...(others() ? kid.apps.map(appCard) : [])];
+    page('Always allowed', timePage, text('These work even when the time is up or at bedtime, and their time does not count.'), all.length ? picks(all, kid.free, (id, on) => { mark(kid.free, id, on); save(); }) : text('Allow some games or websites first.'));
+  }
+
+  // What an app says about itself is often missing or wrong, so the well-known ones are sorted here. They belong to others.
+  const GROUPS = [['Movies and videos', 2, 'com.google.android.apps.youtube.kids com.netflix.mediaclient com.disney.disneyplus com.amazon.avod.thirdpartyclient org.pbskids.video com.hulu.plus com.wbd.stream com.plexapp.android org.videolan.vlc org.xbmc.kodi org.jellyfin.mobile com.mxtech.videoplayer.ad com.google.android.videos com.google.android.youtube'],
+    ['Games', 0, 'com.mojang.minecraftpe com.roblox.client org.khankids.android'], ['Music and stories', 1, 'com.spotify.music com.google.android.apps.youtube.music'], ['More apps', -1, '']].map(([title, kind, some]) => ({ title, kind, some: some.split(' ') }));
+  const groupOf = a => GROUPS.find(g => g.some.includes(a.p)) || GROUPS.find(g => g.kind === a.k) || GROUPS[3];
+  const warn = a => a.p === 'com.google.android.youtube' ? 'Not made for children. There is YouTube Kids' : a.w ? 'A browser. Nothing in here checks its websites' : a.s ? 'A store. There, kids can buy and install apps' : a.k === 4 ? 'Strangers can write to your kids there' : '';
+  let there = null;                                // the apps of this device, as the app has told them
+  function installed(m) {
+    there = m.list || []; let news = false; for (const a of kid.apps) { const now = there.find(x => x.p === a.p); if (now && now.n !== a.n) { a.n = now.n; news = true; } }
+    if (news) save(); if (onPage('Other apps')) appsPage();
+  }
+  const appsText = () => !kid.apps.length ? 'None. You can add a movie player, or a game from the Play Store' : `${kid.apps.slice(0, 2).map(a => a.n).join(', ')}${kid.apps.length > 2 ? ` and ${kid.apps.length - 2} more` : ''}${works() ? '' : others() === 1 ? '. This needs the full lock' : `. ${count(missing(), 'step')} left`}`;
+  /** Apps from outside of this one. They get a card on the shelf, and leaving one leads back there. */
+  function appsPage() {
+    redraw = appsPage; const h = hold || {}, it = 'this ' + tablet(), me = called(), title = 'Other apps'; if (!onPage(title)) { there = null; send({ cmd: 'apps' }); }
+    if (others() === 1 && !h.owner) return page(title, hub, text(`Your kids can also open other apps from the shelf, like a movie player, and land on the shelf again when they leave one. Up to Android 9 and from Android 12 on, that works by itself. In Android 10 and 11, no app may come back to the front like that, so ${it} needs the full lock for it.`), make('div', 'row', button('go', 'Full lock', fullPage)));
+    const row = (a, more) => {
+      const i = make('input'); i.type = 'checkbox'; i.checked = kid.apps.some(x => x.p === a.p); i.dataset.g = a.p;
+      i.addEventListener('change', () => { if (i.checked) kid.apps.push({ p: a.p, n: a.n }); else { kid.apps = kid.apps.filter(x => x.p !== a.p); mark(kid.free, 'app:' + a.p, false); } save(); kit.draw(); sum(); });
+      return make('label', '', i, kit.face(appCard(a)), make('span', '', a.n, more ? make('small', '', more) : null));
+    };
+    const total = make('b'), sum = () => { total.textContent = count(kid.apps.length, 'app'); }, box = make('div', 'picks'), lost = kid.apps.filter(a => there && !there.some(x => x.p === a.p)), byName = (a, b) => a.n.localeCompare(b.n);
+    for (const g of GROUPS) { const some = (there || []).filter(a => groupOf(a) === g).sort(byName); if (some.length) box.append(make('h4', '', g.title), ...some.map(a => row(a, warn(a)))); }
+    if (lost.length) box.append(make('h4', '', `Not on ${it}`), ...lost.map(a => row(a, 'You have removed it, or it is switched off'))); sum();
+    const allow = (title, more, done, name) => line(title, more, done ? '✓' : 'Allow', () => send({ cmd: 'page', name }));
+    stay(title, () => page(title, hub, text('What you tick here gets a card on the shelf. When your kids leave such an app, they land on the shelf again. Your time limits count there too.'),
+      h.weak && !h.owner ? make('div', 'now', make('p', '', make('b', 'warn', 'Careful. '), `${me} once could not come back to the front on ${it}, so other apps do not hold your kids here. Use the full lock, or block everything else in Google Family Link.`)) : null,
+      missing() ? make('h3', '', 'First, once') : null,
+      missing() ? lockFlip(appsPage, 'nothing but this app, and what you tick below') : null,
+      missing() && !h.owner ? flip('Home button leads here', 'So your kids get back to the shelf from anywhere. Android asks which home app to use: choose ' + me, !!h.home, (on, i) => { i.checked = !!h.home; send({ cmd: 'home', on }); }) : null,
+      missing() && !h.owner ? allow('See which app is open', `Android calls it “usage access”: choose ${me} in that list and allow it. It stays on ${it}`, h.seen, 'seen') : null,
+      !h.owner && !h.seen && h.sdk > 34 ? make('div', 'now', make('p', '', make('b', '', '“Restricted setting”? '), `Android says that because ${me} did not come from the Play Store. Then open the page of this app, tap ⋮ at the top, choose “Allow restricted settings”, and try it again.`), make('div', 'row', button('soft', 'Open that page', () => send({ cmd: 'page', name: 'me' })))) : null,
+      h.notes === false && !h.owner && !missing() ? allow('Say “5 minutes left” in other apps too', 'Android calls it “notifications”', false, 'notes') : null,
+      make('h3', '', 'On the shelf: ', total), there ? box : text('Looking for your apps…'),
+      make('h3', '', 'Good to know'), make('ul', 'steps',
+        item('Open each app once yourself', 'before your kids do: sign in, answer its questions, and choose its profile for children if it has one.'),
+        item('Inside of an app, only that app decides', `what your kids see. The checks of ${me} do not reach in there.${h.sdk > 27 ? ' “Safety check” shows how to set a filter for all apps.' : ''}`),
+        item('Links, stores and settings', 'that an app opens lead back to the shelf.'),
+        h.owner ? null : item('It is not quite as firm as in here:', `another app can show up for a moment before the shelf is back, and the quick settings at the top still open. After a pause, ${it} asks for its screen lock. The full lock has none of this.`),
+        h.owner || !h.users ? null : item('Guests:', `${it} can have more than one user, and nothing holds a guest. Switch that off in its settings, under “Users”.`))));
   }
 
   // Well-known sites, only as a start. They belong to others.
@@ -343,9 +403,10 @@ window.shelfParents = kit => {
     const all = kit.games(), what = Object.entries(kid.log[day] || {}).sort((a, b) => b[1] - a[1]), sum = sums.reduce((s, n) => s + n, 0), seen = kid.seen.filter(s => key(s.t) === day), stops = Object.entries(kid.stops[day] || {}).filter(([why]) => STOPS[why]), engine = web.engine(kid.engine, 'kiddle').at;
     const close = h => { const s = kid.sites.find(x => h === x.h || h.endsWith('.' + x.h)); if (s) return null; if (kid.never.includes(h)) return make('b', '', 'Closed'); const b = button('soft', 'Close', () => { mark(kid.never, h, true); save(); activityPage(day); toast(`${h} is closed now.`); }); b.setAttribute('aria-label', 'Close ' + h); return b; };
     stay('Activity', () => page('Activity', hub, make('div', 'figure', total(day) ? time(total(day)) : 'Nothing', make('small', '', name(day))), chart,
-      ...what.map(([id, s]) => { const site = kid.sites.find(x => 'site:' + x.h === id), g = all.find(x => x.id === id) || site && { n: site.n, url: site.url, c: 'site', pic: site.pic }; return make('div', 'site', g ? kit.face(g) : kit.face({ n: id === 'shelf' ? 'Shelf' : id === 'web' ? 'Web' : '?', url: id, c: 'web' }), make('span', '', id === 'shelf' ? 'Choosing on the shelf' : id === 'web' ? 'Searching and reading' : g ? g.n : 'Something you removed', free(id) ? make('small', '', 'Always allowed, does not count') : null), make('b', '', time(s))); }),
+      ...what.map(([id, s]) => { const site = kid.sites.find(x => 'site:' + x.h === id), app = kid.apps.find(x => 'app:' + x.p === id), g = all.find(x => x.id === id) || site && { n: site.n, url: site.url, c: 'site', pic: site.pic } || app && appCard(app); return make('div', 'site', g ? kit.face(g) : kit.face({ n: id === 'shelf' ? 'Shelf' : id === 'web' ? 'Web' : '?', url: id, c: 'web' }), make('span', '', id === 'shelf' ? 'Choosing on the shelf' : id === 'web' ? 'Searching and reading' : g ? g.n : 'Something you removed', free(id) ? make('small', '', 'Always allowed, does not count') : null), make('b', '', time(s))); }),
       ...(seen.length ? [make('h3', '', 'Searches and websites'), ...seen.slice(0, 60).map(s => make('div', 'site went', make('small', '', clock(s.t)), make('span', '', s.q ? `🔍 ${s.q}` : s.h), s.q || web.inside(s.h, engine) || web.inside('www.' + s.h, engine) ? null : close(s.h)))] : []),
       ...(stops.length ? [make('h3', '', 'Stopped by the safety check'), make('ul', '', ...stops.sort((a, b) => b[1] - a[1]).map(([why, n]) => make('li', '', make('b', '', n.toLocaleString()), ' ' + STOPS[why][n === 1 ? 0 : 1])))] : []),
+      (kid.stops[day] || {}).app ? text(make('br'), `${count(kid.stops[day].app, 'time')} led back to the shelf from an app that is not on it.`) : null,
       text(make('br'), sum ? `${time(sum)} in the last 7 days. ` : '', `Counted only in kid mode. It stays on this ${tablet()} and is sent nowhere.`)));
   }
 
@@ -380,7 +441,7 @@ window.shelfParents = kit => {
   const volume = () => hold && hold.vol >= 0 ? hold.vol : null;
   /** The lock takes the volume buttons too, until a parent decides about them. The volume stays as it is at that moment. */
   function buttonsOff() { const now = kid.stay && strong() && kid.keys === null; if (now) Object.assign(kid, { keys: false, vol: volume() }); return now; }
-  const lockFlip = here => flip(`Lock this ${tablet()}`, `While kid mode is on: no home screen, no other apps${strong() && kid.keys !== true ? ', no volume buttons' : ''}`, kid.stay, (on, i) => {
+  const lockFlip = (here, more) => flip(`Lock this ${tablet()}`, 'While kid mode is on: ' + (more || `no home screen, ${kid.apps.length && others() ? 'only the apps you allow' : 'no other apps'}${strong() && kid.keys !== true ? ', no volume buttons' : ''}`), kid.stay, (on, i) => {
     const set = () => { kid.stay = on; if (kid.on) buttonsOff(); save(); if (kid.on) send({ cmd: 'stay', on }); here(); };
     if (on && strong() && !(hold && hold.tried)) { i.checked = false; tryOut(set, here); } else set();
   });
@@ -392,21 +453,21 @@ window.shelfParents = kit => {
     };
     page('Try the way out first', back, text(`Once this ${tablet()} is locked, nobody can leave this app. This is how you still can. Try it now:`),
       make('ol', 'steps', item('Hold a volume button for 3 seconds.', 'A number pad opens.'), item('Enter your PIN, then OK.')),
-      text('It works everywhere in here, also while a game hangs.'), make('div', 'row', button('soft', `This ${tablet()} has no volume buttons`, none)));
+      text('It works everywhere in here, also while a game hangs.', kid.apps.length && others() ? ' In another app, press the home button first: it leads back to the shelf.' : ''), make('div', 'row', button('soft', `This ${tablet()} has no volume buttons`, none)));
     trying = then; send({ cmd: 'try', on: true });
   }
-  const steps = () => [!strong() || hold.tried === 1, hold.home, hold.secure].filter(x => !x).length;
+  const steps = () => [!strong() || hold.tried === 1, hold.home, hold.secure || beyond()].filter(x => !x).length;
   const firmText = () => !hold ? 'How your kids stay in this app' : hold.owner ? 'Full lock. How you always get out' : !kid.stay ? 'How you always get out' : steps() ? `${count(steps(), 'step')} left to make it firm` : 'Firm. How you always get out';
 
   function lockPage() {
     redraw = lockPage; const h = hold || {}, title = 'Lock and ways out', y = sheet.scrollTop, again = sheet.open && sheet.querySelector('h2')?.textContent.includes(title), it = 'this ' + tablet();
-    page(title, hub, lockFlip(lockPage), text(h.owner ? 'The full lock is ready: only your PIN or the recovery code ends it.' : 'Android asks each time whether to pin the app: tap “Got it”.'),
+    page(title, hub, lockFlip(lockPage), text(h.owner ? 'The full lock is ready: only your PIN or the recovery code ends it.' : beyond() ? `With other apps on the shelf, Android does not pin this app. Instead, the shelf comes back as soon as your kids are anywhere else.` : 'Android asks each time whether to pin the app: tap “Got it”.'),
       line('Ways out', 'Whatever your kids do, you can always get out', '›', waysPage),
       hold && !h.owner ? make('div', 'more-lines', make('h3', '', 'Make it firm'),
         strong() ? line('The way out', h.tried === 1 ? `Tried on ${it}: hold a volume button, then the PIN` : 'Hold a volume button for 3 seconds, then the PIN', h.tried === 1 ? '✓' : 'Try it', () => tryOut(lockPage, lockPage)) : null,
         flip('Home button leads here', 'Then the lock also holds after a restart. Android asks which home app to use: choose ' + called(), !!h.home, (on, i) => { i.checked = !!h.home; send({ cmd: 'home', on }); }),
-        h.secure ? line('Screen lock', `It is set. Your kids do not need it: while ${it} is locked in this app, it wakes up without it`, '✓', () => send({ cmd: 'page', name: 'security' }))
-          : make('div', 'now', make('p', '', make('b', '', 'No screen lock yet. '), `Anyone can end the pinning with a gesture. Set a screen lock on ${it} that only you know: then the gesture ends at the lock screen.`), make('div', 'row', button('soft', 'Set a screen lock', () => send({ cmd: 'page', name: 'security' }))))) : null,
+        h.secure ? line('Screen lock', beyond() ? `It is set. With other apps on the shelf, ${it} asks for it after every pause` : `It is set. Your kids do not need it: while ${it} is locked in this app, it wakes up without it`, '✓', () => send({ cmd: 'page', name: 'security' }))
+          : beyond() ? null : make('div', 'now', make('p', '', make('b', '', 'No screen lock yet. '), `Anyone can end the pinning with a gesture. Set a screen lock on ${it} that only you know: then the gesture ends at the lock screen.`), make('div', 'row', button('soft', 'Set a screen lock', () => send({ cmd: 'page', name: 'security' }))))) : null,
       hold ? make('div', 'more-lines', make('h3', '', 'More'), h.owner ? null : line('With Google Family Link', 'What to set there', '›', familyPage), line('Full lock', h.owner ? `This app holds all of ${it}` : 'Without any gesture out. Needs a computer once', '›', fullPage)) : null);
     if (again) sheet.scrollTop = y;
   }
@@ -414,6 +475,7 @@ window.shelfParents = kit => {
     redraw = waysPage; const h = hold || {}, it = 'this ' + tablet(), others = ways();
     page('Ways out', lockPage, text('With a code that only you know:'), make('ul', 'steps',
       strong() && h.tried !== 2 ? item('Hold a volume button for 3 seconds,', 'then the PIN. It works everywhere in this app, also while a game hangs.') : null,
+      beyond() ? item('From another app,', 'press the home button first. It leads to the shelf.') : null,
       item('Tap “Parents”', 'at the top of the shelf, then the PIN.'),
       kid.rescue ? item('The recovery code', 'works instead of the PIN, even after too many wrong tries.') : item('No recovery code yet.', 'Make one under “PIN”, for the day when nobody remembers the PIN.'),
       others.length ? item(others.includes('device') ? 'The screen lock' : 'Android’s parental controls', `of ${it} can open it too, as you have allowed under “PIN”.`) : null),
@@ -427,7 +489,7 @@ window.shelfParents = kit => {
   }
   function familyPage() {
     redraw = null; const it = 'this ' + tablet();
-    page('With Google Family Link', lockPage, text(`Open Family Link on your own phone and block the other apps on ${it}. Then there is nowhere else to go, and you can lock, unlock and limit ${called()} from afar, like any app.`),
+    page('With Google Family Link', lockPage, text(`Open Family Link on your own phone and block ${beyond() ? 'every app that is not on the shelf' : `the other apps on ${it}`}. Then there is nowhere else to go, and you can lock, unlock and limit ${called()} from afar, like any app.`),
       text('If you lock in here too, set the time limits in this app. Android never pauses its home screen, and it shows no lock screen while an app is pinned, so a limit or a lock from Family Link may not arrive.'),
       text('If Family Link allows only approved websites, add “thearcadeshelf” there, without “.com”, and the websites of your kids. It watches over the pages in this app too.'),
       make('h3', '', 'Spare keys on your own phone'), make('ul', 'steps',
@@ -440,7 +502,7 @@ window.shelfParents = kit => {
     if (h.owner) return page('Full lock', lockPage, text(make('b', '', 'Full lock is ready. '), `It holds while kid mode is on, also after a restart. If Android says that ${it} belongs to your organization, it means this app.`),
       text('Leave USB debugging switched on: then a computer can still end the lock if both codes are lost.'),
       make('div', 'row last', button('soft', 'Remove the full lock', () => page('Remove the full lock?', fullPage, text(`This app can then no longer hold ${it} by itself. To bring the full lock back, you need a computer again.`), make('div', 'row', button('go', 'Remove', () => { send({ cmd: 'free' }); toast('Removed.'); hold = { ...hold, owner: false }; lockPage(); }), button('soft', 'Keep it', fullPage))))));
-    page('Full lock', lockPage, text(`Android itself then keeps your kids in this app: no gesture, no other home screen and no safe mode lead out, only your PIN or the recovery code. It is for a ${tablet()} without a Google account and without Family Link, and it needs a computer once.`),
+    page('Full lock', lockPage, text(`Android itself then keeps your kids in this app${others() ? ', and in the other apps you allow' : ''}: no gesture, no other home screen and no safe mode lead out, only your PIN or the recovery code. It is for a ${tablet()} without a Google account and without Family Link, and it needs a computer once.`),
       make('ol', 'steps', ...[`Remove all accounts in the settings of the ${tablet()}.`, 'Switch on USB debugging in its developer options, and connect it to the computer.', 'Run this on the computer (“adb” is part of Google’s free “platform tools”):'].map(x => make('li', '', x))), code('adb shell dpm set-device-owner com.thearcadeshelf.app/.Guard'),
       text(strong() ? 'Leave USB debugging switched on: then a computer can still end the lock if you ever lose both codes.' : `Keep the PIN and the recovery code: without them, only a factory reset frees the ${tablet()}.`));
   }
@@ -461,7 +523,7 @@ window.shelfParents = kit => {
       !off ? step('Not louder than', '', () => kid.loud < 100 ? percent(kid.loud) : 'No limit', d => { kid.loud = Math.max(10, round(kid.loud, d)); taste({ loud: kid.loud }); tone(); })
         : kid.on ? step('Volume', 'It stays like this', () => percent(kid.vol ?? hold.vol), d => { kid.vol = round(kid.vol ?? hold.vol, d); tone(); })
           : text(`The volume stays as it is when you turn on kid mode. Now it is at ${percent(hold.vol)}.`)]),
-    make('h3', '', 'Screen'), step('Brightness', 'While kid mode is on', () => kid.light ? percent(kid.light) : `As on ${it}`, d => { kid.light = bright[Math.max(0, Math.min(10, bright.indexOf(kid.light) + d))]; save(); taste(); }),
+    make('h3', '', 'Screen'), step('Brightness', beyond() ? 'While kid mode is on, but only in this app' : 'While kid mode is on', () => kid.light ? percent(kid.light) : `As on ${it}`, d => { kid.light = bright[Math.max(0, Math.min(10, bright.indexOf(kid.light) + d))]; save(); taste(); }),
     make('h3', '', 'Power button'), hold && hold.owner ? flip('Power menu', `Kids can switch ${it} off and restart it`, kid.power !== false, on => { kid.power = on; save(); }) : text(`It always works, so that ${it} can be switched off and restarted. Only the full lock can take its menu away.`));
   }
 
@@ -483,9 +545,9 @@ window.shelfParents = kit => {
   /** The settings as they were saved, by any version of the app. */
   function load(saved) {
     const old = saved || {}; Object.assign(kid, { pin: null, rescue: null, tries: 0, wait: 0, shut: false }, old); kid.time = { week: 0, end: 0, bed: false, from: 1200, to: 420, late: 0, ...(old.time || {}) }; kid.more = { day: '', min: 0, until: 0, ...(old.more || {}) }; kid.today = { day: '', hosts: [], ...(old.today || {}) };
-    for (const k of ['allow', 'sites', 'free', 'ways', 'asked', 'open', 'never', 'trust', 'seen']) if (!Array.isArray(kid[k])) kid[k] = []; for (const k of ['log', 'stops']) if (!kid[k] || typeof kid[k] !== 'object') kid[k] = {};
+    for (const k of ['allow', 'sites', 'free', 'ways', 'asked', 'open', 'never', 'trust', 'seen', 'apps']) if (!Array.isArray(kid[k])) kid[k] = []; for (const k of ['log', 'stops']) if (!kid[k] || typeof kid[k] !== 'object') kid[k] = {};
     for (const [k, v] of Object.entries({ stay: false, keys: null, loud: 100, vol: null, light: 0, power: true, reach: 0, engine: 'kiddle' })) kid[k] ??= v;        // keys, null: nobody has chosen, so only the lock switches the volume buttons off. reach: which row of LEVELS
   }
   load({});
-  return { load, why, may, listed, hosts, reach, sites, tick, pill, stop, open, lockNow, lockWord, held, tried, released, area, unlocked, blocked, ask, about, checked, went, begins, stopped, safety, back: () => { if (up) up(); else sheet.close(); } };
+  return { load, why, may, listed, hosts, reach, sites, apps, out, rest, installed, tick, pill, stop, open, lockNow, lockWord, held, tried, released, area, unlocked, blocked, ask, about, checked, went, begins, stopped, safety, back: () => { if (up) up(); else sheet.close(); } };
 };

@@ -17,15 +17,15 @@
   // ---------- what we know ----------
   let shell = { kind: 'android', ver: '', code: 0, engine: '', hz: 60 }, have = {}, list = { games: [], names: {} }, live = null, stale = '', ready = false, offline = false;
   const lib = { set: { sharp: 'auto', fps: false, rate: 0, auto: true, engine: 'duck', guard: true }, recent: [], web: [], kid: { on: false, allow: [], pin: null, stay: false }, trust: [], tips: 0, seen: 0, hidden: '', old: {} };
-  const save = () => { lib.kid.hosts = parents.hosts(); lib.gate = web.gate(lib, parents.reach()); send({ cmd: 'save', lib }); };
-  const games = () => [...list.games, ...lib.web.map(w => ({ id: w.id, n: w.n, t: new URL(w.url).hostname, c: 'web', s: w.url, url: w.url, own: false })), ...parents.sites()];
+  const save = () => { lib.kid.hosts = parents.hosts(); lib.kid.out = parents.out(); lib.gate = web.gate(lib, parents.reach()); send({ cmd: 'save', lib }); };
+  const games = () => [...list.games, ...lib.web.map(w => ({ id: w.id, n: w.n, t: new URL(w.url).hostname, c: 'web', s: w.url, url: w.url, own: false })), ...parents.sites(), ...parents.apps()];
   const game = id => games().find(g => g.id === id);
   const allowed = g => parents.may(g);
   const place = () => shell.kind !== 'android' ? 'this computer' : Math.min(screen.width, screen.height) >= 600 ? 'this tablet' : 'this phone';
   const picture = g => { const i = make('img'); i.alt = ''; i.loading = 'lazy'; i.decoding = 'async'; i.onerror = () => { i.style.visibility = 'hidden'; }; i.src = have[g.id] ? `pack/${g.id}/card.webp?v=${have[g.id]}` : `net/${g.img || ''}${/\?/.test(g.img || '') ? '&' : '?'}pv=${g.v || ''}`; return i; };
-  const letter = g => { const d = make('div', 'letter', g.n.trim()[0].toUpperCase()); let h = 0; for (const c of g.url || g.n) h = (h * 31 + c.charCodeAt(0)) % 360; d.style.setProperty('--c1', `hsl(${h} 45% 38%)`); d.style.setProperty('--c2', `hsl(${(h + 50) % 360} 50% 20%)`); if (g.pic) { const i = make('img'); i.alt = ''; i.src = g.pic; d.replaceChildren(i); } return d; };
-  const face = g => g.url ? letter(g) : picture(g);
-  const kindName = c => ({ web: 'From the web', site: 'Website' })[c] || list.names[c] || c;
+  const letter = g => { const d = make('div', 'letter', g.n.trim()[0].toUpperCase()); let h = 0; for (const c of g.url || g.n) h = (h * 31 + c.charCodeAt(0)) % 360; d.style.setProperty('--c1', `hsl(${h} 45% 38%)`); d.style.setProperty('--c2', `hsl(${(h + 50) % 360} 50% 20%)`); if (g.pic) { const i = make('img'), plain = d.textContent; i.alt = ''; i.onerror = () => d.replaceChildren(plain); if (g.app) i.loading = 'lazy'; i.src = g.pic; d.replaceChildren(i); } return d; };
+  const face = g => g.url || g.app ? letter(g) : picture(g);
+  const kindName = c => ({ web: 'From the web', site: 'Website', app: 'App' })[c] || list.names[c] || c;
 
   // ---------- downloads ----------
   // One small file per game. Four at a time, the one somebody is waiting for first.
@@ -77,10 +77,11 @@
     start(g, fresh);
   }
   function start(g, fresh, to) {
-    fresh ||= stale === g.id; stale = ''; if (fresh || to || live !== g.id) parents.begins();
-    lib.recent = [g.id, ...lib.recent.filter(x => x !== g.id)].slice(0, 12); if (lib.tips < 3) lib.tips++; save();
+    if (!g.app) { fresh ||= stale === g.id; stale = ''; if (fresh || to || live !== g.id) parents.begins(); if (lib.tips < 3) lib.tips++; }
+    lib.recent = [g.id, ...lib.recent.filter(x => x !== g.id)].slice(0, 12); save();
     if (sheet.open) sheet.close();
     $('#search').blur();                    // else the keyboard is back as soon as the library is
+    if (g.app) { setTimeout(draw, 800); return send({ cmd: 'app', p: g.app, left: parents.rest(g.id) }); }          // another app of the device. A game that is still open in here stays open
     if (g.url) send({ cmd: 'open', id: g.id, url: to || g.url, name: g.n, fresh: !!fresh, ...(to ? { to: true } : {}), cfg: prefs(g) });
     else { const o = lib.old[g.id], at = o && o.v === have[g.id] ? o : g; send({ cmd: 'play', id: g.id, v: have[g.id], p: at.p, cs: at.cs || '', name: g.n, fresh: !!fresh, cfg: prefs(g) }); }
     live = g.id;
@@ -111,7 +112,7 @@
   let filter = 'all', words = '';
   const newest = (a, b) => (b.no || 0) - (a.no || 0);
   function card(g, small) {
-    const b = button('card', '', () => play(g.id)); b.dataset.c = g.c; b.dataset.id = g.id; b.setAttribute('aria-label', 'Play ' + g.n);
+    const b = button('card', '', () => play(g.id)); b.dataset.c = g.c; b.dataset.id = g.id; b.setAttribute('aria-label', (g.app ? 'Open ' : 'Play ') + g.n);
     const kind = make('p', 'kind', kindName(g.c).toUpperCase()), text = make('div', 'text', kind, make('h3', '', g.n));
     b.append(face(g), text); dress(b, g);
     if (small || lib.kid.on) return b;
@@ -148,8 +149,8 @@
     const found = all.filter(g => (filter === 'all' || (filter === 'here' ? have[g.id] || g.url : g.c === filter)) && words.split(/\s+/).every(w => `${g.n} ${g.t} ${g.s} ${kindName(g.c)}`.toLowerCase().includes(w)));
     $('#none').hidden = found.length > 0 || !all.length && !kid;
     const same = () => { if (at) box.querySelector(`.card[data-id="${CSS.escape(at)}"]`)?.focus({ preventScroll: true }); };     // the cards are new, the place is not
-    const sites = found.filter(g => g.site), rest = found.filter(g => !g.site);
-    if (sites.length) { box.className = 'shelves'; swap(box, plain('site', 'Websites', sites), rest.length ? plain('kids', 'Games', rest) : null); same(); return; }
+    const apps = found.filter(g => g.app), sites = found.filter(g => g.site), rest = found.filter(g => !g.site && !g.app);
+    if (sites.length || apps.length) { box.className = 'shelves'; swap(box, apps.length ? plain('app', 'Apps', apps) : null, sites.length ? plain('site', 'Websites', sites) : null, rest.length ? plain('kids', 'Games', rest) : null); same(); return; }
     if (kid || filter !== 'all' || words) { box.className = 'grid'; swap(box, ...found.map(g => card(g))); same(); return; }
     // The overview: the newest games, then two rows of every kind.
     box.className = 'shelves';
@@ -181,8 +182,8 @@
     box.hidden = !!(words || filter !== 'all'); if (box.hidden) return;
     const g = last[0] || all.find(x => x.c !== 'experiments') || all[0]; if (!g) { swap(box); return; }
     const open = live === g.id, big = make('div', 'big', face(g));
-    big.append(make('p', 'over', open ? 'STILL OPEN' : last[0] ? 'LAST PLAYED' : 'NEWEST GAME'), make('h1', '', g.n), g.t ? make('p', '', g.t) : null);
-    const row = make('div', 'row', button('go', open ? '▶ Continue' : '▶ Play', () => play(g.id)));
+    big.append(make('p', 'over', open ? 'STILL OPEN' : last[0] ? g.app ? 'LAST OPENED' : 'LAST PLAYED' : 'NEWEST GAME'), make('h1', '', g.n), ...(g.t ? [make('p', '', g.t)] : []));
+    const row = make('div', 'row', button('go', open ? '▶ Continue' : g.app ? '▶ Open' : '▶ Play', () => play(g.id)));
     if (open) row.append(button('soft', 'Start again', () => play(g.id, true)));
     if (!lib.kid.on) row.append(button('soft', 'Surprise me', surprise));
     big.append(row);
@@ -410,8 +411,12 @@
     ended() { live = null; draw(); },
     backkey: back,
     /** A page from another site is there. */
-    went(m) { if (m.id === 'web') page = { url: m.url, title: String(m.title || '') }; parents.went(m); },
-    tick: parents.tick, hold: parents.held, tried: parents.tried, released: parents.released, area: parents.area, unlocked: parents.unlocked, blocked: parents.blocked, ask: parents.ask, about: parents.about, checked: parents.checked, stopped: parents.stopped, safety: parents.safety,
+    went(m) { if (m.id === 'web') { page = { url: m.url, title: String(m.title || '') }; drawSoon(); } parents.went(m); },
+    tick: parents.tick, hold: parents.held, tried: parents.tried, released: parents.released, area: parents.area, unlocked: parents.unlocked, blocked: parents.blocked, ask: parents.ask, about: parents.about, checked: parents.checked, stopped: parents.stopped, safety: parents.safety, installed: parents.installed,
+    /** The kids were in another app that is not on the shelf, and are back here. */
+    strayed(m) { toast(`“${m.n}” is closed in kid mode.`); parents.stopped({ n: { app: 1 } }); },
+    /** An app from the shelf did not open. "gone": it is not on this device any more. */
+    noapp(m) { toast(m.gone ? `That app is not on ${place()} any more.` : 'That did not open. Try it again.'); draw(); },
     shared(m) { const u = String(m.text || '').match(/https?:\/\/\S+/); if (u && !lib.kid.on) addWeb(u[0]); },
     toast(m) { toast(m.text); },
   };
