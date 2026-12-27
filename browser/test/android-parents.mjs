@@ -2,9 +2,6 @@
 // held, a restart, the full lock, Android's own questions for a parent, and no web engine.
 //   node browser/test/android.mjs app.apk parents
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { boxes } from './png.mjs';
 import { tools } from './kid.mjs';
 import { pin, PIN, press as knob, sites, title, type } from './sites.mjs';
@@ -12,7 +9,7 @@ import { pin, PIN, press as knob, sites, title, type } from './sites.mjs';
 export default async function parents(phone) {
   const { ID, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step } = phone;
   const site = await sites(), reach = () => adb('reverse', `tcp:${site.port}`, `tcp:${site.port}`);
-  const t = tools(phone), { LOCK, PINNING, run, when, sheet, kids, press, finger, fingers, mode, mine, home, out, file, saved, open, locked, typed, unlock, again, parent, press2, gotIt, settled, homeApp, homeStays, leadHere, tryOut, exit, enter, native, tapOn } = t, reboot = () => t.reboot(reach);
+  const t = tools(phone), { LOCK, PINNING, run, when, sheet, kids, press, finger, fingers, mode, mine, home, out, saved, change, open, locked, typed, unlock, again, parent, press2, gotIt, settled, homeApp, homeStays, leadHere, tryOut, exit, enter, native, tapOn } = t, reboot = () => t.reboot(reach);
   phone.recover = async () => { phone.gone(); await again().catch(() => {}); await unlock(); start(); await open(); await wait(2500); const go = button(PINNING + 'ok_button', '--windows'); if (go) tap(go); await wait(1500); };
   let game;
 
@@ -74,7 +71,6 @@ export default async function parents(phone) {
   });
 
   // ---------- the time ----------
-  const change = how => { const s = saved(), here = join(tmpdir(), 'state.json'); how(s); writeFileSync(here, JSON.stringify(s)); adb('push', here, '/data/local/tmp/state.json'); sh(`cat /data/local/tmp/state.json > ${file}`); };
   await step('the time is up in the middle of a website', async () => {
     stop(); await wait(500); const day = sh('date +%Y-%m-%d'); change(s => { Object.assign(s.kid.time, { week: 15, end: 15 }); s.kid.log = { [day]: { 'site:localhost': 15 * 60 - 55 } }; s.kid.today.day = '2026-01-01'; });
     start(); await open(); await until(() => !saved().kid.hosts.includes('127.0.0.1'), 'the end of “only today”'); assert.match(await run('document.querySelector("#left").innerText'), /^1 min left/); await still('one-minute'); await press('document.querySelector("[data-c=site] .card")'); game = await Page.at(site.good); await on('one'); const t = Date.now();

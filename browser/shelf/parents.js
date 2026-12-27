@@ -63,8 +63,8 @@ window.shelfParents = kit => {
     ...['GrantPermissionsActivity', 'PhotoPickerActivity', 'CellBroadcastAlertDialog', 'AlarmActivity', 'DreamActivity'].map(x => '*/' + x), ...['SuspendedAppActivity', 'BlockedAppActivity', 'UnlaunchableAppActivity'].map(x => 'android/' + x)];
   /** What this device lets the app do: 2: hold the kids in other apps too. 1: only with the full lock. 0: this version of the app does not know how. */
   const others = () => kit.shell().kind === 'android' && kit.shell().apps || 0;
-  /** Without the full lock it takes three things: the lock, the home button, and Android telling which app is open. */
-  const missing = () => !hold ? 3 : [kid.stay, hold.owner || hold.home, hold.owner || hold.seen].filter(x => !x).length;
+  /** It takes three things: the lock, the home button, and Android telling which app is open. The full lock needs only the first. In Android 10 it needs the last one too: there, a page of another app may open inside of an allowed one. */
+  const looks = () => !hold.owner || hold.sdk < 30, missing = () => !hold ? 3 : [kid.stay, hold.owner || hold.home, !looks() || hold.seen].filter(x => !x).length;
   const works = () => !!hold && (others() === 2 || others() === 1 && hold.owner) && !missing(), beyond = () => kid.apps.length > 0 && works();
   const appCard = a => ({ id: 'app:' + a.p, n: a.n, t: '', s: '', c: 'app', app: a.p, own: false, pic: 'apps/' + a.p });
   const apps = () => kid.on && works() ? kid.apps.filter(a => !(hold.lack || []).includes(a.p)).map(appCard) : [];
@@ -296,7 +296,7 @@ window.shelfParents = kit => {
       missing() ? make('h3', '', 'First, once') : null,
       missing() ? lockFlip(appsPage, 'nothing but this app, and what you tick below') : null,
       missing() && !h.owner ? flip('Home button leads here', 'So your kids get back to the shelf from anywhere. Android asks which home app to use: choose ' + me, !!h.home, (on, i) => { i.checked = !!h.home; send({ cmd: 'home', on }); }) : null,
-      missing() && !h.owner ? allow('See which app is open', `Android calls it “usage access”: choose ${me} in that list and allow it. It stays on ${it}`, h.seen, 'seen') : null,
+      missing() && looks() ? allow('See which app is open', `Android calls it “usage access”: choose ${me} in that list and allow it. It stays on ${it}`, h.seen, 'seen') : null,
       !h.owner && !h.seen && h.sdk > 34 ? make('div', 'now', make('p', '', make('b', '', '“Restricted setting”? '), `Android says that because ${me} did not come from the Play Store. Then open the page of this app, tap ⋮ at the top, choose “Allow restricted settings”, and try it again.`), make('div', 'row', button('soft', 'Open that page', () => send({ cmd: 'page', name: 'me' })))) : null,
       h.notes === false && !h.owner && !missing() ? allow('Say “5 minutes left” in other apps too', 'Android calls it “notifications”', false, 'notes') : null,
       make('h3', '', 'On the shelf: ', total), there ? box : text('Looking for your apps…'),

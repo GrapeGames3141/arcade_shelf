@@ -1,6 +1,9 @@
 // What both rounds of kid mode on a real Android share (android-parents.mjs, android-ways.mjs): the shelf under a finger, the lock
 // and the questions of Android, a volume button that is really held down, the number pad of the app itself, and a restart.
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { NAME, pin, PIN, press as knob, title } from './sites.mjs';
 
 export function tools(phone) {
@@ -14,6 +17,8 @@ export function tools(phone) {
   const finger = text => press(`[...document.querySelectorAll('#sheet button,#sheet label')].find(b=>b.innerText.trim().startsWith(${JSON.stringify(text)}))`, `“${text}”`), fingers = async digits => { for (const d of digits) await press(`[...document.querySelectorAll('#sheet .pad button')].find(b=>b.textContent===${JSON.stringify(d)})`, 'the key ' + d); };
   const mode = () => quiet(() => sh('dumpsys activity activities | grep -m1 mLockTaskModeState')).match(/mLockTaskModeState=(\w+)/)?.[1] || '?', mine = () => front().includes(ID + '/'), home = () => sh('input keyevent HOME'), out = () => /[Ll]auncher/.test(front());
   const file = `/data/data/${ID}/files/state.json`, saved = () => JSON.parse(sh('cat ' + file));
+  /** Change what the app has saved. It must not run then. */
+  const change = how => { const s = saved(), here = join(tmpdir(), 'state.json'); how(s); writeFileSync(here, JSON.stringify(s)); adb('push', here, '/data/local/tmp/state.json'); sh(`cat /data/local/tmp/state.json > ${file}`); };
   const open = async () => { await until(async () => { if (phone.lib) phone.lib.close(); phone.lib = await Page.at(APP); await wait(600); return run('document.querySelectorAll(".card").length>3||!!document.querySelector(".stop")||!!document.querySelector("[data-c=site] .card")'); }, 'the shelf', 60000); };
   // A device with a screen lock shows it as soon as a pinned app ends. After "force stop" that takes Android five seconds, and until then it starts nothing.
   // Android 17 has gone on saying "KeyguardShowing" after its lock screen had left (its own log said "mShowing=false"). So it also matters who has the keys.
@@ -38,17 +43,17 @@ export function tools(phone) {
   /** The device is pinned: its home button leads nowhere. */
   const homeStays = async () => { for (let i = 0; i < 2; i++) { home(); await wait(1200); assert.ok(mine(), 'the home button leads to ' + front()); assert.equal(mode(), 'PINNED'); } };
   /**
-   * "Home button leads here", on the page about the lock. Android asks, unless this app was its home screen until a few seconds ago.
+   * "Home button leads here", on the page about the lock or that about other apps. Android asks, unless this app was its home screen until a few seconds ago.
    * Then it opens the new home screen at once, also without kid mode, and that has to lead back to the same page.
    */
-  const leadHere = async (seen, listed) => {
+  const leadHere = async (seen, listed, page = 'Lock and ways out') => {
     const held = mode() === 'PINNED', flip = `[...document.querySelectorAll('#sheet label')].find(l=>l.innerText.trim().startsWith('Home button leads here')).querySelector('input').checked`, question = () => button('android:id/button1', '--windows') && button(NAME, '--windows');
     const back2 = async () => { await wait(2000); await until(mine, 'the app again', 5000); if (held && mode() !== 'PINNED') await gotIt(); };
     await finger('Home button leads here');
     if (await until(() => homeApp().includes(ID) ? 'known' : question() && 'asks', 'the question for a home screen', 40000) === 'asks') {
       if (seen) seen();
       if (listed) {                                 // first "Cancel": all is as before. After that, the switch leads to the list in the settings, because Android can be told not to ask again
-        await press2('android:id/button2', '“Cancel”'); await back2(); await sheet('Lock and ways out'); await when('!' + flip, 'the switch, still off'); assert.ok(!homeApp().includes(ID), homeApp());
+        await press2('android:id/button2', '“Cancel”'); await back2(); await sheet(page); await when('!' + flip, 'the switch, still off'); assert.ok(!homeApp().includes(ID), homeApp());
         await finger('Home button leads here'); await until(() => !mine() && !question() && button(NAME), 'the list of home screens', 40000); listed(); await press2(NAME);
         if (await until(() => homeApp().includes(ID) ? 'done' : button('android:id/button1', '--windows') && 'asks', 'the new home screen', 40000) === 'asks') await press2('android:id/button1', '“Change”');          // Android 17 asks once more
       } else { await press2(NAME); await wait(700); await press2('android:id/button1', '“Set as default”'); }
@@ -57,7 +62,7 @@ export function tools(phone) {
     await back2();
     // If its bar changes with the home screen, Android 10 starts every window anew. Then the app opens the parents area by itself.
     if (API < 30 && await run('1').catch(() => 0) !== 1) { await open(); await sheet('Parents'); await finger('Lock and ways out'); }
-    await sheet('Lock and ways out'); await when(flip, 'the switch for the home button');
+    await sheet(page); await when(flip, 'the switch for the home button');
     if (held) await homeStays();
   };
 
@@ -76,6 +81,6 @@ export function tools(phone) {
   /** The first lock of a device starts with a trial of the way out. */
   const tryOut = async () => { await sheet('Try the way out first'); await holding(3600); await native('Now enter your PIN, then OK.'); await enter(PIN); };
 
-  const t = { secured: false, LOCK, PINNING, run, when, sheet, kids, press, finger, fingers, mode, mine, home, out, file, saved, open, locked, typed, unlock, ended, again, parent, press2, gotIt, reboot, settled, homeApp, homeStays, leadHere, holding, natives, native, tapOn, exit, enter, tryOut, knob };
+  const t = { secured: false, LOCK, PINNING, run, when, sheet, kids, press, finger, fingers, mode, mine, home, out, file, saved, change, open, locked, typed, unlock, ended, again, parent, press2, gotIt, reboot, settled, homeApp, homeStays, leadHere, holding, natives, native, tapOn, exit, enter, tryOut, knob };
   return t;
 }
