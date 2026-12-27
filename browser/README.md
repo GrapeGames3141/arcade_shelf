@@ -1,6 +1,6 @@
 # Kidigator, the gaming browser of The Arcade Shelf
 
-A small gaming browser for Android, Windows, Mac and Linux, made for kids and their parents. It shows the shelf as a library, keeps games on the device as one small file each, and runs them in full screen with a pause menu, controller support and automatic picture sharpness. It also searches the web, and whatever a website loads goes through a safety check first. Parents can limit it to the games, websites and times they allow, and an Android tablet can be held in it. The games themselves need no changes.
+A small gaming browser for Android, Windows, Mac and Linux, made for kids and their parents. It shows the shelf as a library, keeps games on the device as one small file each, and runs them in full screen with a pause menu, controller support and automatic picture sharpness. It also searches the web, and whatever a website loads goes through a safety check first. Parents can limit it to the games, websites and times they allow, and an Android tablet can be held in it, together with other apps that they pick, like a movie player. The games themselves need no changes.
 
 It brings no web engine of its own. Every system already has one (Android System WebView, WebView2 on Windows, WebKit on Mac and Linux), so the apps are tiny: about 0.2 MB on Android and 1 to 3 MB on a computer. iPhones and iPads allow no such app outside their store; there, the installable website is the way.
 
@@ -49,6 +49,7 @@ The library runs at `https://app.thearcadeshelf.com/` (Mac and Linux: `app://the
 | `net/packs/shelf.json` | the list of games, fresh from the website |
 | `net/assets/…?pv=<version>` | a picture from the website, kept on the device |
 | `pack/<id>/<file>` | a file out of a game that is on the device |
+| `apps/<package>` | the icon of another app of the device (Android) |
 
 Fonts and libraries that a few games load from other sites are kept as well (`EXTERNAL_HOSTS` in `tools/build-pages.py`, `OUTSIDE` in the apps).
 
@@ -153,7 +154,7 @@ On Android a page that opens one message window right after another gets no more
 
 One PIN opens the parents area (`shelf/parents.js`). A recovery code of 12 digits, shown once, replaces a forgotten PIN. After five wrong PINs every further try has to wait, up to 15 minutes. Parents choose the games and websites, a daily limit for school days and weekends, bedtime, and what works even when the time is up. They can pause everything at once, give more time, and see the last seven days: how long, what was searched for, which websites were open and what was stopped. On Android they can also lock the device into the app, switch its volume buttons off, and choose how loud and how bright it may be. All of it stays on the device, in `lib.kid`; the PIN and the code only as salted SHA-256.
 
-The library decides and counts, the apps only enforce. They read `on` and `hosts` and the rules of the gate out of every `save`, the Android app also what it needs for the lock, the volume and the ways out. While an app is in front it sends a `tick` every 15 seconds. The library adds them up and answers with `front` when the time is over. On a computer only games and websites count, not a shelf that stands open.
+The library decides and counts, the apps only enforce. They read `on` and `hosts` and the rules of the gate out of every `save`, the Android app also what it needs for the lock, the volume and the ways out. While an app is in front it sends a `tick` every 15 seconds. The library adds them up and answers with `front` when the time is over. On a computer only games and websites count, not a shelf that stands open. On Android the time in other apps counts too.
 
 ### Only allowed websites
 
@@ -163,7 +164,7 @@ A game or page that was opened before kid mode was switched on starts again afte
 
 ### Locking an Android device
 
-"Lock this tablet" is one switch (`lib.kid.stay`). While kid mode is on, there is then no home screen, no other app, no notification and no volume button. The 🔒 button on the shelf locks with one tap and without the PIN. Only the way out needs it.
+"Lock this tablet" is one switch (`lib.kid.stay`). While kid mode is on, there is then no home screen, no other app (except those of the next part), no notification and no volume button. The 🔒 button on the shelf locks with one tap and without the PIN. Only the way out needs it.
 
 The lock is Android's screen pinning, so Android asks at each start, and after "No thanks" it asks again. Two steps on the page "Lock and ways out" make it firm, a third takes the place of the pinning:
 
@@ -175,6 +176,19 @@ If Android ends the app (too little memory, a new version of the web engine), it
 
 A computer cannot be held by an app. Give children an account of their own there.
 
+### Other apps
+
+On the page "Other apps" parents tick what else their kids may open on an Android device, like a movie player or a game from the Play Store (`lib.kid.apps`). Those apps get a card on the shelf. Whoever leaves one lands on the shelf again, and so does whoever opens the settings, a store, a browser or another app from in there. The time limits count there as well, with the id `app:<package>`, except for an app that is always allowed. There are two ways to hold children in another app:
+
+1. **The ordinary lock.** A pinned app lets nobody into another one. So with apps on the list the shelf is not pinned. Instead a small service (`Watch.java`) looks two or three times a second at what Android notes about the screens that open and close (`UsageEvents`), and brings the shelf back over everything that is not allowed. This needs two things from a parent: "Home button leads here", because Android lets only the home screen come to the front by itself, and "usage access". Android 15 and newer first refuse that access to an app that came as a file. After the first try, the page about the app then has "Allow restricted settings" in its menu (⋮). Android 10 and 11 do not even let the home screen come to the front by itself, so there other apps need the full lock.
+2. **The full lock.** Android itself keeps everything else out (`Apps.held`). The service only counts the time and holds the volume. Only Android 10 lets an allowed app open a page of another one inside of itself. So there the service looks after that too, and needs usage access.
+
+A few screens of Android may come in front of an allowed app for a moment, like a sign-in, the question for a permission or a call. They stand in `PASS` in `parents.js` and reach the app with the other rules (`lib.kid.out`), so the list can grow without a new version of the app. For a question that the app itself asks, `Apps.guest` opens the way. If an allowed app still has a foreign page on top of it from the last time, it starts from its first screen, or nobody could ever get past that page.
+
+If Android ends the app while another one is in front, the service comes back and opens the shelf. If somebody presses "Stop" in the list of active apps (Android 13 and newer), an alarm does so within half a minute. If the usage access is gone, the app pins itself again as before, and the cards of the other apps go. And if Android has not let the shelf come to the front four times in a row, the page "Other apps" warns the parents (`weak`).
+
+What the ordinary lock cannot do there, and what the page tells parents: another app or the list of open apps can be seen for a moment before the shelf is back. The quick settings at the top of the screen still open. The device asks for its screen lock after every pause. A second user of the device (a guest) is not held at all. A small picture of a movie can stay above the shelf (it stops when the time is up). None of this is so with the full lock. With both, the volume in another app is set back, not blocked, and the brightness of the parents holds only in this app. And only the other app decides what children see inside of it: neither the list of websites nor the gate reaches in there. A family filter for all apps does ("Safety check").
+
 ### Ways out
 
 A family must never lose its own device. So the app locks nothing before a parent has used the first of these ways on that very device (`try`, `tried`). It notes this apart from `lib.kid`, because settings can move to another device.
@@ -182,7 +196,7 @@ A family must never lose its own device. So the app locks nothing before a paren
 | Way out | What it needs | When it works |
 | --- | --- | --- |
 | Hold one volume button for 3 seconds: a number pad opens | The PIN, the recovery code, or another key that parents have switched on | Everywhere in the app: over a game, a website or a question, also while a page hangs. If the web engine holds up the whole app, after the app has started again by itself |
-| "Parents" on the shelf | The same | While the shelf works |
+| "Parents" on the shelf | The same | While the shelf works. From another app, the home button leads to the shelf |
 | The back key while a page hangs: "There is no answer", "For parents" | The same | For devices without volume buttons |
 | Restart it with the power button | Nothing, or the screen lock if there is one | Always, no app can prevent it. The device is free after that, unless "Home button leads here" or the full lock is on. Then it is held again, and the ways above work |
 | Safe mode: power button (on some devices with "volume up"), then hold "Power off" | Nothing, or the screen lock if there is one | Whenever the device is only pinned. In safe mode no installed app runs, so this one can be removed. Afterwards Android may ask for the home screen again or take its own, and airplane mode may still be on |
@@ -201,9 +215,9 @@ Android gives volume keys to the app in front before it uses them itself. One bu
 
 ### Volume and brightness
 
-The lock switches the volume buttons off, until parents decide otherwise on the page "Volume and screen" (`keys`). The volume then stays at `vol`. With the buttons on, `loud` is the limit. A button is only one way to change the volume, so `Sound.java` listens to every change while the app is in front, also from a headset, another app or new headphones, and takes it back. It is the volume of media: calls and alarms have their own. (Android's own rule against changes, `DISALLOW_ADJUST_VOLUME`, would mute the device.)
+The lock switches the volume buttons off, until parents decide otherwise on the page "Volume and screen" (`keys`). The volume then stays at `vol`. With the buttons on, `loud` is the limit. A button is only one way to change the volume, so `Sound.java` listens to every change while the app is in front, also from a headset, another app or new headphones, and takes it back. While another app of the shelf is in front, `Watch.java` does the same there. It is the volume of media: calls and alarms have their own. (Android's own rule against changes, `DISALLOW_ADJUST_VOLUME`, would mute the device.)
 
-`light` is how bright the app's own window is in kid mode, 0 for as the device has it. The power button always works. Only the full lock can take its menu away (`power`).
+`light` is how bright the app's own window is in kid mode, 0 for as the device has it. Other apps are as bright as the device. The power button always works. Only the full lock can take its menu away (`power`).
 
 ### Other parental controls
 
@@ -235,30 +249,32 @@ Library to app:
 | `safety` | How safe is this device? For the page "Safety check" (`gate`) |
 | `link {url}` | Open an address in the normal browser |
 | `full` | Full screen on or off (desktop) |
-| `front`, `tip {text}` | Bring the library in front of the game, show a short text over the game |
+| `front {hush}`, `tip {text}` | Bring the library in front of the game or the other app, show a short text over it. `hush`: music of another app stops too |
+| `apps`, `app {p, left}` | Which other apps does this device have? Open the one with this package name. `left`: so many seconds the children have for it, -1 without an end (Android, `apps`) |
 | `pin {id, name}`, `quit` | Put a game on the home screen, leave (Android) |
 | `stay {on}`, `home {on}`, `free` | Hold the device in the app, lead the home button here, remove the full lock (Android) |
 | `try {on, none}` | A parent tries the way out before the first lock. `none`: the device has no volume buttons (Android, `guard` 2) |
 | `level {loud, light}` | A parent chooses the volume or the brightness: let them hear and see it. `loud` -1: leave the volume. Without `light`: it is over (Android, `guard` 2) |
-| `unlock {how}`, `page {name}` | Let Android ask for a parent (`device`, `parents`). Go to the home screen or a page of the settings (`leave`, `security`, `parents`, `network`) (Android) |
+| `unlock {how}`, `page {name}` | Let Android ask for a parent (`device`, `parents`). Go to the home screen or a page of the settings (`leave`, `security`, `parents`, `network`, and with `apps` also `seen`: usage access, `me`: the page about this app, `notes`: its notifications) (Android) |
 
 App to library:
 
 | `ev` | Meaning |
 | --- | --- |
-| `state {kind, name, ver, code, needs, engine, hz, app, pins, guard, gate, apart, have, lib, live}` | Everything the screen needs at the start. `name`: what the system calls the app, missing in one that is still called "Arcade Shelf". `guard`: 1 if this app can hold websites and times, 2 if it also has a number pad of its own and can hold the volume. `gate`: 1 if pages from other sites go through the gate, 0 if the web engine cannot do that, missing in an older app. `apart`: 1 if the visits of parents can have a memory of their own. The shelf offers only what the app can do |
+| `state {kind, name, ver, code, needs, engine, hz, app, pins, guard, gate, apart, apps, have, lib, live}` | Everything the screen needs at the start. `name`: what the system calls the app, missing in one that is still called "Arcade Shelf". `guard`: 1 if this app can hold websites and times, 2 if it also has a number pad of its own and can hold the volume. `gate`: 1 if pages from other sites go through the gate, 0 if the web engine cannot do that, missing in an older app. `apart`: 1 if the visits of parents can have a memory of their own. `apps`: 2 if other apps can be on the shelf, 1 if that takes the full lock, missing in an older app and on a computer. The shelf offers only what the app can do |
 | `part {id, n}`, `got {id, v}`, `miss {id, v, why}` | A download: bytes so far, done, or failed (`net`, `gone`, `space`, `bad`) |
 | `dropped {id}`, `kept {url, text}` | Answers to `drop` and `keep` |
 | `back {id, live, why}` | A game was left. `live`: it sleeps and can go on. `why`: `crash` or `web` if it failed |
 | `pref {key, value}` | A setting was changed in the pause menu |
 | `launch {id}` | Start this game (home screen icon, command line) |
 | `backkey`, `shared {text}`, `ended`, `toast {text}` | The back key, a text shared from another app, the sleeping game was closed, a notice |
-| `tick {ms, id, now, end}` | Kid mode: so long this game was in front (`id` empty: the library), the right time, and whether the app goes away now |
+| `tick {ms, id, now, end}` | Kid mode: so long this game was in front (`id` empty: the library, `app:<package>`: another app), the right time, and whether the app goes away now. `ms` 0: another app has just come to the front, may it? |
 | `blocked {id, url, why, part, gone}`, `ask {id, url, why}` | A page did not open, and why. `part`: only a frame in it. `gone`: there is no page to go back to. "Ask a parent" was pressed |
 | `went {id, url, title}`, `stopped {n}` | This page is open now. The gate has stopped so much since the last time, `{"ad": 12, "bad": 1}` (kid mode) |
 | `checked {url, why}`, `safety {patch, dns, sdk, secure}` | Answers to `check` and `safety`. `why` is empty if nothing bad is known. Only Android has something to say about the device: its last security update, a name server that somebody has set, whether it has a screen lock |
 | `about {id, title, pic}` | The name and icon of an allowed website |
-| `hold {held, home, owner, secure, ways, sdk, tried, vol}`, `unlocked {how, ok}` | How firmly Android holds the device and who else can prove a parent, and that answer. `tried`: 1 if a parent has used the number pad here, 2 if there are no volume buttons. `vol`: the volume in percent, -1 if no app can change it |
+| `hold {held, home, owner, secure, ways, sdk, tried, vol, seen, notes, weak, users, lack}`, `unlocked {how, ok}` | How firmly Android holds the device and who else can prove a parent, and that answer. `tried`: 1 if a parent has used the number pad here, 2 if there are no volume buttons. `vol`: the volume in percent, -1 if no app can change it. For other apps: `seen`: the app may see which one is open. `notes`: it may show messages over them. `weak`: Android did not let the shelf come back. `users`: the device can have a guest. `lack`: these are on the list, but not on the device |
+| `installed {list}`, `noapp {p, gone}`, `strayed {n}` | The other apps of this device (`p` package, `n` name, `k` kind as Android counts them, `w` a browser, `s` a store). That app did not open, `gone`: it is not here. The children were in the app with this name, which is not on the list, and are back |
 | `tried`, `area` | A parent has used the way out in the trial. The app itself has asked for the PIN, so open the parents area |
 | `released {all}` | A parent has ended kid mode on the number pad. `all`: from a computer, so the PIN is gone too |
 
@@ -295,10 +311,11 @@ Phones only accept an update that is signed with the same key as the installed a
 | `node browser/test/android.mjs app.apk web` | The search, the three levels and everything that must stay closed, on an emulator |
 | `node browser/test/android.mjs app.apk parents` | Kid mode the way a family uses it, on an emulator: it restarts it, hands it over to the app and switches parts of Android off |
 | `node browser/test/android.mjs app.apk ways` | The lock, the volume and every way out, also of a page that hangs, an app that stands still, and under the full lock. On an emulator, too |
+| `node browser/test/android.mjs app.apk apps` | Other apps on the shelf, with the ordinary and the full lock, and every way out of them. It makes a small movie player and a small game for this (`test/guests`, needs Java and the Android SDK). On an emulator, too |
 | `node browser/test/desktop.mjs path/to/arcade-shelf` | The real program, with real keys and clicks |
 | `node browser/test/desktop.mjs path/to/arcade-shelf web` | The search round of the phones, on a computer |
 
-`test/sites.mjs` is the website of these tests, with every known way to leave an allowed page. `test/world.mjs` is a small web for the search rounds: a search engine, good sites, and some that the pretend services of `test/names.mjs` know as dangerous, for adults or as advertisements. It writes down every request, so a test can see what has slipped through the gate. The last steps go to the real web. A search engine that does not answer the computer itself either is no fault of the app, and the test says so. Android's web engine lists a page under its new address before it is there, so ask the page itself where it is. `android.mjs` and `desktop.mjs` take `every 1/3` as well, which starts every single game in the real app. `android.mjs app.apk often 25/40` starts the app and a game from nothing 25 times, presses the back key 50 times and goes back to the shelf 40 times, for faults that only come now and then. On GitHub both run with "Run workflow" or when a commit message contains `[every game]`; `[again]` runs only the second, longer. `[parents]` runs only the three rounds of kid mode, on Android 10 to 17, and `[web]` only the search round, on phones and computers. (The simulated phones before Android 13 have a web engine that is too old for the games. For these rounds they get a newer one from Android's own open source project.) Every picture of the shelf that these rounds take is compared with the same page painted anew without its drawings (`still` in `android.mjs`). Around them nothing may change, or the web engine does not show what the page has drawn. When something fails, the pictures and the phone's own log are among the files of the run.
+`test/sites.mjs` is the website of these tests, with every known way to leave an allowed page. `test/world.mjs` is a small web for the search rounds: a search engine, good sites, and some that the pretend services of `test/names.mjs` know as dangerous, for adults or as advertisements. It writes down every request, so a test can see what has slipped through the gate. The last steps go to the real web. A search engine that does not answer the computer itself either is no fault of the app, and the test says so. Android's web engine lists a page under its new address before it is there, so ask the page itself where it is. `android.mjs` and `desktop.mjs` take `every 1/3` as well, which starts every single game in the real app. `android.mjs app.apk often 25/40` starts the app and a game from nothing 25 times, presses the back key 50 times and goes back to the shelf 40 times, for faults that only come now and then. On GitHub both run with "Run workflow" or when a commit message contains `[every game]`; `[again]` runs only the second, longer. `[parents]` runs only the four rounds of kid mode, on Android 10 to 17, `[apps]` only the one about other apps, and `[web]` only the search round, on phones and computers. (The simulated phones before Android 13 have a web engine that is too old for the games. For these rounds they get a newer one from Android's own open source project.) Every picture of the shelf that these rounds take is compared with the same page painted anew without its drawings (`still` in `android.mjs`). Around them nothing may change, or the web engine does not show what the page has drawn. When something fails, the pictures and the phone's own log are among the files of the run.
 
 The simulated phones there have no graphics card, so a heavy 3D game can take many seconds for one picture. If it takes too long, Android cancels the back key or shows that the app "isn't responding". The workflow therefore gives them four times the patience (`ro.hw_timeout_multiplier`, Android's own setting for slow devices). Without it, the test says why something was lost and tries again. A back key that gets lost for any other reason is a fault.
 
@@ -308,7 +325,7 @@ Every pack counts as one request to the site's Pages Function (`tools/game-guard
 
 - No check knows every dangerous site or every site for adults, and none looks at the words or pictures of a page. Level 0 is the only one that shows nothing new to a child.
 - Google and Bing can show answers written by AI above what they have found. The app asks them not to, but they have no lock for it. Kiddle and DuckDuckGo do not have this problem here.
-- The gate protects what is open in this app, not other apps or browsers on the device. For those, parents can set a private DNS in Android; the page "Safety check" says how.
+- The gate protects what is open in this app, not other apps or browsers on the device, also if they are on the shelf. For those, parents can set a private DNS in Android; the page "Safety check" says how.
 - Saved games live in the app. They do not move over from a normal browser, or between devices.
 - Online games on Mac and Linux need the address `shelf://thearcadeshelf.com` in `services/arcade-relay`, published with the workflow "Deploy Arcade Relay".
 - WebKit on a Mac draws at most 60 pictures a second. Windows and Android follow the screen.

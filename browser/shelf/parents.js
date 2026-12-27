@@ -72,6 +72,8 @@ window.shelfParents = kit => {
   const out = () => kid.apps.length ? { apps: kid.apps.map(a => a.p), free: kid.apps.map(a => a.p).filter(p => free('app:' + p)), pass: PASS } : null;
   /** How many seconds the kids have for it now. -1: no end. */
   const rest = id => free(id) || left() > 1e6 ? -1 : Math.max(0, Math.round(left()));
+  /** The app that was opened last may go on playing behind the shelf, or in a small picture above it. When the time is up, it has to be quiet too. */
+  const sounds = () => { const last = lib.recent.find(id => id.startsWith('app:')); return !!last && !free(last) && beyond(); };
 
   // ---------- counting ----------
   let kept = 0, said = 0, shown = '', parent = false, at = {};
@@ -85,7 +87,7 @@ window.shelfParents = kit => {
     if (m.ms > 0 && counts && !parent && (mine ? !kid.shut : !why(t))) { const d = kid.log[day] ||= {}, id = off ? 'web' : m.id || 'shelf'; d[id] = Math.round(((d[id] || 0) + Math.min(m.ms, 60000) / 1000) * 10) / 10; }
     if (kid.today.hosts.length && kid.today.day !== day) { kid.today = { day, hosts: [] }; save(); }                  // the app must know that it is over
     const w = why(t), s = left(t);
-    if (w && (m.id ? w === 'shut' || !mine : w !== shown && kid.apps.length)) { if (off) kit.anew(m.id); send({ cmd: 'front', ...(kid.apps.some(a => !free('app:' + a.p)) ? { hush: true } : {}) }); }           // the time is up while a game or another app runs, or while one still plays music
+    if (w && (m.id ? w === 'shut' || !mine : sounds())) { if (off) kit.anew(m.id); send({ cmd: 'front', ...(sounds() ? { hush: true } : {}) }); }           // the time is up while a game or another app runs
     else if (m.id && !mine) for (const min of [1, 5]) if (s <= min * 60) { if (said !== min && said !== 1) { said = min; send({ cmd: 'tip', text: count(Math.ceil(s / 60), 'minute') + ' left' }); } break; }
     if (s > 330) said = 0;
     if (m.end || w !== shown || t - kept > 60000) { kept = t; for (const d of Object.keys(kid.log).sort().slice(0, -15)) delete kid.log[d]; save(); }
@@ -206,7 +208,7 @@ window.shelfParents = kit => {
     page('Parents', null,
       flip('Kid mode', 'Only what you allow, and leaving it needs the PIN', kid.on, on => { on ? turnOn() : turnOff(); }),
       android() ? lockFlip(hub) : null,
-      kid.on && guard ? make('div', 'now', make('p', '', today()), make('div', 'row', why() || limits ? button('go', why() === 'shut' ? 'Go on' : 'More time', () => why() === 'shut' && !under() ? give0() : moreTime()) : null, why() === 'shut' ? null : button('soft', 'Pause now', () => { kid.shut = true; save(); sheet.close(); kit.draw(); if (beyond()) send({ cmd: 'front', hush: true }); }),
+      kid.on && guard ? make('div', 'now', make('p', '', today()), make('div', 'row', why() || limits ? button('go', why() === 'shut' ? 'Go on' : 'More time', () => why() === 'shut' && !under() ? give0() : moreTime()) : null, why() === 'shut' ? null : button('soft', 'Pause now', () => { kid.shut = true; save(); sheet.close(); kit.draw(); if (sounds()) send({ cmd: 'front', hush: true }); }),
         hold && kid.stay ? button('soft', 'Leave for a moment', leave) : null)) : null,
       line('Games', `${count(kid.allow.length, 'game')} allowed`, '›', gamesPage),
       guard ? line(gate() ? 'Websites and search' : 'Websites', reach() ? `Search with ${web.engine(kid.engine, 'kiddle').n}. ${reach() > 1 ? 'Every website that passes the check' : 'You allow each new website'}` : kid.sites.length ? `Only ${kid.sites.slice(0, 2).map(s => s.n).join(', ')}${kid.sites.length > 2 ? ` and ${kid.sites.length - 2} more` : ''}` : 'None allowed', '›', () => sitesPage()) : null,
