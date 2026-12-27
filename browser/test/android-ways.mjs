@@ -9,7 +9,7 @@ import { painted } from './png.mjs';
 import { NAME, pin, PIN, press as knob, sites, type } from './sites.mjs';
 
 export default async function ways(phone) {
-  const { ID, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, step, stands, keys, touch, veiled } = phone;
+  const { ID, API, Page, adb, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, step, stands, keys, touch } = phone;
   const site = await sites(), reach = () => adb('reverse', `tcp:${site.port}`, `tcp:${site.port}`), t = tools(phone), reboot = () => t.reboot(reach);
   const { LOCK, run, when, sheet, kids, press, finger, mode, mine, home, out, saved, open, locked, unlock, again, parent, press2, gotIt, settled, homeApp, homeStays, leadHere, holding, natives, native, tapOn, exit, enter, tryOut } = t;
   const RIGHT = 'What would you like to do?', UNLOCK = 'Unlock this phone', AREA = 'Open the parents area', computer = 'am broadcast -n com.thearcadeshelf.app/.Free';
@@ -22,7 +22,7 @@ export default async function ways(phone) {
     const all = sh('dumpsys audio').split('- STREAM_MUSIC:')[1]; return [Number((all.match(/streamVolume:(\d+)/) || all.match(/\(speaker\): (\d+)/))[1]), Number(all.match(/Max: (\d+)/)[1])];
   }, volume = () => sound()[0], set = n => sh(media + '--set ' + n), MOST = sound()[1];
   /** The number pad is really on the screen: its keys have this colour, and nothing else has. 11 keys and the buttons below. */
-  const seen = name => { const file = shot(name), keys = painted(file, [41, 49, 42]) || painted(file, veiled([41, 49, 42])); assert.ok(keys > 90000, `the number pad is not to be seen (${keys})`); return keys; };
+  const seen = name => { const file = shot(name), keys = painted(file, [41, 49, 42]); assert.ok(keys > 90000, `the number pad is not to be seen (${keys})`); return keys; };
   const website = async () => { await press('document.querySelector("[data-c=site] .card")'); game = await Page.at(site.good); await game.until(`!!document.querySelector('#one')&&!!window.__shelfPlay&&document.readyState==='complete'`, 'the website', 30000); await wait(800); };
   const awake = () => game.run('__shelfPlay.state().open&&__shelfPlay.menu()');          // the number pad has opened the menu of the page, and leaves it open
   const hang = async page => { await page.run('(setTimeout(()=>{for(;;);},60),1)'); await wait(1500); };

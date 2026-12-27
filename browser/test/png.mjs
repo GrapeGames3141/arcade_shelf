@@ -32,7 +32,7 @@ function count({ width, height, rgb }, is, top = 0, but = []) {
   return { count: n, box };
 }
 /** The pixels of this colour. */
-export const find = (from, colour, near = 3) => count(pixels(from), (p, at) => colour.every((v, k) => Math.abs(p[at + k] - v) <= near));
+export const find = (from, colour, near = 3) => count(from.rgb ? from : pixels(from), (p, at) => colour.every((v, k) => Math.abs(p[at + k] - v) <= near));
 export const painted = (from, colour, near) => find(from, colour, near).count;
 /** The pixels that are not the same on two pictures. The fine edges in a photo can differ by some 60 of 255 when it is painted a second time. */
 export const differ = (one, two, top, but, near = 96) => { const b = two.rgb; return count(one, (p, at) => Math.abs(p[at] - b[at]) > near || Math.abs(p[at + 1] - b[at + 1]) > near || Math.abs(p[at + 2] - b[at + 2]) > near, top, but); };

@@ -6,6 +6,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
 import android.text.SpannableString;
 import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
@@ -47,6 +48,7 @@ import java.util.Collections;
         setBackgroundColor(c.getColor(R.color.back));
         setClickable(true);                           // nothing behind it gets a finger
         setFocusableInTouchMode(true);
+        if (Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(false);        // a white veil over all of it, as over the pages (Main.view)
         setFillViewport(true);
         box = new LinearLayout(c);
         box.setGravity(Gravity.CENTER);

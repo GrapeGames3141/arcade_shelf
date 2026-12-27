@@ -56,7 +56,8 @@ public final class Watch extends Service {
     private long beat, spent;                         // up to when, and how much of it nobody has heard yet
     private String opened = "";                       // the app that the shelf has opened last
     private long since, left = -1, used;              // when, how much time the children had for it (-1: no limit), and how much of that is gone
-    private boolean anew;                             // that app has been started from its first screen already
+    private long begun;                               // the same moment as Android writes it next to what has opened
+    private boolean own, anew;                        // since then a screen of that app itself has been in front, and it has been started from its first screen
     private long led;                                 // when the shelf was called the last time
     private int tries;                                // so often, without that it came
 
@@ -83,13 +84,15 @@ public final class Watch extends Service {
     /** The shelf opens this app now. */
     static void opening(String app, long left) {
         Watch w = running;
+        long now = System.currentTimeMillis();
         if (w == null) return;
         w.hand.post(() -> {
             w.count("");
             w.opened = app;
             w.left = left;
             w.used = 0;
-            w.anew = false;
+            w.own = w.anew = false;
+            w.begun = now;
             w.since = SystemClock.elapsedRealtime();
         });
     }
@@ -205,6 +208,7 @@ public final class Watch extends Service {
             if (e.getEventType() == UsageEvents.Event.MOVE_TO_BACKGROUND) up.remove(s);
             else if (e.getEventType() == UsageEvents.Event.MOVE_TO_FOREGROUND) {
                 if (e.getPackageName().equals(getPackageName()) && !split) up.clear();
+                if (e.getPackageName().equals(opened) && e.getTimeStamp() >= begun) own = true;
                 up.remove(s);
                 up.add(s);
             }
@@ -216,7 +220,8 @@ public final class Watch extends Service {
         long now = SystemClock.elapsedRealtime();
         if (now - led < 1500) return;
         // The app may still have a page of another one on top of it from the last time, and nobody could get past that. So it starts anew, once.
-        Intent i = anew || now - since > 4000 || opened.isEmpty() || to.isEmpty() || to.equals(opened) ? null : Apps.start(this, opened, true);
+        // Whoever has seen a screen of the app itself has left it, and lands on the shelf.
+        Intent i = own || anew || now - since > 10_000 || opened.isEmpty() || to.isEmpty() || to.equals(opened) ? null : Apps.start(this, opened, true);
         if (i != null && !split) {
             anew = true;
             led = now - 700;

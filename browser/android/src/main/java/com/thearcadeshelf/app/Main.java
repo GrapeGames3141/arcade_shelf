@@ -1045,6 +1045,7 @@ public final class Main extends Activity {
         if (fromTheWeb) s.setUserAgentString(s.getUserAgentString().replace("; wv)", ")").replace("Version/4.0 ", ""));
         w.setBackgroundColor(getColor(R.color.back));
         w.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        if (Build.VERSION.SDK_INT >= 26) w.setDefaultFocusHighlightEnabled(false);          // with a keyboard or a controller, Android would lay a white veil over the whole page
         w.setWebChromeClient(new Chrome());
         // A long press selects text and takes the finger away from the game. Allow it only in text fields.
         w.setOnLongClickListener(v -> w.getHitTestResult().getType() != WebView.HitTestResult.EDIT_TEXT_TYPE);

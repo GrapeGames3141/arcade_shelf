@@ -21,7 +21,9 @@ async function still(name) {
   await lib.until('[...document.images].every(i=>i.complete||!i.offsetParent||i.getBoundingClientRect().top>innerHeight)', 'the pictures in view'); await lib.run('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
   shot(name, await steady()); const passing = async () => await lib.run('!document.querySelector("#toast").hidden') || / Toast\}/.test(quiet(() => sh('dumpsys window windows')));
   for (let more = 2; ; more--) {                                               // a word that passes by may end between the two pictures. A fault stays
-    await until(async () => !await passing(), 'the end of a word that passes by', 12000).catch(() => {}); /* Android 12 can keep one in its list long after it has gone */ const { count, box, plain } = await compare(await steady()); if (count < 200) return;
+    await until(async () => !await passing(), 'the end of a word that passes by', 12000).catch(() => {}); /* Android 12 can keep one in its list long after it has gone */ const { count, box, plain, dark } = await compare(await steady());
+    // Without a finger on the glass, Android can take a page for a button that somebody has chosen, and lays a white veil over all of it. Its dark ground is nowhere then.
+    assert.ok(dark > 20000, `“${name}” lies under a veil: only ${dark} pixels are as dark as the shelf`); if (count < 200) return;
     if (!more) { shot(name + '-plain', plain); throw new Error(`“${name}” does not show what was drawn: ${count} pixels between ${box.slice(0, 2)} and ${box.slice(2)}`); }
   }
 }
@@ -31,7 +33,7 @@ async function compare(now) {
   const [size, wide, high, drawings] = await lib.run('[devicePixelRatio,innerWidth,innerHeight,[...document.querySelectorAll("svg")].map(e=>e.getBoundingClientRect()).filter(r=>r.width).map(r=>[r.left,r.top,r.right,r.bottom])]'); await paint('', '');
   // What the page does not fill belongs to the phone, with bars and a clock. It can be on any side, so a drawing is somewhere in a box that is bigger by that.
   const rest = [a.width - wide * size, a.height - high * size].map(v => Math.max(0, Math.round(v)));
-  return { plain, ...differ(a, b, rest[1], drawings.map(d => d.map((v, i) => v * size + (i < 2 ? -3 : 3 + rest[i % 2])))) };
+  return { plain, dark: find(a, [20, 26, 21], 12).count, ...differ(a, b, rest[1], drawings.map(d => d.map((v, i) => v * size + (i < 2 ? -3 : 3 + rest[i % 2])))) };
 }
 
 // ---------- the pages inside the app, through Chrome's own developer connection ----------
@@ -146,7 +148,7 @@ const done = () => {
 };
 if (kid) {
   const { default: round } = await import(`./android-${every}.mjs`);
-  await round({ ID, APP, API, apk, Page, adb, root, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step, stands, keys, veiled, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get nagged() { return nagged; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
+  await round({ ID, APP, API, apk, Page, adb, root, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step, stands, keys, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get nagged() { return nagged; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
 }
 start();
 if (API < 33) {          // the web engine of an old emulator image never gets updates
