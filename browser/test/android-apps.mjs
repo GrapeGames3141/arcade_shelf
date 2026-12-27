@@ -26,7 +26,16 @@ export default async function apps(phone) {
   };
   const inside = text => async () => { const n = await native(text); tap([n.x, n.y]); }, toast = () => run('(t=>t.hidden?"":t.textContent)(document.querySelector("#toast"))');
   const lead = async (app, text) => { await go(app); await wait(600); const s = await led('“' + text + '”', inside(text)); shot('back-from-' + text.replace(/\W+/g, '-')); return s; };
-  phone.recover = async () => { phone.gone(); quiet(() => sh('cmd statusbar collapse')); back(); await wait(500); if (!mine()) home(); await wait(1500); if (!mine()) start(); await unlock(); await open(); await close().catch(() => {}); if (!saved().kid.on) await press('document.querySelector("#lock")'); await wait(1500); };
+  /** Under the full lock, Android does not end this app for a computer. So it falls over, right after what it has saved was changed. */
+  const full = () => mode() === 'LOCKED', swap = async how => { phone.gone(); change(how); sh(`kill -9 $(pidof ${ID})`); await until(() => mine() && full(), 'the app again, held as before', 40000); await open(); await until(watching, 'the one who counts the time'); };
+  /** Change what is saved, with the app closed, and go on with that. */
+  const anew = async how => { if (full()) return swap(how); stop(); await wait(700); change(how); start(); await open(); await kids(true); await until(watching, 'the one who looks after them'); };
+  /** As it was after the parents had chosen both apps, without limits. */
+  const plain = s => { Object.assign(s.kid, { on: true, shut: false, stay: true, apps: [{ p: FILM, n: 'Movie Box' }, { p: GAME, n: 'Block Town' }], free: [], log: {}, more: { day: '', min: 0, until: 0 } }); Object.assign(s.kid.time, { week: 0, end: 0 }); Object.assign(s.kid.out, { apps: [FILM, GAME], free: [] }); };
+  phone.recover = async () => {
+    phone.gone(); quiet(() => sh('cmd statusbar collapse')); back(); await wait(500); if (!mine()) home(); await wait(1500); if (!mine()) start(); await unlock(); if (saved().kid.out) { for (const a of ['film', 'game']) if (!quiet(() => sh('pm path test.guest.' + a))) adb('install', `guests/${a}.apk`); return anew(plain); }
+    await open(); await close().catch(() => {}); if (!saved().kid.on) await press('document.querySelector("#lock")'); await wait(1500);
+  };
 
   const choosePin = async () => { await press('document.querySelector("#lock")'); await sheet('Parental controls'); await run(knob('Choose a PIN')); await run(pin(PIN)); await run(pin(PIN)); await sheet('Your recovery code'); await run(knob('I wrote it down')); await sheet('Parents'); };
 
@@ -87,14 +96,12 @@ export default async function apps(phone) {
       await press('document.querySelector(".stop button")'); await sheet('Enter the PIN'); await run(pin(PIN)); await sheet('More time'); await finger('15 minutes'); await when('!!' + card(FILM), 'the shelf again'); await go(FILM); await stays(() => at(FILM), 'the movie player'); await led('the home button', home); return `after ${s} s, ${told ? 'with a word about it before' : 'WITHOUT a word before'}`;
     });
 
-    /** Change what is saved, with the app closed, and go on with that. */
-    const anew = async how => { stop(); await wait(700); change(how); start(); await open(); await kids(true); await until(watching, 'the one who looks after them'); };
     await step('music that goes on behind the shelf ends with the time, and what is always allowed goes on', async () => {
-      await anew(s => { s.kid.more = { day: '', min: 0, until: 0 }; s.kid.log = { [today()]: { ['app:' + FILM]: 15 * 60 - 45 } }; });
+      await anew(s => { plain(s); s.kid.time.week = s.kid.time.end = 15; s.kid.log = { [today()]: { ['app:' + FILM]: 15 * 60 - 45 } }; });
       await go(FILM); await tapOn('Music'); await until(playing, 'the music'); await led('the home button', home); assert.ok(playing(), 'music goes on behind the shelf'); await when('/Time is up for today/.test(document.body.innerText)', 'the end', 90000); await until(() => !playing(), 'silence', 8000);
-      await parent(); await finger('Time'); await sheet('Time'); await finger('Always allowed'); await sheet('Always allowed'); await finger('Movie Box'); await until(() => saved().kid.out.free.includes(FILM), 'the choice'); await still('always-allowed'); await close(); await when('!!' + card(FILM), 'its card'); assert.equal(await run('document.querySelectorAll("#grid .card").length'), 1); await still('time-up-but-one');
+      await anew(s => { s.kid.log = { [today()]: { ['app:' + GAME]: 15 * 60 } }; }); await when('/Time is up for today/.test(document.body.innerText)', 'the end'); await parent(); await finger('Time');        // what is always allowed uses up no time, so another app has done that await sheet('Time'); await finger('Always allowed'); await sheet('Always allowed'); await finger('Movie Box'); await until(() => saved().kid.out.free.includes(FILM), 'the choice'); await still('always-allowed'); await close(); await when('!!' + card(FILM), 'its card'); assert.equal(await run('document.querySelectorAll("#grid .card").length'), 1); await still('time-up-but-one');
       await go(FILM); await tapOn('Music'); await until(playing, 'the music'); await stays(() => at(FILM), 'the movie player, which is always allowed', 20000); assert.ok(playing(), 'its music goes on'); await tapOn('Other app'); await until(mine, 'the shelf, because the time of the other app is up', 20000); await wait(1200); assert.ok(mine()); assert.ok(playing(), 'its music still goes on');
-      sh('cmd media_session dispatch pause'); await anew(s => { s.kid.time.week = s.kid.time.end = 0; s.kid.log = {}; s.kid.free = []; s.kid.out.free = []; });
+      sh('cmd media_session dispatch pause'); await anew(plain);
     });
     await step('an app that is not on the device any more', async () => {
       adb('uninstall', GAME); if (await run('!!' + card(GAME))) { await press(card(GAME), 'the card of an app that has gone'); await when('!' + card(GAME), 'the end of its card', 15000); assert.match(await toast(), /is not on this phone any more/); await still('app-has-gone'); }
@@ -103,7 +110,7 @@ export default async function apps(phone) {
     /** Every screen that Android counts as "in front". With a split display there are two. */
     const all = () => quiet(() => sh('dumpsys activity activities | grep ResumedActivity')), task = app => (quiet(() => sh('dumpsys activity activities')).match(new RegExp(`Task\\{\\w+ #(\\d+) [^}]*\\bA=\\d+:${app}`)) || [])[1];
     if (API > 32) await step('a second app beside the first one', async () => {
-      await go(FILM); const id = task('com.android.settings'); assert.ok(id, 'the settings have been open before'); const was = Date.now(); let seen = 0, last = 0; console.log('     ' + sh(`wm shell splitscreen moveToSideStage ${id} 1 2>&1`));
+      await go(FILM); const id = task('com.android.settings'); assert.ok(id, 'the settings have been open before'); const was = Date.now(); let seen = 0, last = 0; const said = sh(`wm shell splitscreen moveToSideStage ${id} 1 2>&1`); if (/commands:/.test(said)) { await led('the home button', home); return 'this phone does not split its screen'; } if (said) console.log('     ' + said.split('\n')[0]);
       for (const end = Date.now() + 9000; Date.now() < end; await wait(200)) if (/com\.android\.settings/.test(all())) { seen ||= Date.now(); last = Date.now(); } shot('beside'); assert.ok(!/com\.android\.settings/.test(all()), 'the settings are still there: ' + all()); if (!mine()) await led('the home button', home); await go(FILM); await stays(() => at(FILM), 'the movie player'); await led('the home button', home);
       return seen ? `the settings were beside it for ${last - seen} ms, ${seen - was} ms after the command` : 'nothing was ever beside it';
     });
@@ -166,8 +173,7 @@ export default async function apps(phone) {
     await go(FILM); await shut('the settings from above', () => quiet(() => sh(SETTINGS))); if (!within(FILM)) { home(); await go(FILM); } await shut('the open apps', () => sh('input keyevent APP_SWITCH')); if (!within(FILM)) await go(FILM); await shut('the notifications', () => sh('cmd statusbar expand-notifications')); if (mine()) await go(FILM); await led('“Fall over”', inside('Fall over')); return all.join(', ');
   });
   await step('the time is up under the full lock', async () => {
-    // Under the full lock, Android does not end this app for a computer. So it falls over, right after what it has saved was changed.
-    phone.gone(); change(s => { Object.assign(s.kid.time, { week: 15, end: 15 }); s.kid.more = { day: '', min: 0, until: 0 }; s.kid.log = { [today()]: { ['app:' + FILM]: 15 * 60 - 35 } }; }); sh(`kill -9 $(pidof ${ID})`); await until(() => mine() && mode() === 'LOCKED', 'the app again, held as before', 40000); await open(); await until(watching, 'the one who counts the time'); await go(FILM); const was = Date.now(); await until(mine, 'the shelf', 70000); await when('/Time is up for today/.test(document.body.innerText)&&!document.hidden', 'the end'); const s = Math.round((Date.now() - was) / 1000); await wait(1500); assert.ok(mine()); await led('the movie player, opened from somewhere else', () => quiet(() => sh(`am start -n '${FILM}/test.guest.Room$Door'`)));
+    await swap(s => { plain(s); s.kid.time.week = s.kid.time.end = 15; s.kid.log = { [today()]: { ['app:' + FILM]: 15 * 60 - 35 } }; }); await go(FILM); const was = Date.now(); await until(mine, 'the shelf', 70000); await when('/Time is up for today/.test(document.body.innerText)&&!document.hidden', 'the end'); const s = Math.round((Date.now() - was) / 1000); await wait(1500); assert.ok(mine()); await led('the movie player, opened from somewhere else', () => quiet(() => sh(`am start -n '${FILM}/test.guest.Room$Door'`)));
     await press('document.querySelector(".stop button")'); await sheet('Enter the PIN'); await run(pin(PIN)); await sheet('More time'); await finger('15 minutes'); await when('!!' + card(FILM), 'the shelf again'); return `after ${s} s`;
   });
   await step('under the full lock, an app that parents take back is closed', async () => { await go(GAME); await led('the home button', home); await parent(); await finger('Other apps'); await when('document.querySelectorAll("#sheet .picks label").length>3', 'the apps'); await finger('Block Town'); await until(() => saved().kid.out.apps.length === 1, 'one app less'); await close(); await wait(1500); await go(FILM); await shut('the game that was taken back', inside('Other app')); await led('the home button', home); });
