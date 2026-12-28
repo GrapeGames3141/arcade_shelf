@@ -24,7 +24,7 @@ export default async function apps(phone) {
   const led = async (what, act, ms = 12000) => {
     const here = mine(); await act(); const was = Date.now(); let away = 0, strange = 0;
     await until(() => { const now = front(), me = now.includes(ID + '/'); if (!me) away ||= Date.now(); if (!me && !/test\.guest\.|=null$/.test(now)) strange ||= Date.now(); return me && (!here || away || Date.now() - was > 2000); }, `the shelf after ${what}`, ms);
-    const back = Date.now(), s = strange ? back - strange : 0; await stays(mine, `the shelf after ${what}`, 1200); await when('!document.hidden', 'the shelf itself', 15000); console.log(`     ${what}: back after ${back - was} ms${s ? `, something else was there for ${s} ms` : ''}`); return s;
+    const back = Date.now(), s = strange ? back - strange : 0; await stays(() => mine() || /=null$/.test(front()), `the shelf after ${what}`, 1200); /* on the way, Android may show the empty home screen once more, for a moment */ await until(mine, `the shelf after ${what}`, 8000); await when('!document.hidden', 'the shelf itself', 15000); console.log(`     ${what}: back after ${back - was} ms${s ? `, something else was there for ${s} ms` : ''}`); return s;
   };
   /** The same for an app that opens itself once more, as many do when they start. The shelf has to have the last word. */
   const calms = async (what, act, ms = 15000) => { await act(); const was = Date.now(); let last = was; await until(() => { if (!mine()) last = Date.now(); return Date.now() - last > 3500; }, `the shelf, and nothing else, after ${what}`, ms); await when('!document.hidden', 'the shelf itself', 15000); console.log(`     ${what}: the shelf stays after ${last - was} ms`); };
