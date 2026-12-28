@@ -263,6 +263,7 @@ public final class Main extends Activity {
         else if (i.getAction().equals(Watch.BACK)) {                    // from another app that is not on the list of the parents
             String from = i.getStringExtra("from");
             if (from != null) Guard.weak(this, false);                  // Android lets the shelf come to the front, so this lock holds
+            ui.postDelayed(sure, 1500);
             if (kid && from != null && !from.isEmpty()) later("strayed", "n", Apps.name(this, from));
         }
         else if (i.getAction().equals("play") && i.getStringExtra("id") != null) later("launch", "id", i.getStringExtra("id"));
@@ -271,6 +272,9 @@ public final class Main extends Activity {
             later("shared", "text", i.getStringExtra(Intent.EXTRA_TEXT));
         }
     }
+
+    /** The shelf has come over the list of open apps, but Android can still show that one and give it every tap. Then the home screen ends it. */
+    private final Runnable sure = () -> { if (active && Watch.on() && !hasWindowFocus() && exit == null && Guard.isHome(this)) Guard.go(this, Guard.homes().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); };
 
     /** Back from the settings: the web engine may be there now. */
     @Override protected void onRestart() {
@@ -964,9 +968,9 @@ public final class Main extends Activity {
      * Android 11 refuses a home screen over a pinned app only after it has opened it, if that one does not run yet. The home button
      * then ends at the old home screen of the device. And after an update, the one of this app does not run. So it opens once before
      * the pin, and leads back here. For the same reason it opens before children may go to other apps: only the home screen that has
-     * run last may call the shelf back (Watch.shelf).
+     * started last may call the shelf back (Watch.shelf). So it starts anew if the other one has done so since.
      */
-    private boolean homeFirst() { return led = !led && Home.running == 0 && Guard.isHome(this) && Guard.go(this, Guard.homes().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
+    private boolean homeFirst() { return led = !led && (Home.running == 0 || Home.old) && Guard.isHome(this) && Guard.go(this, Guard.homes().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
 
     /** A place outside of this app: the home screen, or a page of Android's settings. */
     private void page(String name) {
@@ -993,6 +997,7 @@ public final class Main extends Activity {
     private void out() {
         let();
         gone = SystemClock.uptimeMillis();
+        Home.old = true;
         if (!Guard.go(this, Guard.launcher(this))) moveTaskToBack(true);
     }
 

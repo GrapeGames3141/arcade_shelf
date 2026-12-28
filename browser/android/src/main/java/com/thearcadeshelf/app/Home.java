@@ -15,6 +15,7 @@ import android.os.SystemClock;
 public final class Home extends Activity {
     static final String ACTION = "home";
     static int running;                                   // how many of it, so 1 or 0
+    static boolean old;                                   // since this one started, the device's own home screen has been opened (Main.homeFirst)
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable look = this::look, lead = this::lead;
     private int tries;
@@ -23,6 +24,7 @@ public final class Home extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         running++;
+        old = false;
     }
 
     @Override protected void onDestroy() {
@@ -65,7 +67,7 @@ public final class Home extends Activity {
         // Should that ever not be enough, the shelf has to come: it can end its own lock.
         if (there || !Guard.locked(this)) held = 0;
         else { Guard.loose(this); if (held == 0) held = now; there = now - held > 5000; }
-        if (there) Guard.go(this, shelf); else Guard.go(this, Guard.launcher(this), shelf);
+        if (there) Guard.go(this, shelf); else { old = true; Guard.go(this, Guard.launcher(this), shelf); }
         again();
     }
 }

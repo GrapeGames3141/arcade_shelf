@@ -37,6 +37,8 @@ import java.util.Set;
 public final class Watch extends Service {
     /** What the shelf is opened with when it comes back over another app. */
     static final String BACK = "back";
+    /** The list of open apps, as Android shows it if this app is the home screen. */
+    private static final String LIST = "RecentsActivity";
     private static final int EVERY = 400, LOCKED = 1000, ASLEEP = 3000, TICK = 15_000, NOTE = 1;
     private static volatile Watch running;
 
@@ -60,6 +62,8 @@ public final class Watch extends Service {
     private boolean own, anew;                        // since then a screen of that app itself has been in front, and it has been started from its first screen
     private long led;                                 // when the shelf was called the last time
     private int tries;                                // so often, without that it came
+    private boolean due;                              // the shelf wants to be in front, because the time is up, and is not there yet
+    private long list, quiet;                         // since when the list of open apps is there, and since when Android names nothing that is in front
 
     static boolean on() { return running != null; }
 
@@ -77,8 +81,14 @@ public final class Watch extends Service {
         alarm(c, false);
     }
 
-    /** The shelf is in front and looks after the volume itself, or it is not. */
-    static void front(boolean on) { Watch w = running; if (w != null) w.sound.listen(!on); }
+    /** The shelf is in front and looks after the volume itself, or it is not. An app can jump in front again right after that, and then its time starts anew. */
+    static void front(boolean on) {
+        Watch w = running;
+        if (w == null) return;
+        w.sound.listen(!on);
+        if (on) w.hand.post(() -> { w.count(""); w.there(); });
+    }
+    private void there() { due = false; list = quiet = 0; }
     static void loud(JSONObject kid) { Watch w = running; if (w != null) w.sound.rule(kid); }
 
     /** The shelf opens this app now. */
@@ -94,11 +104,12 @@ public final class Watch extends Service {
             w.own = w.anew = false;
             w.begun = now;
             w.since = SystemClock.elapsedRealtime();
+            w.there();
         });
     }
 
     /** The shelf wants to be in front, because the time is up. */
-    static void back() { Watch w = running; if (w != null) w.hand.post(() -> { if (!Main.front()) w.lead(""); }); }
+    static void back() { Watch w = running; if (w != null) w.hand.post(() -> { if (!Main.front()) { w.due = true; w.lead(""); } }); }
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -170,25 +181,30 @@ public final class Watch extends Service {
             same = 0;
             count("");
             tries = 0;
+            there();
             return;
         }
-        if (!awake || locked) { count(""); return; }
+        if (!awake || locked) { count(""); quiet = 0; return; }
         String bad = null, is = "";
         if (seen) {
             read(split);
             for (String s : up) {
                 int cut = s.indexOf('/');
                 String a = s.substring(0, cut);
-                if (s.endsWith("DreamActivity")) { count(""); return; }                  // Android's screen saver
+                if (s.endsWith("DreamActivity")) { count(""); quiet = 0; return; }       // Android's screen saver
+                if (s.endsWith(LIST)) continue;
                 if (!Apps.may(this, a, s.substring(cut + 1))) bad = a; else if (Apps.allowed(this, a)) is = a;
             }
             if (is.isEmpty() && !up.isEmpty()) is = app;             // a question of Android in front of it
+            if (!up.isEmpty()) quiet = 0; else if (quiet == 0) quiet = now;
+            // The list of open apps. While it still opens, the shelf would end up under it. And Android does not always say that it is in front, or that it still is.
+            if (bad == null && (list != 0 && now - list > 900 || quiet != 0 && now - quiet > 8000)) { count(""); lead(""); return; }
         } else if (Guard.owner(this)) is = opened;                   // Android itself keeps everything else out
         else bad = "";                                               // nobody can look after the children any more
         count(is);
         if (bad != null) stray(bad, split);
         // The shelf counts the time and calls the children back. Should it not, because it hangs, this does.
-        else if (!is.isEmpty() && left >= 0 && used > left + 30_000 && !Apps.free(this, is)) lead("");
+        else if (due || !is.isEmpty() && left >= 0 && used > left + 30_000 && !Apps.free(this, is)) lead("");
     }
 
     /** What has opened and closed since the last look. */
@@ -209,6 +225,7 @@ public final class Watch extends Service {
             else if (e.getEventType() == UsageEvents.Event.MOVE_TO_FOREGROUND) {
                 if (e.getPackageName().equals(getPackageName()) && !split) up.clear();
                 if (e.getPackageName().equals(opened) && e.getTimeStamp() >= begun) own = true;
+                if (s.endsWith(LIST) && list == 0) list = SystemClock.elapsedRealtime();
                 up.remove(s);
                 up.add(s);
             }
