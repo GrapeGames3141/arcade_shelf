@@ -114,7 +114,7 @@ window.shelfParents = kit => {
     up = waiting = typing = null; clearInterval(timer);
     if (trying) { trying = null; send({ cmd: 'try', on: false }); } if (tasting) { tasting = false; send({ cmd: 'level' }); }
   }
-  sheet.addEventListener('close', () => { over(); redraw = null; parent = false; });
+  sheet.addEventListener('close', () => { const was = parent; over(); redraw = null; parent = false; if (was) kit.draw(); });           // what a parent has just allowed is there at once
   function page(title, back, ...parts) {
     over(); up = back; const b = back && button('back', '‹', back); if (b) b.setAttribute('aria-label', 'Back');
     show(make('div', 'in', make('h2', 'top', b, title), ...parts));

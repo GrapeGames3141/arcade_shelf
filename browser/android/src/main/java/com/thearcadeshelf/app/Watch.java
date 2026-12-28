@@ -1,5 +1,6 @@
 package com.thearcadeshelf.app;
 
+import android.annotation.SuppressLint;
 import android.app.AlarmManager;
 import android.app.KeyguardManager;
 import android.app.Notification;
@@ -12,6 +13,7 @@ import android.app.usage.UsageStatsManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.Handler;
@@ -39,6 +41,7 @@ public final class Watch extends Service {
     static final String BACK = "back";
     /** The list of open apps, as Android shows it if this app is the home screen. */
     private static final String LIST = "RecentsActivity";
+    private static final boolean HINT = Build.VERSION.SDK_INT >= 31 && Build.VERSION.SDK_INT <= 33;
     private static final int EVERY = 400, LOCKED = 1000, ASLEEP = 3000, TICK = 15_000, NOTE = 1;
     private static volatile Watch running;
 
@@ -64,6 +67,12 @@ public final class Watch extends Service {
     private int tries;                                // so often, without that it came
     private boolean due;                              // the shelf wants to be in front, because the time is up, and is not there yet
     private long list, quiet;                         // since when the list of open apps is there, and since when Android names nothing that is in front
+    /** Android 12 and 13 do not name the list of open apps. But they tell everybody that somebody has asked for it. */
+    private final BroadcastReceiver asked = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            if ("recentapps".equals(i.getStringExtra("reason"))) hand.post(() -> { if (list == 0 && !Main.front()) list = SystemClock.elapsedRealtime(); });
+        }
+    };
 
     static boolean on() { return running != null; }
 
@@ -123,6 +132,12 @@ public final class Watch extends Service {
         thread = new HandlerThread("other apps");
         thread.start();
         hand = new Handler(thread.getLooper());
+        if (HINT) listen();
+    }
+
+    @SuppressLint("UnspecifiedRegisterReceiverFlag") private void listen() {
+        IntentFilter f = new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(asked, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(asked, f);
     }
 
     @Override public int onStartCommand(Intent i, int flags, int id) {
@@ -149,6 +164,7 @@ public final class Watch extends Service {
 
     @Override public void onDestroy() {
         if (running == this) running = null;
+        if (HINT) unregisterReceiver(asked);
         sound.listen(false);
         thread.quit();
         super.onDestroy();
