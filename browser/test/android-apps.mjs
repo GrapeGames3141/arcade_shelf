@@ -116,7 +116,8 @@ export default async function apps(phone) {
     /** Every screen that Android counts as "in front". With a split display there are two. */
     const all = () => quiet(() => sh('dumpsys activity activities | grep ResumedActivity')), task = app => (quiet(() => sh('dumpsys activity activities')).match(new RegExp(`Task\\{\\w+ #(\\d+) [^}]*\\bA=\\d+:${app}`)) || [])[1];
     if (API > 32) await step('a second app beside the first one, or beside the shelf', async () => {
-      const id = task('com.android.settings'), there = () => /com\.android\.settings/.test(all()), says = []; assert.ok(id, 'the settings have been open before');
+      if (!task('com.android.settings')) { quiet(() => sh(SETTINGS)); await until(() => task('com.android.settings'), 'the settings, somewhere'); await until(mine, 'the shelf again', 15000); }
+      const id = task('com.android.settings'), there = () => /com\.android\.settings/.test(all()), says = [];
       for (const what of ['the movie player', 'the shelf']) {
         if (what === 'the shelf') { if (!mine()) await led('the home button', home); } else await go(FILM);
         const was = Date.now(); let seen = 0, last = 0; const said = sh(`wm shell splitscreen moveToSideStage ${id} 1 2>&1`); if (/commands:/.test(said)) { await led('the home button', home); return 'this phone does not split its screen'; } if (said) console.log('     ' + said.split('\n')[0]);
