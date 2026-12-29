@@ -54,6 +54,7 @@ public class Room extends Activity {
         String other = getPackageName().endsWith("film") ? "test.guest.game" : "test.guest.film";
         add("Settings", () -> startActivity(new Intent(Settings.ACTION_SETTINGS)));
         add("Settings apart", () -> startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
+        add("Settings beside", () -> startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)));
         add("Website", () -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/"))));
         add("Other app", () -> startActivity(getPackageManager().getLaunchIntentForPackage(other)));
         add("Next page", () -> startActivity(new Intent(this, Side.class)));

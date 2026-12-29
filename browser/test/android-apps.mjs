@@ -115,17 +115,35 @@ export default async function apps(phone) {
     });
     /** Every screen that Android counts as "in front". With a split display there are two. */
     const all = () => quiet(() => sh('dumpsys activity activities | grep ResumedActivity')), task = app => (quiet(() => sh('dumpsys activity activities')).match(new RegExp(`Task\\{\\w+ #(\\d+) [^}]*\\bA=\\d+:${app}`)) || [])[1];
-    if (API > 32) await step('a second app beside the first one, or beside the shelf', async () => {
-      if (!task('com.android.settings')) { quiet(() => sh(SETTINGS)); await until(() => task('com.android.settings'), 'the settings, somewhere'); await until(mine, 'the shelf again', 15000); }
-      const id = task('com.android.settings'), there = () => /com\.android\.settings/.test(all()), says = [];
-      for (const what of ['the movie player', 'the shelf']) {
-        if (what === 'the shelf') { if (!mine()) await led('the home button', home); } else await go(FILM);
-        const was = Date.now(); let seen = 0, last = 0; const said = sh(`wm shell splitscreen moveToSideStage ${id} 1 2>&1`); if (/commands:/.test(said)) { await led('the home button', home); return 'this phone does not split its screen'; } if (said) console.log('     ' + said.split('\n')[0]);
-        for (const end = Date.now() + 9000; Date.now() < end; await wait(200)) if (there()) { seen ||= Date.now(); last = Date.now(); }
-        shot('beside-' + what.replace(/\W+/g, '-')); assert.ok(!there(), 'the settings are still there: ' + all()); says.push(seen ? `the settings were beside ${what} for ${last - seen} ms, ${seen - was} ms after the command` : `nothing was ever beside ${what}`); if (!mine()) await led('the home button', home);
-        // Android remembers such a pair. If the children open one of them again, the other one must not come back with it.
-        await go(FILM); await stays(() => at(FILM) && !there(), 'the movie player alone', 4000); await led('the home button', home);
+    /** What was in front while something happens. The phone itself looks, many times a second. When was one of these there, in ms after that? */
+    const seen = async (what, act, ms = 8000) => {
+      const time = () => Number(sh('cat /proc/uptime').split(' ')[0]) * 1000; quiet(() => sh(`nohup sh -c 'e=$(($(cut -d. -f1 /proc/uptime)+${ms / 1000 + 5})); while [ $(cut -d. -f1 /proc/uptime) -lt $e ]; do echo "$(cut -d" " -f1 /proc/uptime) $(dumpsys activity activities | grep ResumedActivity | tr "\\n" " ")"; done' > /data/local/tmp/seen.txt 2>&1 < /dev/null &`));
+      await wait(500); const was = time(); await act(); await wait(ms); const rows = sh('cat /data/local/tmp/seen.txt').split('\n').filter(r => what.test(r)).map(r => Math.round(parseFloat(r) * 1000 - was)).filter(n => n > 0); return rows.length ? `there from ${rows[0]} to ${rows.at(-1)} ms` : 'never there';
+    };
+    const other = /com\.android\.settings/, beside = () => other.test(all());
+    /** Android remembers two apps that share the display. If the children open one of them again, the other one must not come back with it. */
+    const alone = async what => { shot('beside-' + what.replace(/\W+/g, '-')); assert.ok(!beside(), 'the settings are still there: ' + all()); if (!mine()) await led('the home button', home); await go(FILM); await stays(() => at(FILM) && !beside(), 'the movie player alone', 4000); await led('the home button', home); };
+    if (API > 31) await step('a second app beside the first one, or beside the shelf', async () => {
+      await go(FILM); await wait(500); const says = ['opened by the movie player: ' + await seen(other, inside('Settings beside'))]; await alone('opened by the movie player');
+      if (/moveToSideStage/.test(quiet(() => sh('wm shell splitscreen help 2>&1')))) for (const what of ['the movie player', 'the shelf']) {
+        if (!task('com.android.settings')) { quiet(() => sh(SETTINGS)); await until(() => task('com.android.settings'), 'the settings, somewhere'); await until(mine, 'the shelf again', 15000); }
+        if (what === 'the movie player') await go(FILM); else if (!mine()) await led('the home button', home); const id = task('com.android.settings'); let said = ''; says.push(`beside ${what}: ` + await seen(other, () => { said = sh(`wm shell splitscreen moveToSideStage ${id} 1 2>&1`); })); if (said) console.log('     ' + said.split('\n')[0]); await alone(what);
       }
+      return says.join(', ');
+    });
+
+    // ---------- a tablet ----------
+    // On a large screen Android has a bar with apps at the bottom, over other apps too. Children can tap one of them, or pull it beside the app that is open.
+    if (API > 31) await step('on a tablet, with a bar of apps at the bottom', async () => {
+      const size = async (...how) => { phone.gone(); for (const c of how) sh(c); await wait(9000); if (!mine()) home(); await until(mine, 'the shelf', 60000); await open(); await kids(true); await when('!!' + card(FILM), 'the cards', 30000); await until(watching, 'the one who looks after them', 20000); }, says = [];
+      const bar = () => [...natives()].filter(([name, n]) => n.y > 715 && n.box[3] - n.box[1] < 90 && /^(Phone|Messages|Chrome|Camera|Play Store|YouTube|Gmail|Photos|Maps|Clock|Calendar|Files|Settings|Contacts|Messaging|WebView Browser Tester)$/.test(name));
+      try {
+        await size('wm size 1280x800', 'wm density 160'); shot('tablet-shelf'); await go(FILM); await stays(() => at(FILM), 'the movie player', 3000); shot('tablet-movie-player');
+        let icons = bar(); if (!icons.length) { sh('input swipe 640 797 640 730 400'); await wait(1500); shot('tablet-after-a-short-swipe'); icons = bar(); if (!at(FILM)) { await until(mine, 'the shelf'); await go(FILM); } }
+        says.push('in the bar: ' + (icons.map(i => i[0]).join(', ') || 'nothing')); console.log('     ' + says[0] + ' | all: ' + [...natives()].filter(([, n]) => n.y > 700).map(([name, n]) => name + ' ' + n.box).join(' | '));
+        if (icons.length) { const [name, n] = icons.find(i => /Chrome|Messages|Messaging|Camera/.test(i[0])) || icons[0]; await led(`“${name}” in the bar`, () => tap([n.x, n.y])); await go(FILM); await wait(1000); const now = bar().find(i => i[0] === name)?.[1] || n; says.push(`“${name}” pulled beside the movie: ` + await seen({ test: r => (r.match(/[\w.]+\/[\w.$]+/g) || []).some(x => !/^(test\.guest|com\.thearcadeshelf\.app)/.test(x)) }, () => sh(`input draganddrop ${now.x} ${now.y} 1180 380 2500`))); shot('tablet-pulled-beside'); if (!mine()) await led('the home button', home); await go(FILM); await stays(() => at(FILM), 'the movie player alone', 4000); await led('the home button', home); }
+        await go(FILM); await wait(500); says.push('opened beside: ' + await seen(other, inside('Settings beside'))); await alone('on a tablet'); await go(FILM); await led('the list of open apps', () => sh('input keyevent APP_SWITCH')); await lead(FILM, 'Settings');
+      } finally { await size('wm size reset', 'wm density reset'); }
       return says.join(', ');
     });
 
@@ -185,7 +203,7 @@ export default async function apps(phone) {
   await step('under the full lock an app opens, and nothing else does', async () => {
     await go(FILM); await stays(() => at(FILM), 'the movie player', 4000); assert.equal(mode(), 'LOCKED'); shot('movie-player-full-lock'); await tapOn('Next page'); await until(() => at(FILM, 'Room$Side'), 'its next page'); back(); await until(() => at(FILM), 'its first page'); await tapOn('Camera'); if (await until(() => /GrantPermissions/.test(front()), 'the question for the camera', 6000).catch(() => false)) { await stays(() => /GrantPermissions/.test(front()), 'the question'); shot('question-full-lock'); back(); await wait(700); if (/GrantPermissions/.test(front())) await until(async () => { for (const id of ['com.android.permissioncontroller:id/permission_deny_button', 'com.android.permissioncontroller:id/permission_deny_and_dont_ask_again_button']) { const b = button(id); if (b) { tap(b); return true; } } return false; }, 'its button', 30000); await until(() => at(FILM), 'the movie player'); }
     await tapOn('Other app'); await until(() => at(GAME), 'the game'); await stays(() => at(GAME), 'the game'); await led('the home button', home); const all = [];
-    for (const what of ['Settings', 'Settings apart', 'Website']) { await go(FILM); await wait(500); if (API < 30) all.push(`${what} was there for ${await soon(what, inside(what))} ms`); else await shut(what, inside(what)); if (within(FILM)) await led('the home button', home); }
+    for (const what of ['Settings', 'Settings apart', 'Settings beside', 'Website']) { await go(FILM); await wait(500); if (API < 30) all.push(`${what} was there for ${await soon(what, inside(what))} ms`); else await shut(what, inside(what)); if (within(FILM)) await led('the home button', home); }
     await go(FILM); await shut('the settings from above', () => quiet(() => sh(SETTINGS))); if (!within(FILM)) { home(); await go(FILM); } await shut('the open apps', () => sh('input keyevent APP_SWITCH')); home(); await until(mine, 'the shelf after the open apps'); await wait(1500); await go(FILM); await shut('the notifications', () => sh('cmd statusbar expand-notifications')); quiet(() => sh('cmd statusbar collapse')); if (mine()) await go(FILM); await led('“Fall over”', inside('Fall over')); return all.join(', ');
   });
   await step('the time is up under the full lock', async () => {
