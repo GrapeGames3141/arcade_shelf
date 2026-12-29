@@ -148,7 +148,7 @@ const done = () => {
 };
 if (kid) {
   const { default: round } = await import(`./android-${every}.mjs`);
-  await round({ ID, APP, API, apk, Page, adb, root, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step, stands, keys, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get nagged() { return nagged; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
+  await round({ ID, APP, API, apk, Page, adb, root, sh, quiet, wait, until, shot, still, start, stop, back, state, button, tap, front, calm, step, evidence, stands, keys, touch: press, gone: () => { pid = ''; corner = {}; }, set recover(f) { recover = f; }, get nagged() { return nagged; }, get lib() { return lib; }, set lib(p) { lib = p; } }); done();
 }
 start();
 if (API < 33) {          // the web engine of an old emulator image never gets updates

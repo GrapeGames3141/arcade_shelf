@@ -118,10 +118,16 @@ export default async function apps(phone) {
     });
     /** Every screen that Android counts as "in front". With a split display there are two. */
     const all = () => quiet(() => sh('dumpsys activity activities | grep ResumedActivity')), task = app => (quiet(() => sh('dumpsys activity activities')).match(new RegExp(`Task\\{\\w+ #(\\d+) [^}]*\\bA=\\d+:${app}`)) || [])[1];
-    /** What was in front while something happens. The phone itself looks, many times a second. When was one of these there, in ms after that? */
+    /** What was in front while something happens. The phone itself looks, many times a second. Which of these was there, and when, in ms after that? The log of a phone where one stays too long is worth a look. */
     const seen = async (what, act, ms = 8000) => {
       const time = () => Number(sh('cat /proc/uptime').split(' ')[0]) * 1000; quiet(() => sh(`nohup sh -c 'e=$(($(cut -d. -f1 /proc/uptime)+${ms / 1000 + 5})); while [ $(cut -d. -f1 /proc/uptime) -lt $e ]; do echo "$(cut -d" " -f1 /proc/uptime) $(dumpsys activity activities | grep ResumedActivity | tr "\\n" " ")"; done' > /data/local/tmp/seen.txt 2>&1 < /dev/null &`));
-      await wait(500); const was = time(); await act(); await wait(ms); const rows = sh('cat /data/local/tmp/seen.txt').split('\n').filter(r => what.test(r)).map(r => Math.round(parseFloat(r) * 1000 - was)).filter(n => n > 0); return rows.length ? `there from ${rows[0]} to ${rows.at(-1)} ms` : 'never there';
+      await wait(500); const was = time(); await act(); const end = Math.round(time() - was), rows = []; await wait(ms);
+      for (const r of sh('cat /data/local/tmp/seen.txt').split('\n')) {
+        const t = Math.round(parseFloat(r) * 1000 - was), who = [...new Set((r.match(/[\w.]+\/[\w.$]+/g) || []).filter(x => what.test(x)).map(x => x.split('/')[0].split('.').at(-1)))].join('+'), last = rows.at(-1);
+        if (t > 0 && who) { if (last && last.who === who && t - last.to < 600) last.to = t; else rows.push({ who, from: t, to: t }); }
+      }
+      if (rows.some(r => r.to - Math.max(r.from, end) > 2000)) phone.evidence('LONG-' + end);
+      return (rows.map(r => `${r.who} from ${r.from} to ${r.to} ms`).join(' and ') || 'never there') + ` (${end} ms for that itself)`;
     };
     const other = /com\.android\.settings/, beside = () => other.test(all());
     /** Android remembers two apps that share the display. If the children open one of them again, the other one must not come back with it, or the shelf has to separate them at once. */
@@ -151,11 +157,11 @@ export default async function apps(phone) {
       const show = async () => { for (let i = 0; ; i++) { await film(); if (up) sh(up); let all = natives(); const done = all.get('Done'); if (done) { shot('tablet-hint'); tap([done.x, done.y]); await wait(700); all = natives(); } const icons = bar(all); if (icons.length || i === 3) return icons; } };
       const strange = { test: r => (r.match(/[\w.]+\/[\w.$]+/g) || []).some(x => !/^(test\.guest|com\.thearcadeshelf\.app)/.test(x)) };
       /** One app out of the bar. Then the shelf is back, or Android has taken the finger for something else, and the movie player is still there alone. */
-      const out = async (name, what, how) => { await film(); says.push(`“${name}” ${what}: ` + await seen(strange, () => sh(up + how), 5000)); shot('tablet-' + what.split(' ')[0]); await clear(); if (at(FILM) && !strange.test(all())) return; const why = `the shelf after “${name}” was ${what}`; await until(mine, why); await stays(mine, why); };
+      const out = async (name, what, how) => { await film(); says.push(`“${name}” ${what}: ` + await seen(strange, () => sh(up + how), 5000)); shot('tablet-' + what.split(' ')[0]); await clear(); if (at(FILM) && !strange.test(all())) return; const why = `the shelf after “${name}” was ${what}`; await until(mine, why); await stays(mine, why); await when('innerWidth>1200', 'the shelf over the whole screen', 6000); await still('tablet-after-' + what.split(' ')[0]); };
       try {
         await size('wm size 1280x800', 'wm density 160'); await until(() => !bar(natives()).length, 'the shelf without the bar of apps', 15000); shot('tablet-shelf');
         const icons = await show(); shot('tablet-bar'); says.push('in the bar: ' + (icons.map(i => i[0]).join(', ') || 'nothing')); const [name, { x, y } = {}] = icons.find(i => /Chrome|Messages|Messaging|Camera/.test(i[0])) || icons[0] || [];
-        if (name) { await out(name, 'tapped', `input tap ${x} ${y}`); await out(name, 'pulled beside the movie', `input draganddrop ${x} ${y} 1180 380 2500`); }
+        if (name) { await out(name, 'tapped', `input tap ${x} ${y}`); for (const [where, to] of [['to the right of the movie', 1180], ['to its left', 100], ['to the right again', 1180]]) await out(name, 'pulled ' + where, `input draganddrop ${x} ${y} ${to} 380 2500`); }
         await film(); says.push('opened beside: ' + await seen(other, inside('Settings beside')) + await alone('on a tablet')); await go(FILM); await led('the list of open apps', () => sh('input keyevent APP_SWITCH')); await lead(FILM, 'Settings');
       } finally { await size('wm size reset', 'wm density reset'); }
       return says.join(', ');
