@@ -29,6 +29,7 @@ Pet store and vet game for children from about four, touch first. The unicorn is
 - Lids: eyes at the side of the head look angry unless the lid leans the other way (`K.eyes.out` in `Critter.update`). Look at every mood of a new animal from the front.
 - Fur: eye sockets step back behind the rim, or hair grows into the eyes. `dens` and `fur` belong together; too thin and the shells become dots.
 - Slow tablets: `quality` lowers resolution and shells by itself. Models for the table (`lod 1`) are worked out in the background while the visitor walks in.
+- WebGL 1 (old tablets) refuses smaller copies of a picture whose sides are not 2, 4, 8 …: it turns black. `texture` stretches it. Run a part with `OLD=1` after touching the renderer.
 - Emblem of the vet: heart or paw, never a red cross (protected sign).
 
 ## Tests

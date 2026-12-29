@@ -692,7 +692,9 @@ class Mesh{
   twin(a){const m=Object.create(Mesh.prototype);m.a={...this.a,...a};m.n=this.n;m.t=this.t;m.z=this.z;m.i=this.i;for(const k in a)if(!(a[k][0]instanceof WebGLBuffer))a[k][0]=buffer(a[k][0]);if(GL2)m.v=gl.createVertexArray();else if(VAOX)m.v=VAOX.createVertexArrayOES();if(m.v){m.vao(m.v);m.set()}m.vao(null);return m}
   free(own=ATTR){for(const k of own)if(this.a[k])gl.deleteBuffer(this.a[k][0]);if(this.v){if(GL2)gl.deleteVertexArray(this.v);else if(VAOX)VAOX.deleteVertexArrayOES(this.v)}}
 }
-function texture(src,o={}){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);if(src.data)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,src.w,src.h,0,gl.RGBA,gl.UNSIGNED_BYTE,src.data);else{gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,o.flip!==false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)}
+// WebGL 1, on old tablets, makes smaller copies only of pictures with sides of 2, 4, 8 … So a sign is stretched to such a size there. On the model it looks the same
+function texture(src,o={}){if(!GL2&&!src.data&&o.mip!==false){const s=src,[w,h]=[s.width,s.height].map(v=>2**Math.ceil(Math.log2(v)));if(w!==s.width||h!==s.height)src=canvas(w,h,x=>x.drawImage(s,0,0,w,h))}
+  const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);if(src.data)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,src.w,src.h,0,gl.RGBA,gl.UNSIGNED_BYTE,src.data);else{gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,o.flip!==false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)}
   const w=o.clamp?gl.CLAMP_TO_EDGE:gl.REPEAT;gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,w);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,w);if(o.mip!==false){gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(ANISO)gl.texParameterf(gl.TEXTURE_2D,ANISO.TEXTURE_MAX_ANISOTROPY_EXT,4)}else gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,o.near?gl.NEAREST:gl.LINEAR);if(o.near)gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);return t}
 function target(w,h,depth=true){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
   const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);if(depth){const r=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,r);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,r)}gl.bindFramebuffer(gl.FRAMEBUFFER,null);return{t,f,w,h}}
@@ -1276,7 +1278,8 @@ function* leap(a,p,o={}){const f=[a.x,a.y,a.z],T=o.t||.42,h=o.h??.30;if(hypot(p[
 // ---- everybody who is here
 const LIVE=[],BALLS=[];let UNI=null;const everyone=()=>[UNI,...LIVE.map(p=>p.a),...GUESTS.flatMap(g=>[g.a,g.pet])].filter(a=>a&&!a.gone);
 const NAMES='Biscuit Pepper Waffle Pickle Button Noodle Clover Peanut Truffle Sprout Pebble Maple Hazel Poppy Olive Ziggy Bubbles Tofu Cocoa Nugget Marble Pumpkin Socks Dumpling Willow Acorn Sunny Cookie Pretzel Bean Teddy Muffin Jellybean Toffee Fern Moss Star Juniper Honey Pip Dot Banjo Kiwi Mango Popcorn Skipper'.split(' ');
-const newName=()=>{const l=NAMES.filter(n=>!S.pets.some(p=>p.n===n));return any(l.length?l:NAMES)};
+// nobody is called like a resident, like somebody who is here now, or like one of the last sixteen friends
+const newName=()=>{const near=[...S.pets.map(p=>p.n),...S.album.slice(-16).map(e=>e[3]),...GUESTS.map(g=>g.d&&g.d.n)],l=NAMES.filter(n=>!near.includes(n));return any(l.length?l:NAMES)};
 const LIKES=['bowls','tramp','slide','tunnel','piano','swing','tub','sofa'];
 function addPet(d,a){const p={d,a,job:null,busy:null};LIVE.push(p);a.pet=p;if(!S.pets.includes(d))S.pets.push(d);save();return p}
 const nameOf=p=>p.d.n;
