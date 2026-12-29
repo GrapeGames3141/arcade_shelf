@@ -1,6 +1,6 @@
 # The Unicorn Is In (`unicorn-is-in`)
 
-Pet store and vet game for children from about four, touch first. The unicorn is the vet: "her horn does whatever your finger does." One self-contained file: hand-written WebGL (2, or 1 on old tablets), and every model, coat, picture, sound and tune is made in code. No external files, no real money, no timer, no way to lose. A line at the top says in words what to do now, and a hand shows it to children who cannot read yet. Edit `unicorn-is-in.html` directly. Sections are headed `// ------ what it is`. Not to be confused with `unicornmeadow`, a different game.
+Pet store and vet game for children from about four, touch first. The unicorn is the vet: "her horn does whatever your finger does." One self-contained file: hand-written WebGL (2, or 1 on old tablets), and every model, coat, picture, noise and tune is made in code, only the voices are a small recording (`tools/voices.py`). No external files, no real money, no timer, no way to lose. A line at the top says in words what to do now, and a hand shows it to children who cannot read yet. Edit `unicorn-is-in.html` directly. Sections are headed `// ------ what it is`. Not to be confused with `unicornmeadow`, a different game.
 
 ## How it plays
 - An empty house on a small floating island. First the player puts down table, counter and basket and picks a wall, then taps the big yellow button "Open the store" (`onward`, which flips the door sign with `openDay`). Until the first animal has come there is nothing else to spend coins on.
@@ -17,6 +17,13 @@ The first version was played like this: decorate until the coins are gone, and n
 - `howTo` explains the game in four pictures, once at the start (`S.told`) and from the settings.
 - A day that was left in the middle (`S.on`) begins again, or the egg of day 5 would be lost. A family whose wish can no longer come true picks another pet or goes home.
 - `tools/play.mjs lost` plays like somebody who only shops. Run it after every change to money, buttons or steps.
+
+## Sound: cute, never frightening
+The first voices were buzzing tones, low, trembling and in a big echo. Players found them terrifying. So:
+- Voices are calls and small words, spoken by an open speech model (Kokoro) and pitched up. `tools/voices.py` writes the recording (`<script id="talk">`) and its table (`WORDS`). A new animal needs its lines there: `happy`, `hi`, `sad`.
+- `voice(a, mood, idle)` lets them speak one after the other, never all at once. `idle` is for what animals do by themselves: softly, and only when it is quiet.
+- No sawtooth waves, nothing below about 130 Hz, no tone that goes on and on, no echo, and no bells for the melody (a slow music box sounds haunted). Noises use `pk`, `dg` and `inKey`, which stay in the key of the tune.
+- Nobody could listen while this was made. All sounds were rendered with an `OfflineAudioContext`, and two CLAP models (`laion/clap-htsat-unfused`, `laion/larger_clap_general`) compared them with pairs such as "the voice of a cute little cartoon creature" and "the voice of a scary monster". On that scale of 100 the voices went from 62 to 75 (the lowest from 50 to 69), noises from 73 to 82, water, dryer and magic from 17 to 68, music from 76 to 82. What children and parents say counts more.
 
 ## Map of the file
 | part | what |
