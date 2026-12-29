@@ -67,6 +67,7 @@ public final class Watch extends Service {
     private int tries;                                // so often, without that it came
     private boolean due;                              // the shelf wants to be in front, because the time is up, and is not there yet
     private boolean two;                              // two apps share the display
+    private long pair;                                // since when
     private long wish, alone;                         // the children have tapped an app, and Android has opened it together with another one: when. And since when the shelf is in front again. Then it opens that app once more
     private boolean twice;                            // it has done so
     private long list, quiet;                         // since when the list of open apps is there, and since when Android names nothing that is in front
@@ -100,7 +101,7 @@ public final class Watch extends Service {
         w.sound.listen(!on);
         if (on) w.hand.post(() -> { w.count(""); w.there(); });
     }
-    private void there() { due = two = false; list = quiet = 0; }
+    private void there() { due = two = false; pair = list = quiet = 0; }
     static void loud(JSONObject kid) { Watch w = running; if (w != null) w.sound.rule(kid); }
 
     /** The shelf opens this app now. */
@@ -220,6 +221,7 @@ public final class Watch extends Service {
                 last = a;
                 if (!Apps.may(this, a, s.substring(cut + 1))) bad = a; else if (Apps.allowed(this, a)) is = a;
             }
+            if (!two) pair = 0; else if (pair == 0) pair = now;
             if (is.isEmpty() && !up.isEmpty()) is = app;             // a question of Android in front of it
             if (!up.isEmpty()) quiet = 0; else if (quiet == 0) quiet = now;
             // The list of open apps. While it still opens, the shelf would end up under it. And Android does not always say that it is in front, or that it still is.
@@ -285,12 +287,16 @@ public final class Watch extends Service {
     private void lead(String from) {
         long now = SystemClock.elapsedRealtime();
         if (now - led < 1500) return;
+        // The children have tapped one app, and Android has opened the two that shared the display before.
+        boolean both = two && !opened.isEmpty() && now - since < 10_000 && (!own || pair - since < 4000);
+        // Android still opens them. Should the home screen come right into that, Android does not notice that they are gone, and opens both again with every tap.
+        if (two && now - pair < (both ? 1500 : 700)) return;
         led = now;
         if (Guard.broken(this)) { ui.post(() -> stop(this)); return; }
         if (++tries == 4) Guard.weak(this, true);                    // Android has not let the shelf come to the front, so parents have to hear that this lock does not hold here
         // Android remembers two apps that share the display, and would open both of them again as soon as the children open one. Behind the home screen it lets go of them.
         if (two) {
-            if (!own && !twice && !opened.isEmpty() && now - since < 10_000) { twice = true; wish = now; from = ""; }
+            if (both && !twice) { twice = true; wish = now; from = ""; }
             Home.apart = from;
             try { startActivity(Guard.homes().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); return; } catch (RuntimeException e) { Home.apart = null; }
         }

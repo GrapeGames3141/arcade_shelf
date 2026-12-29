@@ -28,8 +28,10 @@ export default async function apps(phone) {
     await until(() => { const now = front(), me = now.includes(ID + '/'); if (!me) away ||= Date.now(); if (!me && !/test\.guest\.|=null$/.test(now)) strange ||= Date.now(); return me && (!here || away || Date.now() - was > 2000); }, `the shelf after ${what}`, ms);
     const back = Date.now(), s = strange ? back - strange : 0; await stays(() => mine() || /=null$/.test(front()), `the shelf after ${what}`, 1200); /* on the way, Android may show the empty home screen once more, for a moment */ await until(mine, `the shelf after ${what}`, 8000); await when('!document.hidden', 'the shelf itself', 15000); console.log(`     ${what}: back after ${back - was} ms${s ? `, something else was there for ${s} ms` : ''}`); return s;
   };
+  /** What is in front in the end, whatever comes before. Returns how long that took. */
+  const holds = async (test, what, ms, most) => { const was = Date.now(); let last = was; await until(() => { if (!test()) last = Date.now(); return Date.now() - last > ms; }, what, most); return last - was; };
   /** The same for an app that opens itself once more, as many do when they start. The shelf has to have the last word. */
-  const calms = async (what, act, ms = 15000) => { await act(); const was = Date.now(); let last = was; await until(() => { if (!mine()) last = Date.now(); return Date.now() - last > 3500; }, `the shelf, and nothing else, after ${what}`, ms); await when('!document.hidden', 'the shelf itself', 15000); console.log(`     ${what}: the shelf stays after ${last - was} ms`); return last - was; };
+  const calms = async (what, act, ms = 15000) => { await act(); const n = await holds(mine, `the shelf, and nothing else, after ${what}`, 3500, ms); await when('!document.hidden', 'the shelf itself', 15000); console.log(`     ${what}: the shelf stays after ${n} ms`); return n; };
   const inside = text => async () => { const n = await native(text); tap([n.x, n.y]); };
   // A browser that starts for the first time is one of those.
   const lead = async (app, text) => { await go(app); await wait(600); const s = await (text === 'Website' ? calms : led)('“' + text + '”', inside(text)); shot('back-from-' + text.replace(/\W+/g, '-')); return s; };
@@ -122,13 +124,15 @@ export default async function apps(phone) {
       await wait(500); const was = time(); await act(); await wait(ms); const rows = sh('cat /data/local/tmp/seen.txt').split('\n').filter(r => what.test(r)).map(r => Math.round(parseFloat(r) * 1000 - was)).filter(n => n > 0); return rows.length ? `there from ${rows[0]} to ${rows.at(-1)} ms` : 'never there';
     };
     const other = /com\.android\.settings/, beside = () => other.test(all());
-    /** Android remembers two apps that share the display. If the children open one of them again, the other one must not come back with it. */
-    const alone = async what => { shot('beside-' + what.replace(/\W+/g, '-')); assert.ok(!beside(), 'the settings are still there: ' + all()); if (!mine()) await led('the home button', home); await go(FILM); await stays(() => at(FILM) && !beside(), 'the movie player alone', 4000); await led('the home button', home); };
+    /** Android remembers two apps that share the display. If the children open one of them again, the other one must not come back with it, or the shelf has to separate them at once. */
+    const alone = async what => { shot('beside-' + what.replace(/\W+/g, '-')); assert.ok(!beside(), 'the settings are still there: ' + all()); if (!mine()) await led('the home button', home); const s = await seen(other, () => go(FILM), 6000); await holds(() => at(FILM) && !beside(), 'the movie player alone', 2000, 20000); await led('the home button', home); return ', and with the next tap ' + s; };
     if (API > 31) await step('a second app beside the first one, or beside the shelf', async () => {
-      await go(FILM); await wait(500); const says = ['opened by the movie player: ' + await seen(other, inside('Settings beside'))]; await alone('opened by the movie player');
+      await go(FILM); await wait(500); const says = ['opened by the movie player: ' + await seen(other, inside('Settings beside')) + await alone('opened by the movie player')];
+      // The home button while Android still opens both. Android then may not notice that they are gone.
+      for (const s of ['0', '.4', '.8']) { await go(FILM); await wait(500); const { x, y } = await native('Settings beside'); await calms(`the home button ${s} s after that`, () => sh(`input tap ${x} ${y}; sleep ${s}; input keyevent HOME`)); says.push(`home button ${s} s after that` + await alone('home button ' + s)); }
       if (/moveToSideStage/.test(quiet(() => sh('wm shell splitscreen help 2>&1')))) for (const what of ['the movie player', 'the shelf']) {
         if (!task('com.android.settings')) { quiet(() => sh(SETTINGS)); await until(() => task('com.android.settings'), 'the settings, somewhere'); await until(mine, 'the shelf again', 15000); }
-        if (what === 'the movie player') await go(FILM); else if (!mine()) await led('the home button', home); const id = task('com.android.settings'); let said = ''; says.push(`beside ${what}: ` + await seen(other, () => { said = sh(`wm shell splitscreen moveToSideStage ${id} 1 2>&1`); })); if (said) console.log('     ' + said.split('\n')[0]); await alone(what);
+        if (what === 'the movie player') await go(FILM); else if (!mine()) await led('the home button', home); const id = task('com.android.settings'); let said = ''; says.push(`beside ${what}: ` + await seen(other, () => { said = sh(`wm shell splitscreen moveToSideStage ${id} 1 2>&1`); })); if (said) console.log('     ' + said.split('\n')[0]); says[says.length - 1] += await alone(what);
       }
       return says.join(', ');
     });
@@ -152,7 +156,7 @@ export default async function apps(phone) {
         await size('wm size 1280x800', 'wm density 160'); await until(() => !bar(natives()).length, 'the shelf without the bar of apps', 15000); shot('tablet-shelf');
         const icons = await show(); shot('tablet-bar'); says.push('in the bar: ' + (icons.map(i => i[0]).join(', ') || 'nothing')); const [name, { x, y } = {}] = icons.find(i => /Chrome|Messages|Messaging|Camera/.test(i[0])) || icons[0] || [];
         if (name) { await out(name, 'tapped', `input tap ${x} ${y}`); await out(name, 'pulled beside the movie', `input draganddrop ${x} ${y} 1180 380 2500`); }
-        await film(); says.push('opened beside: ' + await seen(other, inside('Settings beside'))); await alone('on a tablet'); await go(FILM); await led('the list of open apps', () => sh('input keyevent APP_SWITCH')); await lead(FILM, 'Settings');
+        await film(); says.push('opened beside: ' + await seen(other, inside('Settings beside')) + await alone('on a tablet')); await go(FILM); await led('the list of open apps', () => sh('input keyevent APP_SWITCH')); await lead(FILM, 'Settings');
       } finally { await size('wm size reset', 'wm density reset'); }
       return says.join(', ');
     });
