@@ -141,6 +141,7 @@ public final class Main extends Activity {
     private Game game;
     private boolean ready, alive, active, stay, picking, choosing, declined, led, noted, bare; // bare: the shelf hides the bar at the bottom. choosing: Android asks which home screen to use. led: homeFirst. noted: Android was asked for notifications
     private volatile boolean kid;
+    private int covered;                              // so often, another screen has come in front of this one
     private final Gate gate = new Gate();             // every connection of a page from another site leads through it
     private int through;                              // the door that the web engine uses for it now. 0: none
     private long beat;                                // up to when the time of the children is counted
@@ -302,6 +303,7 @@ public final class Main extends Activity {
         super.onPause();
         tick(true);
         active = watched = front = false;
+        covered++;
         ui.removeCallbacks(pulse);
         released();
         if (!proving) shut();
@@ -360,7 +362,7 @@ public final class Main extends Activity {
             go.setText((int) buttons[i]);
             go.setAllCaps(false);
             Runnable then = (Runnable) buttons[i + 1];
-            go.setOnClickListener(v -> { let(); then.run(); });          // once more: right after a start it was too early
+            go.setOnClickListener(v -> let(then));                       // once more: right after a start it was too early
             box.addView(go, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         let();
@@ -946,10 +948,11 @@ public final class Main extends Activity {
     private void home(boolean on) {
         Guard.offerHome(this, on);
         if (!on || Guard.isHome(this)) { stay(); held(); return; }
-        let();
-        choosing = true;                              // the answer is looked up in onResume
-        // To the question somebody can say "Don't ask again", and then Android says no by itself. The list in its settings always opens.
-        try { startActivityForResult(Build.VERSION.SDK_INT >= 29 && !declined ? getSystemService(RoleManager.class).createRequestRoleIntent(RoleManager.ROLE_HOME) : new Intent(Settings.ACTION_HOME_SETTINGS), HOME); } catch (RuntimeException e) { choosing = false; Guard.offerHome(this, false); held(); }
+        let(() -> {
+            choosing = true;                          // the answer is looked up in onResume
+            // To the question somebody can say "Don't ask again", and then Android says no by itself. The list in its settings always opens.
+            try { startActivityForResult(Build.VERSION.SDK_INT >= 29 && !declined ? getSystemService(RoleManager.class).createRequestRoleIntent(RoleManager.ROLE_HOME) : new Intent(Settings.ACTION_HOME_SETTINGS), HOME); } catch (RuntimeException e) { choosing = false; Guard.offerHome(this, false); held(); }
+        });
     }
 
     private final Runnable decided = this::decided;
@@ -977,8 +980,11 @@ public final class Main extends Activity {
     /** A place outside of this app: the home screen, or a page of Android's settings. */
     private void page(String name) {
         if (name.equals("leave")) { out(); return; }
-        let();
         gone = SystemClock.uptimeMillis();
+        let(() -> visit(name));
+    }
+
+    private void visit(String name) {
         Uri me = Uri.parse("package:" + getPackageName());
         switch (name) {
             case "parents": Guard.go(this, new Intent("android.settings.SUPERVISION_SETTINGS"), new Intent(Settings.ACTION_SETTINGS)); break;
@@ -997,10 +1003,9 @@ public final class Main extends Activity {
 
     /** A parent wants to use the device for a moment. The home button, or a tap on the icon of this app, leads back and holds it again. */
     private void out() {
-        let();
         gone = SystemClock.uptimeMillis();
         Home.old = true;
-        if (!Guard.go(this, Guard.launcher(this))) moveTaskToBack(true);
+        let(() -> { if (!Guard.go(this, Guard.launcher(this))) moveTaskToBack(true); });
     }
 
     private void get(String id, String v, long size) {
@@ -1522,6 +1527,24 @@ public final class Main extends Activity {
     /** Only until this app is in front again. */
     private void unpin() { if (locked()) try { stopLockTask(); Guard.loose(this); } catch (RuntimeException ignored) { /* then it was held by somebody else */ } }
     private void let() { Watch.stop(this); unpin(); rebar(); }
+
+    /**
+     * Lets the device go and opens another screen. Since Android 12 it is let go of a moment after this app has asked for it, and until
+     * then Android refuses every other screen, without a word. So if none has come in front of the shelf, it tries once more.
+     */
+    private void let(Runnable then) {
+        let();
+        boolean soon = locked();
+        int was = covered;
+        then.run();
+        if (soon) again(then, was, 5);
+    }
+    private void again(Runnable then, int was, int more) {
+        ui.postDelayed(() -> {
+            if (covered != was || isDestroyed()) return;
+            if (!locked()) then.run(); else if (more > 1) again(then, was, more - 1);
+        }, 200);
+    }
 
     private boolean locked() { return Guard.locked(this); }
 

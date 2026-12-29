@@ -139,20 +139,19 @@ export default async function apps(phone) {
       const bar = all => [...all].filter(([name, n]) => n.y > 715 && n.box[3] - n.box[1] < 90 && /^(Phone|Messages|Chrome|Camera|Play Store|YouTube|Gmail|Photos|Maps|Clock|Calendar|Files|Settings|Contacts|Messaging|WebView Browser Tester)$/.test(name));
       /** A menu or a hint of the bar has the keys as long as it is open. A tap beside it closes it, where neither the shelf nor the movie player has a button. */
       const clear = async () => { for (let i = 0; i < 6 && !mine() && !within('test.guest.film'); i++) { if (/Taskbar|[Ll]auncher/.test(front())) tap([900, 100]); await wait(900); } };
-      const film = async () => { await clear(); if (!at(FILM)) { await until(mine, 'the shelf'); await go(FILM); } await wait(1500); if (!at(FILM)) { await clear(); await until(mine, 'the shelf'); await go(FILM); } await stays(() => at(FILM), 'the movie player', 1500); };
+      /** The movie player, and nothing else. A finger that came too late for the bar may have opened a game on the shelf, so the home button first. */
+      const film = async () => { for (let i = 0; i < 3; i++) { await clear(); if (!at(FILM)) { await until(mine, 'the shelf'); home(); await wait(1500); await until(mine, 'the shelf'); await go(FILM); } await wait(1500); if (at(FILM)) break; } await stays(() => at(FILM), 'the movie player', 1500); };
       /** The bar over the movie player. Android 15 and newer show it only after a short swipe, and the first time with a hint. */
-      const show = async () => { for (let i = 0; ; i++) { await film(); if (API > 34) { sh('input swipe 640 798 640 735 350'); await wait(400); } let all = natives(); const done = all.get('Done'); if (done) { shot('tablet-hint'); tap([done.x, done.y]); await wait(700); all = natives(); } const icons = bar(all); if (icons.length || i === 3) return icons; } };
+      const up = API > 34 ? 'input swipe 640 798 640 735 350; sleep 0.6; ' : '';
+      const show = async () => { for (let i = 0; ; i++) { await film(); if (up) sh(up); let all = natives(); const done = all.get('Done'); if (done) { shot('tablet-hint'); tap([done.x, done.y]); await wait(700); all = natives(); } const icons = bar(all); if (icons.length || i === 3) return icons; } };
       const strange = { test: r => (r.match(/[\w.]+\/[\w.$]+/g) || []).some(x => !/^(test\.guest|com\.thearcadeshelf\.app)/.test(x)) };
+      /** One app out of the bar. Then the shelf is back, or Android has taken the finger for something else, and the movie player is still there alone. */
+      const out = async (name, what, how) => { await film(); says.push(`“${name}” ${what}: ` + await seen(strange, () => sh(up + how), 5000)); shot('tablet-' + what.split(' ')[0]); await clear(); if (at(FILM) && !strange.test(all())) return; const why = `the shelf after “${name}” was ${what}`; await until(mine, why); await stays(mine, why); };
       try {
         await size('wm size 1280x800', 'wm density 160'); await until(() => !bar(natives()).length, 'the shelf without the bar of apps', 15000); shot('tablet-shelf');
-        let icons = await show(); shot('tablet-bar'); says.push('in the bar: ' + (icons.map(i => i[0]).join(', ') || 'nothing')); const one = icons.find(i => /Chrome|Messages|Messaging|Camera/.test(i[0])) || icons[0];
-        if (one) {
-          says.push(`“${one[0]}” tapped: ` + await seen(strange, () => tap([one[1].x, one[1].y]), 5000)); shot('tablet-tapped'); await clear(); await until(mine, 'the shelf after a tap on the bar'); await stays(mine, 'the shelf after a tap on the bar');
-          icons = await show(); const two = icons.find(i => i[0] === one[0]); if (two) { says.push(`“${two[0]}” pulled beside the movie: ` + await seen(strange, () => sh(`input draganddrop ${two[1].x} ${two[1].y} 1180 380 2500`), 6000)); shot('tablet-pulled-beside'); await clear();
-            // Or Android has taken it for something else, and the movie player is still there alone.
-            if (!at(FILM) || strange.test(all())) { await until(mine, 'the shelf after an app was pulled'); await stays(mine, 'the shelf after an app was pulled'); await go(FILM); } await stays(() => at(FILM), 'the movie player alone', 4000); await led('the home button', home); }
-        }
-        if (!mine()) await led('the home button', home); await go(FILM); await wait(500); says.push('opened beside: ' + await seen(other, inside('Settings beside'))); await alone('on a tablet'); await go(FILM); await led('the list of open apps', () => sh('input keyevent APP_SWITCH')); await lead(FILM, 'Settings');
+        const icons = await show(); shot('tablet-bar'); says.push('in the bar: ' + (icons.map(i => i[0]).join(', ') || 'nothing')); const [name, { x, y } = {}] = icons.find(i => /Chrome|Messages|Messaging|Camera/.test(i[0])) || icons[0] || [];
+        if (name) { await out(name, 'tapped', `input tap ${x} ${y}`); await out(name, 'pulled beside the movie', `input draganddrop ${x} ${y} 1180 380 2500`); }
+        await film(); says.push('opened beside: ' + await seen(other, inside('Settings beside'))); await alone('on a tablet'); await go(FILM); await led('the list of open apps', () => sh('input keyevent APP_SWITCH')); await lead(FILM, 'Settings');
       } finally { await size('wm size reset', 'wm density reset'); }
       return says.join(', ');
     });
