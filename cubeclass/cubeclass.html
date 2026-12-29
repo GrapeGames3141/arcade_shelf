@@ -1,0 +1,1136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cube Class</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#191d32;--cream:#fffdf6;--blue:#416ffa;--sun:#ffdc48;--grey:#555c72;--stroke:2.5px solid var(--ink);color:var(--ink);font:600 16px/1.4 "Segoe UI",system-ui,sans-serif}
+body{margin:0;background-color:#fcf8ea;background-image:linear-gradient(#79729112 1px,transparent 1px),linear-gradient(90deg,#79729112 1px,transparent 1px);background-size:32px 32px;min-height:100svh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:9px;border:none;background:none;padding:0;font-weight:700;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .12s,box-shadow .12s,background-color .15s}
+button:disabled{cursor:default;opacity:.43}
+button:focus-visible,a:focus-visible,canvas:focus-visible,input:focus-visible{outline:3px solid #2863ec;outline-offset:4px}
+button:not(:disabled):active{transform:translateY(2px)}
+[hidden]{display:none!important}
+.icon{height:1.28em;width:1.28em;fill:none;stroke:currentColor;stroke-width:2.25;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.plain{min-height:38px;border-radius:8px}
+.plain:hover:enabled,.plain[aria-pressed=true]{color:#2a57da}
+.circle,.action,.key,.panel,dialog{background:var(--cream);border:var(--stroke);box-shadow:3px 4px 0 var(--ink)}
+.circle{width:44px;height:44px;border-radius:50%;box-shadow:1px 2px 0 var(--ink);background:#fffefa}
+.circle .icon{width:22px;height:22px}
+.circle:enabled:hover{background:#edf1ff}
+header{background:var(--cream);border-bottom:var(--stroke)}
+.bar,nav,h1,.viewtools,.score,.score>span,.row,.history,.actions,.tabs,.palette,.sequence,.flow{display:flex;align-items:center}
+.bar{max-width:1320px;padding:0 clamp(24px,5vw,74px);margin:auto;height:88px;justify-content:space-between}
+h1,h2,h3,.big,.score b,.key,.tabs button,.action{font-family:"Segoe UI Black","Arial Black",system-ui,sans-serif;font-weight:900}
+h1{font-size:clamp(32px,3.1vw,43px);line-height:1;margin:0;letter-spacing:-.055em;gap:.2em;white-space:nowrap}
+.logo{width:1.24em;margin-right:.1em;transform:rotate(-9deg)}
+h1 span{position:relative}
+h1 span svg{position:absolute;width:102%;height:12px;bottom:-9px;left:0}
+nav{gap:16px}#help{font-size:17px;margin-right:16px}#help .icon{width:23px;height:23px}
+main{width:min(1130px,92%);margin:auto;display:grid;grid-template-columns:1.27fr 1fr;align-items:center;gap:clamp(20px,5vw,80px);min-height:calc(100svh - 91px);padding:36px 0 50px}
+.board{text-align:center;min-width:0;user-select:none}
+.score{border:2px solid var(--ink);border-radius:30px;background:var(--cream);padding:10px 24px;width:fit-content;gap:22px;margin:auto;box-shadow:2px 3px 0 var(--ink);font-size:16px}
+.score i,.sep{height:21px;width:2px;background:var(--ink);opacity:.24}
+.score>span{gap:6px;line-height:1.25}
+.score b{font-variant-numeric:tabular-nums;letter-spacing:.01em;font-size:20px}
+.score .icon{margin-right:3px;width:22px;height:22px}
+#stage{position:relative;width:100%;height:clamp(354px,min(58svh,42vw),530px);margin:14px auto 4px}
+#cube,.doodles{position:absolute;width:100%;height:100%;inset:0}
+#cube{touch-action:none;cursor:grab;border-radius:24px}
+#cube:active{cursor:grabbing}
+.viewtools{justify-content:center;gap:19px;color:#4c526a}
+.viewtools .sep{height:17px}
+#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:4px;max-width:100%;width:max-content;padding:7px 17px;border-radius:22px;background:var(--ink);color:white;pointer-events:none}
+.panel{border:3px solid var(--ink);box-shadow:6px 7px 0 var(--ink);border-radius:25px;overflow:hidden;min-width:0;background:#fffef9}
+.tabs{height:75px;border-bottom:var(--stroke)}
+.tabs button{height:100%;flex:1;font-size:21px;gap:11px;letter-spacing:-.025em}
+.tabs button+button{border-left:var(--stroke)}
+.tabs button[aria-pressed=true]{background:#dfe8ff}
+.tabs button:enabled:hover{background:#edf1ff}
+.sheet{padding:32px 32px 23px}
+.actions{gap:16px}
+.action{border-radius:14px;font-size:18px;letter-spacing:-.02em;min-height:56px;padding:10px 15px;line-height:1.15}
+.actions>.action{flex:1}
+.action:enabled:hover,.key:enabled:hover{transform:translate(-1px,-2px);box-shadow:4px 6px 0 var(--ink);filter:brightness(1.035)}
+.action:enabled:active,.circle:enabled:active,.key:enabled:active{box-shadow:1px 1px 0 var(--ink);transform:translate(2px,3px)}
+.action.blue{background:var(--blue);color:#fff}
+.action.yellow{background:var(--sun)}
+.line{height:2px;background:repeating-linear-gradient(90deg,#23263f40 0 7px,transparent 7px 13px);margin:29px 0 22px}
+.row{justify-content:space-between;gap:10px}
+h2,h3,p{margin:0}
+h2{font-size:24px;letter-spacing:-.04em;line-height:1.22}
+.minor{color:var(--grey);font-size:15px;gap:6px}
+#keys{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:13px 10px;margin:16px 0 0}
+.key{border-radius:11px;font-size:22px;line-height:1.1;box-shadow:2px 3px 0 var(--ink);height:54px;position:relative;background:var(--c)}
+.key small{position:absolute;top:1px;right:7px;font-size:.92em}
+.history{justify-content:space-between;gap:10px;font-size:17px}
+.history .icon{width:22px;height:22px}
+.history button:disabled{opacity:.52}
+.history button:last-child{margin-left:auto}
+.history button+button{margin-left:14px}
+#play .line:nth-last-child(2){margin-bottom:15px}
+dialog{padding:0;box-shadow:5px 6px 0 var(--ink);border-radius:24px;width:min(540px,94vw);max-height:92svh}
+dialog::backdrop{background:#1c203966;backdrop-filter:blur(4px)}
+#content{padding:24px 28px 28px}
+#heading{font-size:28px}
+#close{height:36px;width:36px;box-shadow:none}
+#content p{margin:13px 0;line-height:1.55;color:#434960}
+#content h3{margin-top:18px}
+#content .action,#coach .action{font-size:16px;min-height:49px}
+#content .actions{margin-top:20px}
+#content a{color:#2b56c9}
+#content .note{font-size:14px}
+#content .error,.error{color:#ab2132}
+#content .helpkeys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.helpkeys span{display:flex;align-items:center;gap:7px}
+.helpkeys b,.sequence span{display:inline-flex;justify-content:center;align-items:center;width:34px;height:34px;background:#ecf0fb;border:2px solid var(--ink);border-radius:8px;font-weight:900}
+.swatch{border-radius:50%;display:inline-block;width:16px;height:16px;vertical-align:-2px;margin:0 4px 0 2px;border:1.7px solid var(--ink)}
+#coach{padding:22px 27px 27px}
+.kicker{text-transform:uppercase;color:#435376;font-size:13px;letter-spacing:.08em;font-weight:800}
+#coach h2{margin:4px 0 10px}#coach p{color:#414962;font-size:15px}
+#coach .guide{background:#ffefad;border:2px solid var(--ink);display:flex;align-items:center;gap:14px;border-radius:15px;padding:13px 15px;margin:17px 0 12px;line-height:1.3}
+.guide strong{font-size:17px}
+.guide .big{font-size:28px;min-width:52px;height:52px;display:grid;place-items:center;border:var(--stroke);border-radius:12px}
+.guide small{display:block;margin-top:2px;font-size:14px}
+#coach .actions{margin:17px 0 8px;gap:10px}
+#coach .actions>button{padding:8px 12px}
+#coach .actions>button:first-child{flex:none}
+#coach .actions>button:last-child{max-width:110px}
+.sequence{flex-wrap:wrap;gap:5px;margin:10px 0 17px}
+.sequence span{width:29px;height:30px;font-size:15px;background:white;border:1px solid #c6c9d2}
+.sequence .done{color:#606980;background:#edeef1}
+.sequence .pending{color:white;background:var(--blue);border-color:var(--ink)}
+.progress{background:#e4e7ee;border-radius:30px;height:7px;overflow:hidden;margin-bottom:12px}
+.progress div{height:100%;background:var(--blue)}
+#coach .congrats{text-align:center;padding:20px 0}
+#coach .congrats .big{font-size:36px;letter-spacing:-.05em}
+#coach .congrats .action{margin-top:26px}
+
+dialog.editor{width:min(660px,95vw)}
+.palette{flex-wrap:wrap;gap:9px;margin:13px 0}
+.chip{border:2px solid var(--ink);border-radius:10px;width:50px;height:42px;font-weight:900}
+.chip.selected{outline:3px solid var(--blue);outline-offset:2px}
+.net{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:15px}
+.face{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;background:var(--ink);border:3px solid var(--ink);border-radius:11px}
+.cell{border-radius:6px;aspect-ratio:1;width:100%;font-weight:900}
+.blank{background:#ebe9df;color:#7f8192}
+.faceLabel{font-size:13px;margin-bottom:4px;display:block}
+@media(max-width:1050px){
+main{grid-template-columns:1.1fr 1fr;gap:22px}.sheet{padding:24px 20px 18px}.action{padding:9px;font-size:16px}#keys{gap:11px 7px}.key{height:46px}.history{font-size:15px}
+}
+@media(max-width:820px){
+.bar{height:66px;padding:0 16px}h1{font-size:28px}nav{gap:10px}.circle{height:36px;width:36px}#help{font-size:0;margin-right:1px;gap:0}
+main{display:flex;flex-direction:column;justify-content:center;width:min(94%,480px);gap:17px;padding:18px 0 28px;min-height:auto}
+.board,.panel{width:100%}#stage{height:clamp(205px,34svh,335px);margin:4px auto 0;width:min(100%,44svh)}
+.score{padding:6px 17px;font-size:14px;gap:14px}.score b{font-size:16px}.score .icon{width:18px;height:18px}
+.viewtools{font-size:14px}.plain{min-height:31px}.tabs{height:49px}.tabs button{font-size:17px}
+.sheet,#coach{padding:17px 16px 12px}.line{margin:17px 0 9px}#keys{margin-top:10px;gap:10px 7px}.key{height:42px;font-size:19px}.key small{right:3px}
+h2{font-size:20px}.action{min-height:44px;font-size:15px;gap:6px}.actions{gap:10px}#play .line:nth-last-child(2){margin-bottom:8px}
+#content{padding:15px}.panel{border-radius:19px;box-shadow:4px 5px var(--ink)}.net{gap:7px}.faceLabel{font-size:11px}.chip{width:35px;height:36px}
+}
+@media(max-width:380px){h1{font-size:23px}.sheet,#coach{padding:14px 11px}.action,#coach .action{font-size:14px;padding:6px}.history button+button{margin-left:3px}.actions{gap:6px}.key{font-size:17px}.net{grid-template-columns:1fr 1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.guide{width:100%;text-align:left}
+.guide .icon{margin-left:auto}
+.guide:hover{box-shadow:2px 3px var(--ink)}
+.cell{display:grid;place-items:center}
+.cell:hover:enabled{outline:2px solid #2346ac;outline-offset:-3px}
+.chip.tooMany{outline:3px solid #d7202a;outline-offset:1px}
+.chip.selected{box-shadow:0 0 0 5px white,0 0 0 7px #345be9}
+#assumptions{color:#2e53c7}
+@media(max-width:820px){
+  .teaching .score,.teaching .tabs{display:none}
+  .teaching main{gap:10px;padding-top:6px}
+  .teaching #stage{height:clamp(155px,29svh,290px);width:min(100%,36svh)}
+  .teaching .board{position:relative}
+  .teaching #coach{padding:11px 16px 16px}
+  #coach .guide{margin:10px 0;padding:9px;gap:10px}
+  #coach p{font-size:14px}
+  #coach .sequence{margin:8px 0}
+  #coach .progress{margin:6px 0;height:5px}
+  #coach .actions{margin:9px 0 0;gap:7px}
+  #coach .actions>button{padding:6px 10px;font-size:14px;min-height:43px}
+  #coach .actions>button:last-child{max-width:86px}
+  .guide .big{min-width:44px;height:44px;font-size:22px}
+  .guide strong{font-size:16px}
+  .guide small{font-size:13px}
+  #coach h2{margin:2px 0 6px}
+  .sequence span{width:25px;height:25px;font-size:13px}
+  #assumptions{min-height:23px;font-size:13px}
+}
+@media(max-height:760px) and (max-width:820px){
+  .teaching header{display:none}
+  .teaching #stage{height:26svh}
+  #stage{height:29svh}
+}
+dialog.editor{width:min(650px,96vw);max-height:96svh}
+.editor #content{padding:17px 23px 21px}
+#mode{flex:none;color:#3152cb;text-decoration:underline;text-underline-offset:3px}
+#paintCube{display:block;touch-action:none;width:100%;height:clamp(255px,42svh,375px);cursor:crosshair}
+#paintCube:active{cursor:grabbing}
+#orient{text-align:center;font-size:14px;font-weight:700;margin:8px auto;color:#3c4763}
+#facePicker{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;margin:7px 0 10px}
+.facePick{height:38px;border:1.7px solid #b4b6c4;background:white;border-radius:9px;font-size:14px;gap:4px}
+.facePick[aria-pressed=true]{background:#dfe8ff;border:2px solid var(--ink);box-shadow:1px 2px var(--ink)}
+.facePick .swatch{margin:0;height:13px;width:13px}
+.editor .palette{justify-content:center;gap:14px;margin:15px auto 10px}
+.editor .chip{flex:1;max-width:68px}
+#paintTip,#paintHelp{color:#53586c}
+#paintTip{font-size:13px;text-align:center}
+.editor #content .actions{margin-top:4px}
+.editor #content .action{min-height:45px}
+.editor .net{margin-top:6px}
+#message{font-size:14px}
+@media(max-width:560px){
+ .editor #content{padding:13px 12px 17px}
+ .editor .palette{gap:9px}
+ .editor .chip{width:0;min-width:0}
+ #facePicker{gap:3px}
+ .facePick{font-size:12px;gap:3px;flex-direction:column;height:44px}
+ .facePick .swatch{height:12px;width:12px}
+ #paintTip,#paintHelp,#orient{font-size:12px}
+ #paintCube{height:clamp(236px,37svh,319px)}
+ #orient{min-height:32px;margin:7px 0 0;line-height:1.25}
+ .editor #heading{font-size:23px}
+}
+@media(max-height:680px){
+ .editor #content{padding-top:9px}
+ #paintCube{height:228px}
+ .editor .palette{margin:9px 0}
+ .editor .chip{height:33px}
+ #facePicker{margin:4px 0}
+}
+
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>
+      <svg viewBox="0 0 56 60" class="logo" aria-hidden="true" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round">
+        <path fill="#ffda44" d="M4 15 28 3l24 12-24 13Z"/>
+        <path fill="#538aff" d="m4 15 24 13v27L4 42Z"/>
+        <path fill="#ff6052" d="M52 15 28 28v27l24-13Z"/>
+        <path fill="none" stroke-width="2.25" d="m12 11 24 12.7v27M20 7l24 12.3v27M44 11 20 23.7v27M36 7 12 19.3v27M4 24l24 13 24-13M4 33l24 13 24-13"/>
+      </svg>Cube <span>Class<svg viewBox="0 0 110 12" aria-hidden="true"><path d="M3 8Q46 0 106 6" fill="none" stroke="#447afc" stroke-width="6" stroke-linecap="round"/></svg></span>
+    </h1>
+    <nav aria-label="Game options">
+      <button id="help" class="plain" data-icon="book">How to play</button>
+      <button id="sound" class="circle" title="Mute sound" aria-label="Mute sound" data-icon="volume"></button>
+      <button id="full" class="circle" title="Enter fullscreen" aria-label="Enter fullscreen" data-icon="expand"></button>
+    </nav>
+  </div>
+</header>
+<main>
+  <section class="board" aria-label="Interactive cube">
+    <div class="score">
+      <span data-icon="layers"><b id="count">0</b> <span id="unit">moves</span></span><i></i>
+      <span data-icon="clock"><b id="timer">00:00</b></span>
+    </div>
+    <div id="stage">
+      <svg viewBox="0 0 600 510" preserveAspectRatio="none" class="doodles" aria-hidden="true">
+        <g stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+          <path fill="#ffdb43" d="M82 82q4 27 23 30-22 6-24 31-5-26-24-29 22-5 25-32Z"/>
+          <path fill="#ffdb43" stroke-width="3" d="M46 137q1 14 13 17-11 3-13 16-3-14-13-16 11-3 13-17Z"/>
+          <path fill="#ffdb43" d="M523 345q4 26 21 29-18 3-21 27-4-23-21-26 18-5 21-30Z"/>
+          <path fill="none" stroke-width="6" stroke="#4276ed" d="m485 98 17-31m4 49 35-26m-25 50 29-7"/>
+          <path fill="none" stroke-width="5" d="m87 365-26 11m35 7-17 21"/>
+        </g>
+      </svg>
+      <canvas id="cube" tabindex="0" aria-label="3D cube. Drag a center or empty space to rotate the view, swipe an outer layer to turn, or use the face keys."></canvas>
+      <div id="toast" role="status" hidden></div>
+    </div>
+    <div class="viewtools">
+      <button class="plain" id="orbit" data-icon="orbit" title="Toggle view rotation on all stickers" aria-pressed="false">Drag to rotate</button>
+      <span class="sep"></span>
+      <button class="plain" id="home" data-icon="focus" title="Restore front, right and top view">Reset view</button>
+    </div>
+    <button class="plain minor" id="assumptions" hidden>✦ Assumed colors</button>
+  </section>
+  <section id="panel" class="panel" aria-label="Cube controls">
+    <div class="tabs">
+      <button id="playTab" data-icon="gamepad" aria-pressed="true">Play</button>
+      <button id="editTab" data-icon="pencil" aria-haspopup="dialog">My cube</button>
+    </div>
+    <div id="play" class="sheet">
+      <div class="actions">
+        <button class="action blue" id="shuffle" data-icon="shuffle">Scramble</button>
+        <button class="action yellow" id="hint" data-icon="bulb">Get a hint</button>
+      </div>
+      <div class="line"></div>
+      <div class="row"><h2>Face turns</h2><button class="plain minor" id="notation" data-icon="info">Notation</button></div>
+      <div id="keys"></div>
+      <div class="line"></div>
+      <div class="history">
+        <button class="plain" id="undo" data-icon="undo">Undo</button>
+        <button class="plain" id="redo" data-icon="redo">Redo</button>
+        <button class="plain" id="reset" data-icon="reset">Reset</button>
+      </div>
+    </div>
+    <div id="coach" class="sheet" hidden></div>
+  </section>
+</main>
+<dialog id="dialog" aria-labelledby="heading"><div id="content"></div></dialog>
+<script id="logic">
+// Coordinates are fixed to the center colors. Each face is read head-on, row by row.
+const ids = 'URFDLB', sides = ['Top','Right','Front','Bottom','Left','Back'];
+const normal = [[0,1,0],[1,0,0],[0,0,1],[0,-1,0],[-1,0,0],[0,0,-1]];
+const across = [[1,0,0],[0,0,-1],[1,0,0],[1,0,0],[0,0,1],[-1,0,0]];
+const down = [[0,0,1],[0,-1,0],[0,-1,0],[0,0,-1],[0,-1,0],[0,-1,0]];
+const dot = (v,w) => v[0]*w[0]+v[1]*w[1]+v[2]*w[2];
+const cross = ([a,b,c],[x,y,z]) => [b*z-c*y,c*x-a*z,a*y-b*x];
+const plus = (v,w,k=1) => v.map((x,i)=>x+k*w[i]);
+const scale = (v,k) => v.map(x=>x*k);
+function rot(v,n,t) {
+  return plus(plus(scale(v,Math.cos(t)),cross(n,v),Math.sin(t)),n,dot(v,n)*(1-Math.cos(t)));
+}
+const flat = Array.from({length:54},(_,i)=>i);
+const solved = flat.map(i=>Math.floor(i/9));
+const won = s=>s.every((v,i)=>v===solved[i]);
+const pieces = solved.map((f,i)=>({
+  f, i, n:normal[f], p:plus(plus(normal[f],across[f],i%3-1),down[f],Math.floor(i%9/3)-1)
+}));
+const slot = (p,n)=>pieces.findIndex(a=>dot(a.n,n)>.99 && dot(a.p,p)>dot(p,p)-.01 && dot(a.p,a.p)<dot(p,p)+.01);
+const face = m=>ids.indexOf(m[0]);
+const turns = m=>m[1]==="'" ? -1 : m[1]==='2' ? 2 : 1;
+const inverse = m=>m[0]+(m[1]==='2'?'2':m[1]?'':"'");
+const moves = [...ids].flatMap(f=>[f,f+"'",f+'2']);
+const perm = Object.fromEntries(moves.map(m=>{
+  const n=normal[face(m)], t=-turns(m)*Math.PI/2;
+  const map=pieces.map(a=>dot(a.p,n)===1 ? slot(rot(a.p,n,t),rot(a.n,n,t)) : a.i);
+  return [m,map];
+}));
+function turn(s,m) { return perm[inverse(m)].map(i=>s[i]); }
+const play = (s,ms)=>ms.reduce(turn,s);
+function scramble(random=Math.random) {
+  const seq=[];
+  for(let i=0;i<25;i++) {
+    const options=moves.filter(m=>!i || face(m)%3!==face(seq[i-1])%3);
+    seq.push(options[Math.floor(random()*options.length)]);
+  }
+  return seq;
+}
+// Consistent cyclic corner order makes a reflected color triple distinguishable.
+function groups(keys) {
+  return keys.split(' ').map(key=>{
+    const axes=[...key].map(c=>normal[face(c)]), p=axes.reduce((a,b)=>plus(a,b));
+    return axes.map(n=>slot(p,n));
+  });
+}
+const edges=groups('DF DR DB DL FR RB BL LF UF UR UB UL');
+const corners=groups('DFR DRB DBL DLF URF UBR ULB UFL');
+const at=(s,g)=>g.map(i=>s[i]);
+function locate(s,all,g) {
+  const expect=at(solved,g);
+  for(const cells of all) {
+    const values=at(s,cells), k=values.indexOf(expect[0]);
+    if(k>=0 && expect.every((v,j)=>values[(k+j)%g.length]===v)) return cells[k];
+  }
+  return -1;
+}
+function validation(s) {
+  if(s.length!==54 || s.some(c=>!Number.isInteger(c)||c<0||c>5)) return 'Fill in every square on the six faces.';
+  if(sides.some((_,i)=>s[9*i+4]!==i)) return 'Check your center colors.';
+  if(sides.some((_,i)=>s.filter(x=>i===x).length!==9)) return 'Each color needs exactly nine squares. Check the counts by the palette.';
+  const parity=[];
+  for(const all of [edges,corners]) {
+    const order=[];
+    let sum=0, swaps=0;
+    for(const cells of all) {
+      const values=at(s,cells);
+      const j=all.findIndex(group=>group.every(i=>values.includes(solved[i])));
+      const where=at(solved,cells).map(i=>sides[i].toLowerCase()).join(' / ');
+      if(j<0 || order.includes(j)) return 'Check the '+where+' piece. Its colors are impossible or appear twice.';
+      const ref=at(solved,all[j]), k=values.indexOf(ref[0]);
+      if(ref.some((v,i)=>values[(k+i)%ref.length]!==v)) return 'The '+where+' corner is mirrored. Check the center order and which way each face is held.';
+      sum+=k;
+      swaps+=order.filter(v=>v>j).length;
+      order.push(j);
+    }
+    if(sum%all[0].length) return all===edges ? 'An edge is flipped. Recheck the two-color pieces and the orientation of each face.' : 'A corner is twisted. Recheck the three-color pieces and the orientation of each face.';
+    parity.push(swaps%2);
+  }
+  if(parity[0]!==parity[1]) return 'Two pieces appear swapped. Check the edges and corners. Face turns alone cannot fix this layout.';
+  return '';
+}
+
+// A teaching plan works from the 54 stickers alone. Small searches join
+// beginner moves, keeping solved slots safe at the end of each lesson.
+function macro(seq) {
+  const ms=seq.split(' ');
+  return {ms,map:ms.reduce((a,m)=>a.map(i=>perm[m][i]),flat)};
+}
+const singles=moves.map(macro);
+const topTurns=singles.slice(0,3);
+function fromSides(...seqs) {
+  const ring='FRBL';
+  return seqs.flatMap(seq=>[0,1,2,3].map(k=>macro(seq.replace(/[FRBL]/g,c=>ring[(ring.indexOf(c)+k)%4]))));
+}
+const cornerSteps=[...topTurns,...fromSides("R U R'","R U' R'","F' U F","F' U' F","R U2 R'","F' U2 F")];
+const middleSteps=[...topTurns,...fromSides("U R U' R' U' F' U F","U' L' U L U F U' F'")];
+const flipSteps=fromSides("F R U R' U' F'","F U R U' R' F'");
+const swapSteps=[...topTurns,...fromSides("R U R' U R U2 R' U")];
+const cycleSteps=fromSides("U R U' L' U R' U' L","L' U R U' L U R' U'");
+function search(start,ops,goal) {
+  const pack=v=>v.reduce((k,x)=>k*54+x,0);
+  if(goal(start)) return [];
+  const seen=new Set([pack(start)]);
+  const queue=[{v:start}];
+  for(let i=0;i<queue.length;i++) {
+    const parent=queue[i];
+    for(const op of ops) {
+      const v=parent.v.map(x=>op.map[x]), key=pack(v);
+      if(seen.has(key)) continue;
+      if(goal(v)) {
+        let path=[op];
+        for(let p=parent;p.op;p=p.parent) path.unshift(p.op);
+        return path;
+      }
+      seen.add(key);
+      queue.push({v,parent,op});
+    }
+  }
+  throw Error('Unreachable lesson');
+}
+const stages=['Build the bottom cross','Fit the bottom corners','Fill the middle layer','Make the top cross','Match the top edges','Place the last corners','Twist the last corners'];
+function lessonPlan(input) {
+  let s=input.slice();
+  const plan=[];
+  function add(stage,ms,why,target=[]) {
+    if(!ms.length || won(s)) return;
+    const g={stage,ms:[],why,target};
+    for(const m of ms) {
+      g.ms.push(m);
+      s=turn(s,m);
+      if(won(s)) break;
+    }
+    plan.push(g);
+  }
+  if(won(s)) return plan;
+  for(const a of moves) if(won(turn(s,a))) {
+    add(6,[a],'One turn remains. Line up the side colors with their centers.');
+    return plan;
+  }
+  function insert(stage,all,slots,ops) {
+    const locked=slots.filter(g=>locate(s,all,g)===g[0]);
+    while(locked.length<slots.length) {
+      const options=slots.filter(g=>!locked.includes(g));
+      const group=options.find(g=>{
+        const i=locate(s,all,g);
+        return all.some(c=>c[0]<9 && c.includes(i));
+      }) || options[0];
+      const goal=[...locked,group].map(g=>g[0]);
+      const here=locate(s,all,group);
+      const path=search([...goal.slice(0,-1),here],ops,v=>v.every((x,i)=>x===goal[i]));
+      const target=at(solved,group);
+      const position=at(solved,all.find(g=>g.includes(here))).map(f=>sides[f].toLowerCase()).join(' / ');
+      const why=[
+        'Find the @ edge at '+position+'. Match both stickers to their centers to build one arm of the cross.',
+        'Find the @ corner at '+position+'. Bring it above its matching centers and drop it into the bottom layer. The cross will return.',
+        'Look for the @ edge at '+position+'. Free it if needed, then slide it between its two centers. Watch the bottom layer return.'
+      ][stage];
+      add(stage,path.flatMap(op=>op.ms),why,target);
+      locked.push(...options.filter(g=>locate(s,all,g)===g[0]));
+    }
+  }
+  insert(0,edges,edges.slice(0,4),singles);
+  insert(1,corners,corners.slice(0,4),cornerSteps);
+  insert(2,edges,edges.slice(4,8),middleSteps);
+  const ue=edges.slice(8), uc=corners.slice(4);
+  const positions=(all,slots)=>slots.map(g=>locate(s,all,g));
+  for(const op of search(positions(edges,ue),flipSteps,v=>v.every(i=>i<9))) {
+    const n=ue.filter(g=>s[g[0]]===0).length;
+    add(3,op.ms,(n?'Two edges face up. ':'Start with the center dot. ')+'Flip a pair of edges to make a cross on top. Leave the corners for later.');
+  }
+  for(const op of search(positions(edges,ue),swapSteps,v=>v.every((i,k)=>i===ue[k][0]))) {
+    add(4,op.ms,op.ms.length===1?'Turn the top to line up more edges with the side centers.':'Swap two edges around the top cross. Check the side colors against their centers after the sequence.');
+  }
+  for(const op of search(positions(corners,uc),cycleSteps,v=>v.every((i,k)=>uc[k].includes(i)))) {
+    add(5,op.ms,'Cycle three corners until each sits between its three centers. A corner can still be twisted in its slot.');
+  }
+  const twist="R' D' R D".split(' ');
+  for(let i=0;i<4 && !won(s);i++) {
+    let reps=0, probe=s;
+    while(probe[uc[0][0]]!==0 && reps<4) { probe=play(probe,twist); reps++; }
+    if(reps) add(6,Array(reps).fill(twist).flat(),'Repeat the four turns '+(reps===2?'twice':'four times')+' on the top front-right corner. Finish every set, even if the bottom looks scrambled.');
+    if(!won(s)) add(6,['U'],i===3?'Align the last row with the side centers.':'Turn only the top layer to bring the next corner to the front right. Keep the cube facing the same way.');
+  }
+  if(!won(s)) throw Error('Lesson did not finish');
+  return plan;
+}
+// For missing stickers, solve two small exact-cover problems. A state is
+// (used pieces, running twist or flip, permutation parity). Two witnesses
+// let the coach distinguish a unique solution from an assumed layout.
+function completions(s) {
+  if(!s.includes(-1)) return validation(s)?[]:[s];
+  const tables=[];
+  for(const all of [edges,corners]) {
+    const size=all[0].length;
+    const options=all.map((cells,pos)=>{
+      const choices=[];
+      all.forEach((group,j)=>{
+        const ref=at(solved,group);
+        for(let k=0;k<size;k++) {
+          const values=ref.slice(k).concat(ref.slice(0,k));
+          if(cells.every((x,i)=>s[x]<0||s[x]===values[i])) choices.push({j,k,values});
+        }
+      });
+      return {cells,pos,choices};
+    });
+    if(options.some(o=>!o.choices.length)) return [];
+    options.sort((a,b)=>a.choices.length-b.choices.length);
+    // Traversing slots out of order contributes the parity of that sort.
+    const bitParity=[0];
+    for(let i=1;i<1<<all.length;i++) bitParity[i]=bitParity[i>>1]^(i&1);
+    let sortParity=0;
+    options.forEach((o,i)=>{for(let j=0;j<i;j++) if(options[j].pos>o.pos) sortParity^=1;});
+    function witnesses(want) {
+      const dead=new Set(), found=[], buf=s.slice();
+      function visit(i,used,twist,odd) {
+        if(i===all.length) {
+          if(!twist && odd===want) found.push(buf.slice());
+          return;
+        }
+        const key=(used*size+twist)*2+odd;
+        if(dead.has(key)) return;
+        const before=found.length, {choices,cells}=options[i];
+        for(const {j,k,values} of choices) {
+          if(used&(1<<j)) continue;
+          cells.forEach((x,t)=>buf[x]=values[t]);
+          visit(i+1,used|(1<<j),(twist+k)%size,odd^bitParity[used>>(j+1)]);
+          if(found.length===2) return;
+        }
+        if(before===found.length) dead.add(key);
+      }
+      visit(0,0,0,sortParity);
+      return found;
+    }
+    tables.push(witnesses);
+  }
+  const out=[];
+  for(const odd of [0,1]) {
+    const e=tables[0](odd);
+    if(!e.length) continue;
+    for(const c of tables[1](odd)) for(const row of e) {
+      out.push(c.map((v,i)=>(i%9)%2 ? row[i] : v));
+      if(out.length===2) return out;
+    }
+  }
+  return out;
+}
+function resolveCube(raw) {
+  const marks=sides.map((_,i)=>raw[i*9+4]), known=marks.filter(v=>v>=0);
+  if(known.length!==new Set(known).size) return {error:'Each center must be a different color.'};
+  if(sides.some((_,i)=>raw.filter(x=>i===x).length>9)) return {error:'One color has more than nine squares. Check the red counts.'};
+  const answers=[];
+  function matchCenters() {
+    const next=marks.indexOf(-1);
+    if(next<0) {
+      const s=raw.map((v,i)=>i%9===4?solved[i]:marks.indexOf(v));
+      for(const state of completions(s)) {
+        answers.push({state,order:marks.slice(),full:state.map(c=>marks[c])});
+        if(answers.length===2) break;
+      }
+      return;
+    }
+    for(let f=0;f<6 && answers.length<2;f++) if(!marks.includes(f)) {
+      marks[next]=f;
+      matchCenters();
+      marks[next]=-1;
+    }
+  }
+  matchCenters();
+  if(!answers.length) return {error:!raw.includes(-1)?validation(raw.map(v=>marks.indexOf(v))):'No legal cube fits these squares. Check face orientation, center order and sticker colors.'};
+  if(answers.length>1) {
+    return {...answers[0],ambiguous:true};
+  }
+  return answers[0];
+}
+
+</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const paths={
+  book:'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15',
+  volume:'M3 9v6h4l5 4V5L7 9ZM16 8q4 4 0 8m3-11q7 7 0 14',
+  muted:'M3 9v6h4l5 4V5L7 9ZM16 9l6 6m0-6-6 6',
+  expand:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+  shrink:'M9 4v5H4m11-5v5h5M4 15h5v5m6 0v-5h5',
+  clock:'M20 14a8 8 0 1 1-16 0 8 8 0 1 1 16 0ZM12 6V2M9 2h6m-3 8v4l3 1m3-7 2-2',
+  layers:'m2 7 10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5',
+  orbit:'M4 8c-5 3-1 9 9 9 12 0 12-9 2-10M6 4l-3 4 5 2m4 4 3 3-3 3',
+  focus:'M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3m0 8v3q0 2-2 2h-3m-8 0H5q-2 0-2-2v-3M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0Z',
+  gamepad:'M8 5h8q4 0 5 5l1 7q0 5-4 3l-4-4h-4l-4 4q-4 2-4-3l1-7q1-5 5-5ZM6 11h4m-2-2v4m7-1h.2M18 10h.2',
+  pencil:'m15 5 4 4M3 21l1-5L17 3q1-1 2 0l2 2q1 1 0 2L8 20Z',
+  shuffle:'M3 6h2c7 0 7 12 14 12h2m-3-3 3 3-3 3M3 18h2q2 0 4-2M15 8q2-2 4-2h2m-3-3 3 3-3 3',
+  bulb:'M9 17c0-3-4-4-4-9a7 7 0 0 1 14 0c0 5-4 6-4 9Zm1 4h4m-2-4v-6l-2-2m2 2 2-2',
+  undo:'M9 4 3 10l6 6m-6-6h11q7 0 7 7v2',
+  redo:'m15 4 6 6-6 6m6-6H10q-7 0-7 7v2',
+  reset:'M3 11a9 9 0 1 1 2 7m-2-7V4m0 7h7',
+  info:'M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0ZM12 11v5m0-9v.3',
+  close:'M6 6l12 12M6 18 18 6', next:'M4 12h16m-7-7 7 7-7 7',back:'M20 12H4m7-7-7 7 7 7',
+  play:'M6 3v18l14-9Z', pause:'M7 4v16m10 0V4', check:'M4 13l5 5L20 6',
+  home:'M2 11 12 3l10 8m-18-1v11h6v-7h4v7h6V10',drop:'M12 2C10 6 5 10 5 15a7 7 0 1 0 14 0c0-5-5-9-7-13Z'
+};
+const icon=k=>'<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>';
+document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
+const defaultColors=['#ffdb29','#ff474b','#3887ff','#fffdf3','#ff852e','#23ce85'];
+const basicNames=['Yellow','Red','Blue','White','Orange','Green'];
+let colors=defaultColors.slice(), names=basicNames.slice();
+const swatch=i=>'<span class="swatch" style="background:'+colors[i]+'"></span>';
+const pretty=m=>m.replace("'","′");
+function direction(m) {return turns(m)===2?'halfway around':turns(m)===1?'clockwise':'counterclockwise';}
+function label(m) {return sides[face(m)]+' face '+direction(m);}
+function mix(hex,k) {
+  const n=parseInt(hex.slice(1),16);
+  return 'rgb('+[16,8,0].map(i=>Math.round(((n>>i)&255)*(1-Math.abs(k))+255*Math.max(0,k))).join(',')+')';
+}
+const ink='#191d32';
+function darkText(c) {
+  const n=parseInt(c.slice(1),16);
+  return .299*(n>>16)+.587*((n>>8)&255)+.114*(n&255)>133;
+}
+// Perspective projection of a solid cube, split into two solids during turns.
+// The same coordinate frames drive hit testing, sticker placement and solving.
+const canvas=$('cube');
+const homeYaw=.68, homePitch=.49;
+let yaw=homeYaw,pitch=homePitch, animation=null, drag=null, orbitOnly=false;
+const PI=Math.PI;
+function renderer(canvas,editing=false){
+  const ctx=canvas.getContext('2d');
+  let hits=[];
+  let W,H,unit,planeX,planeY,eye,look;
+  function project(p) {
+    const k=unit*16/(16-dot(p,look));
+    return [W/2+dot(p,planeX)*k,H*(editing?.5:.466)-dot(p,planeY)*k];
+  }
+  function roundPath(points,r) {
+    const path=new Path2D();
+    const step=(a,b,d)=>plus(a,plus(b,a,-1),d/Math.hypot(b[0]-a[0],b[1]-a[1]));
+    for(let i=0;i<points.length;i++) {
+      const a=points[i], b=points[(i+1)%points.length], c=points[(i+2)%points.length];
+      const u=step(b,a,Math.min(r,.42*Math.hypot(a[0]-b[0],a[1]-b[1])));
+      const v=step(b,c,Math.min(r,.42*Math.hypot(c[0]-b[0],c[1]-b[1])));
+      if(!i) path.moveTo(...u); else path.lineTo(...u);
+      path.quadraticCurveTo(...b,...v);
+    }
+    path.closePath();
+    return path;
+  }
+  function paint(path,fill,stroke,width) {
+    if(fill) {ctx.fillStyle=fill;ctx.fill(path);}
+    if(stroke) {ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke(path);}
+  }
+  function hull(points) {
+    const half=pts=>{
+      const result=[];
+      for(const [x,y] of pts) {
+        while(result.length>1) {
+          const [a,b]=result.at(-2), [c,d]=result.at(-1);
+          if((c-a)*(y-b)>(d-b)*(x-a)) break;
+          result.pop();
+        }
+        result.push([x,y]);
+      }
+      result.pop();
+      return result;
+    };
+    points.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+    return half(points).concat(half(points.reverse()));
+  }
+  const square=[[-1,-1],[1,-1],[1,1],[-1,1]];
+  function drawSolid(active,axis,angle) {
+    const spin=v=>active?rot(v,axis,angle):v;
+    const near=axis ? (active? .5:-1.5) : -1.5, far=axis && !active ? .5 : 1.5;
+    const bounds=[];
+    for(const i of [-1.5,1.5]) for(const j of [-1.5,1.5]) for(const k of [-1.5,1.5]) {
+      let p=[i,j,k];
+      if(axis) {
+        const q=dot(p,axis);
+        p=plus(p,axis,(q<0?near:far)-q);
+      }
+      bounds.push(project(spin(p)));
+    }
+    const border=roundPath(hull(bounds),.23*unit);
+    paint(border,'#161829','#121528',.056*unit);
+    const visible=[];
+    for(const a of pieces) {
+      if(axis && (dot(axis,a.p)===1)!==active) continue;
+      const n=spin(a.n);
+      if(dot(n,eye)<1.51) continue;
+      const p=spin(plus(a.p,a.n,.5)), u=spin(across[a.f]), v=spin(down[a.f]);
+      visible.push({a,p,n,u,v});
+    }
+    visible.sort((a,b)=>dot(a.p,look)-dot(b.p,look));
+    for(const {a,p,n,u,v} of visible) {
+      const uv=(x,y,z=0)=>project(plus(plus(plus(p,u,x),v,y),n,z));
+      function tile(size,rad,z=0) {
+        // Parametric curves keep the corner radii in the sticker plane.
+        const path=new Path2D();
+        path.moveTo(...uv(-size+rad,-size,z));
+        for(let i=1;i<=4;i++) {
+          const [x,y]=square[i%4], from=square[i-1], to=square[(i+1)%4];
+          const cut=(pair)=>uv(size*x+(pair[0]-x)*rad/2,size*y+(pair[1]-y)*rad/2,z);
+          path.lineTo(...cut(from));
+          path.quadraticCurveTo(...uv(size*x,size*y,z),...cut(to));
+        }
+        path.closePath();
+        return path;
+      }
+      const shade=(a,b,c)=>{
+        const [x,y]=uv(0,0);
+        const grad=ctx.createLinearGradient(x-.25*unit,y-.52*unit,x+.25*unit,y+.52*unit);
+        grad.addColorStop(0,a);grad.addColorStop(.6,b);grad.addColorStop(1,c);
+        return grad;
+      };
+      const base=tile(.491,.135);
+      paint(base,shade('#45485a','#24283a','#101324'),'#0e1224',unit*.025);
+      const color=editing?(paints[draft[a.i]]||'#dce0ea'):colors[state[a.i]];
+      const light=dot(n,[-.28,.85,.23])*.152-.04;
+      const edge=tile(.442,.113,.005);
+      paint(edge,mix(color,light-.22),'#111428',unit*.023);
+      const sticker=tile(.429,.104,.029);
+      paint(sticker,shade(mix(color,light+.135),mix(color,light),mix(color,light-.042)));
+      ctx.save();
+      ctx.clip(sticker);
+      const [x,y]=uv(0,0), line=ctx.createLinearGradient(x,y-.4*unit,x,y+.22*unit);
+      line.addColorStop(0,'#ffffffaf');line.addColorStop(.62,'#ffffff25');line.addColorStop(1,'#ffffff00');
+      paint(sticker,null,line,unit*.062);
+      ctx.restore();
+      if(editing){
+        const k=a.i%9===4;
+        const blank=draft[a.i]<0;
+        if(k||blank) {
+          const [x,y]=uv(0,0,.04), [x1,y1]=uv(.5,0,.04), [x2,y2]=uv(0,.5,.04);
+          ctx.save();
+          ctx.transform(2*(x1-x)/unit,2*(y1-y)/unit,2*(x2-x)/unit,2*(y2-y)/unit,x,y);
+          ctx.font='900 '+unit*(k?.34:.29)+'px "Segoe UI Black",sans-serif';
+          ctx.textAlign='center';ctx.textBaseline='middle';
+          ctx.fillStyle=blank?'#67718a':darkText(color)?ink:'#fff';
+          ctx.fillText(k?ids[a.f]:'·',0,0);
+          ctx.restore();
+        }
+      }
+      if(editing || !animation) hits.push({a,path:base,uv});
+    }
+  }
+  function draw(yaw,pitch,faceIndex=-1) {
+    const dpr=Math.min(3,window.devicePixelRatio||1.5);
+    W=canvas.clientWidth;H=canvas.clientHeight;
+    if(!W || !H) return;
+    const w=Math.round(W*dpr),h=Math.round(H*dpr);
+    if(canvas.width!==w||canvas.height!==h) {canvas.width=w;canvas.height=h;}
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,W,H);ctx.lineJoin='round';ctx.lineCap='round';
+    unit=Math.min(W/6.9,H/6.02);
+    planeX=[Math.cos(yaw),0,-Math.sin(yaw)];
+    look=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
+    planeY=cross(look,planeX);
+    eye=scale(look,16);
+    hits=[];
+    if(editing){
+      unit=Math.max(15,Math.min((W-114)/4.12,(H-64)/4.1));
+      drawSolid(false,null,0);
+      if(faceIndex>=0)edgeLabels(faceIndex);
+      return;
+    }
+    ctx.save();
+    ctx.translate(W*.5,H*.916);
+    ctx.scale(unit,unit*.135);
+    const shadow=ctx.createRadialGradient(0,0,.2,0,0,2.15);
+    shadow.addColorStop(0,'#23224150');shadow.addColorStop(.48,'#34355730');shadow.addColorStop(1,'#35335b00');
+    ctx.fillStyle=shadow;ctx.fillRect(-2.2,-2.2,4.4,4.4);
+    ctx.restore();
+    if(animation) {
+      const {axis,angle}=animation;
+      const front=dot(eye,axis)>.5;
+      drawSolid(!front,axis,angle);
+      drawSolid(front,axis,angle);
+    } else {
+      drawSolid(false,null,0);
+      if(coaching && !won(state)) markFace();
+    }
+  }
+  function markFace() {
+    const m=nextMove();
+    if(!m) return;
+    const f=face(m), center=hits.find(hit=>hit.a.i===f*9+4);
+    if(!center || dot(look,normal[f])<.29) return;
+    const uv=center.uv, sign=turns(m)===-1?-1:1;
+    const path=new Path2D();
+    for(let i=0;i<=48;i++) {
+      const t=sign*(i/48*PI*1.54-PI*.76);
+      const pt=uv(Math.cos(t)*.72,Math.sin(t)*.72,.06);
+      if(i) path.lineTo(...pt);else path.moveTo(...pt);
+    }
+    const a=sign*PI*.78;
+    const tip=(x,y)=>uv(-.55+x*Math.cos(a)-y*Math.sin(a)*sign,sign*.46+x*Math.sin(a)+y*Math.cos(a)*sign,.06);
+    path.moveTo(...tip(-.21,-.15));path.lineTo(...tip(0,.075));path.lineTo(...tip(.21,-.15));
+    paint(path,null,ink,.155*unit);paint(path,null,'#fff',.077*unit);
+  }
+  function edgeLabels(f){
+    const center=scale(normal[f],1.5);
+    const small=W<420;
+    const font=small?12:14;
+    ctx.font='bold '+font+'px "Segoe UI",sans-serif';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    for(const [axis,sign,vertical] of [[across[f],-1,false],[across[f],1,false],[down[f],-1,true],[down[f],1,true]]){
+      const j=normal.findIndex(n=>dot(n,axis)===sign);
+      const [px,py]=project(plus(center,axis,1.5*sign));
+      const name=sides[j];
+      const width=ctx.measureText(name).width+(small?24:33);
+      const x=vertical?px:W/2+sign*Math.min(W*.5-width/2-1,unit*2.12+width/2+7);
+      const y=vertical?(sign<0?15:H-15):py;
+      const line=new Path2D();
+      line.moveTo(px,py);line.lineTo(x,y);
+      paint(line,null,'#fffdf5',4.5);paint(line,null,ink,1.8);
+      ctx.beginPath();ctx.arc(px,py,3,0,PI*2);ctx.fillStyle=ink;ctx.fill();
+      const label=new Path2D();
+      label.roundRect(x-width/2,y-12,width,24,9);
+      paint(label,vertical&&sign<0?'#fff0a4':'#fffdf6',ink,1.5);
+      const dotAt=x-width/2+(small?10:13);
+      const spot=new Path2D();spot.arc(dotAt,y,small?4:5,0,PI*2);
+      paint(spot,paints[draft[j*9+4]]||'#d8dce8',ink,1.2);
+      ctx.fillStyle=ink;ctx.fillText(name,x+(small?6:8),y);
+    }
+  }
+  function hitTest(x,y) {
+    ctx.save();ctx.resetTransform();
+    const hit=hits.slice().reverse().find(h=>ctx.isPointInPath(h.path,x,y));
+    ctx.restore();
+    return hit;
+  }
+  return {draw,hitTest,get look(){return look;},get unit(){return unit;},get hits(){return hits;}};
+}
+const gameView=renderer(canvas);
+function draw(){gameView.draw(yaw,pitch);}
+function atPointer(e) {
+  const box=canvas.getBoundingClientRect();
+  return [e.clientX-box.left,e.clientY-box.top];
+}
+canvas.addEventListener('pointerdown',e=>{
+  if(animation||drag||e.button!==0) return;
+  const [x,y]=atPointer(e);
+  canvas.setPointerCapture(e.pointerId);
+  const hit=gameView.hitTest(x,y);
+  drag={id:e.pointerId,x,y,hit,yaw,pitch,orbit:orbitOnly||!hit||hit.a.i%9===4};
+});
+canvas.addEventListener('pointermove',e=>{
+  if(!drag||drag.id!==e.pointerId||drag.done) return;
+  const [x,y]=atPointer(e), dx=x-drag.x, dy=y-drag.y;
+  if(!drag.moved && Math.hypot(dx,dy)<7) return;
+  drag.moved=true;
+  if(!drag.orbit) {
+    const {a,uv}=drag.hit, mid=uv(0,0);
+    const vx=plus(uv(1,0),mid,-1), vy=plus(uv(0,1),mid,-1);
+    const det=vx[0]*vy[1]-vx[1]*vy[0];
+    const du=(dx*vy[1]-dy*vy[0])/det, dv=(dy*vx[0]-dx*vx[1])/det;
+    if(Math.max(Math.abs(du),Math.abs(dv))<.25) return;
+    const vector=Math.abs(du)>Math.abs(dv)?scale(across[a.f],Math.sign(du)):scale(down[a.f],Math.sign(dv));
+    const axis=cross(a.n,vector), side=dot(axis,a.p);
+    if(side) {
+      drag.done=true;
+      const f=normal.findIndex(n=>dot(axis,n)===side);
+      manual(ids[f]+(side>0?"'":""));
+      return;
+    }
+    drag.orbit=true;
+  }
+  yaw=drag.yaw-dx/gameView.unit*.54;
+  pitch=Math.max(-1.56,Math.min(1.56,drag.pitch+dy/gameView.unit*.54));
+  draw();
+});
+canvas.addEventListener('pointerup',e=>{
+  if(!drag||drag.id!==e.pointerId) return;
+  if(!drag.moved&&drag.hit&&!orbitOnly) manual(ids[drag.hit.a.f]+(e.shiftKey?"'":""));
+  drag=null;
+});
+canvas.addEventListener('lostpointercapture',()=>drag=null);
+function recenter() {yaw=homeYaw;pitch=homePitch;draw();}
+
+let state=play(solved,scramble()),historyMoves=[],future=[],coaching=false,plan=[],step=0,auto=false,seconds=0;
+let muted=false,audioContext,toastTimer,runTimer;
+function sound() {
+  if(muted) return;
+  try {
+    const ac=audioContext??=new AudioContext(),o=ac.createOscillator(),g=ac.createGain();
+    o.frequency.value=410;o.frequency.exponentialRampToValueAtTime(120,ac.currentTime+.045);
+    g.gain.value=.055;g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.055);
+    o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.06);
+  } catch {}
+}
+function toast(msg){
+  $('toast').hidden=false;$('toast').textContent=msg;
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,2200);
+}
+function modal(title,body) {
+  stopAuto();
+  $('content').innerHTML='<div class="row"><h2 id="heading">'+title+'</h2><button class="circle" id="close" aria-label="Close">'+icon('close')+'</button></div>'+body;
+  $('close').onclick=()=>$('dialog').close();
+  if(!$('dialog').open) $('dialog').showModal();
+}
+function clock(){
+  $('timer').textContent=[Math.floor(seconds/60),seconds%60].map(x=>String(x).padStart(2,'0')).join(':');
+}
+setInterval(()=>{if(historyMoves.length&&!won(state)&&!document.hidden&&!$('dialog').open){seconds++;clock();}},1000);
+function updateKeys(){
+  $('keys').innerHTML='';
+  for(const suffix of ['',"'"]) for(const id of 'UDFBLR'){
+    const m=id+suffix,button=document.createElement('button'),c=colors[face(m)];
+    button.className='key';button.style.background=c;button.style.color=darkText(c)?ink:'white';
+    button.innerHTML=id+(suffix?'<small>′</small>':'');
+    button.title=pretty(m)+' · '+label(m);button.setAttribute('aria-label',button.title);
+    button.onclick=()=>manual(m);$('keys').append(button);
+  }
+}
+function refresh(){
+  $('count').textContent=historyMoves.length;$('unit').textContent=historyMoves.length===1?'move':'moves';
+  $('undo').disabled=!historyMoves.length;$('redo').disabled=!future.length;
+  $('coach').hidden=!coaching;$('play').hidden=coaching;
+  document.body.classList.toggle('teaching',coaching&&!won(state));
+  if(coaching) showCoach();
+  $('assumptions').hidden=!assumed;
+  clock();draw();
+}
+function stopAuto(){auto=false;clearTimeout(runTimer);}
+function reset(s,teach=false){
+  stopAuto();animation=null;assumed=null;state=s;historyMoves=[];future=[];seconds=0;
+  coaching=false;plan=[];step=0;updateKeys();recenter();
+  if(teach) hint();else refresh();
+}
+function manual(m,mode='normal'){
+  if(animation) return;
+  if(mode!=='auto') stopAuto();
+  const requested=nextMove();
+  if(requested && turns(requested)===2 && face(m)===face(requested) && Math.abs(turns(m))===1 && mode==='normal'){
+    const {g,index}=plan[step];
+    const split={...g,ms:g.ms.slice()};
+    split.ms.splice(index,1,m,m);
+    const first=step-index;
+    plan.splice(first,g.ms.length,...split.ms.map((x,i)=>({m:x,g:split,index:i})));
+  }
+  const current=animation={axis:normal[face(m)],angle:0}, start=performance.now();
+  function frame(now){
+    if(animation!==current) return;
+    const t=matchMedia('(prefers-reduced-motion: reduce)').matches?1:Math.min(1,(now-start)/(turns(m)===2?325:200));
+    current.angle=-turns(m)*PI*.5*t*t*(3-2*t);
+    if(t<1){draw();requestAnimationFrame(frame);return;}
+    animation=null;
+    state=turn(state,m);
+    if(mode==='undo'){future.push(historyMoves.pop());}
+    else {historyMoves.push(m);if(mode==='redo')future.pop();else future=[];}
+    if(m===nextMove()) step++;
+    else if(step&&m===inverse(plan[step-1].m)) step--;
+    else {plan=[];step=0;if(coaching) buildPlan();}
+    if(won(state)){stopAuto();coaching=true;}
+    refresh();
+    if(auto)runTimer=setTimeout(()=>{if(auto)manual(nextMove(),'auto');},500);
+  }
+  sound();requestAnimationFrame(frame);
+}
+function buildPlan(){
+  plan=lessonPlan(state).flatMap(g=>g.ms.map((m,index)=>({g,m,index})));step=0;
+}
+function nextMove(){return plan[step]?.m;}
+function hint(){
+  if(animation)return;
+  stopAuto();if(!nextMove())buildPlan();coaching=true;refresh();
+}
+function showCoach(){
+  const root=$('coach');
+  if(won(state)){
+    root.innerHTML='<div class="congrats"><div class="big">Cube solved!</div><p>All six faces match their centers.</p><button class="action blue" id="again">Scramble again</button></div>';
+    $('again').onclick=()=>$('shuffle').click();return;
+  }
+  const {g,m,index}=plan[step], f=face(m);
+  root.innerHTML='<div class="row"><span class="kicker">Lesson '+(g.stage+1)+' of 7</span><button id="leave" class="plain minor">Close '+icon('close')+'</button></div>'+
+    '<h2>'+stages[g.stage]+'</h2><p>'+g.why.replace('@',g.target.map(i=>names[i]).join(' / '))+'</p>'+
+    '<button class="guide" id="seeFace" title="Look straight at this face"><span class="big" style="background:'+colors[f]+';color:'+(darkText(colors[f])?ink:'white')+'">'+pretty(m)+'</span><span><strong>'+sides[f]+' · '+names[f]+'</strong><small>Turn '+direction(m)+' facing this side.</small></span>'+icon('focus')+'</button>'+
+    '<p>Hold '+swatch(0)+names[0]+' on top, '+swatch(2)+names[2]+' in front.</p>'+
+    '<div class="sequence">'+g.ms.map((x,i)=>'<span class="'+(i<index?'done':i===index?'pending':'')+'">'+pretty(x)+'</span>').join('')+'</div>'+
+    '<div class="progress"><div style="width:'+100*step/plan.length+'%"></div></div><p>Move '+(step+1)+' of '+plan.length+'</p>'+
+    '<div class="actions"><button class="action" id="previous" aria-label="Previous move">'+icon('back')+'</button><button class="action blue" id="next">Next move '+icon('next')+'</button><button class="action yellow" id="auto">'+icon(auto?'pause':'play')+(auto?'Pause':'Auto')+'</button></div>';
+  $('seeFace').onclick=()=>{
+    if(animation)return;
+    if(dot(gameView.look,normal[f])>.999){recenter();return;}
+    yaw=[0,PI/2,0,0,-PI/2,PI][f];
+    pitch=f===0?PI/2:f===3?-PI/2:0;
+    draw();
+    toast(sides[f]+' face · '+names[f]);
+  };
+  $('leave').onclick=()=>$('playTab').click();
+  $('previous').disabled=!historyMoves.length;$('previous').onclick=()=>$('undo').click();
+  $('next').onclick=()=>manual(nextMove());
+  $('auto').onclick=()=>{if(auto)stopAuto();else{auto=true;if(!animation)manual(nextMove(),'auto');}showCoach();};
+}
+$('playTab').onclick=()=>{stopAuto();coaching=false;refresh();};
+$('shuffle').onclick=()=>{sound();reset(play(solved,scramble()));toast('Scrambled!');};
+$('reset').onclick=()=>reset(solved.slice());
+$('undo').onclick=()=>{if(historyMoves.length)manual(inverse(historyMoves.at(-1)),'undo');};
+$('redo').onclick=()=>{if(future.length)manual(future.at(-1),'redo');};
+$('home').onclick=recenter;
+$('orbit').onclick=()=>{orbitOnly=!orbitOnly;$('orbit').setAttribute('aria-pressed',orbitOnly);toast(orbitOnly?'Drag anywhere to rotate':'Swipe a layer to turn');};
+$('hint').onclick=hint;
+$('assumptions').onclick=showAssumptions;
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&auto){stopAuto();refresh();}});
+$('sound').onclick=()=>{muted=!muted;$('sound').innerHTML=icon(muted?'muted':'volume');$('sound').title=muted?'Enable sound':'Mute sound';$('sound').setAttribute('aria-label',$('sound').title);sound();};
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+if(!document.fullscreenEnabled)$('full').hidden=true;
+document.onfullscreenchange=()=>{$('full').title=document.fullscreenElement?'Leave fullscreen':'Enter fullscreen';$('full').setAttribute('aria-label',$('full').title);$('full').innerHTML=icon(document.fullscreenElement?'shrink':'expand');};
+$('help').onclick=$('notation').onclick=()=>modal('How to play','<p>Match each face to its center. Drag a center or the space around the cube to look around. Swipe an outside row or column to twist it. Tap a face to turn clockwise.</p><div class="helpkeys">'+sides.map((v,i)=>'<span><b>'+ids[i]+'</b>'+v+'</span>').join('')+'</div><p>Read turns while looking straight at that face. R means clockwise, R′ counterclockwise and R2 a half turn. Use the letter keys or hold Shift to reverse. Reset view restores the original front.</p><p>Get a hint explains the next goal. Follow each move yourself or press Next move to see it. Tap the yellow instruction to look straight at that face. For a real cube, turn it to match before advancing. Auto plays the full solution.</p><p>Choose My cube to enter your colors. Leave missing stickers blank for an assumed legal match. Use Assumed colors to see those choices.</p><p class="note">Learn more from <a target="_blank" rel="noopener" href="https://ruwix.com/the-rubiks-cube/how-to-solve-the-rubiks-cube-beginners-method/">Ruwix’s beginner guide</a>. Cube Class keeps the original bottom face down throughout the lesson.</p>');
+document.addEventListener('keydown',e=>{
+  if($('dialog').open||e.ctrlKey||e.altKey||e.metaKey)return;
+  const k=e.key.toUpperCase();
+  if(k.length===1&&ids.includes(k))manual(k+(e.shiftKey?"'":""));
+  if(k==='ARROWRIGHT'&&coaching&&nextMove())manual(nextMove());
+});
+
+let draft=null,paints,brush=0,assumed=null;
+function showAssumptions(){
+  const {raw,full,palette,ambiguous}=assumed;
+  const faces=[0,2,1,4,5,3].map(f=>'<div><span class="faceLabel">'+sides[f]+' · ↑ '+sides[[5,0,0,2,0,0][f]]+'</span><div class="face">'+full.slice(f*9,f*9+9).map((v,j)=>'<span class="cell" style="background:'+palette[v]+';color:'+(darkText(palette[v])?ink:'white')+'">'+(raw[f*9+j]<0?'✦':'')+'</span>').join('')+'</div></div>').join('');
+  modal('Assumed colors','<p>Stars mark missing stickers in the starting layout. '+(ambiguous?'Several layouts fit. This is one legal choice. The original hidden colors may differ.':'Only one layout matches your entries.')+'</p><div class="net">'+faces+'</div><button class="action blue" id="backToLesson">Return to lesson</button>');
+  $('backToLesson').onclick=()=>$('dialog').close();
+  refresh();
+}
+$('editTab').onclick=()=>{
+  if(!draft){draft=solved.map((f,i)=>i%9===4?f:-1);paints=colors.slice();}
+  editor();
+};
+$('dialog').addEventListener('close',()=>{editObserver?.disconnect();$('dialog').classList.remove('editor');});
+let currentFace=2, unfolded=false, editObserver=null;
+const order3D=[2,1,5,4,0,3];
+const facePose=f=>[[0,1.22],[PI/2+.32,.31],[.32,.31],[0,-1.22],[-PI/2+.32,.31],[PI+.32,.31]][f];
+const orientText=[
+  'Look down at the top. The front edge is closest to you.',
+  'Face the right side. Keep the top up and the front on your left.',
+  'Choose your front face. Keep the top center above it.',
+  'Tip the bottom toward you. The front edge goes at the top.',
+  'Face the left side. Keep the top up and the front on your right.',
+  'Face the back. Keep the top up and the right side on your left.'
+];
+function editor(){
+  editObserver?.disconnect();
+  $('dialog').classList.add('editor');
+  modal('My cube',
+    '<div class="row"><span class="note" id="paintHelp">Drag to rotate. Choose a color and tap a sticker.</span><button id="mode" class="plain minor">'+(unfolded?'3D view':'Flat view')+'</button></div>'+
+    '<div id="facePicker"></div><div id="orient" role="status"></div>'+
+    '<canvas id="paintCube" aria-label="Drag to show another side or tap a square to paint it"></canvas>'+
+    '<div id="net" class="net"></div>'+
+    '<div class="palette" id="palette"></div>'+
+    '<div class="note" id="paintTip">Tap centers to swap colors. Use × for missing stickers.</div>'+
+    '<div class="row"><button id="change" class="plain minor">Edit colors</button><button class="plain minor" id="copy">Copy game</button><button class="plain minor" id="clear">Clear</button></div>'+
+    '<div role="status" class="error" id="message"></div><div class="actions"><button class="action blue" id="solve">Teach me to solve</button></div>');
+  const surface=$('paintCube'), view=renderer(surface,true);
+  const picker=$('facePicker');
+  const orient=$('orient');
+  $('net').hidden=!unfolded;
+  picker.hidden=surface.hidden=orient.hidden=unfolded;
+  if(unfolded)$('paintHelp').textContent='Hold the side marked ↑ above each face. Tap a sticker to paint.';
+  $('mode').onclick=()=>{unfolded=!unfolded;editor();};
+  let [az,el]=facePose(currentFace), moving=null, frame=0;
+  function paintCell(i){
+    if(i%9===4 && brush!==-1){
+      const other=draft.findIndex((v,j)=>v===brush&&j%9===4);
+      if(other>=0)draft[other]=draft[i];
+    }
+    draft[i]=brush;
+    $('message').textContent='';
+    redraw();
+  }
+  function buttons(){
+    picker.innerHTML=order3D.map(f=>{
+      const paint=paints[draft[9*f+4]]||'#ddd';
+      return '<button class="facePick" data-face="'+f+'" aria-pressed="'+(currentFace===f)+'"><span class="swatch" style="background:'+paint+'"></span>'+sides[f]+'</button>';
+    }).join('');
+    [...picker.children].forEach((b,j)=>b.onclick=()=>selectFace(order3D[j]));
+    orient.textContent=orientText[currentFace];
+  }
+  function renderEditor(){
+    if(surface.isConnected&&!unfolded)view.draw(az,el,(frame||moving?.rotating)?-1:currentFace);
+  }
+  function selectFace(f){
+    cancelAnimationFrame(frame);
+    currentFace=f;buttons();
+    const [toX,toY]=facePose(f),x=az,y=el;
+    const dx=Math.atan2(Math.sin(toX-x),Math.cos(toX-x));
+    const start=performance.now();
+    function animate(now){
+      if(!surface.isConnected)return;
+      const t=matchMedia('(prefers-reduced-motion: reduce)').matches?1:Math.min(1,Math.max(0,(now-start)/310));
+      const s=t*t*(3-2*t);
+      az=x+dx*s;el=y+(toY-y)*s;
+      frame=t<1?requestAnimationFrame(animate):0;
+      renderEditor();
+    }
+    frame=requestAnimationFrame(animate);
+  }
+  surface.onpointerdown=e=>{
+    if(moving||e.button!==0)return;
+    if(frame){
+      cancelAnimationFrame(frame);frame=0;
+      [az,el]=facePose(currentFace);renderEditor();
+    }
+    surface.setPointerCapture(e.pointerId);
+    moving={id:e.pointerId,x:e.clientX,y:e.clientY,az,el};
+  };
+  surface.onpointermove=e=>{
+    if(moving?.id!==e.pointerId)return;
+    const dx=e.clientX-moving.x,dy=e.clientY-moving.y;
+    if(Math.hypot(dx,dy)<7&&!moving.rotating)return;
+    moving.rotating=true;
+    az=moving.az-dx/view.unit*.62;
+    el=Math.max(-1.56,Math.min(1.56,moving.el+dy/view.unit*.62));
+    renderEditor();
+  };
+  surface.onpointerup=e=>{
+    if(moving?.id!==e.pointerId)return;
+    const {rotating}=moving;moving=null;
+    if(rotating){
+      const scores=normal.map(n=>dot(n,view.look));
+      selectFace(scores.indexOf(Math.max(...scores)));
+    }else{
+      const r=surface.getBoundingClientRect();
+      const hit=view.hitTest(e.clientX-r.left,e.clientY-r.top);
+      if(hit)paintCell(hit.a.i);
+    }
+  };
+  surface.onlostpointercapture=()=>{if(moving){moving=null;selectFace(currentFace);}};
+  editObserver=new ResizeObserver(renderEditor);editObserver.observe(surface);
+  function redraw(){
+    $('palette').innerHTML=paints.concat('#ebe9df').map((c,i)=>'<button aria-label="'+(i===6?'Blank':basicNames[defaultColors.indexOf(c)]||c)+'" class="chip '+(brush===(i===6?-1:i)?'selected':'')+(i<6&&draft.filter(x=>x===i).length>9?' tooMany':'')+'" style="background:'+c+';color:'+(darkText(c)?ink:'white')+'">'+(i===6?'×':draft.filter(x=>x===i).length)+'</button>').join('');
+    [...$('palette').children].forEach((b,i)=>b.onclick=()=>{brush=i===6?-1:i;redraw();});
+    if(!unfolded){buttons();renderEditor();return;}
+    $('net').innerHTML=[0,2,1,4,5,3].map(f=>'<div><span class="faceLabel">'+sides[f]+' · ↑ '+sides[[5,0,0,2,0,0][f]]+'</span><div class="face">'+draft.slice(f*9,f*9+9).map((v,j)=>'<button class="cell '+(v<0?'blank':'')+'" data-i="'+(f*9+j)+'" aria-label="'+sides[f]+' square '+(j+1)+'" style="background:'+(paints[v]||'#eee')+'">'+(v<0?'·':j===4?'<span style="color:'+(darkText(paints[v])?ink:'white')+'">'+ids[f]+'</span>':'')+'</button>').join('')+'</div></div>').join('');
+    $('net').querySelectorAll('button').forEach(b=>b.onclick=()=>paintCell(+b.dataset.i));
+  }
+  redraw();
+  $('clear').onclick=()=>{draft=draft.map((v,i)=>i%9===4?v:-1);editor();};
+  $('copy').onclick=()=>{draft=state.slice();paints=colors.slice();editor();};
+  $('change').onclick=()=>{
+    editObserver?.disconnect();
+    modal('Edit colors','<p>Pick any six distinct colors.</p><div class="palette">'+paints.map(c=>'<input type="color" aria-label="Edit '+c+'" value="'+c+'">').join('')+'</div><button class="action blue" id="done">Done</button>');
+    $('done').onclick=()=>{paints=[...$('content').querySelectorAll('input')].map(i=>i.value);editor();};
+  };
+  $('solve').onclick=()=>{
+    if(new Set(paints).size!==6){$('message').textContent='Choose six different colors.';return;}
+    const r=resolveCube(draft);
+    if(r.error){$('message').textContent=r.error;return;}
+    colors=r.order.map(v=>paints[v]);names=colors.map((c,i)=>basicNames[defaultColors.indexOf(c)]||sides[i]+' color');
+    $('dialog').close();reset(r.state,true);
+    if(draft.includes(-1)){
+      assumed={raw:draft.slice(),palette:paints.slice(),full:r.full,ambiguous:r.ambiguous};
+      toast(r.ambiguous?'Assumed one legal layout':'Missing colors filled in');
+      refresh();
+    }
+  };
+}
+updateKeys();refresh();new ResizeObserver(draw).observe(canvas);
+
+</script>
+</body>
+</html>
