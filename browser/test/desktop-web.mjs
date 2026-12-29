@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pin, PIN, press, title } from './sites.mjs';
-import { answers, OTHERS, reads, signedIn, signIn, STAYS, TRAPS, world } from './world.mjs';
+import { answers, OTHERS, reads, signedIn, signIn, STAYS, TRAPS, white, world } from './world.mjs';
 
 export default async function web({ lib, game, home, WIN, MAC, programs, asked, wait, until, shot, step: one, start, stop, key, click, state, front, games, saved }) {
   const w = await world(), run = code => lib.run(code), knob = text => run(press(text)), sheet = text => lib.until(title(text), `“${text}”`), q = id => `document.querySelector('#${id}')`, down = join(home, 'Downloads'), files = () => existsSync(down) ? readdirSync(down).length : 0;
@@ -28,7 +28,7 @@ export default async function web({ lib, game, home, WIN, MAC, programs, asked, 
 
   // ---------- a parent ----------
   await step('a search from the shelf', async () => {
-    await games(); await run(w.pretend); await search('owls'); await wait(500); shot('typed'); enter(); await on(found('owls')); await wait(700); shot('found'); assert.equal(await run('document.hidden'), true);
+    await games(); await run(w.pretend); await search('owls'); await wait(500); shot('typed'); enter(); await on(found('owls')); await wait(700); await white(shot('found'), game); assert.equal(await run('document.hidden'), true);
     await go('birds'); await on(w.url('birds.example', 'page')); await back(found('owls')); await game.run(q('window') + '.scrollIntoView()'); await wait(300); await click(game, q('window')); await on(w.url('birds.example', 'page'), 'birds, instead of a window'); await back(found('owls')); assert.deepEqual(w.slipped(), []);
     await go('owls'); await on(w.url('owls.example', 'page')); await game.run(signIn('parent')); await back(found('owls'));
   });

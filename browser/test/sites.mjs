@@ -13,7 +13,7 @@ export async function sites() {
   const asked = [];                                 // everything that was asked for, like "127.0.0.1 GET /part"
   const server = createServer((q, a) => {
     const host = String(q.headers.host).split(':')[0], path = q.url.split('?')[0]; asked.push(`${host} ${q.method} ${path}`);
-    const page = (title, body, code = 200, more = {}) => { a.writeHead(code, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...more }); a.end(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><link rel="icon" href="/bird.png"></head><body style="font:20px sans-serif;margin:70px 16px 16px;background:#fff">${body}</body></html>`); };
+    const page = (title, body, code = 200, more = {}) => { a.writeHead(code, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...more }); a.end(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><link rel="icon" href="/bird.png"></head><body style="font:20px sans-serif;margin:70px 16px 16px">${body}</body></html>`); };
     if (path === '/bird.png') { a.writeHead(200, { 'content-type': 'image/png' }); a.end(PIC); return; }
     if (path === '/turn') { a.writeHead(302, { location: `${bad}turned` }); a.end(); return; }
     if (path === '/turnform') { q.resume(); a.writeHead(307, { location: `${bad}turnedform` }); a.end(); return; }

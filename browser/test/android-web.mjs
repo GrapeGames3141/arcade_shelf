@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { tools } from './kid.mjs';
 import { pin, PIN, press as knob } from './sites.mjs';
-import { answers, OTHERS, reads, signedIn, signIn, STAYS, TRAPS, world } from './world.mjs';
+import { answers, OTHERS, reads, signedIn, signIn, STAYS, TRAPS, white, world } from './world.mjs';
 
 export default async function web(phone) {
   const { Page, adb, sh, quiet, wait, until, shot, still, start, back, state, touch, keys } = phone, w = await world(), t = tools(phone), { run, when, sheet, kids, press, finger, mine, saved, open, again, parent } = t;
@@ -29,7 +29,7 @@ export default async function web(phone) {
 
   // ---------- a parent ----------
   await step('a search from the shelf', async () => {
-    start(); await open(); await pretend(); await search('owls'); await wait(500); shot('typed'); enter(); game = await Page.at(w.url('find.example')); await on(found('owls')); await wait(900); shot('found'); assert.ok(!keys(), 'the keyboard is gone');
+    start(); await open(); await pretend(); await search('owls'); await wait(500); shot('typed'); enter(); game = await Page.at(w.url('find.example')); await on(found('owls')); await wait(900); await white(shot('found'), game); assert.ok(!keys(), 'the keyboard is gone');
     assert.equal(await run('document.hidden'), true); await go('birds'); await on(w.url('birds.example', 'page')); back(); await on(found('owls')); assert.equal((await state(game)).open, false, 'the back key goes back one page'); await go('window'); await on(w.url('birds.example', 'page'), 'birds, instead of a window'); back(); await on(found('owls')); assert.deepEqual(w.slipped(), []);
     await go('owls'); await on(w.url('owls.example', 'page')); await game.run(signIn('parent')); back(); await on(found('owls'));
   });

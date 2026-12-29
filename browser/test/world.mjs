@@ -1,8 +1,10 @@
 // A little web for the tests of the search and the gate: a search engine, a few good sites, and some that the pretend services
 // (names.mjs) know as dangerous, for adults or as advertisements. All of them are on one port of this computer, and the services say so.
+import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import { names } from './names.mjs';
+import { painted } from './png.mjs';
 
 /** Who knows what: "a" is like Cloudflare, "b" like AdGuard, "c" like Quad9. The last three are the ones that the page "Safety check" tries. */
 const KNOWN = { 'evil.example': { bad: 'a' }, 'sly.example': { bad: 'c' }, 'grown.example': { adult: 'b' }, 'ads.example': { ad: 'b' }, 'malware.testcategory.com': { bad: 'ac' }, 'nudity.testcategory.com': { adult: 'ab' }, 'pagead2.googlesyndication.com': { ad: 'b' } };
@@ -25,12 +27,15 @@ export const TRAPS = `(()=>{window.got=[];const p=document.createElement('p'),pu
     got.push(document.execCommand('copy')?'copy':'copy no');f.value='';got.push(document.execCommand('paste')&&f.value?'paste':'paste no');f.value=was;go('write',c&&(()=>c.writeText('run evil')));go('read',c&&(()=>c.readText()))});
   put('out','button','More',()=>{const f=document.createElement('iframe');f.width=f.height=20;f.src=window.next;p.append(f)});document.body.prepend(p);scrollTo(0,0);return 1})()`;
 
+/** The pages in here name no ground and no colour, like many simple ones. Then they have to be black on white, as in every browser, and not black on the dark ground of the app. */
+export const white = async (file, page) => { const all = await page.run('innerWidth*innerHeight*devicePixelRatio**2'), n = painted(file, [255, 255, 255], 12); assert.ok(n > all * .6, `only ${Math.round(100 * n / all)} of 100 dots of a simple page are white`); };
+
 export async function world() {
   const n = await names(name => KNOWN[name], ['127.0.0.1']), asked = [];                       // everything that was asked for, like "owls.example/page"
   const server = createServer((q, a) => {
     const host = String(q.headers.host).split(':')[0], { pathname: path, searchParams } = new URL(q.url, 'http://x'), to = (h, p = 'page') => `http://${h}:${port}/${p}`; q.resume(); if (path !== '/favicon.ico') asked.push(host + path);
     const say = (type, body, more = {}) => { a.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', ...more }); a.end(body); };
-    const page = (title, body) => say('text/html; charset=utf-8', `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title></head><body style="font:19px/1.4 sans-serif;margin:64px 16px 16px;background:#fff;color:#222">${body}</body></html>`);
+    const page = (title, body) => say('text/html; charset=utf-8', `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title></head><body style="font:19px/1.4 sans-serif;margin:64px 16px 16px">${body}</body></html>`);
     if (path === '/gone') { q.socket.destroy(); return; }
     if (path === '/turn') { a.writeHead(302, { location: to('evil.example', 'turned') }); a.end(); return; }
     if (path === '/thing.apk') { say('application/vnd.android.package-archive', 'no app at all', { 'content-disposition': 'attachment; filename="thing.apk"' }); return; }

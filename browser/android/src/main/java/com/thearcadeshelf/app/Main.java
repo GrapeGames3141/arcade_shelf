@@ -20,6 +20,7 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Paint;
 import android.graphics.Rect;
@@ -1278,6 +1279,7 @@ public final class Main extends Activity {
 
         @Override public void onPageCommitVisible(WebView v, String url) {
             g.begun = true;
+            if (!g.own) v.setBackgroundColor(Color.WHITE);          // many simple pages name no ground of their own, and their words are black. Until a page comes, it is as dark as the shelf
             if (g == game && !g.why.isEmpty()) blocked(g, Uri.parse(g.blocked), g.why); else if (g == game && !g.say.isEmpty()) tip(g.say);
             g.say = "";
         }

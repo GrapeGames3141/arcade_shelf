@@ -29,7 +29,7 @@ use tao::{
 use wry::{NewWindowResponse, PermissionKind, PermissionResponse, RequestAsyncResponder, WebContext, WebView, WebViewBuilder, http::Request};
 
 /// Raise it with every published version, like versionCode in browser/android/build.gradle.
-const CODE: u32 = 4;
+const CODE: u32 = 5;
 const NAME: &str = env!("APP_NAME");
 const LAYER: &str = "window.__shelfPlay&&__shelfPlay.";
 /// How often the library hears how long the children have played.
@@ -234,7 +234,7 @@ impl App {
         self.born = Instant::now();
         let (say, store) = (self.say.clone(), self.store.clone());
         let mut context = WebContext::new(Some(self.dir.join(if cfg!(windows) { "web" } else { "library" })));
-        let b = builder(&mut context)
+        let b = builder(&mut context, true)
             // On Windows this is https://app.thearcadeshelf.com, elsewhere app://thearcadeshelf.com.
             .with_asynchronous_custom_protocol("app".into(), move |_, r, answer| {
                 let store = store.clone();
@@ -521,7 +521,7 @@ impl App {
         let apart = m["apart"] == true;
         let mut context = WebContext::new(Some(self.dir.join(if own { "web" } else if apart && !cfg!(windows) { "web-parents" } else { "web-other" })));
         // On pages from other sites it runs in their parts too: there it stops those that parents have not allowed.
-        let mut b = builder(&mut context).with_initialization_script_for_main_only(layer, own);
+        let mut b = builder(&mut context, own).with_initialization_script_for_main_only(layer, own);
         let heard = say.clone();
         b = b.with_ipc_handler(move |r: Request<String>| drop(heard.send_event(Say::Game(number, r.into_body()))));
 
@@ -776,10 +776,11 @@ fn host(url: &str) -> String {
     place.rsplit('@').next().unwrap_or("").split(':').next().unwrap_or("").trim_end_matches('.').to_ascii_lowercase()
 }
 
-/// What both web views have in common.
-fn builder(context: &mut WebContext) -> WebViewBuilder<'_> {
-    let b = WebViewBuilder::new_with_web_context(context)
-        .with_background_color(BACK)
+/// What both web views have in common. Our own pages stand on the dark ground of the shelf. All others get the white one of every browser:
+/// many simple pages name none of their own, and their words are black.
+fn builder(context: &mut WebContext, own: bool) -> WebViewBuilder<'_> {
+    let b = WebViewBuilder::new_with_web_context(context);
+    let b = if own { b.with_background_color(BACK) } else { b }
         .with_autoplay(true)
         .with_hotkeys_zoom(false)
         .with_back_forward_navigation_gestures(false)
