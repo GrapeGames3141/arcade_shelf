@@ -4,12 +4,13 @@
 //   node unicorn-is-in/tools/play.mjs days 3           whole days with all visitors. days 1 party: the evening of a party
 //   node unicorn-is-in/tools/play.mjs care [kind:ill…] every treatment, or only these (puppy:thorn, parrot:burrs:scratch …)
 //   node unicorn-is-in/tools/play.mjs build | rest | night | toys | save | look
-// SIZE=390x844 TOUCH=1 for a phone, OUT=folder for pictures, PRE=name in front of their names. Needs Playwright with Chromium.
+// SIZE=390x844 TOUCH=1 for a phone, OLD=1 for a tablet with WebGL 1 only, OUT=folder for pictures, PRE=name in front of their names. Needs Playwright with Chromium.
 import{createRequire}from'node:module';import{mkdirSync,writeFileSync}from'node:fs';
 const pw=createRequire(import.meta.url)('playwright'),PAGE=new URL('../unicorn-is-in.html',import.meta.url).href,OUT=process.env.OUT;if(OUT)mkdirSync(OUT,{recursive:true});
 let B;const browser=async()=>B||(B=await pw.chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--autoplay-policy=no-user-gesture-required']}));
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function open0(o={}){const b=await browser(),cx=await b.newContext({viewport:{width:o.w||1280,height:o.h||800},deviceScaleFactor:o.dsf||1,hasTouch:!!o.touch,isMobile:!!o.touch}),p=await cx.newPage(),errs=[];p.on('pageerror',e=>{errs.push(String(e.stack||e).slice(0,700));console.log('ERR',String(e.stack||e).slice(0,700))});p.on('console',m=>{if((m.type()==='error'||m.type()==='warning')&&!/ReadPixels|GPU stall/.test(m.text())){errs.push(m.text());console.log(m.type(),m.text().slice(0,400))}});
+  if(process.env.OLD)await cx.addInitScript(()=>{const f=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,...a){return t==='webgl2'?null:f.call(this,t,...a)}});
   if(o.state)await cx.addInitScript(s=>localStorage.setItem('unicorn-is-in',s),JSON.stringify(o.state));await p.goto(PAGE+'?test'+(o.q||''));await p.waitForSelector('#play',{timeout:90000});await p.evaluate(()=>{window.G={stop:1}});
   const g={p,errs,cx,
     run:(s,k=30)=>p.evaluate(async([s,k])=>{const n=Math.round(s*k);for(let i=0;i<n;i++){step(1/k);if(PHOTO)draw();if(i%6===5)await new Promise(r=>setTimeout(r,0))}},[s,k]),
