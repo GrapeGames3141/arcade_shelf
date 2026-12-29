@@ -232,7 +232,7 @@
   sharpness(cfg.site ? 'sharp' : cfg.sharp, true);
 
   // ---------- the menu ----------
-  const CSS = `:host{all:initial;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f3f1e4;-webkit-user-select:none;user-select:none}
+  const FONT = '16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', CSS = `:host{all:initial;font:${FONT};color:#f3f1e4;-webkit-user-select:none;user-select:none}
 *{box-sizing:border-box}[hidden]{display:none!important}
 .fps{position:absolute;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));padding:3px 9px;border-radius:9px;background:#000b;font:600 12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:#d8f56b}
 .tip{position:absolute;left:50%;bottom:7%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 28px);padding:10px 18px;border-radius:22px;text-align:center;background:#121713e6;box-shadow:0 6px 24px #0009;font-weight:600;font-size:14px;transition:opacity .4s}
@@ -249,8 +249,8 @@ button.main{background:#d8f56b;color:#121713;justify-content:center}button.main.
   function layer() {
     if (root) { if (!root.isConnected) (document.documentElement || document).append(root); return; }
     root = document.createElement('div'); root.id = 'shelf-layer';
-    // Set on the element itself, so that no rule of a game's own style sheet can move or hide it.
-    for (const [k, v] of Object.entries({ display: 'block', position: 'fixed', inset: '0', width: 'auto', height: 'auto', 'max-width': 'none', 'max-height': 'none', margin: '0', padding: '0', border: '0', background: 'none', opacity: '1', visibility: 'visible', transform: 'none', filter: 'none', animation: 'none', transition: 'none', overflow: 'visible', 'pointer-events': 'none', 'z-index': '2147483647' })) root.style.setProperty(k, v, 'important');
+    // Set on the element itself, so that no rule of a game's own style sheet can move or hide it, and no website gives it its own letters.
+    for (const [k, v] of Object.entries({ display: 'block', position: 'fixed', inset: '0', width: 'auto', height: 'auto', 'max-width': 'none', 'max-height': 'none', margin: '0', padding: '0', border: '0', background: 'none', opacity: '1', visibility: 'visible', transform: 'none', filter: 'none', animation: 'none', transition: 'none', overflow: 'visible', 'pointer-events': 'none', 'z-index': '2147483647', font: FONT, color: '#f3f1e4', 'letter-spacing': 'normal', 'text-transform': 'none', 'text-shadow': 'none' })) root.style.setProperty(k, v, 'important');
     const shade = root.attachShadow({ mode: 'closed' });
     try { const sheet = new CSSStyleSheet(); sheet.replaceSync(CSS); shade.adoptedStyleSheets = [sheet]; } catch (_) { const s = document.createElement('style'); s.textContent = CSS; shade.append(s); }
     for (const name of ['fps', 'tip', 'dot', 'back']) { el[name] = document.createElement('div'); el[name].className = name; el[name].hidden = true; shade.append(el[name]); }
