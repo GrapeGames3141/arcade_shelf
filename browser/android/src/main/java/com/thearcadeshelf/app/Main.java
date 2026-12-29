@@ -16,6 +16,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -633,7 +634,7 @@ public final class Main extends Activity {
     /** Tell the library how firmly the device is held, and what else could prove that a parent is here. */
     void held() {
         if (!ready) return;
-        if (!playing() && bare != bare()) bars(true);
+        rebar();
         JSONArray ways = new JSONArray();
         boolean secure = Guard.secure(this);
         if (secure) ways.put("device");
@@ -1441,6 +1442,9 @@ public final class Main extends Activity {
      * screen holds the children (Watch), they could open every one of them from the shelf for a moment. So the shelf goes without it.
      */
     private boolean bare() { return Build.VERSION.SDK_INT >= 32 && kid && Watch.on() && getResources().getConfiguration().smallestScreenWidthDp >= 600; }
+    private void rebar() { if (!playing() && bare != bare()) bars(true); }
+    /** A folding phone becomes a tablet while the shelf is open. */
+    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); rebar(); }
 
     @SuppressWarnings("deprecation") private void bars(boolean on) {
         bare = on && bare();
@@ -1517,7 +1521,7 @@ public final class Main extends Activity {
 
     /** Only until this app is in front again. */
     private void unpin() { if (locked()) try { stopLockTask(); Guard.loose(this); } catch (RuntimeException ignored) { /* then it was held by somebody else */ } }
-    private void let() { Watch.stop(this); unpin(); }
+    private void let() { Watch.stop(this); unpin(); rebar(); }
 
     private boolean locked() { return Guard.locked(this); }
 
