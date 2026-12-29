@@ -1,6 +1,6 @@
 # The Unicorn Is In (`unicorn-is-in`)
 
-Pet store and vet game for children from about four, touch first. The unicorn is the vet: "her horn does whatever your finger does." One self-contained file: hand-written WebGL (2, or 1 on old tablets), and every model, coat, picture, noise and tune is made in code, only the voices are a small recording (`tools/voices.py`). No external files, no real money, no timer, no way to lose. A line at the top says in words what to do now, and a hand shows it to children who cannot read yet. Edit `unicorn-is-in.html` directly. Sections are headed `// ------ what it is`. Not to be confused with `unicornmeadow`, a different game.
+Pet store and vet game for children from about four, touch first. The unicorn is the vet: "her horn does whatever your finger does." One self-contained file: hand-written WebGL (2, or 1 on old tablets), and every model, coat, picture, noise and tune is made in code, only the voices are recordings (`tools/voices.py`). No external files, no real money, no timer, no way to lose. A line at the top says what to do now, the unicorn reads it aloud, and a hand shows it. Edit `unicorn-is-in.html` directly. Sections are headed `// ------ what it is`. Not to be confused with `unicornmeadow`, a different game.
 
 ## How it plays
 - An empty house on a small floating island. First the player puts down table, counter and basket and picks a wall, then taps the big yellow button "Open the store" (`onward`, which flips the door sign with `openDay`). Until the first animal has come there is nothing else to spend coins on.
@@ -18,12 +18,18 @@ The first version was played like this: decorate until the coins are gone, and n
 - A day that was left in the middle (`S.on`) begins again, or the egg of day 5 would be lost. A family whose wish can no longer come true picks another pet or goes home.
 - `tools/play.mjs lost` plays like somebody who only shops. Run it after every change to money, buttons or steps.
 
-## Sound: cute, never frightening
-The first voices were buzzing tones, low, trembling and in a big echo. Players found them terrifying. So:
-- Voices are calls and small words, spoken by an open speech model (Kokoro) and pitched up. `tools/voices.py` writes the recording (`<script id="talk">`) and its table (`WORDS`). A new animal needs its lines there: `happy`, `hi`, `sad`.
-- `voice(a, mood, idle)` lets them speak one after the other, never all at once. `idle` is for what animals do by themselves: softly, and only when it is quiet.
-- No sawtooth waves, nothing below about 130 Hz, no tone that goes on and on, no echo, and no bells for the melody (a slow music box sounds haunted). Noises use `pk`, `dg` and `inKey`, which stay in the key of the tune.
-- Nobody could listen while this was made. All sounds were rendered with an `OfflineAudioContext`, and two CLAP models (`laion/clap-htsat-unfused`, `laion/larger_clap_general`) compared them with pairs such as "the voice of a cute little cartoon creature" and "the voice of a scary monster". On that scale of 100 the voices went from 62 to 75 (the lowest from 50 to 69), noises from 73 to 82, water, dryer and magic from 17 to 68, music from 76 to 82. What children and parents say counts more.
+## Voices: real people, real sentences
+The first voices were buzzing tones ("terrifying"), the second were pitched-up calls such as "yip yip" ("the words aren't real, make it sound like people so kids can understand"). So:
+- Every voice is a natural human voice that says a whole, simple sentence. No babble, no animal noises spoken by a person, no single short words ("Ouch!" alone was not understood, "Ouch, please be gentle!" is), never more than 1.2 times higher than spoken.
+- `tools/voices.py` speaks them with Kokoro-82M and writes one small MP3 for each sentence into the element `#talk`. It needs a few minutes for everything, seconds for a new sentence.
+- The unicorn reads the line at the top (`read`), again when it is tapped, and again when nothing happens for a while. After the fifth time she waits until the child hesitates. She also reads the cards `howTo` and `naming`, and the big words of `say` (third value: what to say instead, `''` for nothing).
+- What is shown is what is said: the text is cut into sentences, and each one is looked up in `#talk` (only the letters count). **A new or changed sentence goes into `READ` in `tools/voices.py`, a line of customers or animals into `PHRASES` in the game, then run the tool.** Sentences with a digit are skipped, so write small numbers as words. The robot reports every sentence without a recording (`MUTE`).
+- `speak` puts sentences into a queue, `talkStep` plays them one at a time, `hush` takes back what is no longer true. Customers speak first, then the instruction. On the table an animal may interrupt an instruction, because the child is already doing it. `voice(a, mood, idle)` picks a line; `idle` is small talk, only after 7 quiet seconds, and softly. Music and noises step back while somebody speaks.
+- Nobody could listen while this was made. A speech recognition model (`openai/whisper-base.en`) wrote down every recording: 200 of 209 came back word for word, the rest with a word that sounds the same ("lamp" for "lamb"). Do that again for new lines, and reword what is misheard: "this guinea pig" was heard as "this skinny pig".
+
+## Other sounds: cute, never frightening
+- No sawtooth waves, nothing below about 130 Hz, no tone that goes on and on, no echo, no made-up singing, and no bells for the melody (a slow music box sounds haunted). Noises use `pk`, `dg` and `inKey`, which stay in the key of the tune.
+- All sounds were rendered with an `OfflineAudioContext` and compared by two CLAP models (`laion/clap-htsat-unfused`, `laion/larger_clap_general`) with pairs such as "cute" and "scary". What children and parents say counts more.
 
 ## Map of the file
 | part | what |
@@ -43,6 +49,8 @@ The first voices were buzzing tones, low, trembling and in a big echo. Players f
 - The tool floats 46 px above a finger (`F` in the test tool), otherwise the hand hides it. A mouse has no such gap.
 - The Arcade Shelf home tab sits on the left edge, half way up. Keep that place free.
 - Lids: eyes at the side of the head look angry unless the lid leans the other way (`K.eyes.out` in `Critter.update`). Look at every mood of a new animal from the front.
+- Teeth are painted with the mouth (`uTeeth` in the shader), so they hang from the lip in every mood. The mouth fades where the face turns away, or it sticks out beyond the muzzle. Dirt keeps clear of it.
+- Long ears are one flat oval with `in:1`, which makes the inside pink. Look at a new animal in `sit`, `shy`, `joy` and `sleep`, from the front and from the side.
 - Fur: eye sockets step back behind the rim, or hair grows into the eyes. `dens` and `fur` belong together; too thin and the shells become dots.
 - Slow tablets: `quality` lowers resolution and shells by itself. Models for the table (`lod 1`) are worked out in the background while the visitor walks in.
 - WebGL 1 (old tablets) refuses smaller copies of a picture whose sides are not 2, 4, 8 …: it turns black. `texture` stretches it. Run a part with `OLD=1` after touching the renderer.
