@@ -122,6 +122,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Cube Class | `cubeclass/cubeclass.html` | `http://127.0.0.1:8000/cubeclass/cubeclass.html` |
 | Plot Armor | `experiments/plotarmor/plotarmor.html` | `http://127.0.0.1:8000/experiments/plotarmor/plotarmor.html` |
 | Foam Friends | `foamfriends/foamfriends.html` | `http://127.0.0.1:8000/foamfriends/foamfriends.html` |
+| The Unicorn Is In | `unicorn-is-in/unicorn-is-in.html` | `http://127.0.0.1:8000/unicorn-is-in/unicorn-is-in.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 
