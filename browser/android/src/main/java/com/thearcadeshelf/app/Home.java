@@ -16,6 +16,7 @@ public final class Home extends Activity {
     static final String ACTION = "home";
     static int running;                                   // how many of it, so 1 or 0
     static boolean old;                                   // since this one started, the device's own home screen has been opened (Main.homeFirst)
+    static volatile String apart;                         // two apps have shared the display until now, and this one of them is not allowed, or "" (Watch.lead)
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable look = this::look, lead = this::lead;
     private int tries;
@@ -35,13 +36,16 @@ public final class Home extends Activity {
     @Override protected void onResume() {
         super.onResume();
         tries = 6;
-        ui.post(lead);                                // not at once: Android 10 also resumes a screen that it only wants to stop, and by then a parent may have opened something else
+        // Not at once: Android 10 also resumes a screen that it only wants to stop, and by then a parent may have opened something else.
+        // And Android lets go of two apps that share the display only after this screen has really been seen. Any sooner, and it brings both back, even beside the shelf.
+        ui.postDelayed(lead, apart == null ? 0 : 600);
     }
 
     @Override protected void onPause() {
         super.onPause();
         ui.removeCallbacks(lead);
         ui.removeCallbacks(look);
+        apart = null;
     }
 
     /** Something that was in front of it is gone, like a question of Android. */
@@ -67,6 +71,8 @@ public final class Home extends Activity {
         // Should that ever not be enough, the shelf has to come: it can end its own lock.
         if (there || !Guard.locked(this)) held = 0;
         else { Guard.loose(this); if (held == 0) held = now; there = now - held > 5000; }
+        if (there && apart != null) shelf.setAction(Watch.BACK).putExtra("from", apart);
+        apart = null;
         if (there) Guard.go(this, shelf); else { old = true; Guard.go(this, Guard.launcher(this), shelf); }
         again();
     }

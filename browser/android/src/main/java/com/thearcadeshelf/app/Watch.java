@@ -66,6 +66,7 @@ public final class Watch extends Service {
     private long led;                                 // when the shelf was called the last time
     private int tries;                                // so often, without that it came
     private boolean due;                              // the shelf wants to be in front, because the time is up, and is not there yet
+    private boolean two;                              // two apps share the display
     private long list, quiet;                         // since when the list of open apps is there, and since when Android names nothing that is in front
     /** Android 12 and 13 do not name the list of open apps. But they tell everybody that somebody has asked for it. */
     private final BroadcastReceiver asked = new BroadcastReceiver() {
@@ -97,7 +98,7 @@ public final class Watch extends Service {
         w.sound.listen(!on);
         if (on) w.hand.post(() -> { w.count(""); w.there(); });
     }
-    private void there() { due = false; list = quiet = 0; }
+    private void there() { due = two = false; list = quiet = 0; }
     static void loud(JSONObject kid) { Watch w = running; if (w != null) w.sound.rule(kid); }
 
     /** The shelf opens this app now. */
@@ -201,7 +202,8 @@ public final class Watch extends Service {
             return;
         }
         if (!awake || locked) { count(""); quiet = 0; return; }
-        String bad = null, is = "";
+        String bad = null, is = "", last = "";
+        two = split;
         if (seen) {
             read(split);
             for (String s : up) {
@@ -209,6 +211,8 @@ public final class Watch extends Service {
                 String a = s.substring(0, cut);
                 if (s.endsWith("DreamActivity")) { count(""); quiet = 0; return; }       // Android's screen saver
                 if (s.endsWith(LIST)) continue;
+                if (!last.isEmpty() && !last.equals(a)) two = true;
+                last = a;
                 if (!Apps.may(this, a, s.substring(cut + 1))) bad = a; else if (Apps.allowed(this, a)) is = a;
             }
             if (is.isEmpty() && !up.isEmpty()) is = app;             // a question of Android in front of it
@@ -218,7 +222,7 @@ public final class Watch extends Service {
         } else if (Guard.owner(this)) is = opened;                   // Android itself keeps everything else out
         else bad = "";                                               // nobody can look after the children any more
         count(is);
-        if (bad != null) stray(bad, split);
+        if (bad != null) stray(bad);
         // The shelf counts the time and calls the children back. Should it not, because it hangs, this does.
         else if (due || !is.isEmpty() && left >= 0 && used > left + 30_000 && !Apps.free(this, is)) lead("");
     }
@@ -249,19 +253,18 @@ public final class Watch extends Service {
     }
 
     /** The children are where they must not be. */
-    private void stray(String to, boolean split) {
+    private void stray(String to) {
         long now = SystemClock.elapsedRealtime();
         if (now - led < 1500) return;
         // The app may still have a page of another one on top of it from the last time, and nobody could get past that. So it starts anew, once.
         // Whoever has seen a screen of the app itself has left it, and lands on the shelf.
         Intent i = own || anew || now - since > 10_000 || opened.isEmpty() || to.isEmpty() || to.equals(opened) ? null : Apps.start(this, opened, true);
-        if (i != null && !split) {
+        if (i != null && !two) {
             anew = true;
             led = now - 700;
             up.clear();
             try { startActivity(i); return; } catch (RuntimeException ignored) { /* back to the shelf, then */ }
         }
-        if (split) { led = now; try { startActivity(Guard.homes().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; } catch (RuntimeException ignored) { /* no home screen */ } }
         lead(to);
     }
 
@@ -271,6 +274,11 @@ public final class Watch extends Service {
         led = now;
         if (Guard.broken(this)) { ui.post(() -> stop(this)); return; }
         if (++tries == 4) Guard.weak(this, true);                    // Android has not let the shelf come to the front, so parents have to hear that this lock does not hold here
+        // Android remembers two apps that share the display, and would open both of them again as soon as the children open one. Behind the home screen it lets go of them.
+        if (two) {
+            Home.apart = from;
+            try { startActivity(Guard.homes().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); return; } catch (RuntimeException e) { Home.apart = null; }
+        }
         shelf(this, from);
     }
 

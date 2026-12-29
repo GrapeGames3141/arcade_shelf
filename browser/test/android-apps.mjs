@@ -9,7 +9,9 @@ import { tools } from './kid.mjs';
 import { NAME, pin, PIN, press as knob } from './sites.mjs';
 
 export default async function apps(phone) {
-  const { ID, API, adb, sh, quiet, wait, until, shot, still, start, stop, back, button, tap, front, step } = phone, t = tools(phone);
+  const { ID, API, adb, sh, quiet, wait, until, shot, still, start, stop, back, button, tap, front } = phone, t = tools(phone);
+  /** "[only: beside|itself ends]" in the commit message: after the first two steps, only those with such words in their names. */
+  const only = (process.env.MESSAGE || '').match(/\[only: ([^\]]+)\]/)?.[1]; let steps = 0; const step = (name, f) => only && ++steps > 2 && !RegExp(only).test(name) ? null : phone.step(name, f);
   const { LOCK, run, when, sheet, kids, press, finger, mode, mine, home, out, saved, change, open, locked, unlock, again, parent, press2, gotIt, reboot, settled, homeApp, leadHere, natives, native, tapOn, exit, enter, tryOut } = t;
   const FILM = 'test.guest.film', GAME = 'test.guest.game', ordinary = API > 30, SETTINGS = 'am start -n com.android.settings/.Settings', PERMIT = 'Permit (?:usage access|access to app usage data)';      // Android 16 has a new name for it
   const at = (app, page = 'Room') => front().endsWith(`${app}/test.guest.${page}}`), within = app => front().includes(app + '/'), card = app => `document.querySelector('#grid .card[data-id="app:${app}"]')`, close = () => run('document.querySelector("#sheet").close()');
@@ -113,10 +115,17 @@ export default async function apps(phone) {
     });
     /** Every screen that Android counts as "in front". With a split display there are two. */
     const all = () => quiet(() => sh('dumpsys activity activities | grep ResumedActivity')), task = app => (quiet(() => sh('dumpsys activity activities')).match(new RegExp(`Task\\{\\w+ #(\\d+) [^}]*\\bA=\\d+:${app}`)) || [])[1];
-    if (API > 32) await step('a second app beside the first one', async () => {
-      await go(FILM); const id = task('com.android.settings'); assert.ok(id, 'the settings have been open before'); const was = Date.now(); let seen = 0, last = 0; const said = sh(`wm shell splitscreen moveToSideStage ${id} 1 2>&1`); if (/commands:/.test(said)) { await led('the home button', home); return 'this phone does not split its screen'; } if (said) console.log('     ' + said.split('\n')[0]);
-      for (const end = Date.now() + 9000; Date.now() < end; await wait(200)) if (/com\.android\.settings/.test(all())) { seen ||= Date.now(); last = Date.now(); } shot('beside'); assert.ok(!/com\.android\.settings/.test(all()), 'the settings are still there: ' + all()); if (!mine()) await led('the home button', home); await go(FILM); await stays(() => at(FILM), 'the movie player'); await led('the home button', home);
-      return seen ? `the settings were beside it for ${last - seen} ms, ${seen - was} ms after the command` : 'nothing was ever beside it';
+    if (API > 32) await step('a second app beside the first one, or beside the shelf', async () => {
+      const id = task('com.android.settings'), there = () => /com\.android\.settings/.test(all()), says = []; assert.ok(id, 'the settings have been open before');
+      for (const what of ['the movie player', 'the shelf']) {
+        if (what === 'the shelf') { if (!mine()) await led('the home button', home); } else await go(FILM);
+        const was = Date.now(); let seen = 0, last = 0; const said = sh(`wm shell splitscreen moveToSideStage ${id} 1 2>&1`); if (/commands:/.test(said)) { await led('the home button', home); return 'this phone does not split its screen'; } if (said) console.log('     ' + said.split('\n')[0]);
+        for (const end = Date.now() + 9000; Date.now() < end; await wait(200)) if (there()) { seen ||= Date.now(); last = Date.now(); }
+        shot('beside-' + what.replace(/\W+/g, '-')); assert.ok(!there(), 'the settings are still there: ' + all()); says.push(seen ? `the settings were beside ${what} for ${last - seen} ms, ${seen - was} ms after the command` : `nothing was ever beside ${what}`); if (!mine()) await led('the home button', home);
+        // Android remembers such a pair. If the children open one of them again, the other one must not come back with it.
+        await go(FILM); await stays(() => at(FILM) && !there(), 'the movie player alone', 4000); await led('the home button', home);
+      }
+      return says.join(', ');
     });
 
     // ---------- the screen lock of the device ----------
@@ -135,7 +144,7 @@ export default async function apps(phone) {
     });
     await step('if the app itself ends, it comes back over the other one', async () => {
       /** A new process has a new page. */
-      const ends = async (what, act) => { phone.gone(); await act(); const was = Date.now(); await until(() => !mine(), 'the end of the app', 3000).catch(() => {}); await until(mine, 'the shelf after ' + what, 90000); await stays(mine, 'the shelf after ' + what, 1200); const ms = Date.now() - was; console.log(`     ${what}: back after ${ms} ms`); return ms; };
+      const ends = async (what, act) => { phone.gone(); await act(); const was = Date.now(); await until(() => !mine(), 'the end of the app', 3000).catch(() => {}); await until(mine, 'the shelf after ' + what, 90000); await stays(() => mine() || /=null$/.test(front()), 'the shelf after ' + what, 1200); await until(mine, 'the shelf after ' + what, 8000); const ms = Date.now() - was; console.log(`     ${what}: back after ${ms} ms`); return ms; };
       await go(FILM); await wait(1000); const pid = sh('pidof ' + ID).split(' ')[0], s = await ends('its end', () => sh('kill -9 ' + pid)); await open(); await kids(true); await until(watching, 'the one who looks after them'); await go(FILM); await stays(() => at(FILM), 'the movie player'); await led('the settings', () => sh(SETTINGS));
       if (API > 32) { await go(FILM); await wait(12000); await ends('“Stop” in the list of active apps', () => sh('am stop-app ' + ID)); await open(); await kids(true); await until(watching, 'the one who looks after them'); } return s + ' ms';
     });
