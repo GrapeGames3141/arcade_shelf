@@ -29,9 +29,10 @@ export default async function apps(phone) {
     const back = Date.now(), s = strange ? back - strange : 0; await stays(() => mine() || /=null$/.test(front()), `the shelf after ${what}`, 1200); /* on the way, Android may show the empty home screen once more, for a moment */ await until(mine, `the shelf after ${what}`, 8000); await when('!document.hidden', 'the shelf itself', 15000); console.log(`     ${what}: back after ${back - was} ms${s ? `, something else was there for ${s} ms` : ''}`); return s;
   };
   /** The same for an app that opens itself once more, as many do when they start. The shelf has to have the last word. */
-  const calms = async (what, act, ms = 15000) => { await act(); const was = Date.now(); let last = was; await until(() => { if (!mine()) last = Date.now(); return Date.now() - last > 3500; }, `the shelf, and nothing else, after ${what}`, ms); await when('!document.hidden', 'the shelf itself', 15000); console.log(`     ${what}: the shelf stays after ${last - was} ms`); };
+  const calms = async (what, act, ms = 15000) => { await act(); const was = Date.now(); let last = was; await until(() => { if (!mine()) last = Date.now(); return Date.now() - last > 3500; }, `the shelf, and nothing else, after ${what}`, ms); await when('!document.hidden', 'the shelf itself', 15000); console.log(`     ${what}: the shelf stays after ${last - was} ms`); return last - was; };
   const inside = text => async () => { const n = await native(text); tap([n.x, n.y]); };
-  const lead = async (app, text) => { await go(app); await wait(600); const s = await led('“' + text + '”', inside(text)); shot('back-from-' + text.replace(/\W+/g, '-')); return s; };
+  // A browser that starts for the first time is one of those.
+  const lead = async (app, text) => { await go(app); await wait(600); const s = await (text === 'Website' ? calms : led)('“' + text + '”', inside(text)); shot('back-from-' + text.replace(/\W+/g, '-')); return s; };
   /** Under the full lock, Android does not end this app for a computer. So it falls over, right after what it has saved was changed. */
   const full = () => mode() === 'LOCKED', swap = async how => { phone.gone(); change(how); sh(`kill -9 $(pidof ${ID})`); await until(() => mine() && full(), 'the app again, held as before', 40000); await open(); await until(watching, 'the one who counts the time'); };
   /** Change what is saved, with the app closed, and go on with that. */

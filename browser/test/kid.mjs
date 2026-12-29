@@ -39,7 +39,9 @@ export function tools(phone) {
   };
   // A few seconds after a restart, Android starts every screen again, because its colours have come. And under the full lock its own home screen may
   // have wanted to open the list of open apps by then. Android refuses that with a notice of its own in front of the shelf, and a tap on OK closes it.
-  const settled = async () => { await wait(9000); if (/BlockedAppActivity/.test(front())) { console.log('     Android has put a notice in front: ' + [...natives().keys()].join(' | ').slice(0, 200)); await tapOn('OK'); await until(mine, 'the shelf behind the notice'); } };
+  // On a slow emulator the colours can take half a minute, and the page is a new one after them. So their coming is looked up in Android's own log.
+  const births = () => Number(quiet(() => sh(`logcat -b events -d -s wm_on_create_called | grep -c ${ID}.Main`)));
+  const settled = async () => { await wait(9000); if (API > 30 && mine()) { await until(() => births() > 1, 'the colours of Android', 25000).catch(() => {}); await wait(1500); } if (/BlockedAppActivity/.test(front())) { console.log('     Android has put a notice in front: ' + [...natives().keys()].join(' | ').slice(0, 200)); await tapOn('OK'); await until(mine, 'the shelf behind the notice'); } };
   const homeApp = () => quiet(() => sh('cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME')).split('\n').pop();
 
   /** The device is pinned: its home button leads nowhere. */
