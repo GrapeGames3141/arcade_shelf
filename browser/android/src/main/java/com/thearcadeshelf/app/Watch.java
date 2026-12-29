@@ -67,6 +67,8 @@ public final class Watch extends Service {
     private int tries;                                // so often, without that it came
     private boolean due;                              // the shelf wants to be in front, because the time is up, and is not there yet
     private boolean two;                              // two apps share the display
+    private long wish, alone;                         // the children have tapped an app, and Android has opened it together with another one: when. And since when the shelf is in front again. Then it opens that app once more
+    private boolean twice;                            // it has done so
     private long list, quiet;                         // since when the list of open apps is there, and since when Android names nothing that is in front
     /** Android 12 and 13 do not name the list of open apps. But they tell everybody that somebody has asked for it. */
     private final BroadcastReceiver asked = new BroadcastReceiver() {
@@ -111,7 +113,8 @@ public final class Watch extends Service {
             w.opened = app;
             w.left = left;
             w.used = 0;
-            w.own = w.anew = false;
+            w.own = w.anew = w.twice = false;
+            w.wish = 0;
             w.begun = now;
             w.since = SystemClock.elapsedRealtime();
             w.there();
@@ -188,7 +191,7 @@ public final class Watch extends Service {
     }
 
     private void look(boolean awake, boolean locked, long now) {
-        if (awake && now - alarmed > 10_000) { alarmed = now; alarm(this, true); }
+        if (awake && now - alarmed > 5000) { alarmed = now; alarm(this, true); }
         if (!Guard.kid(this)) { ui.post(() -> stop(this)); return; }
         if (now - checked > 5000 || checked == 0) { checked = now; seen = Apps.seen(this); }
         boolean front = Main.front(), split = front && Main.split();
@@ -199,8 +202,10 @@ public final class Watch extends Service {
             count("");
             tries = 0;
             there();
+            if (wish != 0) wish(now);
             return;
         }
+        alone = 0;
         if (!awake || locked) { count(""); quiet = 0; return; }
         String bad = null, is = "", last = "";
         two = split;
@@ -225,6 +230,15 @@ public final class Watch extends Service {
         if (bad != null) stray(bad);
         // The shelf counts the time and calls the children back. Should it not, because it hangs, this does.
         else if (due || !is.isEmpty() && left >= 0 && used > left + 30_000 && !Apps.free(this, is)) lead("");
+    }
+
+    /** The other app is gone, and the one that the children want can open alone now. */
+    private void wish(long now) {
+        if (alone == 0) alone = now;
+        if (now - alone < 600) return;
+        Intent i = now - wish < 8000 && Apps.allowed(this, opened) ? Apps.start(this, opened, false) : null;
+        wish = 0;
+        if (i != null) try { startActivity(i); } catch (RuntimeException ignored) { /* they tap it again, then */ }
     }
 
     /** What has opened and closed since the last look. */
@@ -276,6 +290,7 @@ public final class Watch extends Service {
         if (++tries == 4) Guard.weak(this, true);                    // Android has not let the shelf come to the front, so parents have to hear that this lock does not hold here
         // Android remembers two apps that share the display, and would open both of them again as soon as the children open one. Behind the home screen it lets go of them.
         if (two) {
+            if (!own && !twice && !opened.isEmpty() && now - since < 10_000) { twice = true; wish = now; from = ""; }
             Home.apart = from;
             try { startActivity(Guard.homes().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); return; } catch (RuntimeException e) { Home.apart = null; }
         }
@@ -308,7 +323,7 @@ public final class Watch extends Service {
 
     // ---------- if this ends ----------
 
-    /** Whoever looks at the list of active apps can stop this one there. Half a minute later this brings the shelf back. */
+    /** Whoever looks at the list of active apps (Android 13 and newer) can stop this one there. Some seconds later this brings the shelf back. */
     public static final class Again extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) { if (running == null && !Main.front() && Guard.kid(c) && !Guard.broken(c)) shelf(c, ""); }
     }
@@ -316,7 +331,10 @@ public final class Watch extends Service {
     private static void alarm(Context c, boolean on) {
         PendingIntent i = PendingIntent.getBroadcast(c, 0, new Intent(c, Again.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         AlarmManager a = c.getSystemService(AlarmManager.class);
-        if (on) a.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + 30_000, i); else a.cancel(i);
+        long now = SystemClock.elapsedRealtime();
+        if (!on) a.cancel(i);
+        else if (Build.VERSION.SDK_INT < 31 || a.canScheduleExactAlarms()) a.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME, now + 11_000, i);
+        else a.set(AlarmManager.ELAPSED_REALTIME, now + 30_000, i);          // Android 12 wants a permission for the other one, and has no such list yet
     }
 
     @SuppressWarnings("deprecation") private Notification note() {

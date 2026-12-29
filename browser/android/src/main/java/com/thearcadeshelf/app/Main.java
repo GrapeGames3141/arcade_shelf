@@ -138,7 +138,7 @@ public final class Main extends Activity {
     private FrameLayout root;
     private WebView library;
     private Game game;
-    private boolean ready, alive, active, stay, picking, choosing, declined, led, noted;       // choosing: Android asks which home screen to use. led: homeFirst. noted: Android was asked for notifications
+    private boolean ready, alive, active, stay, picking, choosing, declined, led, noted, bare; // bare: the shelf hides the bar at the bottom. choosing: Android asks which home screen to use. led: homeFirst. noted: Android was asked for notifications
     private volatile boolean kid;
     private final Gate gate = new Gate();             // every connection of a page from another site leads through it
     private int through;                              // the door that the web engine uses for it now. 0: none
@@ -633,6 +633,7 @@ public final class Main extends Activity {
     /** Tell the library how firmly the device is held, and what else could prove that a parent is here. */
     void held() {
         if (!ready) return;
+        if (!playing() && bare != bare()) bars(true);
         JSONArray ways = new JSONArray();
         boolean secure = Guard.secure(this);
         if (secure) ways.put("device");
@@ -1435,14 +1436,22 @@ public final class Main extends Activity {
         root.requestApplyInsets();
     }
 
+    /**
+     * On a large screen Android has a bar with apps at the bottom, always (Android 12 to 14) or after a swipe. Where only the home
+     * screen holds the children (Watch), they could open every one of them from the shelf for a moment. So the shelf goes without it.
+     */
+    private boolean bare() { return Build.VERSION.SDK_INT >= 32 && kid && Watch.on() && getResources().getConfiguration().smallestScreenWidthDp >= 600; }
+
     @SuppressWarnings("deprecation") private void bars(boolean on) {
+        bare = on && bare();
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController c = getWindow().getInsetsController();
             if (c == null) return;
             // Android 11 forgets this with every change of the window (dress, smooth, dim, way), and then takes the first touch for itself, to show the bars. It keeps the older flag.
             if (Build.VERSION.SDK_INT == 30) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
             c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-            if (on) c.show(WindowInsets.Type.systemBars()); else c.hide(WindowInsets.Type.systemBars());
+            if (on) c.show(bare ? WindowInsets.Type.statusBars() : WindowInsets.Type.systemBars()); else c.hide(WindowInsets.Type.systemBars());
+            if (bare) c.hide(WindowInsets.Type.navigationBars());
         } else getWindow().getDecorView().setSystemUiVisibility(on ? 0 : View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
     }
 
