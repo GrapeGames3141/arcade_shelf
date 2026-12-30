@@ -1,0 +1,8 @@
+// The same mowers and wrecks from the same spot, first all detailed and then all simple. The rust must not jump between the two.
+// Set SWP = {p, t, fov} before. Leaves detailed | simple | difference on window.FLKIMG (step img:name saves it).
+(()=>{const px=()=>{const w=CV.width,h=CV.height,b=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,b);return b},T=R3.time,w=CV.width,h=CV.height,F=SWP;
+const go=(far)=>{R3.time=T;Object.assign(R3.cam,{p:F.p,t:F.t,fov:F.fov||.3,sx:0,sy:0,roll:0,fade:0,n:.08,f:1500});R3.blur=0;const un=[];
+for(const a of G.acts)if(a.mF){const s=[a.mN,a.rN,a.mF,a.rF];un.push(()=>{[a.mN,a.rN,a.mF,a.rF]=s});if(far){a.mN=a.mF;a.rN=a.rF}else{a.mF=a.mN;a.rF=a.rN}}
+for(const k in SC.B){const A=SC.B[k],B=SC.B[k+'m'],C=SC.B[k+'f'];if(!B)continue;const s=[A.near,A.far,B.near,B.far];un.push(()=>{[A.near,A.far,B.near,B.far]=s});A.near=0;B.near=0;A.far=far?.001:1e9;B.far=far?1e9:.001;for(const b of [A,B]){if(b.far<1){b.n0=b.n;b.n=0;un.push(()=>{b.n=b.n0})}}if(C){const n=C.n;C.n=0;un.push(()=>{C.n=n})}}
+drawWorld(0,T);const P=px();un.reverse().forEach((f)=>f());return P};
+const A=go(0),B=go(1);let n=0,s=0;const c=document.createElement('canvas');c.width=w*3;c.height=h;const x=c.getContext('2d'),im=x.createImageData(w*3,h);for(let y=0;y<h;y++)for(let i=0;i<w;i++){const q=((h-1-y)*w+i)*4,o=(y*w*3+i)*4;let d=0;for(let k=0;k<3;k++){im.data[o+k]=A[q+k];im.data[o+w*4+k]=B[q+k];const e=Math.abs(A[q+k]-B[q+k]);im.data[o+w*8+k]=Math.min(255,e*2);d+=e}if(d>60)n++;s+=d/3;im.data[o+3]=im.data[o+w*4+3]=im.data[o+w*8+3]=255}x.putImageData(im,0,0);window.FLKIMG=c.toDataURL('image/jpeg',.92);return 'changed pixels '+(n/(w*h)*100).toFixed(2)+'%, mean '+(s/(w*h)).toFixed(2)})()

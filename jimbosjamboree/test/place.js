@@ -1,0 +1,3 @@
+const t9=performance.now();const E9=__ENV__;startRace(E9[0],E9[1],RACERS.map(rc=>({rc})),'mid');const t8=performance.now();await buildScene(E9[2]);console.log('world',t8-t9|0,'scene',performance.now()-t8|0,'gl',gl.getError());R3.scale=1;R3.fix=1;resize(true);
+R3.time=3;const f=[];for(const [s,l,h,la,fo] of E9[3]())f.push(()=>{const q=TP.at(s,l),p=TP.at(s+la,0),y=groundY(q.x,q.z);R3.cam.p=[q.x,y+h,q.z];R3.cam.t=[p.x,groundY(p.x,p.z)+Math.min(h,2)*.6,p.z];R3.cam.fov=fo||1.05;R3.gy=y;const t=performance.now();render(SC,0);gl.finish();console.log(s,'tris',R3.stat.tri|0,'calls',R3.stat.dc,'ms',performance.now()-t|0,gl.getError())});
+sheet('__NAME__',2,f);
