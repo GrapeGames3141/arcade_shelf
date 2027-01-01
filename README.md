@@ -124,6 +124,7 @@ Each game’s editable entry point is named after its folder: `<game>/<game>.htm
 | Foam Friends | `foamfriends/foamfriends.html` | `http://127.0.0.1:8000/foamfriends/foamfriends.html` |
 | The Unicorn Is In | `unicorn-is-in/unicorn-is-in.html` | `http://127.0.0.1:8000/unicorn-is-in/unicorn-is-in.html` |
 | Jimbo's Jamboree | `jimbosjamboree/jimbosjamboree.html` | `http://127.0.0.1:8000/jimbosjamboree/jimbosjamboree.html` |
+| Pancakes My Way | `pancakes/pancakes.html` | `http://127.0.0.1:8000/pancakes/pancakes.html` |
 
 `splatcraft/snapshots/splatcraft-early.html` is a historical snapshot, not a playable entry point.
 

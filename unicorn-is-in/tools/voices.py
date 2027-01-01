@@ -57,6 +57,15 @@ Now drag a bandage onto the scratch. Hold the bottle to its mouth. Hold this to 
 Oh no, its tummy hurts. Rub the tummy gently. Keep the egg warm. Gently rub the egg. All better! Choose a bow.
 The store is open! What a day! There it is! A new home! More room! No room left! We need this! A surprise for you!
 Thank you! A baby dragon!
+We have enough coins for a new room! Which room shall we build? Look, our house is growing! Now more animals can live with us!
+A garden room with grass and carrots! A water room with a big pool! A play room with a ball pit! A star room with a moon to swing on! A cuddle room with a mountain of pillows!
+Somebody needs a home! Who shall come and live with us? Shall we take it in? Hooray, it is coming to us! Where shall it live? Pick a room.
+It was all alone in the rain. It got lost in the big forest. It is looking for a friend. It has never had a bed of its own. It is a little shy, but very sweet.
+It loves to cuddle. It loves to run and play. It was sitting on a cloud, all by itself. It is very hungry and very tired. It had to leave its old home.
+All our beds are full. Build a new room, or find a family for a pet. There is still a free bed. Who needs a home? Tap a button to visit another room.
+Somebody is hungry! Somebody wants to play! Somebody wants a cuddle! Tap the bubble. Everybody is happy in this room!
+Somebody is waiting in the store. Let’s go down! Welcome to your new home! Every room is built! What a big house!
+It is coming down to meet its new family.
 """ + ' '.join(f'They would love a {k}. The {k} has no home. The {k} needs your help.' for k in KINDS)
 MODEL, TAKES, PART, LOUD, PEAK, BITS = 'Qwen/Qwen3-TTS-12Hz-1.7B-', 3, 6, .15, .86, '48k'
 
@@ -164,7 +173,7 @@ def main():
     want = {}
     for who, group in GROUP.items():
         texts = [READ] if who == 'unicorn' else []
-        for q in re.findall(r'[^.!?]+[.!?]+', ' '.join(texts + [t for m in said[group].values() for t in m])):
+        for q in re.findall(r'[^.!?]+[.!?]+', ' '.join(texts + [t for part in (said[group], said.get(who, {})) for m in part.values() for t in m])):
             want.setdefault((who, bare(q)), q.strip())
     place = re.search(r'<script type="text/plain" id="talk">(.*?)</script>', html, re.S)
     old = json.loads(place[1]) if place[1].startswith('{') and '--all' not in sys.argv else {}
