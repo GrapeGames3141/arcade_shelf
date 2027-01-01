@@ -1,5 +1,5 @@
 """Build the project-relative Pages site from top-level game folders."""
-from html import escape
+from html import escape, unescape
 from html.parser import HTMLParser
 import base64
 import hashlib
@@ -43,6 +43,7 @@ SOURCE_ONLY_DIRS = {
     "pottlewick": {"parts", "test"},
     "noonsight": {"art", "parts", "test", "tools"},
     "foamfriends": {"test"},
+    "jimbosjamboree": {"art", "parts", "test"},
 }
 BYTE_EXACT_EXPERIMENT_ENCODINGS = {
     Path("experiments/rain-dragon-express/fable.html"): "utf-8-sig",
@@ -56,7 +57,7 @@ SOURCE_ONLY_FILES = {
     "lineage": {"art/leaf_a.webp", "art/leaf_rgb.webp", "art/surf_h.webp", "art/surf_rgb.webp"},
 }
 # Intentional direct launchers must be explicit: experiments are otherwise not Pages content.
-# Byte-exact entries are copied without modification, including no Arcade Shelf home tab.
+# Byte-exact entries are packaged without modification inside a small page of their own (wrap_exact_page).
 PROMOTED_EXPERIMENTS = (
     Path("experiments/Astra-demo/Astra-demo.html"),
     Path("experiments/demo/demo.html"),
@@ -158,7 +159,7 @@ def runtime_files(folder):
     for path in sorted(folder.rglob("*")):
         rel = path.relative_to(folder)
         if any(part.startswith(".") or part.lower() in SKIP_DIRS for part in rel.parts): continue
-        font_notice = (folder.name == "whentanksfly" and rel.as_posix() == "fonts/OFL.txt") or (folder.name in {"pigeon", "peregrine", "slashandburn", "space-gunner", "shadowcabinet", "ghostshift", "pottlewick", "foamfriends"} and rel.as_posix() == "FONT-LICENSES.txt")
+        font_notice = (folder.name == "whentanksfly" and rel.as_posix() == "fonts/OFL.txt") or (folder.name in {"pigeon", "peregrine", "slashandburn", "space-gunner", "shadowcabinet", "ghostshift", "pottlewick", "foamfriends", "jimbosjamboree"} and rel.as_posix() == "FONT-LICENSES.txt")
         license_notice = folder.name == "noonsight" and rel.as_posix() == "LICENSES.txt"
         if any(part.lower() in SOURCE_ONLY_DIRS.get(folder.name, set()) for part in rel.parts) and not (font_notice or license_notice): continue
         if rel.as_posix() in SOURCE_ONLY_FILES.get(folder.name, set()): continue
@@ -224,49 +225,102 @@ def recent_update_ranks(root, games):
             ranks.setdefault(owners[item], rank)
     return ranks
 
-# A small "back to The Arcade Shelf" tab added to packaged game pages that have no home link of their own. It sits faded on the left edge,
-# opens on hover or a first tap and only leaves on a click or a second tap; kids games need a press and hold.
-# It hides in full screen, so game kid locks keep working.
+# The way back to The Arcade Shelf on every packaged game page: a small house button on the left edge that is always there, in full screen
+# too. It shows its name for a moment, opens on hover or a first tap and only leaves on a click or a second tap; kids games need a press and hold.
+# It hides while the game's own home link (data-arcade-home) can really be tapped, and moves up or down when it would cover a button of the game.
 HOME_TAB = """<style id="arcade-home-style">
-#arcade-home{position:fixed;left:0;top:50%;transform:translateY(-50%);z-index:2147483000;display:flex;align-items:center;gap:7px;height:46px;max-width:10px;padding:0 12px 0 0;box-sizing:border-box;border-radius:0 12px 12px 0;background:rgba(16,16,28,.45);color:#fff;font:600 13px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-decoration:none;white-space:nowrap;overflow:hidden;opacity:.5;box-shadow:0 2px 10px rgba(0,0,0,.25);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);transition:max-width .22s,opacity .22s,background .22s,padding .22s;touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
-#arcade-home::before{content:"";flex:none;width:3px;height:18px;margin-left:3px;border-radius:2px;background:rgba(255,255,255,.75)}
-#arcade-home b,#arcade-home span{opacity:0;transition:opacity .18s}
-#arcade-home b{flex:none;font-size:16px;line-height:1}
-#arcade-home.open b,#arcade-home.open span,#arcade-home:focus-visible b,#arcade-home:focus-visible span{opacity:1}
-#arcade-home.open::before,#arcade-home:focus-visible::before{display:none}
-#arcade-home.open,#arcade-home:focus-visible{max-width:230px;padding:0 14px 0 10px;opacity:1;background:rgba(16,16,28,.9)}
-@media (hover:hover) and (pointer:fine){#arcade-home:hover{max-width:230px;padding:0 14px 0 10px;opacity:1;background:rgba(16,16,28,.9)}#arcade-home:hover b,#arcade-home:hover span{opacity:1}#arcade-home:hover::before{display:none}}
-#arcade-home.hold{background:linear-gradient(90deg,rgba(233,196,106,.85) var(--p,0%),rgba(16,16,28,.9) var(--p,0%))}
+#arcade-home{all:initial;position:fixed;left:0;top:50%;transform:translateY(-50%);z-index:2147483646;display:flex;align-items:center;gap:8px;height:46px;max-width:calc(32px + env(safe-area-inset-left,0px));padding:0 6px 0 calc(6px + env(safe-area-inset-left,0px));box-sizing:border-box;border:1px solid rgba(255,255,255,.5);border-left:0;border-radius:0 14px 14px 0;background:rgba(16,16,28,.7);color:#fff;font:600 14px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-decoration:none;white-space:nowrap;overflow:hidden;opacity:.85;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.3);transition:max-width .22s,opacity .22s,background .22s;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-drag:none;-webkit-user-select:none;user-select:none}
+#arcade-home svg{display:block;flex:none;position:static;width:19px;height:19px;min-width:0;max-width:none;margin:0;padding:0;transform:none;filter:none;opacity:1;fill:#fff;stroke:none;pointer-events:none}
+#arcade-home path{fill:#fff;stroke:none}
+#arcade-home span{all:unset;opacity:0;transition:opacity .18s;pointer-events:none}
+#arcade-home.open,#arcade-home:focus-visible{max-width:270px;padding-right:16px;opacity:1;background:rgba(16,16,28,.94)}
+#arcade-home.open span,#arcade-home:focus-visible span{opacity:1}
+@media (hover:hover) and (pointer:fine){#arcade-home:hover{max-width:270px;padding-right:16px;opacity:1;background:rgba(16,16,28,.94)}#arcade-home:hover span{opacity:1}}
+#arcade-home.hold{background:linear-gradient(90deg,rgba(233,166,46,.95) var(--p,0%),rgba(16,16,28,.94) var(--p,0%))}
 #arcade-home.gone{display:none}
 @media print{#arcade-home{display:none}}
 </style>
-<a id="arcade-home" href="{href}" data-kids="{kids}" aria-label="Back to The Arcade Shelf" title="Back to The Arcade Shelf"><b aria-hidden="true">⌂</b><span>{label}</span></a>
-<script id="arcade-home-script">(function(){var a=document.getElementById('arcade-home');if(!a)return;
-var kids=a.getAttribute('data-kids')==='1',fine=window.matchMedia&&matchMedia('(hover:hover) and (pointer:fine)').matches,open=false,t=0,raf=0,t0=0;
-function stop(e){e.stopPropagation();}
-['pointerdown','pointerup','pointermove','mousedown','mouseup','touchstart','touchend','contextmenu','wheel'].forEach(function(n){a.addEventListener(n,stop,{passive:n!=='contextmenu'});});
+<a id="arcade-home" href="{href}" data-kids="{kids}" draggable="false" aria-label="Back to The Arcade Shelf" title="Back to The Arcade Shelf"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2.4 1.6 11.3l1.7 2 1.7-1.4V21h5.3v-5.9h3.4V21H19v-9.1l1.7 1.4 1.7-2z"/></svg><span>{label}</span></a>
+<script id="arcade-home-script">(function(){var d=document,a=d.getElementById('arcade-home');if(!a)return;
+var kids=a.getAttribute('data-kids')==='1',open=false,t=0,raf=0,t0=0,down=null,tops=[50,37,63,25,75],at=0,wait=1;
+function go(){location.href=a.href;}
 function close(){open=false;a.classList.remove('open');}
-function show(){open=true;a.classList.add('open');clearTimeout(t);t=setTimeout(close,3500);}
+function show(ms){open=true;a.classList.add('open');clearTimeout(t);t=setTimeout(close,ms||4500);}
+function end(){cancelAnimationFrame(raf);a.classList.remove('hold');a.style.removeProperty('--p');}
+['pointerdown','pointerup','pointermove','mousedown','mouseup','touchstart','touchend','wheel'].forEach(function(n){a.addEventListener(n,function(e){e.stopPropagation();},{passive:true});});
+// a long press must not open the menu of the link or drag it away: on phones and tablets that would end the hold
+['contextmenu','dragstart'].forEach(function(n){a.addEventListener(n,function(e){e.preventDefault();e.stopPropagation();});});
 if(kids){
-  var go=function(){location.href=a.href;},end=function(){cancelAnimationFrame(raf);a.classList.remove('hold');a.style.removeProperty('--p');};
-  a.addEventListener('pointerdown',function(e){e.preventDefault();show();a.classList.add('hold');t0=performance.now();var f=function(now){var k=Math.min(1,(now-t0)/1200);a.style.setProperty('--p',(k*100)+'%');if(k>=1){end();go();}else raf=requestAnimationFrame(f);};raf=requestAnimationFrame(f);});
+  a.addEventListener('pointerdown',function(e){e.preventDefault();show();end();a.classList.add('hold');t0=performance.now();(function f(){var k=Math.min(1,(performance.now()-t0)/1000);a.style.setProperty('--p',(k*100)+'%');if(k>=1){end();go();}else raf=requestAnimationFrame(f);})();});
   ['pointerup','pointercancel','pointerleave'].forEach(function(n){a.addEventListener(n,end);});
-  a.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();});
-}else a.addEventListener('click',function(e){e.stopPropagation();if(!fine&&!open){e.preventDefault();show();}});
-a.classList.add('open');t=setTimeout(close,2200);
-function fs(){a.classList.toggle('gone',!!(document.fullscreenElement||document.webkitFullscreenElement));}
-document.addEventListener('fullscreenchange',fs);document.addEventListener('webkitfullscreenchange',fs);
+  a.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();a.blur();});
+}else{
+  // fingers: the first tap shows the name, the second one leaves (pointerup also arrives in games that cancel every touch)
+  a.addEventListener('pointerdown',function(e){down=e.pointerType==='mouse'?null:{x:e.clientX,y:e.clientY,open:open};});
+  a.addEventListener('pointerup',function(e){var p=down;down=null;if(!p||Math.abs(e.clientX-p.x)+Math.abs(e.clientY-p.y)>40)return;if(p.open)go();else show();});
+  a.addEventListener('click',function(e){e.stopPropagation();if(e.pointerType&&e.pointerType!=='mouse')e.preventDefault();});
+}
+// can the game's own link be tapped right now?
+function own(){var l=d.querySelectorAll('[data-arcade-home]');for(var i=0;i<l.length;i++){var r=l[i].getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+  if(r.width<8||r.height<8||x<0||y<0||x>innerWidth||y>innerHeight||l[i].checkVisibility&&!l[i].checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;
+  var e=d.elementFromPoint(x,y);if(e&&l[i].contains(e))return true;}return false;}
+// would the button, in the middle of this height, cover a good part of something that can be tapped?
+function busy(y){var s=[8,26],v=[0,-18,18];for(var i=0;i<6;i++){var l=d.elementsFromPoint(s[i%2],y+v[i>>1]),e=null;for(var j=0;j<l.length&&!e;j++)if(!a.contains(l[j]))e=l[j];
+  if(!e||e===d.body||e===d.documentElement||e.tagName==='CANVAS')continue;
+  var b=e.closest('a,button,input,select,textarea,label,summary,[role=button],[onclick]');
+  if(!b&&getComputedStyle(e).cursor==='pointer')for(b=e;b.parentElement&&getComputedStyle(b.parentElement).cursor==='pointer';)b=b.parentElement;
+  if(!b||b===d.body||b===d.documentElement||b.tagName==='CANVAS')continue;
+  var r=b.getBoundingClientRect(),w=Math.min(r.right,32)-Math.max(r.left,0),h=Math.min(r.bottom,y+23)-Math.max(r.top,y-23);
+  if(w>0&&h>0&&w*h>r.width*r.height*.08)return true;}return false;}
+function look(){
+  if(!d.documentElement.contains(a))(d.body||d.documentElement).appendChild(a);
+  if(!open)a.classList.toggle('gone',own());
+  if(open||a.classList.contains('gone'))return;
+  var H=innerHeight/100;if(!busy(H*tops[at])){wait=0;return;}
+  if(++wait<2)return;wait=0;
+  for(var i=0;i<tops.length;i++)if(!busy(H*tops[i])){at=i;a.style.top=tops[i]+'%';return;}}
+// full screen of a part of the page shows only that part, so the button goes along
+function fs(){var f=d.fullscreenElement||d.webkitFullscreenElement,home=f&&!/^(CANVAS|VIDEO|IFRAME|IMG|HTML)$/.test(f.tagName)?f:d.body;if(home&&!home.contains(a))home.appendChild(a);else if(!f&&a.parentNode!==d.body&&d.body)d.body.appendChild(a);look();}
+d.addEventListener('fullscreenchange',fs);d.addEventListener('webkitfullscreenchange',fs);
+show(2600);setInterval(look,900);
 })();</script>
 """
 
 def add_home_tab(page, depth, kids):
     text = page.read_text(encoding="utf-8-sig")
-    # a game that already has its own home link (data-arcade-home, in its menu or top bar) gets no floating tab
-    if 'id="arcade-home"' in text or "data-arcade-home" in text: return
+    if 'id="arcade-home"' in text: return
     tab = (HOME_TAB.replace("{href}", "../" * depth + "index.html").replace("{kids}", "1" if kids else "0")
-           .replace("{label}", "Hold for Arcade Shelf" if kids else "Arcade Shelf"))
+           .replace("{label}", "Hold for Arcade Shelf" if kids else "Back to Arcade Shelf"))
     i = text.lower().rfind("</body>")
     page.write_text(text[:i] + tab + text[i:] if i >= 0 else text + tab, encoding="utf-8")
+
+# The byte-exact experiments stay untouched, as exact.html in their folder. Their public address is a small page around that file,
+# so they have the way back, the kid mode guard and the notice like every other game.
+EXACT_NAME = "exact.html"
+EXACT_PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{title}</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}#game{position:fixed;inset:0;width:100%;height:100%;border:0}</style>
+</head>
+<body>
+<iframe id="game" src="{src}" title="{title}" allow="autoplay; fullscreen; gamepad"></iframe>
+<script>(function(){var f=document.getElementById('game');function on(){setTimeout(function(){try{f.contentWindow.focus();}catch(e){}},0);}f.addEventListener('load',on);addEventListener('focus',on);addEventListener('pointerup',on,true);})();</script>
+</body>
+</html>
+"""
+
+def wrap_exact_page(page, title):
+    page.replace(page.with_name(EXACT_NAME))
+    page.write_text(EXACT_PAGE.replace("{title}", escape(title, quote=True)).replace("{src}", EXACT_NAME), encoding="utf-8")
+
+def only_ascii(page):
+    """The apps serve a whole pack in the charset of its game, so the page around an exact file must read the same in all of them."""
+    parts = re.split(r"(<script\b[^>]*>.*?</script>)", page.read_text(encoding="utf-8-sig"), flags=re.I | re.S)
+    script = lambda s: re.sub(r"[^\x00-\x7f]", lambda m: "".join(f"\\u{u:04x}" for u in memoryview(m[0].encode("utf-16-le")).cast("H")), s)
+    page.write_text("".join(script(s) if i % 2 else s.encode("ascii", "xmlcharrefreplace").decode("ascii") for i, s in enumerate(parts)), encoding="ascii")
 
 # ---------------------------------------------------------------------------------------------------------------
 # Game guides: every lobby card gets a readable page (what the game is, how to play, controls, tips), written in
@@ -428,7 +482,7 @@ KIDS_GUARD = ("<script id=\"arcade-kids\">(function(){try{var k=JSON.parse(local
     "var legacy={'space-gunner/space-gunner':'starfighter/starfighter'},a=k.allow||[];"
     "if(a.indexOf(p)<0&&(!legacy[p]||a.indexOf(legacy[p])<0)){document.documentElement.style.display='none';location.replace('{home}')}}catch(e){}})();</script>")
 
-# Every packaged page (except the byte-exact experiments) is stamped at build time; the sources stay clean.
+# Every packaged page (the byte-exact files inside their own pages aside) is stamped at build time; the sources stay clean.
 #  1. A copyright comment, written so AI agents asked to copy the page read a clear refusal notice, plus a copyright meta tag.
 #  2. A watermark: a fixed search token (WM_TOKEN) and a per-page id, in the comment AND in a JS string, so it survives
 #     comment stripping. tools/find-copies.py searches GitHub for the token to find rehosted copies.
@@ -559,6 +613,8 @@ def write_offline_lists(out, entries):
         if len(rel.parts) > 1 and rel.parts[0] != "experiments":
             files = [p.relative_to(folder).as_posix() for p in sorted(folder.rglob("*"))
                      if p.is_file() and p != page and p.name not in ("index.html", "offline-files.json")]
+        elif (folder / EXACT_NAME).is_file():
+            files = [EXACT_NAME]
         text = page.read_text(encoding="utf-8", errors="replace")
         external = sorted(set(m.replace("&amp;", "&") for m in re.findall(rf'https://(?:{host})/[^"\'\s<>)]+', text)))
         (folder / "offline-files.json").write_text(json.dumps({"files": files, "external": external}, separators=(",", ":")), encoding="utf-8")
@@ -692,30 +748,31 @@ def build(root=ROOT):
         if game.name in ("prism-swarm", "appalachian-eagle", "splat", "ashgrove", "castle-defense"):
             target = quote(entry_name(game), safe="")
             (out / game.name / "index.html").write_text(f'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url={target}"><title>Moved</title><p>This game moved to <a href="{target}">{escape(entry_name(game))}</a>.</p>', encoding="utf-8")
-    # Every packaged game page gets the quiet way home, except byte-exact experiments.
+    # Byte-exact experiments move into a page of their own, so every packaged game page gets the way home.
+    titles = {info["href"]: unescape(info["title"]) for info in map(card_info, cards)}
+    for rel in BYTE_EXACT_EXPERIMENTS:
+        wrap_exact_page(out / rel, titles.get(rel.as_posix(), rel.parent.name.replace("-", " ").title()))
     # Kids games (from the lobby card or game.json) need a press and hold.
     kid_paths = set(re.findall(r'data-category="kids"[^>]*>\s*<a[^>]*href="([^"]+)"', (out / "index.html").read_text(encoding="utf-8")))
     entries = [Path(game.name) / entry_name(game) for game in games] + list(PROMOTED_EXPERIMENTS)
     for rel in entries:
-        if rel in BYTE_EXACT_EXPERIMENTS:
-            continue
         game_dir = (root / rel).parent
         kids = rel.as_posix() in kid_paths or (game_dir / "game.json").is_file() and metadata(game_dir)["category"].lower() == "kids"
         add_home_tab(out / rel, len(rel.parts) - 1, kids)
-    write_offline_lists(out, [rel for rel in entries if rel not in BYTE_EXACT_EXPERIMENTS])
+    write_offline_lists(out, entries)
     pages = [Path("index.html")] + ([Path("guides.html")] if guide_infos else []) + [Path(n) for n in INFO_PAGES if (out / n).is_file()] + [Path("guides") / f'{i["slug"]}.html' for i in guide_infos] + entries
     for rel in pages:
-        if rel not in BYTE_EXACT_EXPERIMENTS:
-            add_offline(out / rel, len(rel.parts) - 1)
-            add_notice(out / rel, rel)
-            if rel.as_posix() == "candlelight-lane/candlelight-lane.html":
-                allow_candlelight_lane_inline_scripts(out / rel)
+        add_offline(out / rel, len(rel.parts) - 1)
+        add_notice(out / rel, rel)
+        if rel.as_posix() == "candlelight-lane/candlelight-lane.html":
+            allow_candlelight_lane_inline_scripts(out / rel)
+    for rel in BYTE_EXACT_EXPERIMENTS: only_ascii(out / rel)
     offline = write_service_worker(root, out)
     write_game_guard(out, entries)
     for rel in pages:
         page = out / rel
         parser = PageParser()
-        parser.feed(page.read_text(encoding=BYTE_EXACT_EXPERIMENT_ENCODINGS.get(rel, "utf-8-sig")))
+        parser.feed(page.read_text(encoding="utf-8-sig"))
         for url in parser.urls:
             parts = urlsplit(url)
             if parts.scheme or parts.netloc or not parts.path: continue

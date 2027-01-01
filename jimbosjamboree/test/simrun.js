@@ -1,0 +1,9 @@
+const [, , id = 'hay', rev = '0', n = '3', diff = 'mid', lvl = '0'] = process.argv;
+const KITS = [DEFKIT(), { ...DEFKIT(), eng: 'nogov', tire: 'snow', exh: 'stove' }, { ...DEFKIT(), eng: 'vtwin', tire: 'mud', exh: 'stack', seat: 'bass' }, { eng: 'v8', tire: 'mud', frame: 'guard', exh: 'organ', seat: 'bass', odd: 'ac' }];
+for (let r = 0; r < +n; r++) {
+  const L = RACERS.map((rc) => ({ rc, kit: { ...KITS[+lvl] } })); const t0 = Date.now(); startRace(id, { rev: +rev }, L, diff, 3, 100 + r); RC.phase = 'count'; RC.count = 1; RC.log = {}; const cnt = {}, dn = { eng: 0, tir: 0, frm: 0, exh: 0 }; let vmax = 0, vs = 0, k = 0, resets = 0, nan = 0;
+  while (RC.t < 400 && RC.done < 8) { stepRace(DT); for (const e of RC.ev) { const q = e.k + (e.junk ? ':' + e.junk : ''); cnt[q] = (cnt[q] || 0) + 1; } RC.ev.length = 0; for (const m of RC.M) { const v = hyp(m.vx, m.vz); vmax = Math.max(vmax, v); vs += v; k++; if (!isFinite(m.x + m.y + m.yaw)) nan++; } }
+  const R = results(); console.log('   avg dmg', SYS.map((s) => s + ' ' + (RC.M.reduce((a, m) => a + m.dmg[s], 0) / 8).toFixed(2)).join(' ')); for (const m of RC.M) for (const s of SYS) dn[s] += m.dmg[s] / 8; console.log(`${id}${+rev ? ' rev' : ''} #${r} t=${RC.t.toFixed(0)} win ${R[0].time.toFixed(1)} last ${R[7].time.toFixed(1)} laps ${R[0].m.laps.slice(1).map((x, i) => (x - R[0].m.laps[i]).toFixed(1)).join('/')} vmax ${vmax.toFixed(1)} avg ${(vs / k).toFixed(1)} ${nan ? 'NAN ' + nan : ''} ${Date.now() - t0}ms  ${R.map((q) => q.id.slice(0, 3)).join(' ')}`);
+  console.log('   why', Object.entries(RC.log).sort((a, b) => b[1] - a[1]).slice(0, 9).map(([k, v]) => k + ' ' + (v / 8).toFixed(3)).join('  '), 'stuck at', JSON.stringify(RC.sp || []));
+  if (process.env.V) console.log('   dmg', SYS.map((s) => s + ' ' + dn[s].toFixed(2)).join(' '), JSON.stringify(cnt));
+}
