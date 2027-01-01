@@ -13,6 +13,8 @@ one with the liveliest melody is kept. The recordings go into the element #talk 
 are spoken, --all speaks everything again.
 """
 import base64, json, os, re, subprocess, sys
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 
 import numpy as np
@@ -47,16 +49,16 @@ Only one more pet until the party. Only two more pets until the party. Only thre
 Only four more pets until the party. Only five more pets until the party.
 It is a little scared. Pet it gently. Drag the tweezers to the thorn and pull it out.
 Now drag a bandage to where it hurts. Now drag a bandage onto the paw. Pull off all the prickly balls with the tweezers.
-Rub the dirt off with the sponge. Wash the foam off with the shower. Now dry it with the hair dryer.
+Wash the dirt off with the sponge. Wash the foam off with the shower. Now dry it with the hair dryer.
 Brush until all the knots are gone. Catch all the bugs with the jar. Hold the thermometer to its mouth.
 Give it the medicine you see in the bubble. Find the thing in its tummy, and pull it up to its mouth.
 Find the broken bone and push it together. Wrap the bandage around the leg. Clean the scratch with the cotton swab.
 Now drag a bandage onto the scratch. Hold the bottle to its mouth. Hold this to its chest and listen to its heart.
-Its tummy hurts. Rub it gently. Keep the egg warm. All better! Choose a bow.
+Oh no, its tummy hurts. Rub the tummy gently. Keep the egg warm. Gently rub the egg. All better! Choose a bow.
 The store is open! What a day! There it is! A new home! More room! No room left! We need this! A surprise for you!
 Thank you! A baby dragon!
 """ + ' '.join(f'They would love a {k}. The {k} has no home. The {k} needs your help.' for k in KINDS)
-MODEL, TAKES, BATCH, LOUD, PEAK, BITS = 'Qwen/Qwen3-TTS-12Hz-1.7B-', 3, 24, .15, .86, '48k'
+MODEL, TAKES, PART, LOUD, PEAK, BITS = 'Qwen/Qwen3-TTS-12Hz-1.7B-', 3, 6, .15, .86, '48k'
 
 
 def bare(text):
@@ -134,11 +136,28 @@ def invent(who):
     print(f'{who}: {len(x) / rate:.1f} s, melody {melody(x, rate):.1f}, heard: {heard([x], rate)[0].strip()}')
 
 
+def speak(job):
+    """A few sentences in one voice: [(sentence, mp3, seconds, what was heard if no take was right)]."""
+    who, mine = job
+    if not hasattr(speak, 'm'):
+        speak.m = model('Base')
+    part = [q for q in mine for _ in range(TAKES)]
+    clip = speak.m.create_voice_clone_prompt(ref_audio=str(HERE / 'voices' / f'{who}.flac'), ref_text=WHO[who][1])
+    clips, rate = speak.m.generate_voice_clone(text=part, language='English', voice_clone_prompt=clip, non_streaming_mode=True, max_new_tokens=int(25 + 1.7 * max(map(len, part))))
+    words, lively, out = heard(clips, rate), [melody(x, rate) for x in clips], []
+    for n in range(0, len(part), TAKES):
+        takes = range(n, n + TAKES)
+        right = [k for k in takes if same(words[k], part[k])] or takes
+        usual = np.median([len(clips[k]) for k in right])
+        best = max((k for k in right if len(clips[k]) < usual * 1.35 + rate * .3), key=lambda k: lively[k])
+        out.append((part[n], *finished(clips[best], rate), '' if same(words[best], part[n]) else ' / '.join(sorted({words[k].strip() for k in takes}))))
+    return who, out
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     if '--invent' in sys.argv:
         return [invent(who) for who in args]
-    import soundfile as sf
     page = Path(args[0]) if args else HERE.parent / 'unicorn-is-in.html'
     html = page.read_text(encoding='utf-8')
     said = json.loads(re.search(r'const PHRASES=(\{.*?\]\}\});', html, re.S)[1])
@@ -150,33 +169,21 @@ def main():
     place = re.search(r'<script type="text/plain" id="talk">(.*?)</script>', html, re.S)
     old = json.loads(place[1]) if place[1].startswith('{') and '--all' not in sys.argv else {}
     keep = {who: {w: d for w, d in old.get(who, {}).items() if (who, w) in want and old.get('how', {}).get(who) == WHO[who][0]} for who in WHO}
-    jobs, seconds, odd = sorted(((who, q) for (who, w), q in want.items() if w not in keep[who]), key=lambda j: (j[0], len(j[1]))), 0, []
-
-    def save():
-        data = json.dumps({'how': {k: v[0] for k, v in WHO.items()}, **keep}, separators=(',', ':'))
-        page.write_text(html[:place.start(1)] + data + html[place.end(1):], encoding='utf-8', newline='\n')
-        return data
-
-    speaker = model('Base') if jobs else None
-    for who in sorted({j[0] for j in jobs}):
-        mine, clip = [q for w, q in jobs if w == who], speaker.create_voice_clone_prompt(ref_audio=str(HERE / 'voices' / f'{who}.flac'), ref_text=WHO[who][1])
-        for i in range(0, len(mine), BATCH // TAKES):
-            part = [q for q in mine[i:i + BATCH // TAKES] for _ in range(TAKES)]
-            clips, rate = speaker.generate_voice_clone(text=part, language='English', voice_clone_prompt=clip, non_streaming_mode=True, max_new_tokens=int(25 + 1.7 * max(map(len, part))))
-            words, lively = heard(clips, rate), [melody(x, rate) for x in clips]
-            for n in range(0, len(part), TAKES):
-                right = [k for k in range(n, n + TAKES) if same(words[k], part[k])]
-                usual = np.median([len(clips[k]) for k in right or range(n, n + TAKES)])
-                best = max((k for k in right or range(n, n + TAKES) if len(clips[k]) < usual * 1.35 + rate * .3), key=lambda k: lively[k])
-                if not right:
-                    odd.append(f'{who}: "{part[n]}" sounds like {sorted({words[k].strip() for k in range(n, n + TAKES)})}')
-                keep[who][bare(part[n])], s = finished(clips[best], rate)
+    new = {who: sorted((q for (o, w), q in want.items() if o == who and w not in keep[who]), key=len) for who in WHO}
+    jobs, seconds, count = [(who, L[i:i + PART]) for who, L in new.items() for i in range(0, len(L), PART)], 0, sum(map(len, new.values()))
+    data = ''
+    # the speech model takes more and more memory, so a fresh process goes on after every third job
+    with ProcessPoolExecutor(1, mp_context=get_context('spawn'), max_tasks_per_child=3) as pool:
+        for n, (who, out) in enumerate(pool.map(speak, jobs), 1):
+            for q, mp3, s, odd in out:
+                keep[who][bare(q)] = mp3
                 seconds += s
-            print(who, min(i + BATCH // TAKES, len(mine)), 'of', len(mine), flush=True)
-        save()
-    data = save()
-    print(*odd, sep='\n')
-    print(f'{len(want)} sentences, {len(jobs)} new ones ({seconds:.0f} s), recordings {len(data) / 1e6:.2f} MB, page {page.stat().st_size / 1e6:.2f} MB')
+                if odd:
+                    print(f'{who}: "{q}" sounds like {odd}')
+            data = json.dumps({'how': {k: v[0] for k, v in WHO.items()}, **keep}, separators=(',', ':'))
+            page.write_text(html[:place.start(1)] + data + html[place.end(1):], encoding='utf-8', newline='\n')
+            print(f'{n} of {len(jobs)} ({who})', flush=True)
+    print(f'{len(want)} sentences, {count} new ones ({seconds:.0f} s), recordings {len(data) / 1e6:.2f} MB, page {page.stat().st_size / 1e6:.2f} MB')
 
 
 if __name__ == '__main__':
