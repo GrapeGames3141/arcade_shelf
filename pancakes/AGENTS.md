@@ -27,7 +27,7 @@ A pancake kitchen for children from about four, touch first. Mix the batter, pou
 Upright: the shelf is at the bottom. Wide (`flat`, 12:10 and up): it is a column at the right, so that the plate can be big. `view` fits the camera around what matters in the free part of the screen. Keep the left edge half way up free: the site puts its house button there.
 
 ## Sound
-- Voices: `tools/voices.py` speaks the hen's lines (`READ`) and the guests' (`PHRASES` in the game) with Qwen3-TTS (Apache 2.0), the same cute voices as in `unicorn-is-in`; read the rules for voices there. What is shown is what is said: a new or changed sentence needs a recording, and the robot lists those without one.
+- Voices: `tools/voices.py` speaks the hen's lines (`READ`) and the guests' (`PHRASES` in the game) with Qwen3-TTS (Apache 2.0), the same cute voices as in `unicorn-is-in`; read the rules for voices there. What is shown is what is said: a new or changed sentence needs a recording, and the robot lists those without one. `#talk` and `#sounds` stand at the end of the page (7 MB); `unpack` reads them only when the page is complete, so that an early tap on Play does not silence the whole visit.
 - Music and kitchen noises: `tools/sounds.py`, all CC0 from OpenGameArt.org. Music by heartade and Tarush Singhal; noises by bretbernhoft, isaiah658, StarNinjas, cogitollc, TinyWorlds, bart, Dub and PWL. They are named in the settings. Cheerful and light only: nothing low, buzzing or echoing, no sad music box.
 
 ## Test
