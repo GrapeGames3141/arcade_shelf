@@ -114,11 +114,9 @@ class PagesTests(unittest.TestCase):
         for name in builder.CURATED:
             self.assertEqual((out / name / (name + '.html')).read_text(encoding='utf-8').count('id="arcade-home"'), 1)
         for destination in builder.PROMOTED_EXPERIMENTS:
-            page = (out / destination).read_text(encoding=builder.BYTE_EXACT_EXPERIMENT_ENCODINGS.get(destination, 'utf-8-sig'))
-            if destination in builder.BYTE_EXACT_EXPERIMENTS:
-                self.assertNotIn('arcade-home', page)
-            else:
-                self.assertIn('href="../../index.html"', page)
+            page = (out / destination).read_text(encoding='utf-8-sig')
+            self.assertEqual(page.count('id="arcade-home"'), 1)
+            self.assertIn('href="../../index.html"', page)
         self.assertNotIn('arcade-home', (out / 'index.html').read_text(encoding='utf-8'))
         for name in ('favicon.ico', 'favicon.svg', 'apple-touch-icon.png', 'icon-512.png', 'site.webmanifest', 'assets/brand/share-card.jpg'):
             self.assertTrue((out / name).is_file(), name)
@@ -128,19 +126,26 @@ class PagesTests(unittest.TestCase):
     def test_byte_exact_experiment_and_no_transform_headers(self):
         out = builder.build(self.root)
         for destination, payload in self.byte_exact_payloads.items():
-            self.assertEqual((out / destination).read_bytes(), payload)
-            self.assertNotIn(b'arcade-home', (out / destination).read_bytes())
+            exact = (out / destination).with_name(builder.EXACT_NAME)
+            self.assertEqual(exact.read_bytes(), payload)
+            # its public address is a page around it that reads the same in every charset
+            page = (out / destination).read_bytes().decode('ascii')
+            self.assertIn(f'<iframe id="game" src="{builder.EXACT_NAME}"', page)
+            for part in ('id="arcade-home"', 'arcade-kids', 'id="asg"', 'id="arcade-offline"'):
+                self.assertIn(part, page)
+            self.assertEqual(json.loads(exact.with_name('offline-files.json').read_text(encoding='utf-8'))['files'], [builder.EXACT_NAME])
         headers = (out / '_headers').read_text(encoding='utf-8')
-        for path in ('/experiments/rain-dragon-express/fable', '/experiments/rain-dragon-express/fable.html'):
+        for path in ('/experiments/rain-dragon-express/exact', '/experiments/rain-dragon-express/exact.html'):
             self.assertRegex(headers, re.escape(path) + r'\r?\n  Cache-Control: public, no-transform')
-        for path in ('/experiments/aurora-slipway/aurora-slipway', '/experiments/aurora-slipway/aurora-slipway.html'):
+        for path in ('/experiments/aurora-slipway/exact', '/experiments/aurora-slipway/exact.html'):
             self.assertRegex(headers, re.escape(path) + r'\r?\n  Cache-Control: public, no-transform\r?\n  Content-Type: text/html; charset=iso-8859-15')
-    def test_games_with_their_own_home_link_get_no_tab(self):
+    def test_games_with_their_own_home_link_get_the_tab_too(self):
         game = self.root / 'homey'
         game.mkdir()
         (game / 'homey.html').write_text('<!doctype html><html><body><a data-arcade-home href="../index.html">Arcade Shelf</a></body></html>', encoding='utf-8')
         out = builder.build(self.root)
-        self.assertNotIn('id="arcade-home"', (out / 'homey/homey.html').read_text(encoding='utf-8'))
+        # the tab hides itself while that link can be tapped, so there is a way back on every screen of the game
+        self.assertEqual((out / 'homey/homey.html').read_text(encoding='utf-8').count('id="arcade-home"'), 1)
     def test_discovery_metadata_assets_and_rebuild(self):
         fixture_count = len(builder.CURATED) + len(builder.PROMOTED_EXPERIMENTS)
         active_count = fixture_count + 1
@@ -390,7 +395,7 @@ class PagesTests(unittest.TestCase):
         self.assertEqual((out / 'index.html').read_text(encoding='utf-8').count('rel="manifest"'), 1)
         self.assertIn("register('sw.js')", (out / 'index.html').read_text(encoding='utf-8'))
         for destination, payload in self.byte_exact_payloads.items():
-            self.assertEqual((out / destination).read_bytes(), payload)
+            self.assertEqual((out / destination).with_name(builder.EXACT_NAME).read_bytes(), payload)
         # The opaque version changes after content changes, without exposing paths.
         (game / 'sprite.png').write_bytes(b'png2')
         again = builder.build(self.root)
@@ -417,6 +422,6 @@ class PagesTests(unittest.TestCase):
         self.assertIn("'space-gunner/space-gunner':'starfighter/starfighter'", page)
         self.assertNotIn('id="arcade-kids"', (out / 'index.html').read_text(encoding='utf-8'))
         for destination, payload in self.byte_exact_payloads.items():
-            self.assertEqual((out / destination).read_bytes(), payload)
+            self.assertEqual((out / destination).with_name(builder.EXACT_NAME).read_bytes(), payload)
 
 if __name__ == '__main__': unittest.main()

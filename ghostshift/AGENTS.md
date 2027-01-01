@@ -51,6 +51,6 @@ The folders are called `source`, `tests` and `tools` (not `parts` and `test`) be
 - MAX trades nothing away (no render scaling). LOW to HIGH shrink the picture a little when frames come slowly.
 - On tall phones a room lies turned by a quarter when that makes it at least 1.22 times bigger. `INPUT` turns the directions with it, and no text says "up" or "left".
 - Any new finger takes the floating stick, so a lost lift-off cannot lock it.
-- The page has its own link home (`data-arcade-home`), so the site build adds no floating tab. Keep it.
+- The page has its own link home (`data-arcade-home`), and the house button that the site build adds hides while that link can be tapped. Keep it.
 - Card picture `assets/arcade/ghostshift.webp`: room 23 (Trio, in the ballroom, three porters) in play with the words hidden, 800 x 560. The `?v=` in the root `index.html` is the first 8 digits of its SHA-256.
 - Fonts in `fonts.css` are subsets of Limelight, Special Elite and Josefin Sans, taken from Fontsource (licenses in those packages: SIL OFL 1.1, Special Elite Apache 2.0).

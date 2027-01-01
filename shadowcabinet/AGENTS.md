@@ -56,6 +56,6 @@ The folders are called `source`, `tests` and `tools` (not `parts` and `test`) be
 - The camera is shifted, not tilted, so the paper stays a true rectangle and only the things in front of it slide when the pointer moves.
 - `layout()` hands out the screen: free space for the stage, a rectangle for the case of loose pieces. Tall, wide and sideways-phone screens each have their own split.
 - Loading a picture happens while the curtain is closed; meshes are built the first time a piece is needed.
-- The page has its own link home (`data-arcade-home`), so the site build adds no floating tab. Keep it.
+- The page has its own link home (`data-arcade-home`), and the house button that the site build adds hides while that link can be tapped. Keep it.
 - Card picture `assets/arcade/shadowcabinet.webp`: the Dragon, awake, words hidden, 800 x 560. The `?v=` in the root `index.html` is the first 8 digits of its SHA-256.
 - Fonts in `fonts.css` are subsets of IM Fell English and IM Fell English SC, taken from Fontsource (SIL OFL 1.1).

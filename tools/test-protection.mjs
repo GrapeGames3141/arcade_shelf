@@ -45,7 +45,6 @@ test('every local card and clean URL serves the original document and rejects ra
       assert.deepEqual(Buffer.from(await response.arrayBuffer()), body);
       assert.equal((await visit(path, {Accept:'*/*'})).status, 403, path);
     }
-    if (file.endsWith('/fable.html') || file.endsWith('/aurora-slipway.html')) continue;
     const html = body.toString();
     const script = id => html.match(new RegExp('<script id="' + id + '">([\\s\\S]*?)</script>'))[1];
     const window = {};
