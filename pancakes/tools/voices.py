@@ -35,8 +35,20 @@ Hello, little chef! I am Dot. Let’s make pancakes! Do you want to play freely,
 Let’s make the batter! Put anything you like into the bowl. Tap me, and I will lay an egg for you! Here comes an egg!
 We need a little flour, too. It is very dry. Pour in some milk. Now stir! Draw circles in the bowl with your finger.
 Keep stirring until it is smooth. What a pretty color! Mmm, that batter looks yummy! Now we can bake pancakes!
-First we need pink batter. Put pink color into the bowl. First we need blue batter. Put blue color into the bowl.
-First we need green batter. Put green color into the bowl. First we need chocolate batter. Put cocoa into the bowl.
+First we need pink batter. First we need blue batter. First we need green batter. First we need chocolate batter.
+First we need red batter. First we need yellow batter. First we need orange batter. First we need purple batter.
+Put cocoa into the bowl. Put red color into the bowl. Put yellow color into the bowl. Put blue color into the bowl. Put white color into the bowl.
+Tap the sponge to get a clean bowl. You can mix in some colors, too! What color will it be? Stir and find out!
+You found a new color! Wow, you found every color! Look at all the colors you found! Mix these colors and find out!
+Red, yellow and blue can make lots of other colors! White makes it lighter. Black makes it darker.
+Now our batter is red! Now our batter is yellow! Now our batter is blue! Now our batter is white!
+Now our batter is black! Mmm, chocolate batter! More red than yellow makes red orange! Red and yellow make orange!
+More yellow than red makes yellow orange! More yellow than blue makes yellow green! Blue and yellow make green! More blue than yellow makes blue green!
+More blue than red makes blue purple! Red and blue make purple! More red than blue makes red purple! Red, yellow and blue make brown!
+Red and white make pink! Red, yellow and white make peach! Yellow and white make light yellow! Blue, yellow and white make mint green!
+Blue and white make light blue! Red and blue and white make light purple! Brown and white make light brown! Black and white make gray!
+Red and black make dark red! Red, yellow and black make brown! Yellow and black make olive green! Blue, yellow and black make dark green!
+Blue and black make dark blue! Red and blue and black make dark purple!
 Draw a pancake with your finger. Any shape you like! Pick a shape, and then tap the pan.
 Our guest wants a heart. Tap the heart, and then tap the pan. Our guest wants a star. Tap the star, and then tap the pan.
 Our guest wants a teddy bear. Tap the bear, and then tap the pan. Our guest wants a bunny. Tap the bunny, and then tap the pan.
