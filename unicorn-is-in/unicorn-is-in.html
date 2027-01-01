@@ -1281,7 +1281,9 @@ document.addEventListener('visibilitychange',()=>{if(!AC)return;if(document.hidd
 // ---------------------------------------------------------------- the store itself: what is remembered, where things stand, who lives here and what they do all day
 const KEY='unicorn-is-in',newGame=()=>({v:1,day:0,coins:24,lv:0,look:{wall:0,floor:0,house:0,roof:0,trim:1,name:'The Unicorn Is In'},uni:{m:0,h:0,e:0,c:0,w:0},furn:[],box:{},had:{},pets:[],album:[],step:0,helped:0,adopted:0,party:0,n:1,snd:1,mus:1,say:1,told:0});
 let S=newGame(),SAVET=0;
-const saveNow=()=>{clearTimeout(SAVET);SAVET=0;if(TEST&&!QS.has('keep'))return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},save=()=>{if(!SAVET)SAVET=setTimeout(saveNow,400)};
+/** Only what has to be remembered of a thing. A pet that uses it, or its shape, must not get into the save: that made saving fail. */
+const plain=f=>({i:f.i,v:f.v,x:f.x,z:f.z,r:f.r,k:f.k,...(f.off&&{off:true})}),packed=()=>JSON.stringify({...S,furn:S.furn.map(plain)});
+const saveNow=()=>{clearTimeout(SAVET);SAVET=0;if(TEST&&!QS.has('keep'))return;try{localStorage.setItem(KEY,packed())}catch(e){console.error(e)}},save=()=>{if(!SAVET)SAVET=setTimeout(saveNow,400)};
 function load(){try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&r.v===1){S={...newGame(),...r};S.look={...newGame().look,...r.look};S.uni={...newGame().uni,...r.uni};S.furn=S.furn.filter(f=>FUR[f.i]);S.pets=S.pets.filter(p=>KINDS[p.k]);if(S.on){S.on=0;S.day=max(0,S.day-1)}/* a day that was not finished begins again */if(r.say===undefined)S.say=S.snd}}catch(e){}VOL.snd=S.snd;VOL.mus=S.mus;VOL.say=S.say}
 addEventListener('pagehide',()=>{if(SAVET)saveNow()});
 // ---- little stories: a function* that waits (a number: seconds, a function: until it is true, a promise: until it is there)
