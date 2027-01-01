@@ -9,6 +9,14 @@ Pet store and vet game for children from about four, touch first. The unicorn is
 - Coins: care pays 3 plus 2 for each job (egg 8, check-up of a resident 1), an adoption 7, or 9 if the pet is happy. Prices are in `FUR`, the first home of each kind is free, growing costs `GROW`.
 - `S.step` leads through the first two days: 0 three things, 1 a wall, 2 the door, 3 puppy with a thorn, 4 kitten to wash, 5 first adoption, 6 the moon, 7 the first toy, 9 free play. Every step shows one hand (`HAND`), one sentence (`goal`) and only the buttons it needs. A new feature must not appear before step 9.
 
+## More rooms (from step 9 on)
+- The house grows upwards. Each storey is a room with its own theme (`ROOM`: garden, water, play, star, cuddle), its own wall, floor and balcony, and one big thing that belongs only to it (`FUR` entries with `gift`). Every theme can be built once, prices by order in `ROOMP`. Buttons at the right edge (`panel`) are the lift, the "+" with the price builds (`pickRoom`, `buildRoom`: the roof lifts, the storey floats in on clouds).
+- All floors have the size and the door of the store, so walking and placing work everywhere. `FL` is the floor we are on and always lies at height 0. `S.furn` is the list of **this floor**, `BASE` the store's, `S.rooms[i].furn` the others: save, grow and search with `listOf` or `withFloor`, never with `S.furn` alone. `d.r` says where a pet lives, `LIVE` are only the pets of this floor.
+- Upstairs, time stands still in the store: `toFloor` puts its stories, guests, clouds and bubbles into `PARK`. Whoever starts something for the store from upstairs uses `inStore`.
+- Six beds to a floor (`PLACES`), and any animal may live anywhere. Button with the paw: in the open store three animals a day that need a home (`orphans`, each with one sentence of its story), upstairs "who moves in" (`whoMoves`). A stray that is well asks where it shall live (`askRoom`). A pet from upstairs that a family wishes for comes down by itself (`comeHere`).
+- Every morning up to two pets in a room have a little wish (`d.w`: food, a game, a cuddle), shown as a bubble, for two coins. Nothing bad happens if nobody comes.
+- From outside, curtains, floors and patterns of the other storeys are left out (`inside` in `towerList`), or five rooms are too heavy for a tablet.
+
 ## Nobody may wonder what to do
 The first version was played like this: decorate until the coins are gone, and nothing happens. So:
 - `goal` has a sentence for every moment, shown in `#goal` at the top (`undefined` keeps the last one while something goes on, `null` hides it). A new job in `WORK` needs its sentence in `TODO`, a new state of the store one in `goal`.
@@ -37,8 +45,8 @@ The first voices were buzzing tones ("terrifying"), the second were pitched-up c
 | `<script id="forge">` | number crunching without DOM or WebGL: `skin` (shapes that flow together like clay), `KINDS` and `COATS` (animals), people, `FUR` (everything for the store), tools, houses, the island. `MAKE.*` returns plain arrays. The same text is the source of the background workers, so nothing in it may touch the page |
 | `<script>` | renderer (fur in shells, one shadow map, stencil lens) · `want`/`need`/`ready` (ask the workers for a model) · `Critter` (bones, moods, walking) · mane · walls, sky, letters · sparkles · buttons, cards, pictures of models · sound · store · day · vet · building · night and party · cameras, fingers, first steps, frame |
 
-- `MODE` is `title`, `store`, `vet`, `build`, `style` (mirror) or `night`. One tile is one unit, animals in the store are drawn at `PS`.
-- `S` is the save (localStorage `unicorn-is-in`): `furn` things with tile and quarter turn, `box` things put away, `pets` residents, `album` everybody who was helped or adopted, `uni` her looks, `look` the house. `load` fills missing fields and drops unknown things, so old saves keep working. Never rename an id in `FUR` or `KINDS`.
+- `MODE` is `title`, `store`, `vet`, `build`, `style` (mirror), `night` or `raise` (a storey arrives). One tile is one unit, animals in the store are drawn at `PS`.
+- `S` is the save (localStorage `unicorn-is-in`): `furn` things with tile and quarter turn, `box` things put away, `pets` residents, `rooms` the storeys above the store, `album` everybody who was helped or adopted, `uni` her looks, `look` the house. `load` fills missing fields and drops unknown things, so old saves keep working. Never rename an id in `FUR`, `KINDS` or `ROOM`. Only `packed()` may be written: things and pets point at each other while they are in use, and saving them as they are fails without a word.
 - A new illness is an entry in `ILL` (its picture and jobs) and a job in `WORK`: `tools` that lie ready now, `use` for every moment the finger is down, `at` for where the hand points, `p` from 0 to 1.
 - A new thing for the store is an entry in `FUR`; `use` in the store section says what a pet does with it.
 
@@ -58,5 +66,5 @@ The first voices were buzzing tones ("terrifying"), the second were pitched-up c
 
 ## Tests
 - `?test` shows errors and never saves, `&keep` saves anyway, `&seed=5` fixes chance. `G={stop:1}` in the console stops the clock, then `step(1/30)` and `draw()`.
-- `tools/play.mjs` plays with real pointer events, from the very first tap; its first lines list the parts. Run `first`, `lost`, `care` and `build` at 390x844, 844x390 (both `TOUCH=1`) and 1280x800 after a change, `days 3` after touching the day, `rest`, `night`, `toys` and `save` after touching those.
+- `tools/play.mjs` plays with real pointer events, from the very first tap; its first lines list the parts. Run `first`, `lost`, `care` and `build` at 390x844, 844x390 (both `TOUCH=1`) and 1280x800 after a change, `days 3` after touching the day, `rest`, `night`, `toys` and `save` after touching those, `rooms`, `homes` and `tower` after touching floors, furniture, pets or the save.
 - Lobby card: no buttons, no people, blue wall (`look.wall` 4), the vet table at 0.1/0.62 with puppy, kitten and bunny sitting on it (`lod 1`), the unicorn behind it bending her head, horn stream to the puppy, eye 0.08/1.6/4.9, looking at 0.08/1.06/0.2, field of view 22.5. Shot at 1600x1120, saved as `assets/arcade/unicorn-is-in.webp` at 800x560. Update the card's `?v=`.
